@@ -7283,6 +7283,85 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   var labSpot = new Int8Array(N).fill(-1), labGen = new Int32Array(N), layoutGen = 1, lastLayout = 0;   // 카페마다 지난번에 이름을 놓은 자리와 그때의 차례 번호
   var LABEL_ALL = 15.6, LABEL_SOME = 14;   // 이 배율부터 이름을 전부 / 자리가 되는 만큼만 보여 준다.
+  // 겹치는 점 숨기기(B3). THIN_ALL 배율부터는 숨기지 않는다.
+  //  이름을 쓰는 배율(LABEL_SOME부터): 점과 이름을 한 덩어리로 놓는다. 점 둘레 네 곳 가운데 다른 점이나 이름과 닿지 않는 자리가 있을 때만 그 카페를 보여 준다.
+  //   그래서 보이는 점에는 늘 이름이 붙는다(카카오맵처럼). 자리는 thinSpot에 적어 두고 이름 그리기가 그대로 쓴다.
+  //  그보다 멀리서(필터로 좁혔을 때 등): 점 중심끼리 (지름 + THIN_GAP) 픽셀보다 가까우면 뒤 차례의 점을 숨긴다.
+  var THIN_ALL = 17, THIN_GAP = 10, THIN_PAD = 3, thinOn = new Uint8Array(N), thinSpot = new Int8Array(N).fill(-1), thinTw = new Float32Array(N), thinCtx = document.createElement('canvas').getContext('2d');
+  function thinW(i, n) {
+    if (n === 1 && thinTw[i] > 0) return thinTw[i];
+    thinCtx.font = '600 12px ' + FONT;
+    var w = thinCtx.measureText(n > 1 ? clip(D.name[i], 12) + ' 외 ' + (n - 1) : clip(D.name[i], 16)).width;
+    if (n === 1) thinTw[i] = w;
+    return w;
+  }
+  function thinKeep(d, lab, piles, scale, ox, oy, r) {
+    var c = [], k, i, m, j;
+    for (k = 0; k < vc; k++) {
+      i = viewIdx[k]; thinOn[i] = 0; thinSpot[i] = -1;
+      if (liveWait(i) || (pileOf[i] >= 0 && !(live && live[i]))) continue;
+      c.push([i, want[i], D.area[i], 1]);
+    }
+    for (var pk in piles) {
+      m = piles[pk]; var w = 0, a = 0;
+      for (j = 0; j < m.length; j++) { thinOn[m[j]] = 0; thinSpot[m[j]] = -1; if (want[m[j]]) w = 1; if (D.area[m[j]] > a) a = D.area[m[j]]; }
+      c.push([m[0], w, a, m.length]);
+    }
+    if (!(d > 0)) { for (k = 0; k < c.length; k++) thinOn[c[k][0]] = 1; return; }
+    c.sort(function (p, q) { return q[1] - p[1] || q[2] - p[2] || p[0] - q[0]; });
+    var pos = function (i) { var x = mx[i] * scale - ox, y = my[i] * scale - oy; if (RB) { rp(x, y); x = RPX; y = RPY; } return [x, y]; };
+    if (lab) {
+      // 네모(점 자리, 이름 자리)를 64픽셀 칸에 나눠 담아 두고 겹치는지 본다.
+      var CELL = 64, cells = new Map(), P = THIN_PAD;
+      var each = function (x0, y0, x1, y1, f) {
+        for (var gx = Math.floor(x0 / CELL); gx <= Math.floor(x1 / CELL); gx++) for (var gy = Math.floor(y0 / CELL); gy <= Math.floor(y1 / CELL); gy++) if (f(gx * 65536 + gy)) return true;
+        return false;
+      };
+      var hit = function (x0, y0, x1, y1) {
+        return each(x0, y0, x1, y1, function (key) {
+          var l = cells.get(key); if (!l) return false;
+          for (var q = 0; q < l.length; q += 4) if (x0 < l[q + 2] && x1 > l[q] && y0 < l[q + 3] && y1 > l[q + 1]) return true;
+          return false;
+        });
+      };
+      var add = function (x0, y0, x1, y1) { each(x0, y0, x1, y1, function (key) { var l = cells.get(key); if (l) l.push(x0, y0, x1, y1); else cells.set(key, [x0, y0, x1, y1]); return false; }); };
+      // 고른 카페(크게 그리는 점)는 늘 보이니 그 둘레부터 비워 둔다.
+      if (sel >= 0) { var sp0 = pos(sel); add(sp0[0] - 20, sp0[1] - 20, sp0[0] + 20, sp0[1] + 20); }
+      for (k = 0; k < c.length; k++) {
+        i = c[k][0];
+        var p = pos(i), x = p[0], y = p[1], rr2 = c[k][3] > 1 && r >= 8 ? r + 1 : r;
+        if (i === sel) continue;
+        if (hit(x - rr2 - P, y - rr2 - P, x + rr2 + P, y + rr2 + P)) continue;
+        var tw = thinW(i, c[k][3]), pick = -1, L = null;
+        for (var s = 0; s < 4 && pick < 0; s++) {
+          L = labelSpot(s, x, y, rr2, tw);
+          if (!hit(L[0] - P, L[1] - 8 - P, L[0] + tw + P, L[1] + 8 + P)) pick = s;
+        }
+        if (pick < 0) continue;
+        add(x - rr2, y - rr2, x + rr2, y + rr2); add(L[0], L[1] - 8, L[0] + tw, L[1] + 8);
+        thinOn[i] = 1; thinSpot[i] = pick;
+      }
+      if (sel >= 0) thinOn[sel] = 1;
+      return;
+    }
+    var grid = new Map(), d2 = d * d;
+    var put = function (x, y) { var key = Math.floor(x / d) * 65536 + Math.floor(y / d), l = grid.get(key); if (l) l.push(x, y); else grid.set(key, [x, y]); };
+    var free = function (x, y) {
+      var gx = Math.floor(x / d), gy = Math.floor(y / d);
+      for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) {
+        var l = grid.get((gx + a) * 65536 + gy + b); if (!l) continue;
+        for (var q = 0; q < l.length; q += 2) { var dx = l[q] - x, dy = l[q + 1] - y; if (dx * dx + dy * dy < d2) return false; }
+      }
+      return true;
+    };
+    if (sel >= 0) { var s1 = pos(sel); put(s1[0], s1[1]); }
+    for (k = 0; k < c.length; k++) {
+      i = c[k][0];
+      var q2 = pos(i);
+      if (i !== sel && !free(q2[0], q2[1])) continue;
+      thinOn[i] = 1; if (i !== sel) put(q2[0], q2[1]);
+    }
+  }
   function outletBadge(px, py, r) { ctx.beginPath(); ctx.arc(px + r * .72, py - r * .72, 3.6, 0, 6.2832); ctx.fillStyle = C.ok; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = C.surface; ctx.stroke(); }
   // 찜한 곳은 점 오른쪽 아래에 흰 테두리의 작은 빨간 하트를 붙인다(메뉴와 카드의 찜 그림과 같은 모양).
   // 새로 오픈한 카페(개업 1년 이하)는 점 왼쪽 위에 초록 바탕의 작은 별을 붙인다.
@@ -7433,15 +7512,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         hits.push({ x: x, y: y, r: Math.max(r + 3, 9), i: i });
         if (wantLabel) labels.push([i, x, y, r, 1]);
       };
+      for (k = 0; k < vc; k++) {
+        i = viewIdx[k];
+        if (pileOf[i] >= 0 && !(live && live[i]) && !liveWait(i)) (piles[pileOf[i]] = piles[pileOf[i]] || []).push(i);
+      }
+      // 겹치는 점 숨기기(B3, 사용자 2026-12-03 확정): 점끼리 겹치면 하나만 남기고, 확대할수록 숨은 점이 나온다. THIN_ALL(17)부터는 전부 보인다.
+      //  남기는 차례: 찜한 곳, 그다음 넓은 카페(넓을수록 콘센트 자리가 있을 가능성도 높다). 이름은 남은 점에만 붙는다.
+      //  필터나 보너스로 좁혔으면 좁혀진 카페끼리만 견준다(숨은 카페는 처음부터 후보가 아니다).
+      var thinLab = wantLabel && z < THIN_ALL;
+      thinKeep(z < THIN_ALL ? 2 * r + THIN_GAP : 0, thinLab, piles, scale, ox, oy, r);
       for (pass2 = 0; pass2 < 2; pass2++) for (k = 0; k < vc; k++) {
         i = viewIdx[k];
         if (liveWait(i)) continue;   // 카카오의 실제 자리를 받는 중: 건물 자리에 그렸다가 미끄러뜨리지 않고, 받으면 제자리에 그린다
-        if (pileOf[i] >= 0 && !(live && live[i])) { if (pass2 === 0) (piles[pileOf[i]] = piles[pileOf[i]] || []).push(i); continue; }
-        if ((grp[i] !== 2) !== (pass2 === 1) || i === big) continue;
+        if (pileOf[i] >= 0 && !(live && live[i])) continue;
+        if ((grp[i] !== 2) !== (pass2 === 1) || i === big || !thinOn[i]) continue;
         one(i);
       }
       for (var pk in piles) {
         var mem = piles[pk];
+        if (!thinOn[mem[0]]) continue;
         if (mem.length === 1) { if (mem[0] !== big) one(mem[0]); continue; }
         // 묶음 점: 어두운 동그라미에 카페 수를 적는다. 작게 그릴 때는 숫자 없이 점만.
         px = mx[mem[0]] * scale - ox; py = my[mem[0]] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
@@ -7451,6 +7540,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (r >= 8) { ctx.font = '750 ' + Math.round(pr * 1.05) + 'px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.onInv; ctx.fillText(mem.length, px, py + .5); }
         hits.push({ x: px, y: py, r: Math.max(pr + 3, 9), pile: mem });
         if (wantLabel) labels.push([mem[0], px, py, pr, mem.length]);
+      }
+      if (labels.length) {
+        // 겹치는 점 숨기기가 이름 자리까지 잡아 둔 배율에서는 그 자리에 그대로 쓴다(보이는 점에는 늘 이름이 붙는다).
+        if (thinLab) {
+          for (k = 0; k < labels.length; k++) { var tl = labels[k], ts = thinSpot[tl[0]]; if (ts < 0) continue; var tls = labelSprite(tl[0], tl[4]), tp = labelSpot(ts, tl[1], tl[2], tl[3], tls.tw); ctx.drawImage(tls.cv, tp[0] - 4, tp[1] - 10, tls.tw + 8, 20); }
+          labels.length = 0;
+        }
       }
       if (labels.length) {
         // 이름 붙이기. 카카오맵과 네이버 지도처럼, 덜 확대했을 때는 서로 겹치지 않고 들어갈 수 있는 이름만 보여 주고 확대할수록 더 보여 준다.
