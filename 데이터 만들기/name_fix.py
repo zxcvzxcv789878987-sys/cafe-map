@@ -9,7 +9,7 @@
 import json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from brands import BRANDS
+from brands import BRANDS, CLOSED
 
 # 브랜드 뒤에 붙어도 지점 이름이 아닌 말(커피, 코리아 등). 이런 말로 시작하면 고치지 않는다.
 GENERIC = re.compile(r'^(커피|카페|커피숍|코리아|도너츠|도넛|베이커리|스토어|본점|직영|에스프레소|로스터스|컴퍼니|커피전문점|앤|점|플레이스|레스토랑)')
@@ -52,11 +52,12 @@ def prune_brands(d):
     for b in d['brand']:
         if b is not None and 0 <= b < len(cnt):
             cnt[b] += 1
-    keep = [j for j in range(len(cnt)) if cnt[j] > 0]
+    # 한국에서 사업을 접은 브랜드(brands.CLOSED)도 뺀다. 그 매장은 개인 카페 번호(-1)가 되고 removed.js로 지도에서 빠진다.
+    keep = [j for j in range(len(cnt)) if cnt[j] > 0 and d['brands'][j][0] not in CLOSED]
     if len(keep) == len(cnt):
         return []
     new = {j: k for k, j in enumerate(keep)}
-    gone = [d['brands'][j][0] for j in range(len(cnt)) if cnt[j] == 0]
+    gone = [d['brands'][j][0] for j in range(len(cnt)) if j not in new]
     d['brands'] = [d['brands'][j] for j in keep]
     d['brand'] = [new.get(b, -1) if b is not None and b >= 0 else b for b in d['brand']]
     return gone
@@ -65,10 +66,14 @@ def prune_brands(d):
 def apply(d):
     """d(cafes.js 자료)의 이름을 고치고 원래 이름을 cname에 남긴다. 고친 수를 돌려준다."""
     cname = d.get('cname') or {}
+    # 자료의 브랜드 번호는 도감 목록(d['brands']) 기준이라, 브랜드 이름으로 brands.py 번호를 찾는다(매장 없는 브랜드를 빼면 번호가 어긋난다).
+    pos = {nm: j for j, (nm, _, _) in enumerate(BRANDS)}
+    bmap = [pos.get(b[0], -1) for b in d['brands']]
     n = 0
     for i, nm in enumerate(d['name']):
         orig = cname.get(str(i), nm)
-        f = fix_name(orig, d['brand'][i])
+        b = d['brand'][i]
+        f = fix_name(orig, bmap[b] if b is not None and 0 <= b < len(bmap) else -1)
         if f != orig:
             cname[str(i)] = orig
             d['name'][i] = f
