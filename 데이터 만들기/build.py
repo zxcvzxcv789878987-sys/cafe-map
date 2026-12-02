@@ -1499,6 +1499,9 @@ data = {
     'since': since,             # 문 연 달(YYYYMM, 인허가일자 기준). 모르면 0
     'kakao': in_kakao,          # 1: 카카오 지도에서 확인된 카페(좌표도 카카오 것), 0: 카카오에 없어서 공공데이터 좌표 그대로
 }
+# 브랜드 매장 이름 띄어쓰기(던킨동 수원점 → 던킨 동수원점). 원래 이름은 cname에 남겨 이름표(찜, 기록)를 그대로 잇는다(name_fix.py).
+import name_fix
+print('브랜드 매장 이름 고침', name_fix.apply(data))
 def write(path, d):
     with open(path, 'w', encoding='utf-8') as o:
         o.write('window.CAFES=')

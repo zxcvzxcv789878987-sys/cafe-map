@@ -265,7 +265,7 @@ for i in range(N):
     d = D['dong'][D['dongOf'][i]]
     g = D['sgg'][d[1]]
     sido, sg = D['sido'][g[1]], g[0]
-    cids.append(hash36(D['name'][i] + '|' + (sido if sg == sido else sido + ' ' + sg) + ' ' + D['road'][i]))
+    cids.append(hash36(D.get('cname', {}).get(str(i), D['name'][i]) + '|' + (sido if sg == sido else sido + ' ' + sg) + ' ' + D['road'][i]))
 lat = [v / 1e5 for v in D['lat']]
 lng = [v / 1e5 for v in D['lng']]
 

@@ -66,7 +66,7 @@ for i in range(len(D['name'])):
     full = (sido if sg == sido else sido + ' ' + sg) + ' ' + D['road'][i]
     v = lot_of.get(addr_key(full))
     if v:
-        cafe_lot[hash36(D['name'][i] + '|' + full)] = v
+        cafe_lot[hash36(D.get('cname', {}).get(str(i), D['name'][i]) + '|' + full)] = v   # 이름표는 원래 이름으로(name_fix.py)
 lots = sorted(set(v[0] for v in cafe_lot.values()))
 print('지번을 찾은 카페', len(cafe_lot), '/', len(D['name']), '건물(지번)', len(lots), flush=True)
 

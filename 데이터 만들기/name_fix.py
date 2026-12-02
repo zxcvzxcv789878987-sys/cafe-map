@@ -1,0 +1,71 @@
+# 브랜드 매장 이름 띄어쓰기 고치기(2026-12-02 사용자 A16: 던킨동 수원점, 던킨수원 터미널점).
+# 공식 상가정보는 상호명과 지점명을 아무 데서나 잘라 둔다(상호명 "던킨동" + 지점명 "수원점"). 그래서 브랜드 매장은
+#  "브랜드 이름 + 띄움 + 지점 이름(붙여 쓰기)"로 맞춘다: 던킨동 수원점 → 던킨 동수원점, 메가커피속초중앙 시장점 → 메가커피 속초중앙시장점.
+# 띄어쓰기는 카카오맵과 같은 방식이다(2026-12-02 조사: 던킨 동수원점, 컴포즈커피 강릉역육거리점, 빽다방 대전가수원중앙점).
+#  브랜드 글자는 매장 이름에 적힌 그대로 둔다. 도감 이름으로 바꾸면 한 묶음으로 둔 다른 브랜드가 틀어진다(매머드익스프레스 → 매머드커피). 개인 카페는 건드리지 않는다.
+# 카페 이름표(이름|주소 해시)는 찜, 기록, 카드 정보 파일이 붙어 있어서, 고친 매장은 원래 이름을 cafes.js의 cname {번호: 원래 이름}에 남기고
+#  앱(cidOf)과 cafe_info.py, building_info.py는 이름표를 만들 때 원래 이름을 쓴다.
+# 따로 돌리기: python -I -X utf8 name_fix.py <cafes.js>  (build.py도 자료를 만들 때 부른다)
+import json, os, re, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from brands import BRANDS
+
+# 브랜드 뒤에 붙어도 지점 이름이 아닌 말(커피, 코리아 등). 이런 말로 시작하면 고치지 않는다.
+GENERIC = re.compile(r'^(커피|카페|커피숍|코리아|도너츠|도넛|베이커리|스토어|본점|직영|에스프레소|로스터스|컴퍼니|커피전문점|앤|점|플레이스|레스토랑)')
+_pref = {}
+
+
+def _prefixes(b):
+    if b not in _pref:
+        nm, _, pats = BRANDS[b]
+        al = [nm.replace(' ', '')] + [p.lstrip('^') for p in pats if re.fullmatch(r'\^?[가-힣A-Za-z0-9]+', p)]
+        _pref[b] = sorted(set(al), key=len, reverse=True)
+    return _pref[b]
+
+
+def fix_name(name, b):
+    """고친 이름. 고칠 게 없으면 그대로."""
+    if b is None or b < 0 or b >= len(BRANDS):
+        return name
+    raw = name.replace(' ', '')
+    for a in _prefixes(b):
+        if raw.startswith(a) and len(raw) > len(a):
+            rest = raw[len(a):]
+            # "메가엠지씨" + "커피" + "대전성모오거리점"처럼 브랜드 글자 뒤에 붙은 커피, 플레이스 같은 말은 브랜드 쪽에 붙인다.
+            m = GENERIC.match(rest)
+            while m and len(rest) > len(m.group(0)) and not re.fullmatch(r'점', m.group(0)):
+                a, rest = a + m.group(0), rest[len(m.group(0)):]
+                m = GENERIC.match(rest)
+            if not re.match(r'[가-힣]', rest) or m:
+                return name
+            if name.startswith(a + ' '):
+                return name          # 이미 "브랜드 지점"으로 띄어 쓴 이름
+            return a + ' ' + rest
+    return name
+
+
+def apply(d):
+    """d(cafes.js 자료)의 이름을 고치고 원래 이름을 cname에 남긴다. 고친 수를 돌려준다."""
+    cname = d.get('cname') or {}
+    n = 0
+    for i, nm in enumerate(d['name']):
+        orig = cname.get(str(i), nm)
+        f = fix_name(orig, d['brand'][i])
+        if f != orig:
+            cname[str(i)] = orig
+            d['name'][i] = f
+            n += 1
+    d['cname'] = cname
+    return n
+
+
+if __name__ == '__main__':
+    p = sys.argv[1]
+    s = open(p, encoding='utf-8').read()
+    d = json.loads(s[s.index('{'):s.rindex('}') + 1])
+    print('고친 이름', apply(d))
+    with open(p, 'w', encoding='utf-8') as o:
+        o.write('window.CAFES=')
+        json.dump(d, o, ensure_ascii=False, separators=(',', ':'))
+        o.write(';')
