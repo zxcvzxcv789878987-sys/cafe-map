@@ -4795,7 +4795,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var now = Date.now();
     items.forEach(function (it) {
       XP.xp = Math.max(0, XP.xp + it[0]); xpQueue.push(it); xpLvItems.push(it);
-      var e = { t: now, a: it[0], r: it[1] }; if (it[2]) e.c = it[2]; XP.log.push(e);
+      var e = { t: now, a: it[0], r: it[1] }; if (it[2]) e.c = it[2]; if (it[3]) e.k = it[3]; XP.log.push(e);   // k: 카페 이름표(같은 이름 다른 지점과 가르려고, 2026-12-03)
     });
     if (XP.log.length > 300) XP.log = XP.log.slice(-300);
     xpSave();
@@ -4982,7 +4982,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     d0.setHours(0, 0, 0, 0);
     (XP.log || []).forEach(function (e) {
       var r = xpName(e.r);
-      if ((e.t || 0) >= d0.getTime() && e.a > 0 && e.c && (r === '콘센트 기록' || r === '첫 콘센트 기록')) out[e.c] = 1;
+      // 같은 이름 다른 지점(이디야커피 109곳 등)을 한 곳으로 세지 않게 이름표(k)로 센다. k가 없는 옛 줄만 이름으로(2026-12-03 B10).
+      if ((e.t || 0) >= d0.getTime() && e.a > 0 && e.c && (r === '콘센트 기록' || r === '첫 콘센트 기록')) out[e.k ? 'k' + e.k : 'n' + e.c] = 1;
     });
     return out;
   }
@@ -4990,7 +4991,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function dayFull(i) {
     if (!XP_ON || isAdmin()) return false;
     var o = todayRecorded();
-    return !o[D.name[i]] && xpCount(o) >= DAY_MAX;
+    return !o['k' + cidOf(i)] && !o['n' + D.name[i]] && xpCount(o) >= DAY_MAX;
   }
   // 그날 세 번째 기록을 마친 순간 위쪽 검은 토스트로 알린다(사용자 2026-12-02, A23). 원두 알림이 끝난 뒤 차례로 뜬다(toast가 xpQueue에 줄 선다).
   //  처음으로 세 곳을 채운 날은 이스터 에그 "하루 세 곳"이 같은 말을 하므로 토스트를 띄우지 않는다.
@@ -5003,7 +5004,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function xpVote(i, o, bit, again) {
     var k = cidOf(i), legacy = !XP.vote[k] && !!myO[i], cur = XP.vote[k] || (myO[i] ? [myO[i], myC[i], 0] : [0, 0, 0]), had = cur[0] !== 0 && !legacy, amt, n, b;
     if (again) {
-      var nm0 = D.name[i], add = [[1000, '콘센트 기록', nm0], [500, '오랜만의 기록', nm0]];
+      var nm0 = D.name[i], add = [[1000, '콘센트 기록', nm0, k], [500, '오랜만의 기록', nm0]];
       cur = o === -1 ? [-1, 0, cur[2] || 0] : [1, bit, cur[2] || 0];
       cur[2] += 1500; XP.vote[k] = cur;
       var bf0 = xpCount(todayRecorded()), egg0 = !!(XP.egg && XP.egg.tour3);
@@ -5017,7 +5018,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (cur[0] && !had) {
       var bf1 = xpCount(todayRecorded()), egg1 = !!(XP.egg && XP.egg.tour3);
       var first = !isAdmin() && !(realVotes[i] || 0), items = [], nm = D.name[i], dk = dongKey(i), ago = monthsAgo(i), last = lastVote(i);
-      items.push([first ? 2000 : 1000, first ? '첫 콘센트 기록' : '콘센트 기록', nm]);
+      items.push([first ? 2000 : 1000, first ? '첫 콘센트 기록' : '콘센트 기록', nm, k]);
       if (ago >= 0 && ago < 12) items.push([500, '새로 연 카페', nm]);
       if (last && Date.now() - last > HALF_YEAR) items.push([500, '오랜만의 기록', nm]);
       amt = items.reduce(function (a, it) { return a + it[0]; }, 0); cur[2] = amt;
@@ -6100,11 +6101,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     setTimeout(function () { xpGive(items); }, 1200);
   }
   // 카페 근처에서 기록한 적이 있는가. 있으면 기록을 지운 뒤에도 어디서든 다시 기록할 수 있다.
+  var NEAR_SINCE = 1795618800000;   // 2026-11-26 00:00 한국 시각
   function beenNear(i) {
     var k = cidOf(i), nm = D.name[i];
     if (XP.near && XP.near[k]) return true;
     // 예전에는 이름이 "콘센트 투표"였다. 기록을 지운 표시(기록 취소)도 그 전에 기록했다는 뜻이다.
-    return (XP.log || []).some(function (e) { return e.c === nm && (/콘센트 (기록|투표)$/.test(e.r) || e.r === '기록 취소'); });
+    // 이름으로 보는 것은 near 표시가 생기기 전(2026-11-26 전)의 옛 기록에만 한다. 그 뒤로는 기록할 때 늘 near를 남긴다.
+    //  예전에는 이디야커피 한 곳을 기록하면 다른 지점 108곳을 위치 확인 없이 기록할 수 있었다(2026-12-03 B10).
+    return (XP.log || []).some(function (e) { return (e.t || 0) < NEAR_SINCE && e.c === nm && (/콘센트 (기록|투표)$/.test(e.r) || e.r === '기록 취소'); });
   }
   function markNear(i) { XP.near = XP.near || {}; XP.near[cidOf(i)] = 1; }
   function seatCount() { var n = 0; for (var j = 0; j < N; j++) if (outlet[j] === 1) n++; return n; }
