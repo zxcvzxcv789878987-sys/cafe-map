@@ -8454,7 +8454,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 풀지 않으면 그 카페가 필터나 지역과 상관없이 지도에 계속 남는다.
     if (kind !== 'detail' && sel >= 0) { sel = -1; requestDraw(); }
     if (kind !== 'detail') panel.removeAttribute('data-embed');
-    if (kind !== 'route' && routeOn) clearRoute();
+    // 길찾기 중에 다른 카페 카드를 열어 보면 길을 지우지 않고 잡아 둔다(사용자 2026-12-02: 가는 길에 궁금한 카페를 열어 보고 닫으면 길찾기가 그대로여야 한다).
+    //  그 카드를 닫으면 closePanel이 길 판으로 되돌린다. 카드가 아닌 다른 판(검색, 메뉴 등)을 열면 예전처럼 길을 지운다.
+    if (kind === 'detail' && routeOn && routeInfo && (was === 'route' || routeHold)) routeHold = true;
+    else { routeHold = false; if (kind !== 'route' && routeOn) clearRoute(); }
     if ((was === 'route') !== (kind === 'route')) requestDraw();   // 걷는 길 판을 열거나 떠나면 경계와 다른 카페를 다시 그린다
     panel.dataset.kind = kind; panel.hidden = false;
     // 카드는 아래에서 위로 올라오며 나타난다(이미 카드가 떠 있을 때 내용만 바뀌는 경우는 빼고).
@@ -8514,8 +8517,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     panel.style.setProperty('--snapoff', (which === 'full' ? 0 : snapOffset(which)) + 'px');
   }
   // now: 움직임 없이 바로 닫는다(끌어내려 닫을 때는 이미 내려가 있다).
+  var routeHold = false;   // 길찾기 중에 카페 카드를 열어 본 상태(길은 지도에 그대로)
   function closePanel(now) {
     if (!P.kind) return;
+    if (P.kind === 'detail' && routeHold && routeOn && routeInfo) {
+      // 열어 본 카드를 닫으면 길 판으로 돌아간다.
+      routeHold = false;
+      var rk = routeInfo.i, me0 = !!(routeInfo.to && routeInfo.to.fromMe);
+      if (rk >= 0) { P.cafe = rk; sel = rk; } else sel = -1;
+      P.prev = rk >= 0 && !me0 ? 'detail' : null;
+      openPanel('route'); requestDraw();
+      return;
+    }
     var was = P.kind;
     P.kind = null; P.prev = null;
     sel = -1;
