@@ -2554,9 +2554,8 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
 .omi.cur svg.i { margin-left: auto; color: #4c3fc4; }
 /* 검색 결과: 탭 없이 묶음 제목과 더 보기, 묶음 사이 회색 띠 */
 .ssec { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 4px 12px 0 16px; }
-/* 이 화면 N곳의 종류 세그먼트(B7): 제목 밑 한 줄, 세 칸 같은 폭 */
-.hseg { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 16px 6px; padding: 3px; border-radius: 11px; }
-.hseg button { height: 34px; border-radius: 8px; font-size: 13px; white-space: nowrap; }
+/* 작은 목록 안의 덩어리 나누는 가는 선(이 화면 N곳: 보기와 정렬 사이) */
+.omenu .omsep { height: 1px; margin: 5px 8px; background: var(--line); flex: none; }
 .ssec b { font-size: 14px; font-weight: 800; color: var(--ink-2); }
 .smend { height: 1px; }
 .ssmore { border: 0; background: none; padding: 0 4px; height: 36px; display: inline-flex; align-items: center; gap: 1px; font-family: inherit; font-size: 13.5px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
@@ -11159,15 +11158,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return r;
   }
   var HSORT = [['near', '가까운 순'], ['outlet', '콘센트 기록 많은 순'], ['size', '넓은 순']];
-  // 이 화면 N곳의 종류(B7, 사용자 2026-12-02 A안): 제목 밑 세그먼트로 카페, 정류장과 역, 주차장 중 하나. 처음은 카페.
+  // 이 화면 N곳의 종류(B7, 사용자 2026-12-02): 카페, 정류장과 역, 주차장. 처음은 카페.
+  //  세그먼트는 자리를 차지해서 뺐고(사용자: 자리 차지하는 게 싫다), 오른쪽 위 정렬 드롭다운 안의 위 덩어리에서 고른다.
+  //  드롭다운: 위 덩어리 보기(카페, 정류장과 역, 주차장), 가는 선, 아래 덩어리 정렬(카페일 때만). 단추 글자는 정렬 이름.
   var hereKind = 'cafe', HKIND = [['cafe', '카페'], ['stop', '정류장과 역'], ['park', '주차장']];
-  function hereSeg() {
-    var seg = el('div', 'sort hseg');
-    HKIND.forEach(function (t) {
-      var b = btn(null, t[1], function () { if (hereKind === t[0]) return; hereKind = t[0]; renderPanel(); });
-      b.setAttribute('aria-pressed', String(hereKind === t[0])); seg.appendChild(b);
+  function hereMenuBtn(sortNow) {
+    var sb = btn('hsortb', null, function () {
+      var old = $('omenu'); if (old) { old.remove(); return; }
+      var m = el('div', 'omenu'); m.id = 'omenu'; m.setAttribute('role', 'menu');
+      var close = function () { m.remove(); document.removeEventListener('pointerdown', out, true); };
+      var out = function (e) { if (!m.contains(e.target) && !sb.contains(e.target)) close(); };
+      var item = function (label, cur, fn) {
+        var it = btn('omi' + (cur ? ' cur' : ''), null, function () { close(); fn(); });
+        it.setAttribute('role', 'menuitemradio'); it.setAttribute('aria-checked', String(cur));
+        it.appendChild(el('span', null, label)); if (cur) it.appendChild(icon('check'));
+        m.appendChild(it);
+      };
+      HKIND.forEach(function (t) { item(t[1], hereKind === t[0], function () { if (hereKind !== t[0]) { hereKind = t[0]; renderPanel(); } }); });
+      if (hereKind === 'cafe') {
+        m.appendChild(el('div', 'omsep'));
+        HSORT.forEach(function (o) { item(o[1], o[0] === sortNow, function () { S.hsort = o[0]; persist(); renderPanel(); }); });
+      }
+      var r0 = sb.getBoundingClientRect();
+      m.style.top = Math.round(r0.bottom + 4) + 'px'; m.style.right = Math.round(Math.max(8, window.innerWidth - r0.right)) + 'px';
+      document.body.appendChild(m); document.addEventListener('pointerdown', out, true);
+      if (m.getBoundingClientRect().bottom > window.innerHeight - 8) m.style.top = Math.round(Math.max(8, r0.top - m.offsetHeight - 4)) + 'px';
     });
-    return seg;
+    sb.setAttribute('aria-haspopup', 'menu'); sb.setAttribute('aria-label', '보기와 정렬');
+    sb.appendChild(el('span', null, hereKind === 'cafe' ? HSORT.filter(function (o) { return o[0] === sortNow; })[0][1] : '가까운 순')); sb.appendChild(icon('down'));
+    return sb;
   }
   // 정류장과 역, 주차장: 지도 화면 안의 것을 내 위치(모르면 화면 가운데)에서 가까운 순으로. 정류장과 주차장은 지도에 점이 찍히는 배율(14.8)부터.
   function renderHereOther() {
@@ -11194,7 +11213,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var seenStop = {};
     items = items.filter(function (x) { if (x.t !== 'b') return true; var key = x.st[2] + '|' + (x.st[5] || x.st[3]); if (seenStop[key]) return false; seenStop[key] = 1; return true; });
     var h = head('이 화면 ' + (hereKind === 'stop' ? '정류장과 역 ' : '주차장 ') + fmt(items.length) + '곳');
-    h.appendChild(closeBtn()); panel.appendChild(h); panel.appendChild(hereSeg());
+    h.appendChild(hereMenuBtn('near')); h.appendChild(closeBtn()); panel.appendChild(h);
     var sc = el('div', 'scroll'); panel.appendChild(sc);
     var goClose = function () { $('q').value = ''; $('qClear').hidden = true; closePanel(); };
     items.slice(0, 60).forEach(function (x) {
@@ -11230,28 +11249,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     else if (sortNow === 'outlet') cafes.sort(function (p, q) { return outletYes(q) - outletYes(p) || d2(p) - d2(q); });
     else cafes.sort(function (p, q) { return d2(p) - d2(q); });
     var h = head('이 화면 카페 ' + fmt(cafes.length) + '곳');
-    if (cafes.length) {
-      var sb = btn('hsortb', null, function () {
-        var old = $('omenu'); if (old) { old.remove(); return; }
-        var m = el('div', 'omenu'); m.id = 'omenu'; m.setAttribute('role', 'menu');
-        var close = function () { m.remove(); document.removeEventListener('pointerdown', out, true); };
-        var out = function (e) { if (!m.contains(e.target) && !sb.contains(e.target)) close(); };
-        HSORT.forEach(function (o) {
-          var it = btn('omi' + (o[0] === sortNow ? ' cur' : ''), null, function () { close(); S.hsort = o[0]; persist(); renderPanel(); });
-          it.setAttribute('role', 'menuitemradio'); it.setAttribute('aria-checked', String(o[0] === sortNow));
-          it.appendChild(el('span', null, o[1])); if (o[0] === sortNow) it.appendChild(icon('check'));
-          m.appendChild(it);
-        });
-        var r0 = sb.getBoundingClientRect();
-        m.style.top = Math.round(r0.bottom + 4) + 'px'; m.style.right = Math.round(Math.max(8, window.innerWidth - r0.right)) + 'px';
-        document.body.appendChild(m); document.addEventListener('pointerdown', out, true);
-        if (m.getBoundingClientRect().bottom > window.innerHeight - 8) m.style.top = Math.round(Math.max(8, r0.top - m.offsetHeight - 4)) + 'px';
-      });
-      sb.appendChild(el('span', null, HSORT.filter(function (o) { return o[0] === sortNow; })[0][1])); sb.appendChild(icon('down'));
-      h.appendChild(sb);
-    }
+    h.appendChild(hereMenuBtn(sortNow));
     h.appendChild(closeBtn());
-    panel.appendChild(h); panel.appendChild(hereSeg());
+    panel.appendChild(h);
     var sc = el('div', 'scroll'); panel.appendChild(sc);
     // 사진은 목록 판을 기준으로 아래 열 줄쯤(1000px)까지 미리 찾는다. 화면 기준으로 보면 판 안에 가려진 줄은 스크롤해야 보이는 줄이라 그제야 불러왔다(사용자 2026-11-28).
     if (thumbIO) thumbIO.disconnect();
