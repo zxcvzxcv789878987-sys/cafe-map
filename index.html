@@ -5535,7 +5535,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (im) im.addEventListener('error', function () { var g = im.parentNode; if (g && g.parentNode) g.parentNode.removeChild(g); });
     return w;
   }
-  function dexNo(j) { return 'No.' + ('00' + (j + 1)).slice(-3); }
+  // 도감 순서(A21, 사용자 2026-12-02): 종류 묶음 순(일반 프랜차이즈, 저가커피, 디저트와 음료).
+  //  일반 프랜차이즈 앞 10개는 이름난 순서 그대로(스타벅스 1번, 투썸플레이스 2번...), 그 밖은 묶음 안에서 우리 지도 매장 수가 많은 순.
+  //  자료 파일의 브랜드 순서(나중에 더한 브랜드가 뒤에 섞임)와 상관없이 여기서 정한다. 모은 기록은 브랜드 이름으로 남아 번호가 바뀌어도 그대로다.
+  var DEX_FIRST = ['스타벅스', '투썸플레이스', '이디야', '할리스', '커피빈', '폴바셋', '탐앤탐스', '엔제리너스', '파스쿠찌', '블루보틀'];
+  var dexOrd = null, dexRank = null;
+  function dexOrder() {
+    if (dexOrd) return dexOrd;
+    var cnt = new Int32Array(D.brands.length), k;
+    for (k = 0; k < N; k++) if (D.brand[k] >= 0) cnt[D.brand[k]]++;
+    var gi = { P: 0, L: 1, D: 2 }, head = function (j) { var x = DEX_FIRST.indexOf(D.brands[j][0]); return x < 0 ? 99 : x; };
+    dexOrd = D.brands.map(function (b, j) { return j; }).sort(function (a, b) {
+      return (gi[D.brands[a][1]] || 0) - (gi[D.brands[b][1]] || 0) || head(a) - head(b) || cnt[b] - cnt[a] || a - b;
+    });
+    dexRank = new Int32Array(D.brands.length); dexOrd.forEach(function (j, n) { dexRank[j] = n; });
+    return dexOrd;
+  }
+  function dexNo(j) { dexOrder(); return 'No.' + ('00' + (dexRank[j] + 1)).slice(-3); }
   if (TEST) window.testDexArt = function (j) { return dexArt(j, true, 'still'); };
   // 카페 카드의 브랜드 줄에 붙는 표시: 도감에 있으면 번호, 없으면 새 브랜드 +500. 누르면 도감의 그 칸.
   function dexMark(j) {
@@ -5714,7 +5730,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var q = dexQ.replace(/\s/g, '').toLowerCase(), got = 0, all = 0;
         g.textContent = '';
         tabs.classList.toggle('dim', !!q);
-        D.brands.forEach(function (b, j) {
+        dexOrder().forEach(function (j) {
+          var b = D.brands[j];
           if (q) { if (b[0].replace(/\s/g, '').toLowerCase().indexOf(q) < 0) return; }
           else if (dexTab !== 'all' && b[1] !== dexTab) return;
           var on = has(j), c = btn('dxc' + (on ? '' : ' off'), null, function () { detail(j, grid); });
