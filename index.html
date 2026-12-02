@@ -7833,6 +7833,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (fitCache[key] === undefined) { var cam = map.cameraForBounds(regBounds(r), { padding: fitPad(), maxZoom: 15.5 }); fitCache[key] = cam ? cam.zoom : 99; }
     return fitCache[key];
   }
+  // 지역 맞춤 배율과 시도, 시군구 모양은 앱이 쉴 때 미리 계산해 둔다(B2, 2026-12-03).
+  //  앱을 열고 처음 지도를 밀면 지도 가운데의 지역을 처음 찾느라 이 계산이 한꺼번에 몰려, 폰 속도로 늦춘 크롬에서 첫 끌기만 한 장에 30ms 넘게 걸렸다.
+  //  한 번에 6ms씩 나눠 하고, 동 경계 자료(legal.js)를 이미 받았으면 그 찾아보기 표도 만든다.
+  (function () {
+    var r = 0, idle = function (f) { if (window.requestIdleCallback) requestIdleCallback(f, { timeout: 2000 }); else setTimeout(f, 50); };
+    var go = function () {
+      var t = performance.now();
+      while (r < NR && performance.now() - t < 6) { if (rAll[r]) { fitZoom(r); if (rLeaf[r] !== 1) shapeOf(r); } r++; }
+      if (r < NR) idle(go); else if (LG) lgIndex();
+    };
+    map.once('idle', function () { setTimeout(function () { idle(go); }, 3000); });
+  })();
   function isUnder(a, r) { if (a < 0) return true; for (; r >= 0; r = rParent[r]) if (r === a) return true; return false; }
   function regionFor(x, y, z) {
     var IN = .5, KEEP = 1.2;     // 들어갈 때와 나올 때의 문턱을 다르게 해서 경계에서 왔다 갔다 하지 않게 한다.
