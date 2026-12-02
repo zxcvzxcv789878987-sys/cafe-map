@@ -8058,11 +8058,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var r = back.reverse().concat([me], ahead).map(function (a) { return R.n[a][0]; });
     return r.length > 1 ? { r: r, me: back.length, ring: ring && r.length === total } : null;
   }
-  // 서울 실시간 열차 위치(서버 /subpos, 20초 기억). 같은 노선은 15초 안에 다시 받지 않는다.
+  // 서울 실시간 열차 위치(서버 /subpos, 30초 기억, 하루 상한 있음). 같은 노선은 25초 안에 다시 받지 않는다.
+  //  화면이 꺼졌거나 앱이 뒤로 가 있으면 묻지 않는다(서울 실시간 키 하루 한도를 역 도착 정보와 같이 쓴다).
   var subPosPre = {};
   function subPosFetch(line) {
     var c = subPosPre[line];
-    if (c && Date.now() - c.t < 15000) return c.p;
+    if (document.hidden) return c ? c.p : Promise.reject(new Error('hidden'));
+    if (c && Date.now() - c.t < 25000) return c.p;
     var p = fetch(SUB_API + 'pos?l=' + encodeURIComponent(line)).then(function (r) { if (!r.ok) throw new Error('pos'); return r.json(); });
     p.catch(function () { delete subPosPre[line]; });
     subPosPre[line] = { t: Date.now(), p: p };
@@ -8165,11 +8167,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       }, function () { if (!g && list.isConnected) { list.textContent = ''; list.appendChild(el('div', 'msg', '노선 정보를 불러오지 못했어요')); } });
     };
     ask(false);
-    // 20초마다 열차 위치를, 30초마다 도착 시간을 새로 받는다(창이 열려 있는 동안만).
-    var n = 0, tick = setInterval(function () {
+    // 30초마다 열차 위치와 도착 시간을 새로 받는다(창이 열려 있고 화면이 켜져 있는 동안만).
+    var tick = setInterval(function () {
       if (!list.isConnected) { clearInterval(tick); return; }
-      n++; if (live && T) askPos(); if (n % 3 === 0) ask(true);
-    }, 10000);
+      if (document.hidden) return;
+      if (live && T) askPos(); ask(true);
+    }, 30000);
     // 아래로 끌면 닫힌다(역 목록 위는 목록 넘기기).
     var dragOn = false, dy0 = 0, ddy = 0;
     sh.addEventListener('pointerdown', function (e) { if (e.target.closest('button') || e.target.closest('.rvl')) return; dragOn = true; dy0 = e.clientY; ddy = 0; sh.style.transition = 'none'; try { sh.setPointerCapture(e.pointerId); } catch (err) { /* 그대로 */ } });
@@ -8186,7 +8189,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     routeOnMap(d, z, col, function () { subRouteSheet(st, li, k, ci); });
     if (!L0[3]) return;
     var put = function () { subPosFetch(line).then(function (pos) { if (routeBar && routeGeo) routeBusDraw(d, subTrains(pos, P, k), col); }, function () {}); };
-    put(); routeBusTick = setInterval(put, 20000);
+    put(); routeBusTick = setInterval(put, 30000);   // 지도에서 노선을 지우면(routeClear) 멈춘다
   }
   // ----- 주차장(2026-11-28) -----
   // 전국주차장정보 표준데이터를 정류장과 같은 0.05도 칸으로 나눈 파일(park/위도칸_경도칸.json, 데이터 만들기/park_tiles.py)을
