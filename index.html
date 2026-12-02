@@ -8653,6 +8653,46 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (x2) { P.splice(i2 + 1, j - i2, x2); break; }
       }
     }
+    // 5) 같은 길을 오가는 두 선을 한 선에 포개기(사용자 2026-12-02 수원 2-5: 크게 확대하니 교차로에서 두 선이 X자로 엇갈린다).
+    //  공식 노선 선은 갈 때와 올 때가 둘 다 도로 가운데를 지나며 서로 몇 m씩 좌우로 엇갈린다. 크게 확대하면 이 몇 m가 비켜 그린 몇 px보다 커서
+    //  두 선이 자리를 바꾸며 엇갈린다. 그래서 뒤에 지나는 쪽(올 때)의 점이 앞쪽(갈 때) 선의 반대 방향 선분 30m 안에 40m 넘게 붙어 가면 그 선분 위로 옮기고,
+    //  옮긴 점 사이에는 앞쪽 선의 꺾인 점을 거꾸로 끼워 넣어 두 선이 완전히 같은 길이 되게 한다. 그러면 비켜 그리기가 늘 같은 쪽으로 갈라 준다.
+    var N = P.length, SL = [], SX = [];
+    for (var k = 0; k < N - 1; k++) { var ex = P[k + 1][0] - P[k][0], ey = P[k + 1][1] - P[k][1], el2 = Math.hypot(ex, ey); SL[k] = el2; SX[k] = el2 ? [ex / el2, ey / el2] : [0, 0]; }
+    var CU = [0]; for (var k2 = 1; k2 < N; k2++) CU[k2] = CU[k2 - 1] + SL[k2 - 1];
+    // 먼저 점마다 옮길 자리를 찾고(30m 안, 중앙분리대로 나뉜 넓은 길도 한 줄로), 40m 넘게 이어서 붙어 가는 구간만 옮긴다.
+    //  (교차로에서 한두 점만 옮기면 거기서 대각선으로 튀어 오히려 엇갈린다. 140번 도봉로에서 봤다)
+    var BS = [];
+    for (var m = 0; m < N; m++) {
+      var dxm = m < N - 1 ? SX[m] : SX[m - 1], dxp = m > 0 ? SX[m - 1] : SX[m], hx = dxm[0] + dxp[0], hy = dxm[1] + dxp[1], hl = Math.hypot(hx, hy);
+      var best = null;
+      if (hl > .1) {
+        hx /= hl; hy /= hl;
+        for (var k3 = 0; k3 < N - 1 && CU[k3] < CU[m] - 60; k3++) {
+          if (!SL[k3] || SX[k3][0] * hx + SX[k3][1] * hy > -.8) continue;
+          var ax3 = P[k3][0], ay3 = P[k3][1], t3 = ((P[m][0] - ax3) * SX[k3][0] + (P[m][1] - ay3) * SX[k3][1]);
+          t3 = Math.max(0, Math.min(SL[k3], t3));
+          var qx = ax3 + SX[k3][0] * t3, qy = ay3 + SX[k3][1] * t3, dq = Math.hypot(P[m][0] - qx, P[m][1] - qy);
+          if (dq < 30 && (!best || dq < best.d)) best = { d: dq, k: k3, p: [qx, qy] };
+        }
+      }
+      BS[m] = best;
+    }
+    for (var r0 = 0; r0 < N; ) {
+      if (!BS[r0]) { r0++; continue; }
+      var r1 = r0; while (r1 + 1 < N && BS[r1 + 1]) r1++;
+      if (CU[r1] - CU[r0] < 40) for (var r2 = r0; r2 <= r1; r2++) BS[r2] = null;
+      r0 = r1 + 1;
+    }
+    var Q = [], prevK = null;
+    for (var m2 = 0; m2 < N; m2++) {
+      var b2 = BS[m2];
+      if (!b2) { Q.push(P[m2]); prevK = null; continue; }
+      // 바로 앞 점도 옮겼으면, 그 사이에 있는 앞쪽 선의 꺾인 점을 거꾸로 넣는다.
+      if (prevK != null && prevK > b2.k && prevK - b2.k < 40) for (var v = prevK; v > b2.k; v--) Q.push(P[v]);
+      Q.push(b2.p); prevK = b2.k;
+    }
+    P = Q;
     return (d.lc = P.map(function (q) { return [Math.round(q[0] / kx * 1e5), Math.round(q[1] / ky * 1e5)]; }));
   }
   // 노선 선을 m 단위 평면으로 펴고, 정류장마다 선 위의 거리를 구해 둔다(정류장 순서대로 앞으로만 찾는다).
