@@ -2534,6 +2534,7 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
 /* 검색 결과: 탭 없이 묶음 제목과 더 보기, 묶음 사이 회색 띠 */
 .ssec { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 4px 12px 0 16px; }
 .ssec b { font-size: 14px; font-weight: 800; color: var(--ink-2); }
+.smend { height: 1px; }
 .ssmore { border: 0; background: none; padding: 0 4px; height: 36px; display: inline-flex; align-items: center; gap: 1px; font-family: inherit; font-size: 13.5px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
 .ssmore svg.i { width: 14px; height: 14px; }
 .sgap { height: 8px; background: var(--surface-2); margin-top: 6px; }
@@ -11120,10 +11121,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var sc = el('div', 'scroll'); panel.appendChild(sc);
     if (eggWord) eggSearchWord(sc);
     var shown = 0;
-    var sec = function (key, title, items, make, note) {
+    // many: 카페, 주차장처럼 결과가 아주 많을 수 있는 묶음. 펼치면 가까운 순 40곳씩, 목록 끝까지 내리면 다음 40곳이 저절로 이어 붙는다.
+    //  제목에 전체 수(예: 카페 128곳)를 적어, 문구 없이도 몇 곳 중 어디까지 보는지 알 수 있게 한다(A12, 사용자 2026-12-02).
+    var sec = function (key, title, items, make, many) {
       if (!items || !items.length) return;
       var open = !!searchMore[key], lim = open ? 40 : 3, hd = el('div', 'ssec');
-      hd.appendChild(el('b', null, title));
+      hd.appendChild(el('b', null, many ? title + ' ' + fmt(items.length) + '곳' : title));
       if (items.length > 3 && !open) {
         var mb = btn('ssmore', null, function () { searchMore[key] = true; renderPanel(); });
         mb.appendChild(document.createTextNode('더 보기')); mb.appendChild(icon('right')); hd.appendChild(mb);
@@ -11131,10 +11134,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (shown) sc.appendChild(el('div', 'sgap'));
       sc.appendChild(hd);
       items.slice(0, lim).forEach(function (x) { sc.appendChild(make(x)); });
-      if (open && items.length > lim && note) sc.appendChild(el('p', 'note', note));
+      if (open && items.length > lim) {
+        // 끝 표시(눈에 안 보이는 줄)가 화면에 들어오면 다음 40곳을 그 앞에 붙인다.
+        var end = el('div', 'smend'), at = lim;
+        sc.appendChild(end);
+        var more = function () {
+          items.slice(at, at + 40).forEach(function (x) { sc.insertBefore(make(x), end); });
+          at += 40;
+          if (at >= items.length) { io.disconnect(); end.remove(); }
+        };
+        var io = new IntersectionObserver(function (es) { if (es.some(function (e2) { return e2.isIntersecting; }) && end.isConnected) more(); }, { root: sc, rootMargin: '0px 0px 300px 0px' });
+        io.observe(end);
+      }
       shown++;
     };
-    var near40 = '지도 가운데에서 가까운 40곳이에요. 동네 이름을 함께 입력하면 더 좁혀져요.';
+    var near40 = true;   // 카페, 주차장 묶음은 전체 수를 제목에 적고 끝까지 이어 보기
     sec('cafe', '카페', byName.map(function (f) { return [f[1], 0]; }).concat(byAddr.map(function (f) { return [f[1], 1]; })), function (x) { return cafeRow(x[0], true, 'search', hlw, !!x[1]); }, near40);
     sec('reg', '지역', regs.map(function (r) { return ['r', r]; }).concat(lg.map(function (i) { return ['l', i]; })), function (x) {
       if (x[0] === 'l') return legalRow(x[1]);
