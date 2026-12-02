@@ -2554,6 +2554,9 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
 .omi.cur svg.i { margin-left: auto; color: #4c3fc4; }
 /* 검색 결과: 탭 없이 묶음 제목과 더 보기, 묶음 사이 회색 띠 */
 .ssec { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 4px 12px 0 16px; }
+/* 이 화면 N곳의 종류 세그먼트(B7): 제목 밑 한 줄, 세 칸 같은 폭 */
+.hseg { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 16px 6px; padding: 3px; border-radius: 11px; }
+.hseg button { height: 34px; border-radius: 8px; font-size: 13px; white-space: nowrap; }
 .ssec b { font-size: 14px; font-weight: 800; color: var(--ink-2); }
 .smend { height: 1px; }
 .ssmore { border: 0; background: none; padding: 0 4px; height: 36px; display: inline-flex; align-items: center; gap: 1px; font-family: inherit; font-size: 13.5px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
@@ -10672,6 +10675,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (P.kind === 'list' || (P.kind === 'search' && !$('q').value.trim())) { closePanel(); return; }
     P.prev = null;
     if (S.seen === 'want') { openPanel('list'); return; }
+    hereKind = 'cafe';
     $('q').value = ''; $('qClear').hidden = true; searchTab = 'cafe'; searchTabUser = true; searchKeep = true; searchGuide = false; syncSearchBox(); openPanel('search');
   });
 
@@ -11155,7 +11159,68 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return r;
   }
   var HSORT = [['near', '가까운 순'], ['outlet', '콘센트 기록 많은 순'], ['size', '넓은 순']];
+  // 이 화면 N곳의 종류(B7, 사용자 2026-12-02 A안): 제목 밑 세그먼트로 카페, 정류장과 역, 주차장 중 하나. 처음은 카페.
+  var hereKind = 'cafe', HKIND = [['cafe', '카페'], ['stop', '정류장과 역'], ['park', '주차장']];
+  function hereSeg() {
+    var seg = el('div', 'sort hseg');
+    HKIND.forEach(function (t) {
+      var b = btn(null, t[1], function () { if (hereKind === t[0]) return; hereKind = t[0]; renderPanel(); });
+      b.setAttribute('aria-pressed', String(hereKind === t[0])); seg.appendChild(b);
+    });
+    return seg;
+  }
+  // 정류장과 역, 주차장: 지도 화면 안의 것을 내 위치(모르면 화면 가운데)에서 가까운 순으로. 정류장과 주차장은 지도에 점이 찍히는 배율(14.8)부터.
+  function renderHereOther() {
+    var bb = map.getBounds(), W = bb.getWest(), E = bb.getEast(), S0 = bb.getSouth(), N0 = bb.getNorth(), ct = map.getCenter();
+    var oy = myLoc ? null : ct.lat, ox = myLoc ? null : ct.lng;
+    var dist = function (la, ln) {   // 정렬용(도 단위 근사)
+      if (myLoc) return Math.pow((ln + 180) / 360 - myLoc.x, 2) + Math.pow(mercY(la) - myLoc.y, 2);
+      return Math.pow(la - oy, 2) + Math.pow((ln - ox) * .8, 2);
+    };
+    var inView = function (la, ln) { return la >= S0 && la <= N0 && ln >= W && ln <= E; };
+    var close = map.getZoom() >= 14.8, keys = busKeys(W, S0, E, N0), canTile = close && keys.length <= 16, items = [], wait = false;
+    if (hereKind === 'stop') {
+      SUBWAY.forEach(function (st) { var la = st[1] / 1e5, ln = st[0] / 1e5; if (inView(la, ln)) items.push({ t: 's', st: st, d: dist(la, ln) }); });
+      if (canTile) {
+        if (keys.some(function (k) { return !busTiles[k]; })) { wait = true; busLoad(keys, function () { if (P.kind === 'search' && !$('q').value.trim() && hereKind === 'stop') renderPanel(); }); }
+        keys.forEach(function (k) { (busTiles[k] || []).forEach(function (st, j) { var la = st[0] / 1e5, ln = st[1] / 1e5; if (inView(la, ln)) items.push({ t: 'b', st: st, k: k, j: j, d: dist(la, ln) }); }); });
+      }
+    } else if (canTile) {
+      if (keys.some(function (k) { return !parkTiles[k]; })) { wait = true; parkLoad(keys, function () { if (P.kind === 'search' && !$('q').value.trim() && hereKind === 'park') renderPanel(); }); }
+      keys.forEach(function (k) { (parkTiles[k] || []).forEach(function (st, j) { var la = st[0] / 1e5, ln = st[1] / 1e5; if (inView(la, ln)) items.push({ t: 'p', st: st, k: k, j: j, d: dist(la, ln) }); }); });
+    }
+    items.sort(function (a, b) { return a.d - b.d; });
+    // 같은 정류장이 서울 자료(SEB)와 경기 자료(GGB)에 두 번 든 것은 이름과 정류장 번호가 같으면 하나만(가까운 쪽)
+    var seenStop = {};
+    items = items.filter(function (x) { if (x.t !== 'b') return true; var key = x.st[2] + '|' + (x.st[5] || x.st[3]); if (seenStop[key]) return false; seenStop[key] = 1; return true; });
+    var h = head('이 화면 ' + (hereKind === 'stop' ? '정류장과 역 ' : '주차장 ') + fmt(items.length) + '곳');
+    h.appendChild(closeBtn()); panel.appendChild(h); panel.appendChild(hereSeg());
+    var sc = el('div', 'scroll'); panel.appendChild(sc);
+    var goClose = function () { $('q').value = ''; $('qClear').hidden = true; closePanel(); };
+    items.slice(0, 60).forEach(function (x) {
+      var st = x.st;
+      if (x.t === 's') { sc.appendChild(subRow(st, goClose)); return; }
+      if (x.t === 'b') {
+        var row = btn('row'), body = el('span', 'body'), pin = el('span', 'pin'); pin.style.setProperty('--c', 'var(--surface-2)'); pin.style.setProperty('--t', 'var(--ink-2)'); pin.appendChild(icon('bus'));
+        row.appendChild(pin); body.appendChild(el('span', 'name', st[2]));
+        body.appendChild(parkMeta([st[5] ? '정류장 번호 ' + st[5] : '', parkDistText(st[0], st[1])])); row.appendChild(body);
+        row.addEventListener('click', function () { busGo([st[2], '', [x.k, x.j, st[5]]]); });
+        sc.appendChild(row); return;
+      }
+      sc.appendChild(parkSearchRow([st[2], '', st[3], x.k, x.j, st[0], st[1], st[4]]));
+    });
+    if (items.length > 60) sc.appendChild(el('p', 'note', '60곳까지 보여요. 지도를 확대하면 더 좁혀져요.'));
+    // 멀리서 볼 때: 정류장과 주차장은 지도에 점이 찍히는 배율부터 목록에도 나온다
+    if (!canTile) {
+      var e2 = el('div', 'empty');
+      e2.appendChild(el('b', null, (hereKind === 'stop' ? '버스 정류장' : '주차장') + '은 지도를 더 확대하면 보여요'));
+      sc.appendChild(e2);
+    } else if (!items.length) {
+      var e3 = el('div', 'empty'); e3.appendChild(el('b', null, wait ? '불러오는 중이에요' : '이 화면에는 ' + (hereKind === 'stop' ? '정류장과 역이' : '주차장이') + ' 없어요')); sc.appendChild(e3);
+    }
+  }
   function renderHere() {
+    if (hereKind !== 'cafe') { renderHereOther(); return; }
     var cafes = [], k;
     for (k = 0; k < vc; k++) cafes.push(viewIdx[k]);
     var sortNow = HSORT.some(function (o) { return o[0] === S.hsort; }) ? S.hsort : 'near', ct = map.getCenter();
@@ -11186,7 +11251,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       h.appendChild(sb);
     }
     h.appendChild(closeBtn());
-    panel.appendChild(h);
+    panel.appendChild(h); panel.appendChild(hereSeg());
     var sc = el('div', 'scroll'); panel.appendChild(sc);
     // 사진은 목록 판을 기준으로 아래 열 줄쯤(1000px)까지 미리 찾는다. 화면 기준으로 보면 판 안에 가려진 줄은 스크롤해야 보이는 줄이라 그제야 불러왔다(사용자 2026-11-28).
     if (thumbIO) thumbIO.disconnect();
