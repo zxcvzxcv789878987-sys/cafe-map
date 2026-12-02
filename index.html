@@ -759,6 +759,8 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 .pltag .ic { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; display: grid; place-items: center; }
 .pltag .ic svg.i { width: 16px; height: 16px; color: #14171c; }
 .pltag b { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plpin.mini .pltag { padding: 4px; }
+.plpin.mini .pltag b { display: none; }
 .pldot { width: 9px; height: 9px; margin-top: 8px; border-radius: 50%; background: #14171c; border: 2px solid #fff; box-sizing: content-box; }
 .nearpin b { background: #14171c; color: #fff; font-size: 12.5px; font-weight: 700; padding: 4px 8px; border-radius: 8px; white-space: nowrap; max-width: 56vw; overflow: hidden; text-overflow: ellipsis; }
 .oln .sdot { width: 8px; height: 8px; margin-left: 5px; vertical-align: 1px; }
@@ -7638,8 +7640,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     drawMs.push([Math.round((performance.now() - t0) * 10) / 10, Math.round(thinMsA * 10) / 10, Math.round(thinMsB * 10) / 10, Math.round((dbgT0 - t0) * 10) / 10, Math.round((dbgT1 - dbgT0) * 10) / 10, Math.round((dbgT2 - dbgT1) * 10) / 10, Math.round((dbgT3 - dbgT2) * 10) / 10]);
     if (drawMs.length > 200) drawMs.shift();
   }
+  var pinBox = null;
   function draw0() {
     spriteStart(); spriteMore = false;
+    pinBox = placeSync();
     var box = map.getContainer(), dpr = window.devicePixelRatio || 1, W = box.clientWidth, H = box.clientHeight;
     if (dpr !== DPR) { DPR = dpr; dropSprites(); }
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
@@ -7792,7 +7796,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           ctx.font = '600 12px ' + FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3.5; ctx.lineJoin = 'round'; ctx.strokeStyle = C.surface; ctx.fillStyle = C.ink;
           for (k = 0; k < labels.length; k++) {
             var tl = labels[k], ts = thinSpot[tl[0]]; if (ts < 0) continue;
-            var ttx = tl[4] > 1 ? clip(D.name[tl[0]], 12) + ' 외 ' + (tl[4] - 1) : clip(D.name[tl[0]], 16), tp = labelSpot(ts, tl[1], tl[2], tl[3], thinW(tl[0], tl[4]));
+            var ttx = tl[4] > 1 ? clip(D.name[tl[0]], 12) + ' 외 ' + (tl[4] - 1) : clip(D.name[tl[0]], 16), ttw = thinW(tl[0], tl[4]), tp = labelSpot(ts, tl[1], tl[2], tl[3], ttw);
+            if (pinBox && tp[0] < pinBox[0] + pinBox[2] && tp[0] + ttw > pinBox[0] && tp[1] - 8 < pinBox[1] + pinBox[3] && tp[1] + 8 > pinBox[1]) continue;   // 장소 핀에 가리는 이름은 쓰지 않는다(A35)
             ctx.globalAlpha = tl[5] === undefined ? 1 : tl[5];   // 원이 자라는 동안 이름도 서서히 나온다
             ctx.strokeText(ttx, tp[0], tp[1] + .5); ctx.fillText(ttx, tp[0], tp[1] + .5);
           }
@@ -7811,6 +7816,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (full) {
           lastLayout = now; layoutGen++;
           for (k = 0; k < labels.length; k++) { var dq = labels[k]; boxes.push([dq[1] - dq[3], dq[2] - dq[3], dq[3] * 2, dq[3] * 2]); }
+          if (pinBox) boxes.push(pinBox);   // 장소 핀 자리(A35)
           if (!all) { labels.sort(function (p, q) { return D.area[q[0]] - D.area[p[0]] || p[0] - q[0]; }); var cap = Math.round(24 + Math.max(0, z - LABEL_SOME) * 70); if (inDong || S.seen === 'want') cap = 400; if (labels.length > cap) labels.length = cap; }
         }
         var nSpots = all ? 24 : 4, padX = all ? 2 : 10, padY = all ? 1 : 5;   // 덜 확대했을 때는 이름 사이를 더 띄운다.
@@ -7825,12 +7831,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
               for (j = 0; j < boxes.length; j++) { var bq = boxes[j]; if (lx < bq[0] + bq[2] + padX && lx + tw + padX > bq[0] && ly < bq[1] + bq[3] + padY && ly + 16 + padY > bq[1]) { free = false; break; } }
               if (free) { pick = cand2; labSpot[ci] = sp; }
             }
-            if (!pick && all) { pick = labelSpot(0, lb[1], lb[2], lb[3], tw); labSpot[ci] = 0; }
+            if (!pick && all) { pick = labelSpot(0, lb[1], lb[2], lb[3], tw); labSpot[ci] = 0; if (pinBox && pick[0] < pinBox[0] + pinBox[2] && pick[0] + tw > pinBox[0] && pick[1] - 8 < pinBox[1] + pinBox[3] && pick[1] + 8 > pinBox[1]) { labSpot[ci] = -2; labGen[ci] = layoutGen; continue; } }
             if (!pick) { labSpot[ci] = -1; continue; }
             labGen[ci] = layoutGen;
             boxes.push([pick[0], pick[1] - 8, tw, 16]);
           } else {
             // 지난번 자리 찾기에서 이름을 놓은 카페만 그 자리에 다시 그린다. 이름을 전부 쓰는 배율에서는 새로 들어온 카페도 오른쪽에 쓴다.
+            if (labSpot[ci] === -2 && labGen[ci] === layoutGen) continue;   // 장소 핀에 가려 쓰지 않기로 한 이름
             if (labGen[ci] !== layoutGen || labSpot[ci] < 0) { if (!all) continue; pick = labelSpot(0, lb[1], lb[2], lb[3], tw); }
             else pick = labelSpot(labSpot[ci], lb[1], lb[2], lb[3], tw);
           }
@@ -9745,6 +9752,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var was = P.kind;
     P.kind = null; P.prev = null;
     sel = -1;
+    if (place) placeClear();   // 근처 카페 찾기(A35)는 판을 닫으면 끝난다(사용자 2026-12-03)
     if (wantReload) { panel.hidden = true; softReload(); return; }
     document.body.classList.remove('sheet-open');
     if (was === 'detail' || was === 'route') requestDraw();
@@ -12400,6 +12408,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // 장소를 고르면: 검색창에 그 이름, 지도는 그 장소로 날아가 검은 핀 이름표, 아래는 이 화면 N곳을 그 장소에서 가까운 순으로 반만.
   function placePick(x) {
+    closePanel();
     place = { name: x.name, lat: x.lat, lng: x.lng };
     $('q').value = x.name; $('qClear').hidden = false; $('q').blur();
     if (placeMk) placeMk.remove();
@@ -12407,15 +12416,33 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var pin = document.createElement('span'), tag = el('span', 'pltag'), pic = el('span', 'ic');
     pin.className = 'plpin'; pic.appendChild(icon('pin')); tag.appendChild(pic); tag.appendChild(el('b', null, x.name)); pin.appendChild(tag); pin.appendChild(el('span', 'pldot'));
     placeMk = new maplibregl.Marker({ element: pin, anchor: 'bottom', offset: [0, 7] }).setLngLat([x.lng, x.lat]).addTo(map);
-    closePanel(); setFollow(false);
+    placeMk.w = pin.offsetWidth; placeMk.h = pin.offsetHeight;
+    setFollow(false);
     var ll = [x.lng, x.lat], z = Math.max(map.getZoom(), 16), dur = flyMsTo(ll, z), H = map.getContainer().clientHeight;
     liveHoldOn(dur + 1000);
     map.flyTo({ center: ll, zoom: z, offset: mobile.matches ? [0, -H * .2] : [180, 0], duration: dur, curve: 1.2, essential: true });
-    setTimeout(function () { if (!placeOn()) return; hereKind = 'cafe'; searchKeep = true; searchGuide = false; openPanel('search'); }, dur + 80);
+    // 날아가기가 끝나면 그 자리의 카페로 판을 연다(폰이 느려 날아가기가 늦게 끝나도 전국 개수가 나오지 않게 도착을 기다린다)
+    var opened = false, openNear = function () { if (opened) return; opened = true; if (!placeOn()) return; hereKind = 'cafe'; searchKeep = true; searchGuide = false; openPanel('search'); };
+    map.once('moveend', openNear); setTimeout(openNear, dur + 3000);
   }
   function placeClear() {
+    if (place && $('q').value === place.name) { $('q').value = ''; $('qClear').hidden = true; }
     place = null;
     if (placeMk) { placeMk.remove(); placeMk = null; }
+  }
+  // 그릴 때마다: 검색창 글자가 그 장소 이름이 아니면 핀을 치운다. 카페를 골라 카드가 떠 있으면 핀은 이름 없이 동그라미만(카드의 이름표와 겹치지 않게).
+  //  돌려주는 것: 지도 카페 이름이 피해 갈 핀 자리 [왼쪽, 위, 너비, 높이] 또는 null
+  function placeSync() {
+    if (!place) return null;
+    if ($('q').value !== place.name) { placeClear(); return null; }
+    var el0 = placeMk.getElement(), mini = sel >= 0;
+    if (el0.classList.contains('mini') !== mini) {
+      el0.classList.toggle('mini', mini); placeMk.w = el0.offsetWidth; placeMk.h = el0.offsetHeight;
+      // 동그라미만일 때는 카페 점 그림 아래에 깐다(고른 카페 아이콘을 가리지 않게). 이름표일 때는 다시 위로.
+      if (canvas.parentNode === el0.parentNode) { if (mini) el0.parentNode.insertBefore(el0, canvas); else el0.parentNode.appendChild(el0); }
+    }
+    var pt = map.project([place.lng, place.lat]);
+    return [pt.x - placeMk.w / 2, pt.y + 7 - placeMk.h, placeMk.w, placeMk.h];
   }
   function renderSearch() {
     if (placeOn() && document.activeElement !== $('q')) { renderHere(); return; }   // 장소를 고른 뒤: 그 장소 근처 카페
@@ -15402,6 +15429,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     routeHold = false;                 // 잡아 둔 길이 있으면 카드를 닫을 때 길 판으로 돌아가지 않게
     if (routeBar) routeClear();
     resetAll();
+    placeClear();
     $('q').value = ''; $('qClear').hidden = true;
     if (P.kind) closePanel();
     if (routeOn) clearRoute();
