@@ -3,7 +3,8 @@
 # 까닭: regions.js의 구 경계는 행정안전부 행정동 경계를 합친 뒤 선을 70m까지 곧게 편 것이라, 시군구 경계 근처에서
 #  옆 동네의 법정동과 겹쳤다(수원 영통구 경계가 용인 기흥구 영덕동의 흥덕1로 카페까지 넘어옴, 사용자 사진).
 #  동 경계와 같은 자료(국토교통부 법정동)로 구 경계를 만들면 두 선이 같은 길을 따라가 겹치지 않는다.
-# 시도 경계는 그대로 둔다(전국을 볼 때만 쓰여 굵게 펴도 티가 나지 않는다).
+# 시도 경계도 같은 법정동 경계를 합쳐 만든다(2026-12-02). 예전 통계청 시도 경계는 굵게 편 탓에 김제, 남해안 등에
+#  어느 시도에도 들지 않는 틈이 있었다(공식 주소 찾기와 대조해 찾음).
 #
 # 사용법: python -X utf8 build_sgg_from_legal.py   (카페지도 폴더의 legal.js, legal/, regions.js를 읽고 regions.js를 고친다)
 #  build_shapes.py로 regions.js를 새로 만들었으면 이 스크립트를 이어서 돌린다.
@@ -77,7 +78,7 @@ def main():
     G = load_js(os.path.join(ROOT, 'legal.js'), 'window.LEGAL=')
     R = load_js(os.path.join(ROOT, 'regions.js'), 'window.REGION_SHAPES=')
     groups, codes = G['g'], G['gc']
-    by_sgg, by_city, miss = {}, collections.defaultdict(list), []
+    by_sgg, by_city, by_sido, miss = {}, collections.defaultdict(list), collections.defaultdict(list), []
     for gi, name in enumerate(groups):
         code = codes[gi]
         f = os.path.join(ROOT, 'legal', str(code) + '.json')
@@ -93,6 +94,7 @@ def main():
         g = unary_union(geoms)
         by_sgg[name] = g
         t = name.split(' ')
+        by_sido[t[0]].append(g)
         if len(t) >= 3:
             by_city[t[0] + ' ' + t[1]].append(g)
     stat = collections.Counter()
@@ -105,6 +107,11 @@ def main():
         e = encode(unary_union(gs))
         if e:
             stat['시 바꿈' if name in R else '시 새로'] += 1
+            R[name] = e
+    for name, gs in by_sido.items():
+        e = encode(unary_union(gs))
+        if e:
+            stat['시도 바꿈' if name in R else '시도 새로'] += 1
             R[name] = e
     out = os.path.join(ROOT, 'regions.js')
     body = 'window.REGION_SHAPES=' + json.dumps(R, ensure_ascii=False, separators=(',', ':')) + ';'

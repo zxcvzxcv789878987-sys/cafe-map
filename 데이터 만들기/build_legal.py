@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '작
 import shapefile
 from shapely.geometry import shape, Polygon
 
-TOL_M = 12        # 경계선 단순화 허용 오차(m). 동 단위로 보기에 충분하고 파일이 작다.
+TOL_M = 3         # 경계선 단순화 허용 오차(m). 12m였는데 경계 바로 옆 점이 이웃 동에 드는 일이 있어(공식 주소 찾기와 대조, 2026-12-03) 3m로 줄임. 시군구 파일이 1.7배쯤 커진다.
 MIN_M2 = 2000     # 이보다 작은 섬과 구멍은 버린다(m²)
 
 A, F = 6378137.0, 1 / 298.257222101
@@ -56,11 +56,21 @@ SIDO_CODE = {'11': '서울', '26': '부산', '27': '대구', '28': '인천', '29
              '45': '전북', '52': '전북', '47': '경북', '48': '경남', '50': '제주'}
 
 
-# 원자료에 두 번 든 법정동 가운데 뺄 쪽(법정동 코드 8자리).
-#  41597101 화성시 동탄구 능동: 2026-11-09 자료에 병점구 능동(41595103)과 똑같은 경계로 한 번 더 들어 있다(화성시가 구로 나뉠 때 남은 것으로 보임).
-#  브이월드 주소 찾기(getAddress)와 도로명주소는 능동을 병점구로 적는다(2026-12-02 확인). 그래서 동탄구 쪽을 뺀다.
-#  새 자료에서 이 코드가 없어지면 저절로 아무 일도 하지 않는다.
-DROP_EMD = {'41597101'}
+# 원자료에서 뺄 법정동(법정동 코드 8자리). 지금은 없다.
+#  2026-12-02에 동탄구 능동(41597101)을 병점구 능동(41595103)과 같은 모양이라 뺐는데, 실제로는 능동이 두 구로 나뉘어 있었다
+#  (주소 찾기로 확인, 2026-12-03). 그래서 빼지 않고 split_emd.json으로 두 동의 경계를 바르게 바꿔 끼운다(split_emd.py 참고).
+DROP_EMD = set()
+# 경계를 바꿔 끼울 법정동: {코드: 경위도 GeoJSON 도형}. split_emd.py가 만든다.
+_SPLIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'split_emd.json')
+FIX_GEOM = json.load(open(_SPLIT, encoding='utf-8')) if os.path.exists(_SPLIT) else {}
+# zip의 이름 오타를 공식 이름으로(브이월드 API 이름과 주소 찾기가 이 이름이다, 2026-12-03 대조).
+NAME_FIX = {'43111102': '북문로1가', '43111104': '북문로3가', '43111105': '남문로1가', '43111106': '남문로2가', '48125145': '장군동5가',
+            '4729025332': '평사리(平沙)', '4729025331': '평사리(坪沙)', '4886032024': '일물리'}
+
+
+def bad_ri(tag, code):
+    """리 칸에 잘못 끼어든 면이나 동(리 코드 끝 두 자리가 00). zip에 11개 있고 API에는 없다."""
+    return tag == 'LIO' and code.endswith('00')
 
 
 def layer(z, tmp, tag):
@@ -118,11 +128,19 @@ class Source:
             for l in open(os.path.join(self.src, tag + '.jsonl'), encoding='utf-8'):
                 if l.strip():
                     a = json.loads(l)
-                    yield a['A1'], a['A2'], shapely.transform(shape(a['g']), to_tm_np)
+                    if bad_ri(tag, a['A1']):
+                        continue
+                    yield a['A1'], NAME_FIX.get(a['A1'], a['A2']), shapely.transform(shape(FIX_GEOM.get(a['A1'], a['g'])), to_tm_np)
             return
         for sr in layer(self.z, self.tmp, tag).iterShapeRecords():
             a = sr.record.as_dict()
-            yield a['A1'], a['A2'], shape(sr.shape.__geo_interface__)
+            if bad_ri(tag, a['A1']):
+                continue
+            name = NAME_FIX.get(a['A1'], a['A2'])
+            if a['A1'] in FIX_GEOM:
+                yield a['A1'], name, shapely.transform(shape(FIX_GEOM[a['A1']]), to_tm_np)
+            else:
+                yield a['A1'], name, shape(sr.shape.__geo_interface__)
 
 
 def main(src, out):

@@ -156,6 +156,7 @@ if api.startswith('법정구역 API 바뀜'):
     say('   법정동 경계가 바뀌어 다시 만든다')
     run('build_legal.py', os.path.join(legal_dir, api.split()[-1]), os.path.join(ROOT, 'legal.js'))
     run('build_sgg_from_legal.py')
+    run('build_bounds_lines.py')     # 일반 지도의 시도, 시군구 점선(bounds.json)
     legal_changed = True
 # 카페마다 법정동 붙이기(새 동네가 법정동으로 센다). legal.js를 만든 것과 같은 자료로 한다.
 _s = open(os.path.join(ROOT, 'legal.js'), encoding='utf-8').read()
@@ -202,7 +203,7 @@ else:
     say('6. 깃허브에 올리기')
     def git(*a):
         return subprocess.run(['git'] + list(a), cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace')
-    git('add', 'cafes.js', 'info', 'landmarks.js', 'park', 'parkidx', 'legal.js', 'legal', 'regions.js')
+    git('add', 'cafes.js', 'info', 'landmarks.js', 'park', 'parkidx', 'legal.js', 'legal', 'regions.js', 'bounds.json')
     if git('diff', '--cached', '--quiet').returncode == 0:
         say('   바뀐 것이 없다.')
     else:
