@@ -12212,7 +12212,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var q = '?f=' + from[0].toFixed(5) + ',' + from[1].toFixed(5) + '&t=' + to[0].toFixed(5) + ',' + to[1].toFixed(5);
     return fetch(BUS_API.replace(/\/bus$/, '/drive') + q)
       .then(function (r) { if (!r.ok) throw new Error('drive'); return r.json(); })
-      .then(function (j) { if (!j.coords || j.coords.length < 2) throw new Error('drive'); return { coords: j.coords, dist: j.dist, sec: j.sec, src: j.src || 'tmap', taxi: j.taxi || 0 }; })   // 서버: 카카오 먼저, 그다음 티맵
+      .then(function (j) { if (!j.coords || j.coords.length < 2) throw new Error('drive'); return { coords: j.coords, dist: j.dist, sec: j.sec, src: j.src || 'tmap', taxi: j.taxi || 0, toll: j.toll || 0 }; })   // 서버: 카카오 먼저, 그다음 티맵
       .catch(function () {
         if (!ROUTE.geoapify) throw new Error('drive');
         return fetch('https://api.geoapify.com/v1/routing?waypoints=' + from[1] + ',' + from[0] + '|' + to[1] + ',' + to[0] + '&mode=drive&apiKey=' + encodeURIComponent(ROUTE.geoapify))
@@ -12313,7 +12313,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       }
       mePin(dest);
       var rt = d.rt;
-      routeInfo = { i: -1, dist: Math.round(rt.dist), min: car ? Math.max(1, Math.round((rt.sec || 0) / 60)) : walkMin(rt.dist), src: rt.src,
+      routeInfo = { i: -1, dist: Math.round(rt.dist), min: car ? Math.max(1, Math.round((rt.sec || 0) / 60)) : walkMin(rt.dist), src: rt.src, toll: car ? rt.toll || 0 : 0,
         to: { name: dest.name, kind: dest.kind, fromMe: true, carOnly: car, mode: car ? 'car' : 'walk', dest: dest, back: dest.back, fee: dest.fee, open: dest.open } };
       var x0 = 180, y0 = 90, x1 = -180, y1 = -90;
       d.c.forEach(function (q) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
@@ -12413,7 +12413,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         });
         var rides = (info.busTransitCount || 0) + (info.subwayTransitCount || 0);
         return { t: (info.totalTime || 0) * 60, d: info.totalDistance || 0, x: Math.max(0, rides - 1), f: info.payment || null, k: pa.pathType === 1 ? 'SUBWAY' : pa.pathType === 2 ? 'BUS' : 'BUS_AND_SUBWAY', s: segs };
-      }).sort(function (a, b) { return a.t - b.t; }).slice(0, 8);
+      }).sort(function (a, b) { return (a.t + a.x * 600) - (b.t + b.x * 600) || a.t - b.t; }).slice(0, 8);   // 추천 순(2026-12-03 B17): 갈아타기 1번에 10분을 더해 줄 세운다(서버 trRank와 같음)
       return { r: routes, st: 'OK', src: 'odsay' };
     });
   }
@@ -12612,7 +12612,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       }
     }
     if (r.to && r.to.carOnly) {
-      var co = el('div', 'rtbig car'); co.appendChild(el('span', 'rtkind', '차')); co.appendChild(el('b', null, r.min + '분')); co.appendChild(el('small', null, km(r.dist)));
+      var co = el('div', 'rtbig car'); co.appendChild(el('span', 'rtkind', '차')); co.appendChild(el('b', null, r.min + '분')); co.appendChild(el('small', null, km(r.dist))); if (r.toll) co.appendChild(el('small', null, '통행료 약 ' + fmt(r.toll) + '원'));   // 통행료(2026-12-03 B17): 카카오맵처럼, 0원이면 안 적는다
       sc.appendChild(co);
       if (r.to.kind === 'p' && r.to.open) {
         var fe0 = btn('rtfee', null, r.to.open); fe0.appendChild(el('span', null, r.to.fee ? '주차 요금' : '주차장')); fe0.appendChild(el('b', null, r.to.fee || r.to.name));
@@ -13421,7 +13421,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (map.getLayer('walk')) map.setPaintProperty('walk', 'line-color', '#2f6fdf');
         if (map.getLayer('walk-start')) map.setPaintProperty('walk-start', 'circle-stroke-color', '#2f6fdf');
         meMarker(d.me);
-        routeInfo = { i: i, dist: Math.round(d.rt.dist), min: Math.max(1, Math.round((d.rt.sec || 0) / 60)), src: d.rt.src, cafeMode: 'cafe', lots: lots, to: { kind: 'car', name: D.name[i], carOnly: true } };
+        routeInfo = { i: i, dist: Math.round(d.rt.dist), min: Math.max(1, Math.round((d.rt.sec || 0) / 60)), src: d.rt.src, toll: d.rt.toll || 0, cafeMode: 'cafe', lots: lots, to: { kind: 'car', name: D.name[i], carOnly: true } };
         var x0 = 180, y0 = 90, x1 = -180, y1 = -90;
         d.c.forEach(function (q) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
         setFollow(false);
