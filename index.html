@@ -1315,6 +1315,10 @@ button.xlink .xbadge.rank, .xbox.rank { --pri: #6a5ae0; --pri2: #8b7bf2; }
 .xbox.person .pstop { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .xbox.person .pstop h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xbox.person .pslog { max-height: 34vh; overflow-y: auto; padding-right: 8px; }
+/* 창이 화면보다 길면 원두 기록 목록만 줄어든다(다른 칸이 눌려 글자가 잘리지 않게, A22에서 원두 세 칸이 더해짐) */
+.xbox.person > * { flex-shrink: 0; }
+.xbox.person > .pslog { flex-shrink: 1; min-height: 90px; }
+.xbox.person .xlnums { margin-top: 0; }
 .xbox.person .pslog .rt b { font-size: 13px; color: var(--pri, #6a5ae0); }
 .xbox.person .pslog .rt b.minus { color: var(--ink-3); }
 .xbox.vote .xli.tap { cursor: pointer; }
@@ -3542,6 +3546,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       return fetch(SHARE.db + '/v2/rank/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     }).then(function (r) {
       if (r.ok && sent) { delete XP.nickP; if (xpKey()) save(xpKey(), XP); }
+      // 쓴 원두(A22, 사용자 2026-12-02: 랭킹에 사용한 원두, 남은 원두, 총 원두): 따로 올려서 서버 규칙이 아직 옛것이어도 위의 것은 막히지 않게 한다.
+      if (r.ok) return token().then(function (t) { return fetch(SHARE.db + '/v2/rank/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ s: XP.sp || 0 }) }); });
     }).catch(function () { /* 그냥 넘어간다 */ });
   }
   // XP 기록이 생기기 전에 모은 XP를 저장된 방문과 투표로 다시 만든다. 날짜는 알 수 없어서 0으로 둔다("예전 기록").
@@ -8967,7 +8973,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     box.appendChild(top);
     var lv = el('div', 'pslv'), plv = Math.floor(x.x / 1000), ptr = tierOf(plv), psl = el('div', 'psl');
     psl.appendChild(fxIcon(tierPic(ptr))); psl.appendChild(el('b', null, 'Lv.' + plv)); psl.appendChild(el('em', 'tnm', TIERS[ptr][1]));
-    lv.appendChild(psl); lv.appendChild(bean(el('span', null, '총 ' + fmt(x.x) + ' 원두'))); box.appendChild(lv);
+    lv.appendChild(psl);
+    if (typeof x.s === 'number') {
+      box.appendChild(lv); box.appendChild(beanNums(x.x, x.s));
+    } else { lv.appendChild(bean(el('span', null, '총 ' + fmt(x.x) + ' 원두'))); box.appendChild(lv); }
     // 메뉴의 레벨 밑 칸과 같은 모양: 왼쪽 콘센트 기록한 카페, 오른쪽에 "N곳 중"과 새 동네, 새로 연 카페, 오랜만의 기록. 누를 수는 없다.
     var st = el('div', 'xstat x4b ro'), vb = btn('g vote', null, null), vn = el('b', null, String(x.v || 0));
     vn.appendChild(el('small', null, '곳')); vb.appendChild(vn); vb.appendChild(el('span', null, '콘센트 기록한 카페')); vb.tabIndex = -1; st.appendChild(vb);
@@ -9148,9 +9157,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!SHARE.db) { fail(); return; }
     fetch(SHARE.db + '/v2/rank.json?orderBy=%22x%22&limitToLast=50').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (all) {
       var list = [], u, v;
-      for (u in all || {}) { v = all[u]; if (v && typeof v.x === 'number') list.push({ u: u, n: v.n, x: v.x, t: v.t || 0, v: v.v || 0, d: v.d || 0, o: v.o || 0, r: v.r || 0 }); }
+      for (u in all || {}) { v = all[u]; if (v && typeof v.x === 'number') list.push({ u: u, n: v.n, x: v.x, s: typeof v.s === 'number' ? v.s : null, t: v.t || 0, v: v.v || 0, d: v.d || 0, o: v.o || 0, r: v.r || 0 }); }
       // 내 줄은 이 기기의 XP와 닉네임이 더 새것일 수 있어 그것으로 보여 준다.
-      list.forEach(function (x) { if (x.u === me) { x.x = XP.xp; x.n = XP.nick || x.n; x.v = xpCount(XP.vote); x.d = xpCount(XP.dong); x.o = xpLogCount('새로 연 카페'); x.r = xpLogCount('오랜만의 기록'); } });
+      list.forEach(function (x) { if (x.u === me) { x.x = XP.xp; x.s = XP.sp || 0; x.n = XP.nick || x.n; x.v = xpCount(XP.vote); x.d = xpCount(XP.dong); x.o = xpLogCount('새로 연 카페'); x.r = xpLogCount('오랜만의 기록'); } });
       list.sort(function (a, b) { return b.x - a.x || a.t - b.t; });
       ll.textContent = '';
       if (!list.length) { ll.appendChild(el('p', 'xnone', '아직 없어요')); return; }
@@ -9162,9 +9171,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       fetch(SHARE.db + '/v2/rank.json?orderBy=%22x%22&startAt=' + (XP.xp + 1)).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (above) {
         var c = 0, k; for (k in above || {}) if (k !== me) c++;
         ll.appendChild(el('div', 'rkgap', '⋯'));
-        ll.appendChild(line(c + 1, { u: me, n: XP.nick, x: XP.xp, v: xpCount(XP.vote), d: xpCount(XP.dong), o: xpLogCount('새로 연 카페'), r: xpLogCount('오랜만의 기록') }));
+        ll.appendChild(line(c + 1, { u: me, n: XP.nick, x: XP.xp, s: XP.sp || 0, v: xpCount(XP.vote), d: xpCount(XP.dong), o: xpLogCount('새로 연 카페'), r: xpLogCount('오랜만의 기록') }));
       }).catch(function () { /* 내 등수만 못 붙인다 */ });
     }).catch(fail);
+  }
+  // 원두 세 칸: 총 원두(레벨과 랭킹은 이것으로 센다), 사용한 원두(이스터 에그를 열 때), 남은 원두. 원두 기록 창과 랭킹의 사람 창이 같이 쓴다.
+  function beanNums(total, spent) {
+    var nums = el('div', 'xlnums');
+    [['총 원두', total], ['사용한 원두', spent], ['남은 원두', Math.max(0, total - spent)]].forEach(function (q) {
+      var cc = el('div'); cc.appendChild(el('small', null, q[0])); cc.appendChild(bean(el('b', null, fmt(q[1])))); nums.appendChild(cc);
+    });
+    return nums;
   }
   // XP 기록 창: 최근 것부터, 무엇으로 몇 XP를 받았는지와 카페, 날짜.
   function openXpLog() {
@@ -9179,11 +9196,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     xls.appendChild(el('b', null, 'Lv.' + slv)); xls.appendChild(el('em', 'tnm', TIERS[tierOf(slv)][1])); sum.appendChild(xls);
     box.appendChild(sum);
     // 모은 원두, 쓴 원두(이스터 에그를 열 때), 가진 원두(사용자 2026-11-26). 레벨은 모은 원두로 센다.
-    var nums = el('div', 'xlnums');
-    [['모은 원두', XP.xp], ['쓴 원두', XP.sp || 0], ['가진 원두', Math.max(0, XP.xp - (XP.sp || 0))]].forEach(function (q) {
-      var cc = el('div'); cc.appendChild(el('small', null, q[0])); cc.appendChild(bean(el('b', null, fmt(q[1]) + ' 원두'))); nums.appendChild(cc);
-    });
-    box.appendChild(nums);
+    box.appendChild(beanNums(XP.xp, XP.sp || 0));
     var list = el('div', 'xll');
     var when = function (t) {
       if (!t) return '예전 기록';
