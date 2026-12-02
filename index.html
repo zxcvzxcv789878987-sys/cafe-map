@@ -1211,6 +1211,10 @@ button.xlink.xrow b { margin-right: 6px; }
 .xbox .dxfoot .btn { margin-top: 0; width: 100%; }
 .dxbar { position: sticky; top: -20px; z-index: 1; display: flex; flex-direction: column; gap: 6px; margin: 2px -2px 0; padding: 6px 2px 4px; background: var(--surface); }
 .dxbar .dxq { margin: 0; }
+.dxrow { display: flex; gap: 6px; align-items: stretch; }
+.dxrow .dxq { flex: 1; min-width: 0; }
+.dxview { display: grid; grid-template-columns: repeat(3, auto); padding: 3px; border-radius: 11px; }
+.dxview button { height: 100%; min-height: 32px; padding: 0 9px; border-radius: 8px; font-size: 12.5px; white-space: nowrap; }
 .dxtabs { display: grid; grid-template-columns: repeat(4, 1fr); padding: 3px; border-radius: 11px; }
 .dxtabs.dim { opacity: .45; }
 .dxg .xnone { grid-column: 1 / -1; text-align: center; }
@@ -5500,6 +5504,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var DEX_PAL = [['#F0525A', '#fff'], ['#F7862B', '#fff'], ['#F5B800', '#5A4100'], ['#2FAE6B', '#fff'], ['#12B5A5', '#fff'], ['#2D9CDB', '#fff'], ['#3B6FE0', '#fff'], ['#7C5CE8', '#fff'], ['#B95BD6', '#fff'], ['#EC5C93', '#fff'], ['#9A6A4F', '#fff'], ['#2F4B8C', '#fff']];
   var DEX_FIX = { '스타벅스': 3, '이디야': 11, '메가MGC커피': 2, '빽다방': 2, '컴포즈커피': 2, '커피빈': 7, '할리스': 0, '투썸플레이스': 0, '블루보틀': 5, '파스쿠찌': 0 };
   var DEX_GRP = { P: '프랜차이즈', L: '저가커피', D: '디저트' }, dexTab = 'all', dexQ = '';
+  // 획득 보기(A21, 사용자 2026-12-02): all 전체, got 모은 것만, not 아직인 것만. 찾기 칸 오른쪽의 세그먼트로 고른다.
+  var dexView = 'all';
   var brandIx = {};
   D.brands.forEach(function (b, j) { brandIx[b[0]] = j; });
   function dexColor(j) {
@@ -5718,7 +5724,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var bar = el('div', 'dxbar'), sq = el('label', 'search inset dxq'), inp = el('input');
       sq.appendChild(icon('search'));
       inp.type = 'search'; inp.placeholder = '브랜드 이​름'; inp.value = dexQ; inp.autocomplete = 'off'; inp.setAttribute('aria-label', '브랜드 이​름 찾기');
-      sq.appendChild(inp); bar.appendChild(sq);
+      sq.appendChild(inp);
+      // 찾기 칸과 같은 줄에 전체, 획득, 미획득(줄을 하나 더 쓰지 않게)
+      var row1 = el('div', 'dxrow'), vw = el('div', 'sort dxview');
+      [['all', '전체'], ['got', '획득'], ['not', '미획득']].forEach(function (t) {
+        var b = btn(null, t[1], function () { if (dexView === t[0]) return; dexView = t[0]; vw.querySelectorAll('button').forEach(function (x, k) { x.setAttribute('aria-pressed', String(['all', 'got', 'not'][k] === dexView)); }); fill(); });
+        b.setAttribute('aria-pressed', String(dexView === t[0])); vw.appendChild(b);
+      });
+      row1.appendChild(sq); row1.appendChild(vw); bar.appendChild(row1);
       var tabs = el('div', 'sort dxtabs');
       [['all', '전체'], ['P', '프랜차이즈'], ['L', '저가커피'], ['D', '디저트']].forEach(function (t) {
         var b = btn(null, t[1], function () { dexTab = t[0]; dexQ = ''; grid(); });
@@ -5727,15 +5740,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       bar.appendChild(tabs); box.appendChild(bar);
       var g = el('div', 'dxg'); box.appendChild(g);
       function fill() {
-        var q = dexQ.replace(/\s/g, '').toLowerCase(), got = 0, all = 0;
+        var q = dexQ.replace(/\s/g, '').toLowerCase(), got = 0, all = 0, shown = 0;
         g.textContent = '';
         tabs.classList.toggle('dim', !!q);
         dexOrder().forEach(function (j) {
           var b = D.brands[j];
           if (q) { if (b[0].replace(/\s/g, '').toLowerCase().indexOf(q) < 0) return; }
           else if (dexTab !== 'all' && b[1] !== dexTab) return;
-          var on = has(j), c = btn('dxc' + (on ? '' : ' off'), null, function () { detail(j, grid); });
+          var on = has(j);
           all++; if (on) got++;
+          if ((dexView === 'got' && !on) || (dexView === 'not' && on)) return;   // 위 숫자(모은 수 / 전체)는 보기와 상관없이 센다
+          shown++;
+          var c = btn('dxc' + (on ? '' : ' off'), null, function () { detail(j, grid); });
           if (on) c.style.setProperty('--dc', dexColor(j)[0]);
           c.appendChild(el('span', 'no', dexNo(j)));
           if (on && !who && XP.br[b[0]] > seen) c.appendChild(el('span', 'new', 'NEW'));
@@ -5745,6 +5761,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           g.appendChild(c);
         });
         if (!all) g.appendChild(el('p', 'xnone', '찾는 브랜드가 없어요'));
+        else if (!shown) g.appendChild(el('p', 'xnone', dexView === 'got' ? '아직 모은 브랜드가 없어요' : '다 모았어요'));
         sl.textContent = q || dexTab === 'all' ? '모은 브랜드' : '모은 ' + DEX_GRP[dexTab];
         nb.textContent = ''; nb.appendChild(document.createTextNode(String(got))); nb.appendChild(el('small', null, ' / ' + all));
       }
