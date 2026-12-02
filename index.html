@@ -1489,6 +1489,16 @@ button.xlink .xbadge.qna { --pri: #1c7ed6; --pri2: #74c0fc; }
 .srcl dt:first-child { margin-top: 0; }
 .srcl dd { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
 .srcl dd a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.xbox.quota { gap: 6px; }
+/* 오늘 남은 한도 판(시험 모드, 운영자만): 왼쪽 서비스 이름, 오른쪽 남은 횟수와 쓴 횟수 */
+.qrow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line, rgba(0, 0, 0, .06)); }
+.qrow:last-child { border-bottom: 0; }
+.qrow .ql { min-width: 0; font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.qrow .qr { flex: none; text-align: right; font-size: 14px; font-weight: 700; color: var(--ink); }
+.qrow .qr small { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.qrow.low .qr { color: #d6336c; }
+.qtop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.qtop .btn { height: 36px; padding: 0 12px; }
 .xbox p.srcn { margin: 2px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
 /* 내 기록 공개(2026-11-28 사용자가 고름): 설정의 줄은 지금 공개한 것을 작게 적고, 창 안에는 큰 스위치와 체크 줄 셋 */
 .pubrow { display: flex; align-items: center; gap: 6px; width: 100%; padding: 0; background: none; color: var(--ink); text-align: left; font-size: 15px; font-weight: 650; cursor: pointer; }
@@ -3495,6 +3505,46 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     box.appendChild(el('p', 'srcn', '카페 이름과 브랜드 로고는 각 회사의 상표예요. 카페 지도는 이 회사들과 관계가 없어요.'));
     box.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
     o.appendChild(box); document.body.appendChild(o); fitVisible(o);
+  }
+  // 오늘 남은 한도(2026-12-02 사용자 B8, 시험 모드 안 운영자 판). 중계 서버 /quota가 오늘(한국 시각) 바깥 서비스를 부른 수를 세어 준다.
+  //  서버가 20초에 한 번 모아서 숫자가 조금 늦다. 한도를 넘겨 서버가 그날 건너뛰는 서비스와 남은 몫이 10% 밑인 서비스는 빨갛게.
+  //  앱이 카카오 지도 SDK로 직접 부르는 것(장소 찾기 등)은 서버를 거치지 않아 여기에 안 나온다.
+  function openQuota() {
+    var old = $('xinfo'); if (old) old.remove();
+    var o = el('div'), box = el('div', 'xbox srcs quota');
+    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '오늘 남은 한도');
+    o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+    var top = el('div', 'qtop'); top.appendChild(el('h2', null, '오늘 남은 한도'));
+    var body = el('div');
+    top.appendChild(btn('btn', '다시 보기', load2)); box.appendChild(top); box.appendChild(body);
+    box.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
+    o.appendChild(box); document.body.appendChild(o); fitVisible(o);
+    load2();
+    function load2() {
+      body.textContent = ''; body.appendChild(el('p', 'srcn', '불러오는 중이에요'));
+      fetch(BUS_API.replace(/\/bus$/, '/quota')).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (d) {
+        body.textContent = '';
+        if (!d || !d.list) { body.appendChild(el('p', 'srcn', '서버에서 받지 못했어요. 다시 보기를 눌러 주세요.')); return; }
+        var c = d.c || {}, out = {}, gs = [], by = {};
+        (d.out || []).forEach(function (k) { out[k] = 1; });
+        d.list.forEach(function (x) { if (!by[x[3]]) { by[x[3]] = []; gs.push(x[3]); } by[x[3]].push(x); });
+        body.appendChild(el('p', 'srcn', d.d + ' 한국 시각 0시부터 센 수예요. 서버가 20초마다 모아서 조금 늦게 바뀌어요.'));
+        gs.forEach(function (g) {
+          body.appendChild(el('div', 'xgrp', g));
+          var list = el('div');
+          by[g].forEach(function (x) {
+            var used = c[x[0]] || 0, lim = x[2], left = lim ? Math.max(0, lim - used) : 0;
+            var row = el('div', 'qrow' + (out[x[0]] || (lim && left < lim * .1) ? ' low' : ''));
+            row.appendChild(el('span', 'ql', x[1]));
+            var r = el('span', 'qr', out[x[0]] ? '오늘 한도 넘김' : lim ? '남은 ' + fmt(left) + '번' : fmt(used) + '번 씀');
+            if (lim) r.appendChild(el('small', null, fmt(used) + ' / ' + fmt(lim)));
+            else r.appendChild(el('small', null, '하루 한도 모름'));
+            row.appendChild(r); list.appendChild(row);
+          });
+          body.appendChild(list);
+        });
+      });
+    }
   }
   // 내 기록 공개 창: 위에 큰 스위치(켜면 셋 다, 끄면 셋 다), 아래 체크 줄 셋. 줄을 하나 고르면 큰 스위치도 켜지고, 다 빼면 꺼진다.
   function openPubSet() {
@@ -10416,6 +10466,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         return [[n[1] + ' 찾기', function () { eggFound(n[0]); }, '', n[1]], h ? [h[1] + ' 찾기', function () { eggFound(h[0]); }, 'hard', h[1]] : null];
       }))],
       ['그 밖', [
+        ['오늘 남은 한도 (운영자만, 서버가 센 바깥 서비스 호출)', openQuota],
         ['그림 모음 페이지 (앱의 그림 전부)', function () { location.href = 'test/fx.html'; }]
       ]]
     ];
