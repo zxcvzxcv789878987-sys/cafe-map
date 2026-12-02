@@ -8504,7 +8504,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  자료는 중계 서버 /route(경기도 노선 조회, 서울시 노선정보조회, TAGO 노선 정보와 각 버스위치정보).
   var routeBar = null;
   // 노선 자료 받기. 같은 노선은 20초 안에 다시 받지 않고, 버스 줄에 손가락이 닿는 순간부터 미리 받는다(2026-11-28 사용자: 노선 창도 빠르게).
-  var routePre = {};
+  var routePre = {}, routeLive = {};   // routeLive: 노선 창과 지도가 지금 쓰는 노선 자료(주소마다 마지막 것)
   function routeUrl(z, y) { return BUS_API.replace(/\/bus$/, '/route') + '?c=' + encodeURIComponent(y[5]) + '&r=' + encodeURIComponent(z[9]) + '&n=' + encodeURIComponent(y[4] || '') + '&a=' + encodeURIComponent(y[6] || ''); }
   function routeFetch(rq) {
     var c = routePre[rq];
@@ -8512,7 +8512,33 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var p = fetch(rq).then(function (r) { if (!r.ok) throw new Error('route'); return r.json(); });
     p.catch(function () { delete routePre[rq]; });
     routePre[rq] = { t: Date.now(), p: p };
+    // 노선 선을 실제 도로에 맞추는 중(lp)이면 2초 뒤 길게 기다리며 다시 받아, 맞춘 선으로 바꿔 그린다.
+    //  (B5, 2026-12-03 사용자: 노선이 길을 따라 있지 않다. 노선을 처음 여는 사람은 서버가 맞추기 전의 공식 선을 받고 있었다)
+    p.then(function (d) {
+      if (!d || !d.lp) return;
+      setTimeout(function () {
+        fetch(rq + '&lw=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (e) {
+          if (!e || e.lp || !e.l || e.l.length < 2) return;
+          routePre[rq] = { t: Date.now(), p: Promise.resolve(e) };
+          routeLineSwap(rq, e.l, e.lr);
+        }, function () {});
+      }, 2000);
+    }, function () {});
     return p;
+  }
+  // 도로에 맞춘 선이 늦게 오면 지금 쓰는 노선 자료의 선을 바꾸고, 지도에 그려져 있으면 선과 버스 자리를 새 선으로 옮긴다.
+  function routeLineSwap(rq, L, LR) {
+    var d = routeLive[rq];
+    if (!d) return;
+    d.l = L; d.lr = LR; delete d.lc; delete d.lp;
+    if (!routeBar || routeMapD !== d || !map.getSource('br-line')) return;
+    map.getSource('br-line').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: routeLineClean(d).map(function (q) { return [q[0] / 1e5, q[1] / 1e5]; }) } });
+    if (routeGeo) {   // 버스 자리(옛 선 위 m)를 같은 땅 위치의 새 선 위 m로
+      var G0 = routeGeo.G, G1 = routeGeoMake(d);
+      var mv = function (m) { var q = G0.at(m); return G1.proj(q[0] * G1.kx, q[1] * G1.ky, 0, G1.n).at; };
+      Object.keys(routeGeo.B).forEach(function (k) { var o = routeGeo.B[k]; o.pos = mv(o.pos); o.from = mv(o.from); o.to = mv(o.to); o.base = mv(o.base); });
+      routeGeo.G = G1;
+    }
   }
   function routeSheet(z, y, col, back) {
     var old = $('nsheet'), was = !!old && old.classList.contains('on'); if (old) old.remove();
@@ -8534,6 +8560,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       .then(function (d) {
         d = JSON.parse(JSON.stringify(d));   // 미리 받아 둔 답을 여러 창이 같이 쓰므로 복사해서 쓴다
         d.rq = rq;   // 지도로 노선보기가 버스 위치만 다시 물을 때 쓴다
+        routeLive[rq] = d;   // 도로에 맞춘 선이 늦게 오면 이 자료의 선을 바꾼다
         if (!list.isConnected) return;
         list.textContent = '';
         if (!d.s || !d.s.length) { list.appendChild(el('div', 'msg', d.err ? '이 노선의 정류장 정보를 불러오지 못했어요' : '노선 정보가 없어요')); return; }
@@ -8653,9 +8680,80 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  그래서 그리기 전에 1) 3m 안에 붙은 점을 합치고 2) 400m 안에 같은 자리(6m 안)로 돌아오는 막다른 가지를 자르고
   //  3) 120도 넘게 꺾이면서 한쪽이 30m보다 짧은 되돌이 점을 빼고 4) 80m 안에서 스스로 엇갈리는 작은 고리를 엇갈린 자리 하나로 줄인다.
   //  지도 선과 버스 위치 셈이 같은 선을 쓴다(d.lc에 한 번만).
+  // 도로에 맞춘 선의 되돌이 고리 자르기(B5, 2026-12-03 사용자: 왜 노선이 길을 따라 있지 못하나).
+  //  서버의 도로 맞추기는 공식 선의 점 하나(주로 정류장)를 맞은편 차로나 옆길에 붙이면, 그 점에 들르려고 블록을 한 바퀴 돌거나
+  //  옆길로 들어갔다 나온다(604 대흥로에서 1.4km 고리, 화곡에서 216m 가지). 그래서 맞춘 선의 점마다 공식 선의 어디쯤인지(가는 방향이 같은 선분,
+  //  15m 또는 그 선분 길이의 20% 안)를 앞으로만 찾고, 짝이 없거나 뒤로 가는 점이 이어진 구간이 공식 선으로 나아간 거리보다
+  //  1.6배 넘게(+40m) 길고, 되돌아오는 가지이거나 공식 선에서 35m 넘게 벗어났으면 그 구간을 공식 선으로 바꾼다
+  //  (나아간 거리가 60m 안이면 앞뒤 맞춘 점을 바로 잇는다). 1.5km 넘는 구간은 짝 찾기가 어긋난 것으로 보고 그대로 둔다.
+  //  raw: 공식 선, mt: 맞춘 선. 둘 다 [[경도*1e5, 위도*1e5]...]
+  function routeFixDetour(raw, mt) {
+    if (!raw || raw.length < 2 || !mt || mt.length < 3) return mt;
+    var lat0 = raw[0][1] / 1e5, kx = 1.1132 * Math.cos(lat0 * Math.PI / 180), ky = 1.1054;
+    var R = raw.map(function (q) { return [q[0] * kx, q[1] * ky]; }), M = mt.map(function (q) { return [q[0] * kx, q[1] * ky]; });
+    var RC = [0], j, i;
+    for (j = 1; j < R.length; j++) RC[j] = RC[j - 1] + Math.hypot(R[j][0] - R[j - 1][0], R[j][1] - R[j - 1][1]);
+    // 공식 선 선분을 60m 칸에 나눠 둔다(점마다 가까운 칸만 본다)
+    var G = {}, C = 60;
+    for (j = 0; j < R.length - 1; j++) {
+      var x0 = Math.floor(Math.min(R[j][0], R[j + 1][0]) / C), x1 = Math.floor(Math.max(R[j][0], R[j + 1][0]) / C);
+      var y0 = Math.floor(Math.min(R[j][1], R[j + 1][1]) / C), y1 = Math.floor(Math.max(R[j][1], R[j + 1][1]) / C);
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) > 400) continue;
+      for (var gx = x0; gx <= x1; gx++) for (var gy = y0; gy <= y1; gy++) (G[gx + ',' + gy] || (G[gx + ',' + gy] = [])).push(j);
+    }
+    var S = [], bad = [], MC = [0], ptr = 0, mx = -Infinity, lastI = 0;
+    for (i = 1; i < M.length; i++) MC[i] = MC[i - 1] + Math.hypot(M[i][0] - M[i - 1][0], M[i][1] - M[i - 1][1]);
+    for (i = 0; i < M.length; i++) {
+      var pp = M[Math.max(0, i - 1)], nn = M[Math.min(M.length - 1, i + 1)], hx = nn[0] - pp[0], hy = nn[1] - pp[1], hl = Math.hypot(hx, hy);
+      if (hl) { hx /= hl; hy /= hl; }
+      var reach = i === 0 ? 300 : (MC[i] - MC[lastI]) * 1.5 + 50;   // 지난 짝에서 온 거리보다 훨씬 앞으로 건너뛰지 않는다
+      var best = Infinity, bs = 0, bj = -1, cx = Math.floor(M[i][0] / C), cy = Math.floor(M[i][1] / C), seen = {};
+      for (var ax0 = cx - 1; ax0 <= cx + 1; ax0++) for (var ay0 = cy - 1; ay0 <= cy + 1; ay0++) (G[ax0 + ',' + ay0] || []).forEach(function (k) {
+        if (k < ptr - 30 || seen[k]) return; seen[k] = 1;
+        var ax = R[k][0], ay = R[k][1], vx = R[k + 1][0] - ax, vy = R[k + 1][1] - ay, L2 = vx * vx + vy * vy;
+        if (!L2) return;
+        var L = Math.sqrt(L2);
+        if (hl && (vx * hx + vy * hy) / L < .3) return;   // 가는 방향이 다른 선분(맞은편 차로, 올 때 선)은 안 본다
+        var t = Math.max(0, Math.min(1, ((M[i][0] - ax) * vx + (M[i][1] - ay) * vy) / L2)), dd = Math.hypot(M[i][0] - ax - vx * t, M[i][1] - ay - vy * t);
+        if (dd > Math.max(15, .2 * L)) return;
+        var s0 = RC[k] + L * t;
+        if (i > 0 && s0 > mx + reach) return;
+        var sc = dd + .05 * Math.max(0, RC[k] - RC[ptr]);
+        if (sc < best) { best = sc; bs = s0; bj = k; }
+      });
+      if (bj < 0) { bad[i] = true; S[i] = mx; continue; }
+      S[i] = bs; bad[i] = bs < mx - 15;
+      if (!bad[i]) { ptr = bj; mx = Math.max(mx, bs); lastI = i; }
+    }
+    // 방향과 상관없이 공식 선까지 가장 가까운 거리(60m 칸 둘레만 보므로 그보다 멀면 Infinity)
+    var near = function (q) {
+      var md = Infinity, qx = Math.floor(q[0] / C), qy = Math.floor(q[1] / C);
+      for (var ux = qx - 1; ux <= qx + 1; ux++) for (var uy = qy - 1; uy <= qy + 1; uy++) (G[ux + ',' + uy] || []).forEach(function (k) {
+        var ax = R[k][0], ay = R[k][1], vx = R[k + 1][0] - ax, vy = R[k + 1][1] - ay, L2 = vx * vx + vy * vy;
+        var t = L2 ? Math.max(0, Math.min(1, ((q[0] - ax) * vx + (q[1] - ay) * vy) / L2)) : 0;
+        md = Math.min(md, Math.hypot(q[0] - ax - vx * t, q[1] - ay - vy * t));
+      });
+      return md;
+    };
+    var out = [];
+    for (i = 0; i < M.length; ) {
+      if (!bad[i]) { out.push(mt[i]); i++; continue; }
+      var b = i; while (b + 1 < M.length && bad[b + 1]) b++;
+      var a0 = Math.max(0, i - 1), b1 = Math.min(M.length - 1, b + 1), path = MC[b1] - MC[a0], prog = (bad[b1] ? mx : S[b1]) - S[a0], far = 0;
+      for (var k1 = i; k1 <= b && far <= 35; k1++) far = Math.max(far, near(M[k1]));
+      // 자르는 것: 앞으로 거의 못 나아가고(60m 안) 되돌아오는 가지와 고리, 또는 공식 선에서 35m 넘게 벗어나 돌아가는 길.
+      //  공식 선 가까이(35m 안)에서 나란히 가는 실제 길은 공식 선이 빈 땅을 비스듬히 가로지른 것일 수 있어 둔다(수원역 환승센터 87번).
+      if (i > 0 && b < M.length - 1 && path < 1500 && path > 1.6 * Math.max(prog, 0) + 40 && (prog < 60 || far > 35)) {
+        // 공식 선으로 60m 넘게 나아간 구간만 공식 선으로 채우고, 그보다 짧으면 앞뒤 맞춘 점을 바로 잇는다(둘 다 실제 도로 위).
+        if (prog >= 60) for (j = 0; j < raw.length; j++) if (RC[j] > S[a0] && RC[j] < S[b1]) out.push(raw[j]);
+      } else for (var k2 = i; k2 <= b; k2++) out.push(mt[k2]);
+      i = b + 1;
+    }
+    return out;
+  }
   function routeLineClean(d) {
     if (d.lc) return d.lc;
-    var l = d.l;
+    var l = d.lr ? routeFixDetour(d.lr, d.l) : d.l;
     if (!l || l.length < 3) return (d.lc = l || []);
     var lat0 = l[0][1] / 1e5, kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110540;
     var P = [];
@@ -8867,8 +8965,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       routeBusRaf = requestAnimationFrame(loop);
     }
   }
+  var routeMapD = null;   // 지도로 노선보기에 지금 그린 노선 자료
   function routeOnMap(d, z, col, reopen) {
     routeClear();
+    routeMapD = d;
     var line = routeLineClean(d).map(function (q) { return [q[0] / 1e5, q[1] / 1e5]; }), me = d.me || z[10] || 0;
     map.addSource('br-line', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: line } } });
     map.addSource('br-stop', { type: 'geojson', data: { type: 'FeatureCollection', features: d.s.map(function (q) { return { type: 'Feature', properties: { me: q[3] === me ? 1 : 0, n: q[0] }, geometry: { type: 'Point', coordinates: [q[2] / 1e5, q[1] / 1e5] } }; }) } });
@@ -8921,6 +9021,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   function busTap(s) { busPair(s, function (o) { nearSheet(-1, 'b', busTuple(s), o ? busTuple(o) : null); }); }
   if (TEST) window.testRouteOnMap = function (d, no, col) { routeOnMap(d, [no || '0'], col || '#3d5afe', function () {}); };   // 시험: /route 답을 주면 지도로 노선보기를 그린다(B5)
+  if (TEST) window.testRouteFlow = function (c, r) {   // 시험: 노선 창처럼 받아서 지도에 그리고, 늦게 오는 맞춘 선으로 바뀌는지 본다(B5)
+    var rq = BUS_API.replace(/\/bus$/, '/route') + '?c=' + c + '&r=' + r + '&n=&a=';
+    return routeFetch(rq).then(function (d) { d = JSON.parse(JSON.stringify(d)); d.rq = rq; routeLive[rq] = d; routeOnMap(d, ['0'], '#3d5afe', function () {}); window.testRouteD = d; return { n: d.l.length, lp: d.lp || 0 }; });
+  };
+  if (TEST) window.testOverlay = function (l, col) {   // 시험: 비교용 선 하나를 노선 위에 겹쳐 그린다(B5). l = [[경도*1e5, 위도*1e5]...]
+    var fc = { type: 'Feature', geometry: { type: 'LineString', coordinates: l.map(function (q) { return [q[0] / 1e5, q[1] / 1e5]; }) } };
+    if (map.getSource('t-ov')) { map.getSource('t-ov').setData(fc); return; }
+    map.addSource('t-ov', { type: 'geojson', data: fc });
+    map.addLayer({ id: 't-ov', type: 'line', source: 't-ov', paint: { 'line-color': col || '#e53935', 'line-width': 2, 'line-opacity': .9 } });
+  };
+  if (TEST) window.testRouteDrawn = function () { var g = map.getSource('br-line'); g = g && g._data; return g ? { n: g.geometry.coordinates.length, bus: routeGeo ? Object.keys(routeGeo.B).length : 0, geoN: routeGeo ? routeGeo.G.n : 0 } : null; };
   map.on('click', function (e) {
     var h = hit(e.point);
     if (!h) { var sb = subAt(e.point); if (sb) { closePile(); subSheet(sb); return; } }
