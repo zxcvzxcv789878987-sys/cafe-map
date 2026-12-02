@@ -29,8 +29,9 @@ self.addEventListener('fetch', e => {
     return;
   }
   // 나머지(화면, 설정 파일): 인터넷이 되면 새것을 받고, 안 되면 넣어 둔 것을 쓴다.
-  // 브라우저가 따로 넣어 둔 사본(10분 동안 그대로 쓴다)을 거치지 않고 서버에서 바로 받는다. 그래야 새로고침했을 때 방금 올린 화면이 뜬다.
-  e.respondWith(fetch(u.href, { cache: 'no-store' }).then(r => {
+  // 브라우저가 따로 넣어 둔 사본(10분 동안 그대로 쓴다)을 그냥 쓰지 않고 늘 서버에 바뀌었는지 묻는다. 그래야 새로고침했을 때 방금 올린 화면이 뜬다.
+  //  B1 속도(2026-12-03): no-store는 열 때마다 index.html(1.5MB)을 통째로 다시 받아서, no-cache로 바꿔 안 바뀌었으면 304만 받는다.
+  e.respondWith(fetch(u.href, { cache: 'no-cache' }).then(r => {
     if (r.ok) { const cp = r.clone(); caches.open(V).then(c => c.put(e.request, cp)); }
     return r;
   }).catch(() => caches.match(e.request)));

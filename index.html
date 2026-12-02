@@ -6,6 +6,12 @@
 <!-- 카페 카드 사진 줄을 빨리 띄우려고 블로그 사진 서버와 중계 서버에 미리 연결해 둔다(사용자 2026-11-28: 사진이 늦게 떠서 흐려 보인다) -->
 <link rel="preconnect" href="https://postfiles.pstatic.net">
 <link rel="preconnect" href="https://cafemap-blog.rdh0811.workers.dev" crossorigin>
+<!-- B1 속도: 바탕 지도 스타일은 카페 자료를 푸는 동안 미리 받고, 로드뷰와 카카오맵 화면 서버에도 미리 연결한다 -->
+<link rel="preload" href="https://tiles.openfreemap.org/styles/liberty" as="fetch" crossorigin>
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="dns-prefetch" href="https://dapi.kakao.com">
+<link rel="dns-prefetch" href="https://t1.daumcdn.net">
+<link rel="dns-prefetch" href="https://place.map.kakao.com">
 <title>카페 지도</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ffffff">
@@ -474,6 +480,8 @@ body.pk-far .nearpin.alt.pk { display: none; }
 .gonebar { flex: none; padding: 7px 14px; font-size: 12.5px; font-weight: 650; color: var(--ink); background: color-mix(in srgb, #f59f00 16%, var(--surface)); border-top: 1px solid var(--line); }
 .dbody iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--surface-2); }
 .dbody iframe[hidden] { display: none; }
+/* B1 속도: 미리 불러 두는 동안은 크기를 갖춘 채 안 보이게(display: none으로 불러오면 카카오 화면이 폭 0으로 그려져 빈칸이 된다) */
+.dbody iframe.pre[hidden] { display: block; position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
 /* 카드의 탭(2026-11-28): 카카오맵, 카페지도 정보. 머리줄 안에 넓게 둔다(공유, 뒤로는 오른쪽 끝) */
 .dtabs { flex: none; display: flex; padding: 0 16px; border-top: 1px solid var(--line); }
 .dh.tabbed { padding-top: 14px; padding-bottom: 0; padding-left: 8px; align-items: stretch; }
@@ -3068,16 +3076,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   };
   function iconUrl(j) { return BRAND_ICON[D.brands[j][0]] || ''; }
   function iconFull(u) { return /-f\.webp$/.test(u); }
-  var brandImg = D.brands.map(function (b, j) {
+  // 로고는 그 브랜드 점을 처음 그릴 때 받는다(B1 속도: 전에는 앱을 켜자마자 229개, 1.2MB를 한꺼번에 받아 지도 바탕과 다퉜다).
+  var brandImg = [];
+  function brandIm(j) {
+    if (j in brandImg) return brandImg[j];
     var u = iconUrl(j);
-    if (!u) return null;
+    if (!u) return (brandImg[j] = null);
     var im = new Image();
     im.onload = function () { im.ok = true; if (typeof requestDraw === 'function') requestDraw(); };
     // 앱 아이콘은 네모 가득 색이 차 있어서 동그라미에 꽉 채우고, 사이트 아이콘은 모서리가 잘리지 않게 안쪽에 넣는다.
     im.full = iconFull(u);
     im.src = u;
-    return im;
-  });
+    return (brandImg[j] = im);
+  }
   // 오래 앉아 있기 좋은 편인 브랜드에 주는 가산점
   var LAP_BONUS = { '스타벅스': 15, '투썸플레이스': 15, '할리스': 20, '탐앤탐스': 15, '커피빈': 10, '엔제리너스': 10, '파스쿠찌': 10, '카페베네': 10, '드롭탑': 10, '폴바셋': 5 };
   var LAP_OK = 65, PYEONG = 3.3058;
@@ -7235,7 +7246,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { dropSprites(); requestDraw(); });
   // 아이콘 조각. 같은 브랜드, 같은 크기면 같은 조각을 쓴다(크기는 0.5픽셀 단위로 묶는다).
   function stampDot(i, px, py, r) {
-    var g = grp[i], rb = Math.round(r * 2) / 2, im = g !== 2 && rb >= 8 ? brandImg[D.brand[i]] : null;
+    var g = grp[i], rb = Math.round(r * 2) / 2, im = g !== 2 && rb >= 8 ? brandIm(D.brand[i]) : null;
     var key = (im && im.ok ? 'b' + D.brand[i] : 'g') + '|' + g + '|' + rb, sp = dotSprites[key], half = rb + 2;
     if (!sp) {
       if (nDotSprites > 3000) { dotSprites = {}; nDotSprites = 0; }
@@ -7376,7 +7387,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   function drawDot(i, px, py, r) { paintDot(i, px, py, r); if (outlet[i] === 1) outletBadge(px, py, r); if (want[i] === 1) wantBadge(px, py, r); if (isNew(i)) newBadge(px, py, r); }
   function paintDot(i, px, py, r) {
-    var g = grp[i], im = g !== 2 && r >= 8 ? brandImg[D.brand[i]] : null;
+    var g = grp[i], im = g !== 2 && r >= 8 ? brandIm(D.brand[i]) : null;
     if (im && im.ok) {
       // 실제 아이콘: 흰 바탕에 아이콘을 넣고 테두리를 종류 색으로 두른다.
       ctx.beginPath(); ctx.arc(px, py, r, 0, 6.2832); ctx.fillStyle = '#ffffff'; ctx.fill();
@@ -7687,16 +7698,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function liveSpent() { liveDay.n++; liveCalls++; if (liveDay.n % 20 === 0) save('liveDay', liveDay); }
   function liveCapped() { return liveDay.n >= LIVE_DAY_MAX; }
   var LIVE_ZOOM = 14.5, liveHold = 0, kidIndex = null, liveTiles = {}, liveQueue = [], liveBusy = false, liveCalls = 0, liveSdk = 0, livePlaces = null;
+  // 다 불러오면 기다리던 곳(로드뷰 칸 등)을 바로 부른다(B1 속도: 전에는 0.2초마다 들여다봐서 그만큼 늦었다).
+  var liveSdkWait = [];
+  function liveSdkFlush(ok) { var w = liveSdkWait; liveSdkWait = []; w.forEach(function (f) { f(ok); }); }
   function liveSdkLoad(done) {
     if (liveSdk === 2) return done();
     if (liveSdk === 1 || liveSdk === 3) return;
     liveSdk = 1;
-    function ready() { kakao.maps.load(function () { livePlaces = new kakao.maps.services.Places(); liveSdk = 2; done(); }); }
+    function ready() { kakao.maps.load(function () { livePlaces = new kakao.maps.services.Places(); liveSdk = 2; done(); liveSdkFlush(true); }); }
     if (window.kakao && kakao.maps && kakao.maps.load) return ready();
     var sc = document.createElement('script');
     sc.src = 'https://dapi.kakao.com/v2/maps/sdk.js?appkey=' + encodeURIComponent(liveKey) + '&libraries=services&autoload=false';
     sc.onload = ready;
-    sc.onerror = function () { liveSdk = 3; };      // 키나 등록 주소가 틀리면 조용히 끈다.
+    sc.onerror = function () { liveSdk = 3; liveSdkFlush(false); };      // 키나 등록 주소가 틀리면 조용히 끈다.
     document.head.appendChild(sc);
   }
   // 한 네모 구역의 카페를 묻는다. 한 번에 45곳까지만 주므로, 더 많으면 넷으로 쪼개서 다시 묻는다.
@@ -13333,6 +13347,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       tO.addEventListener('click', function () { showTab(true); });
       h.classList.add('tabbed'); h.appendChild(tabs); h.appendChild(kback); h.appendChild(klab);
       showTab(P.ktab !== i);
+      // B1 속도: 카드를 2초 넘게 보고 있으면 카카오맵 화면을 뒤에서 미리 불러 둔다(누르면 바로 보이게). 데이터 절약 모드면 하지 않는다.
+      setTimeout(function () {
+        if (!fr.isConnected || fr.getAttribute('src') || (navigator.connection && navigator.connection.saveData)) return;
+        fr.classList.add('pre'); fr.src = 'https://place.map.kakao.com/' + pid;
+      }, 2000);
       panel.setAttribute('data-embed', '');
     } else {
       // 카카오맵에 없는 카페(사용자 2026-11-28): 카카오맵 탭 없이 카페지도 정보만. 모습은 탭이 있는 카드와 같다.
@@ -14141,10 +14160,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function kakaoSdkReady(done, fail) {
     if (!liveKey || liveSdk === 3) { fail(); return; }
     if (liveSdk === 2) { done(); return; }
+    var end = false, t = setTimeout(function () { if (!end) { end = true; fail(); } }, 10000);
+    liveSdkWait.push(function (ok) { if (end) return; end = true; clearTimeout(t); if (ok) done(); else fail(); });
     if (liveSdk === 0) liveSdkLoad(function () {});
-    var n = 0, wait = function () { if (liveSdk === 2) done(); else if (liveSdk === 3 || ++n >= 50) fail(); else setTimeout(wait, 200); };
-    wait();
   }
+  // B1 속도: 카카오 SDK(로드뷰에 쓴다)는 앱을 켜고 지도가 뜬 뒤 한가할 때 미리 불러 둔다. 전에는 사진 없는 카페 카드를 처음 열 때 받기 시작했다.
+  if (liveKey) setTimeout(function () { (window.requestIdleCallback || setTimeout)(function () { if (liveSdk === 0) liveSdkLoad(function () {}); }); }, 4000);
   // 사진도 로드뷰도 없는 카페(B13-5): 목록 작은 사진과 같은 모양으로, 갈색 바탕 가운데 브랜드 로고나 우리 컵 캐릭터 동그라미.
   function cafeNoPhoto(i, box) {
     box.textContent = ''; box.hidden = false;
@@ -14521,6 +14542,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         //  info 자료는 건물 점으로 셈해서, 카카오 매장 자리로 옮긴 카페 점과 어긋났다). 짝 중 더 가까운 쪽을 가까운 정류장으로 쓴다.
         var bA = x.b, b2 = null, b2Row = null, dEl = null, dEl2 = null, r1 = null;
         var openBus = function (k) { cm = mercToLngLat(mx[i], my[i]); nearSheet(i, 'b', dm(bA), b2 ? dm(b2) : null, b2 ? k : 0); };
+        // B1 속도: 가까운 정류장의 도착 정보를 카드 열 때 미리 받아 둔다(역은 위에서 이미 그렇게 한다). 15초 안에 누르면 바로 뜬다.
+        if (bA && bA[5] && (bA[5] === '11' ? bA[6] : bA[4])) busFetch(bA);
         var setRow = function (r, y) { var v = r.querySelector('.v'), d = r.querySelector('.d'); if (v) v.textContent = softBreak(y[0]); if (d) d.textContent = meter(dm(y)[1]); };
         var addB2 = function () {
           if (!b2) { if (b2Row) { b2Row.remove(); b2Row = null; dEl2 = null; } return; }
