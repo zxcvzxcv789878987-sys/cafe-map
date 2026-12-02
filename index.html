@@ -2560,12 +2560,20 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
 .hdist { flex: none; align-self: flex-start; margin-top: 2px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
 .hsortb { flex: none; height: 40px; padding: 0 6px 0 8px; border: 0; background: none; display: inline-flex; align-items: center; gap: 2px; font-family: inherit; font-size: 14px; font-weight: 700; color: var(--ink); cursor: pointer; }
 .hsortb svg.i { width: 16px; height: 16px; }
+/* 이 화면 N곳 제목 자리: 종류 드롭다운("카페 ▾")과 개수 */
+.ph h2.hkt { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hkindb { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 40px; margin-left: -4px; padding: 0 4px; border: 0; border-radius: 10px; background: none; font-family: inherit; font-size: inherit; font-weight: 800; color: var(--ink); cursor: pointer; }
+.hkindb:active { background: var(--surface-2); }
+.hkindb svg.i { width: 18px; height: 18px; }
+.hkt .hkn { color: var(--ink-2); font-weight: 700; white-space: nowrap; }
+.omi.off { color: var(--ink-3); cursor: default; }
+.omi.off:active { background: none; }
+.omi small { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--ink-3); }
 .omi.cur { color: #4c3fc4; }
 .omi.cur svg.i { margin-left: auto; color: #4c3fc4; }
 /* 검색 결과: 탭 없이 묶음 제목과 더 보기, 묶음 사이 회색 띠 */
 .ssec { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 4px 12px 0 16px; }
-/* 작은 목록 안의 덩어리 나누는 가는 선(이 화면 N곳: 보기와 정렬 사이) */
-.omenu .omsep { height: 1px; margin: 5px 8px; background: var(--line); flex: none; }
+
 .ssec b { font-size: 14px; font-weight: 800; color: var(--ink-2); }
 .smend { height: 1px; }
 .ssmore { border: 0; background: none; padding: 0 4px; height: 36px; display: inline-flex; align-items: center; gap: 1px; font-family: inherit; font-size: 13.5px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
@@ -11220,40 +11228,57 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   var HSORT = [['near', '가까운 순'], ['outlet', '콘센트 기록 많은 순'], ['size', '넓은 순']];
   // 이 화면 N곳의 종류(B7, 사용자 2026-12-02): 카페, 정류장과 역, 주차장. 처음은 카페.
-  //  세그먼트는 자리를 차지해서 뺐고(사용자: 자리 차지하는 게 싫다), 오른쪽 위 정렬 드롭다운 안의 위 덩어리에서 고른다.
-  //  드롭다운: 위 덩어리 보기(카페, 정류장과 역, 주차장), 가는 선, 아래 덩어리 정렬(카페일 때만). 단추 글자는 정렬 이름.
+  //  드롭다운 둘(사용자: 세그먼트는 자리를 차지하고, 한 드롭다운에 다 넣으니 위로 열려 보기 안 좋다):
+  //  제목 자리의 종류 드롭다운("카페 ▾ 145곳")과 오른쪽 위 정렬 드롭다운. 둘 다 늘 단추 아래로 연다(모자라면 그만큼만 열고 안에서 스크롤).
+  //  정렬 항목은 종류와 상관없이 늘 같은 셋을 보인다. 정류장과 주차장은 가까운 순만 되고, 나머지 둘은 흐리게 "카페만".
   var hereKind = 'cafe', HKIND = [['cafe', '카페'], ['stop', '정류장과 역'], ['park', '주차장']];
-  function hereMenuBtn(sortNow) {
-    var sb = btn('hsortb', null, function () {
-      var old = $('omenu'); if (old) { old.remove(); return; }
-      var m = el('div', 'omenu'); m.id = 'omenu'; m.setAttribute('role', 'menu');
-      var close = function () { m.remove(); document.removeEventListener('pointerdown', out, true); };
-      var out = function (e) { if (!m.contains(e.target) && !sb.contains(e.target)) close(); };
-      var item = function (label, cur, fn) {
-        var it = btn('omi' + (cur ? ' cur' : ''), null, function () { close(); fn(); });
-        it.setAttribute('role', 'menuitemradio'); it.setAttribute('aria-checked', String(cur));
-        it.appendChild(el('span', null, label)); if (cur) it.appendChild(icon('check'));
-        m.appendChild(it);
-      };
-      HKIND.forEach(function (t) { item(t[1], hereKind === t[0], function () { if (hereKind !== t[0]) { hereKind = t[0]; renderPanel(); } }); });
-      if (hereKind === 'cafe') {
-        m.appendChild(el('div', 'omsep'));
-        HSORT.forEach(function (o) { item(o[1], o[0] === sortNow, function () { S.hsort = o[0]; persist(); renderPanel(); }); });
-      }
-      var r0 = sb.getBoundingClientRect();
-      m.style.right = Math.round(Math.max(8, window.innerWidth - r0.right)) + 'px';
-      document.body.appendChild(m); document.addEventListener('pointerdown', out, true);
-      // 반만 열린 바텀 시트에서는 아래 자리가 모자라 목록이 화면 밖으로 넘쳤다(사용자 2026-12-02).
-      //  실제로 보이는 높이(아이폰은 주소창과 아래 막대를 뺀 visualViewport)로 단추 아래와 위 자리를 재서 넓은 쪽으로 열고,
-      //  그래도 모자라면 그 자리만큼만 높이를 두고 목록 안에서 스크롤한다.
-      var vv = window.visualViewport, vh = vv ? vv.height + vv.offsetTop : window.innerHeight, mh = m.offsetHeight;
-      var below = vh - r0.bottom - 12, above = r0.top - 12;
-      if (mh <= below || below >= above) { m.style.top = Math.round(r0.bottom + 4) + 'px'; if (mh > below) m.style.maxHeight = Math.max(120, below) + 'px'; }
-      else { var h2 = Math.min(mh, above); m.style.maxHeight = h2 + 'px'; m.style.top = Math.round(r0.top - h2 - 4) + 'px'; }
-      m.style.overflowY = 'auto';
+  function hereDrop(anchor, alignLeft, fill) {
+    var old = $('omenu'); if (old) { var same = old._from === anchor; old._close(); if (same) return; }
+    var m = el('div', 'omenu'); m.id = 'omenu'; m.setAttribute('role', 'menu'); m._from = anchor;
+    var close = function () { m.remove(); document.removeEventListener('pointerdown', out, true); };
+    var out = function (e) { if (!m.contains(e.target) && !anchor.contains(e.target)) close(); };
+    m._close = close;
+    var item = function (label, cur, fn, off, note) {
+      var it = btn('omi' + (cur ? ' cur' : '') + (off ? ' off' : ''), null, off ? null : function () { close(); fn(); });
+      it.setAttribute('role', 'menuitemradio'); it.setAttribute('aria-checked', String(cur));
+      if (off) it.setAttribute('aria-disabled', 'true');
+      it.appendChild(el('span', null, label)); if (note) it.appendChild(el('small', null, note)); if (cur) it.appendChild(icon('check'));
+      m.appendChild(it);
+    };
+    fill(item);
+    var r0 = anchor.getBoundingClientRect();
+    if (alignLeft) m.style.left = Math.round(Math.max(8, r0.left)) + 'px';
+    else m.style.right = Math.round(Math.max(8, window.innerWidth - r0.right)) + 'px';
+    m.style.top = Math.round(r0.bottom + 4) + 'px';
+    document.body.appendChild(m); document.addEventListener('pointerdown', out, true);
+    // 늘 아래로. 보이는 높이(아이폰은 visualViewport)에서 모자라면 그 높이만큼만 두고 안에서 스크롤한다.
+    var vv = window.visualViewport, vh = vv ? vv.height + vv.offsetTop : window.innerHeight, below = vh - r0.bottom - 12;
+    if (m.offsetHeight > below) { m.style.maxHeight = Math.max(96, below) + 'px'; m.style.overflowY = 'auto'; }
+  }
+  // 제목 자리: 종류 드롭다운과 그 옆의 개수
+  function hereHead(count) {
+    var h = head('');
+    var t = h.querySelector('h2'); t.textContent = ''; t.classList.add('hkt');
+    var kb = btn('hkindb', null, function () {
+      hereDrop(kb, true, function (item) { HKIND.forEach(function (k) { item(k[1], hereKind === k[0], function () { if (hereKind !== k[0]) { hereKind = k[0]; renderPanel(); } }); }); });
     });
-    sb.setAttribute('aria-haspopup', 'menu'); sb.setAttribute('aria-label', '보기와 정렬');
-    sb.appendChild(el('span', null, hereKind === 'cafe' ? HSORT.filter(function (o) { return o[0] === sortNow; })[0][1] : '가까운 순')); sb.appendChild(icon('down'));
+    kb.setAttribute('aria-haspopup', 'menu'); kb.setAttribute('aria-label', '이 화면에서 볼 것: ' + HKIND.filter(function (k) { return k[0] === hereKind; })[0][1]);
+    kb.appendChild(el('span', null, HKIND.filter(function (k) { return k[0] === hereKind; })[0][1])); kb.appendChild(icon('down'));
+    t.appendChild(kb); t.appendChild(el('span', 'hkn', fmt(count) + '곳'));
+    return h;
+  }
+  function hereMenuBtn(sortNow) {
+    var cafe = hereKind === 'cafe';
+    var sb = btn('hsortb', null, function () {
+      hereDrop(sb, false, function (item) {
+        HSORT.forEach(function (o) {
+          var ok = cafe || o[0] === 'near';
+          item(o[1], ok && (cafe ? o[0] === sortNow : true), function () { S.hsort = o[0]; persist(); renderPanel(); }, !ok, ok ? '' : '카페만');
+        });
+      });
+    });
+    sb.setAttribute('aria-haspopup', 'menu'); sb.setAttribute('aria-label', '정렬');
+    sb.appendChild(el('span', null, cafe ? HSORT.filter(function (o) { return o[0] === sortNow; })[0][1] : '가까운 순')); sb.appendChild(icon('down'));
     return sb;
   }
   // 정류장과 역, 주차장: 지도 화면 안의 것을 내 위치(모르면 화면 가운데)에서 가까운 순으로. 정류장과 주차장은 지도에 점이 찍히는 배율(14.8)부터.
@@ -11280,7 +11305,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 같은 정류장이 서울 자료(SEB)와 경기 자료(GGB)에 두 번 든 것은 이름과 정류장 번호가 같으면 하나만(가까운 쪽)
     var seenStop = {};
     items = items.filter(function (x) { if (x.t !== 'b') return true; var key = x.st[2] + '|' + (x.st[5] || x.st[3]); if (seenStop[key]) return false; seenStop[key] = 1; return true; });
-    var h = head('이 화면 ' + (hereKind === 'stop' ? '정류장과 역 ' : '주차장 ') + fmt(items.length) + '곳');
+    var h = hereHead(items.length);
     h.appendChild(hereMenuBtn('near')); h.appendChild(closeBtn()); panel.appendChild(h);
     var sc = el('div', 'scroll'); panel.appendChild(sc);
     var goClose = function () { $('q').value = ''; $('qClear').hidden = true; closePanel(); };
@@ -11316,7 +11341,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (sortNow === 'size') cafes.sort(function (p, q) { return D.area[q] - D.area[p] || d2(p) - d2(q); });
     else if (sortNow === 'outlet') cafes.sort(function (p, q) { return outletYes(q) - outletYes(p) || d2(p) - d2(q); });
     else cafes.sort(function (p, q) { return d2(p) - d2(q); });
-    var h = head('이 화면 카페 ' + fmt(cafes.length) + '곳');
+    var h = hereHead(cafes.length);
     h.appendChild(hereMenuBtn(sortNow));
     h.appendChild(closeBtn());
     panel.appendChild(h);
