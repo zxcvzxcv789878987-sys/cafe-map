@@ -7285,10 +7285,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
   })();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { dropSprites(); thinCWFont = ''; requestDraw(); });   // 이름 너비도 새 글꼴로 다시 잰다
+  // 한 번 그릴 때 새 그림 조각은 SPRITE_MS 안에서만 만든다(배율 17 첫 그리기가 폰에서 70ms 넘게 멈칫했다, 2026-12-03).
+  //  점: 넘으면 조각 없이 바로 그린다. 이름: 넘으면 이번에는 쓰지 않고 다음 그리기에서 이어서 만든다(바로 쓰면 수백 개에 8ms가 든다).
+  //  점과 이름은 따로 잰다(spriteStart). 늘 4개는 만들어서 다음 그리기마다 조금씩이라도 나아간다.
+  var SPRITE_MS = 4, spriteT0 = 0, spriteN = 0, spriteMore = false;
+  function spriteStart() { spriteT0 = performance.now(); spriteN = 0; }
+  function spriteOver() { if (spriteN >= 4 && performance.now() - spriteT0 > SPRITE_MS) return true; spriteN++; return false; }
   // 아이콘 조각. 같은 브랜드, 같은 크기면 같은 조각을 쓴다(크기는 0.5픽셀 단위로 묶는다).
   function stampDot(i, px, py, r) {
     var g = grp[i], rb = Math.round(r * 2) / 2, im = g !== 2 && rb >= 8 ? brandIm(D.brand[i]) : null;
     var key = (im && im.ok ? 'b' + D.brand[i] : 'g') + '|' + g + '|' + rb, sp = dotSprites[key], half = rb + 2;
+    if (!sp && spriteOver()) { drawDot(i, px, py, rb); return; }
     if (!sp) {
       if (nDotSprites > 3000) { dotSprites = {}; nDotSprites = 0; }
       sp = dotSprites[key] = document.createElement('canvas'); nDotSprites++;
@@ -7307,6 +7314,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // n이 2 이상이면 같은 건물 묶음의 이름표("첫 가게 외 1").
     var key = n > 1 ? i + '+' + n : i, sp = labSprites[key];
     if (sp) return sp;
+    if (spriteOver()) { spriteMore = true; return null; }   // 이번 그리기에서는 새 조각을 그만 만든다(다음 그리기에서 이어서)
     if (nLabSprites > 2500) { labSprites = {}; nLabSprites = 0; }
     var text = n > 1 ? clip(D.name[i], 12) + ' 외 ' + (n - 1) : clip(D.name[i], 16), cv = document.createElement('canvas'), c2 = cv.getContext('2d');
     c2.font = '600 12px ' + FONT;
@@ -7550,16 +7558,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   function clip(t, n) { return t.length > n ? t.slice(0, n - 1) + '…' : t; }
 
-  // 그리기 한 번에 걸린 시간을 최근 200번 적어 둔다(시험용 testThin().ms, 폰에서 멈칫하는지 잴 때 쓴다). [전체, 점 숨기기 칸 고르기, 점 숨기기 이름 자리]
-  var drawMs = [], thinMsA = 0, thinMsB = 0;
+  // 그리기 한 번에 걸린 시간을 최근 200번 적어 둔다(시험용 testThin().ms, 폰에서 멈칫하는지 잴 때 쓴다).
+  //  [전체, 점 숨기기 칸 고르기, 점 숨기기 이름 자리, 카페 점 앞까지, 카페 점(점 숨기기 포함), 카페 이름, 나머지] ms. 멀리서 볼 때(지역 이름표)는 뒤 넷이 0이다.
+  var drawMs = [], thinMsA = 0, thinMsB = 0, dbgT0 = 0, dbgT1 = 0, dbgT2 = 0, dbgT3 = 0;
   function draw() {
     thinMsA = thinMsB = 0;
+    dbgT0 = dbgT1 = dbgT2 = dbgT3 = 0;
     var t0 = performance.now();
     draw0();
-    drawMs.push([Math.round((performance.now() - t0) * 10) / 10, Math.round(thinMsA * 10) / 10, Math.round(thinMsB * 10) / 10]);
+    drawMs.push([Math.round((performance.now() - t0) * 10) / 10, Math.round(thinMsA * 10) / 10, Math.round(thinMsB * 10) / 10, Math.round((dbgT0 - t0) * 10) / 10, Math.round((dbgT1 - dbgT0) * 10) / 10, Math.round((dbgT2 - dbgT1) * 10) / 10, Math.round((dbgT3 - dbgT2) * 10) / 10]);
     if (drawMs.length > 200) drawMs.shift();
   }
   function draw0() {
+    spriteStart(); spriteMore = false;
     var box = map.getContainer(), dpr = window.devicePixelRatio || 1, W = box.clientWidth, H = box.clientHeight;
     if (dpr !== DPR) { DPR = dpr; dropSprites(); }
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
@@ -7660,7 +7671,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       //  남기는 차례: 찜한 곳, 그다음 넓은 카페(넓을수록 콘센트 자리가 있을 가능성도 높다). 이름은 남은 점에만 붙는다.
       //  필터나 보너스로 좁혔으면 좁혀진 카페끼리만 견준다(숨은 카페는 처음부터 후보가 아니다).
       thinDrawn = 0;
-      var thinLab = wantLabel && z < THIN_ALL;
+      var thinLab = wantLabel && z < THIN_ALL; dbgT0 = performance.now();
       thinKeep(thinLab, z, scale, ox, oy, r, x0, x1, y0, y1, focus);
       // 숨긴 카페도 아예 지우지 않는다(사용자 2026-12-03: 카카오처럼 "가게가 있다" 정도는 보여야 한다).
       //  이름 없는 아주 작은 점으로 먼저 깔고, 남긴 점과 이름을 그 위에 그린다. 눌러도 열린다(남긴 점보다 뒤 차례로 잡힌다).
@@ -7695,6 +7706,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         hits.push({ x: px, y: py, r: Math.max(pr + 3, 9), pile: mem });
         if (wantLabel) labels.push([mem[0], px, py, pr, mem.length]);
       }
+      spriteStart();
+      dbgT1 = performance.now();
       if (labels.length) {
         // 겹치는 점 숨기기가 이름 자리까지 잡아 둔 배율에서는 그 자리에 그대로 쓴다(보이는 점에는 늘 이름이 붙는다).
         if (thinLab) {
@@ -7725,7 +7738,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         // 동 하나를 보고 있거나 찜한 곳만 볼 때는 이름을 되도록 많이 보여 준다: 모든 카페를 후보로 하고, 자리를 여덟 군데 보고, 사이를 좁힌다.
         if (!all && (inDong || S.seen === 'want')) { nSpots = 8; padX = 4; padY = 2; }
         for (k = 0; k < labels.length; k++) {
-          var lb = labels[k], ci = lb[0], ls = labelSprite(ci, lb[4]), tw = ls.tw, pick = null;
+          // 이름 너비는 어림(thinW)으로 자리를 잡는다. 이름표 조각은 실제로 쓸 이름만 만든다(전에는 자리를 못 받은 후보까지 400개를 다 만들었다).
+          var lb = labels[k], ci = lb[0], tw = labSprites[lb[4] > 1 ? ci + '+' + lb[4] : ci] ? labSprites[lb[4] > 1 ? ci + '+' + lb[4] : ci].tw : thinW(ci, lb[4]), pick = null;
           if (full) {
             for (var sp = 0; sp < nSpots && !pick; sp++) {
               var cand2 = labelSpot(sp, lb[1], lb[2], lb[3], tw), lx = cand2[0], ly = cand2[1] - 8, free = true;
@@ -7741,8 +7755,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
             if (labGen[ci] !== layoutGen || labSpot[ci] < 0) { if (!all) continue; pick = labelSpot(0, lb[1], lb[2], lb[3], tw); }
             else pick = labelSpot(labSpot[ci], lb[1], lb[2], lb[3], tw);
           }
-          ctx.drawImage(ls.cv, pick[0] - 4, pick[1] - 10, tw + 8, 20);
+          var ls = labelSprite(ci, lb[4]);
+          if (ls) ctx.drawImage(ls.cv, pick[0] - 4, pick[1] - 10, ls.tw + 8, 20);
         }
+        if (spriteMore) requestDraw();   // 못 만든 이름표는 다음 그리기에서
       }
       if (hoverI >= 0 && hoverI !== sel) {
         px = mx[hoverI] * scale - ox; py = my[hoverI] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
@@ -7762,8 +7778,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         hits.push({ x: px, y: py, r: bo, i: big });
       }
     }
+    dbgT2 = performance.now();
     renderCount();
     placePile(scale, ox, oy);
+    dbgT3 = performance.now();
   }
 
   function hit(p) {
