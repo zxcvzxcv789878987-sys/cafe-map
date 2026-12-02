@@ -6974,6 +6974,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // ================= 그리기 =================
   // 이 단계부터 카페 점이 나온다. 화면에 동 서너 개가 들어오는 정도다.
   var POINT_ZOOM = 14;
+  // 로고 미리 받기(사용자 2026-12-03: 작은 점이 원으로 자랄 때 컵 그림이 잠깐 보였다가 로고로 바뀌는 게 눈에 보인다).
+  //  지도가 멈추면, 원으로 자랄 수 있을 만큼 가까이 본 화면(배율 12.5부터)의 브랜드 로고를 먼저 받아 둔다.
+  //  앱을 켜자마자 전부 받지는 않는다(B1: 지도 바탕과 다툰다). 작은 점을 그릴 때도 받기 시작한다(아래 그리기).
+  function preLogos() {
+    if (map.getZoom() < 12.5) return;
+    for (var k = 0; k < vc; k++) { var i = viewIdx[k]; if (grp[i] !== 2) brandIm(D.brand[i]); }
+  }
   var viewIdx = new Int32Array(N), vc = 0, indiv = false;
   var hits = [], sel = -1, hoverI = -1, hoverPill = -1, queued = false, myLoc = null;
   // 지역 경계 모양. regions.js에 "경기 수원시 영통구" 같은 이름으로 들어 있고, 처음 쓸 때 화면 좌표계로 풀어 둔다.
@@ -7324,7 +7331,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // 시험: 지금 자라는 중, 줄어드는 중인 카페 수
   if (TEST) window.testGrowMs = function (ms) { GROW_MS = ms; };   // 시험: 자라는 시간을 늘려 가운데 모습을 찍는다
-  if (TEST) window.testDotAnim = function () { var now = performance.now(), g = 0, h = 0; for (var i = 0; i < N; i++) { if (bigSeen[i] === dotFrame && now - growT[i] < GROW_MS) g++; if (smallSeen[i] === dotFrame && now - shrinkT[i] < GROW_MS) h++; } return { frame: dotFrame, grow: g, shrink: h }; };
+  if (TEST) window.testDotAnim = function () { var now = performance.now(), g = 0, h = 0, nl = 0; for (var i = 0; i < N; i++) { if (bigSeen[i] === dotFrame && now - growT[i] < GROW_MS) { g++; if (grp[i] !== 2 && iconUrl(D.brand[i]) && !(brandImg[D.brand[i]] && brandImg[D.brand[i]].ok)) nl++; } if (smallSeen[i] === dotFrame && now - shrinkT[i] < GROW_MS) h++; } return { frame: dotFrame, grow: g, shrink: h, noLogo: nl }; };
   // ----- 빠르게 그리기 -----
   // 지도를 움직이는 동안 매 프레임마다 점 수백 개와 이름 수백 개를 처음부터 다시 그리면 화면이 끊긴다.
   // 그래서 아이콘과 이름은 한 번만 작은 그림 조각으로 그려 두고, 그다음부터는 그 조각을 찍기만 한다.
@@ -7756,6 +7763,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var tp0 = pileOf[i] >= 0 && !(live && live[i]) ? piles[pileOf[i]] : null;
         if (tp0 && (tp0[0] !== i || thinOn[i])) continue;
         px = mx[i] * scale - ox; py = my[i] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
+        if (grp[i] !== 2) brandIm(D.brand[i]);   // 원으로 자라기 전에 로고를 받아 둔다
         var shk = dotShrink(i, now0);
         if (shk > 0) {   // 원이었다가 줄어드는 중
           var sr = THIN_DOT + (r - THIN_DOT) * shk;
@@ -8102,6 +8110,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!userMove || fvT) return;
     fvT = setTimeout(function () { fvT = 0; if (userMove && map.isMoving()) followView(); }, 120);
   });
+  map.on('idle', preLogos);
   map.on('moveend', function () { if (userMove) { userMove = false; followView(); } liveFetch(); draw(); persist(); if (P.kind === 'list' || (P.kind === 'search' && !$('q').value.trim())) { clearTimeout(listTimer); listTimer = setTimeout(renderPanel, 90); } });
   map.on('resize', requestDraw);
   map.on('load', draw);
