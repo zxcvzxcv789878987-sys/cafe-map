@@ -7165,15 +7165,28 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 다만 멀리 떨어진 섬 몇 곳 때문에 범위가 훨씬 넓어지는 지역(인천의 백령도, 경북의 울릉도)은 본토가 화면에서 너무 작아져서 이름표를 놓을 자리가 없다.
   // 그래서 가장자리 2% 안쪽에 뚝 떨어진 틈(나머지 폭의 20%보다 큰 틈)이 있으면 그 바깥은 빼고 맞춘다. 빠진 섬은 지도를 옮기면 그대로 보인다.
   // 틈 없이 이어진 지역은 건드리지 않는다(변두리가 한산할 뿐인 지역을 자르면 경계선이 화면 밖으로 잘린다).
-  var fitBoxCache = {};
+  //  카페는 동별로 한 번 묶어 두고, 그 지역에 든 동의 카페만 훑는다(B2, 2026-12-03: 처음 가는 지역마다 전국 카페를 다 훑어서
+  //  지도를 밀다 지도 가운데가 새 지역에 들어가면 폰 속도로 늦춘 크롬에서 약 100ms 멈췄다).
+  var fitBoxCache = {}, cafeOfDong = null, cafeDongAt = null;
   function fitBox(r) {
     if (fitBoxCache[r]) return fitBoxCache[r];
     var o = r * 4, b = [rBox[o], rBox[o + 1], rBox[o + 2], rBox[o + 3]];
     if (rAll[r] >= 200) {
+      var nd = D.dong.length, i, k, q;
+      if (!cafeOfDong) {
+        cafeDongAt = new Int32Array(nd + 1);
+        for (i = 0; i < N; i++) if (!dabang[i]) cafeDongAt[D.dongOf[i] + 1]++;
+        for (k = 0; k < nd; k++) cafeDongAt[k + 1] += cafeDongAt[k];
+        var fill = cafeDongAt.slice(0, nd); cafeOfDong = new Int32Array(cafeDongAt[nd]);
+        for (i = 0; i < N; i++) if (!dabang[i]) cafeOfDong[fill[D.dongOf[i]]++] = i;
+      }
       var xs = [], ys = [];
-      for (var i = 0; i < N; i++) { if (dabang[i]) continue; for (var q = dongReg[D.dongOf[i]]; q >= 0; q = rParent[q]) if (q === r) { xs.push(mx[i]); ys.push(my[i]); break; } }
+      for (k = 0; k < nd; k++) {
+        for (q = dongReg[k]; q >= 0 && q !== r; q = rParent[q]);
+        if (q === r) for (var j = cafeDongAt[k]; j < cafeDongAt[k + 1]; j++) { i = cafeOfDong[j]; xs.push(mx[i]); ys.push(my[i]); }
+      }
       var cut = function (v) {
-        v.sort(function (p, q2) { return p - q2; });
+        v = Float64Array.from(v); v.sort();
         var n = v.length, m = Math.floor(n * .02), gap = (v[n - 1 - m] - v[m]) * .2, lo = 0, hi = n - 1, k;
         for (k = m; k > 0; k--) if (v[k] - v[k - 1] > gap) { lo = k; break; }
         for (k = n - 1 - m; k < n - 1; k++) if (v[k + 1] - v[k] > gap) { hi = k; break; }
