@@ -7362,43 +7362,69 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // 칸 대표 모으기: add(i)로 카페를 넣고 done()으로 칸마다 대표 [번호, 찜, 넓이, 묶음 수]를 받는다.
   //  같은 건물 묶음은 카카오 자리를 받아 풀려도 한 후보로 본다(대표가 바뀌지 않게). 칸은 처음 건물 자리(bx, by)로 나눈다.
+  //  대표는 큰 네모(칸 8x8개)마다 작은 표에 나눠 담는다(blk: 큰 네모 번호 → (칸 번호 → 대표)). 큰 표 하나에 다 담으면
+  //   표가 커질 때 한 번에 통째로 다시 만들어져 폰에서 멈칫한다(4배 느리게 흉내 낸 측정 2026-12-03). 그릴 때는 화면에 걸친 큰 네모 몇 개만 본다.
   function thinAcc(cs) {
-    var best = new Map(), pb = new Map();
+    var blk = new Map(), pb = new Map(), B = cs * 8;
     var better = function (p, q) { return p[1] - q[1] || p[2] - q[2] || q[0] - p[0]; };
-    var put = function (c) { var key = Math.floor(bx[c[0]] / cs) * 1e7 + Math.floor(by[c[0]] / cs), o = best.get(key); if (!o || better(c, o) > 0) best.set(key, c); };
+    var put = function (c) {
+      var x = bx[c[0]], y = by[c[0]], bk = Math.floor(x / B) * 1e6 + Math.floor(y / B), m = blk.get(bk);
+      if (!m) { m = new Map(); blk.set(bk, m); }
+      var key = Math.floor(x / cs) * 1e7 + Math.floor(y / cs), o = m.get(key);
+      if (!o || better(c, o) > 0) m.set(key, c);
+    };
     return {
+      blk: blk, pb: pb, put: put, B: B,
       add: function (i) {
         if (pileOf[i] >= 0) {
           var pp = pb.get(pileOf[i]);
           if (!pp) pb.set(pileOf[i], [i, want[i], D.area[i], 1]); else { if (want[i] > pp[1]) pp[1] = want[i]; if (D.area[i] > pp[2]) pp[2] = D.area[i]; pp[3]++; }
         } else put([i, want[i], D.area[i], 1]);
       },
-      done: function () { pb.forEach(put); var out = []; best.forEach(function (c) { out.push(c); }); return out; }
+      done: function () { pb.forEach(put); var out = []; blk.forEach(function (m) { m.forEach(function (c) { out.push(c); }); }); return out; }
     };
   }
-  // 전국 대표를 쉬는 틈에 조금씩(한 번에 6ms 안) 만든다. 만들 것은 하나씩 줄 세운다.
-  var thinJobs = [], thinJob = null, thinStepMax = 0, thinIdle = window.requestIdleCallback || function (f) { return setTimeout(function () { f({ timeRemaining: function () { return 6; } }); }, 40); };
+  // 전국 대표를 쉬는 틈에 조금씩 만든다. 만들 것은 하나씩 줄 세운다.
+  //  한 조각은 브라우저가 알려 주는 남은 쉬는 시간(timeRemaining) 안에서, 그래도 3ms까지만 한다(원래 방 요청 2026-12-03: 폰에서 사용자가 지도를 밀기 시작할 때 멈칫하지 않게).
+  //  두 단계로 나눠 모두 128개마다 시간을 본다: 1) 카페 훑기 2) 같은 건물 묶음 넣기.
+  //  window.__thinSlow = 4로 두면 일을 한 만큼 3배 더 기다려 폰(약 4배 느림)을 흉내 낸다(시험용).
+  var thinJobs = [], thinJob = null, thinStepMax = 0, thinIdle = window.requestIdleCallback || function (f) { return setTimeout(function () { f({ timeRemaining: function () { return 3; } }); }, 40); };
   function thinBuildWant(ck, cs, focus, rt) {
     if (thinCache[ck] || (thinJob && thinJob.ck === ck) || thinJobs.some(function (j) { return j.ck === ck; })) return;
-    thinJobs.push({ ck: ck, cs: cs, focus: focus, rt: rt, ver: thinVer, i: 0, acc: null });
+    thinJobs.push({ ck: ck, cs: cs, focus: focus, rt: rt, ver: thinVer, i: 0, ph: 0, acc: null, it: null, blk: null });
     if (!thinJob) thinIdle(thinBuildStep);
   }
   function thinBuildStep(dl) {
     if (!thinJob) thinJob = thinJobs.shift();
     if (!thinJob) return;
-    var j = thinJob, t0 = performance.now(), budget = Math.min(6, Math.max(2, dl && dl.timeRemaining ? dl.timeRemaining() : 6));
+    var j = thinJob, t0 = performance.now(), tl = t0, slow = window.__thinSlow || 1;
+    var budget = Math.min(3, dl && dl.timeRemaining ? dl.timeRemaining() : 3);
+    var again = function () { var d = performance.now() - t0; thinStepMax = Math.max(thinStepMax, d); if (window.__thinDbg && d > 3.5) window.__thinDbg.push([Math.round(d * 10) / 10, j.ph, j.i, n, Math.round(budget * 10) / 10]); thinIdle(thinBuildStep); };
+    // 128개마다 부른다. 시간이 다 됐으면 true.
+    var tick = function () {
+      var now = performance.now();
+      if (slow > 1) { var until = now + (now - tl) * (slow - 1); while (performance.now() < until) {} now = performance.now(); }
+      tl = now;
+      return now - t0 > budget;
+    };
     if (j.ver !== thinVer) { thinJob = null; if (thinJobs.length) thinIdle(thinBuildStep); return; }   // 필터나 찜이 바뀌었으면 버린다
+    if (budget < 1) return again();
     if (!j.acc) j.acc = thinAcc(j.cs);
-    for (; j.i < N; j.i++) {
-      var i = j.i;
-      if (j.focus ? (fpass[i] || i === j.rt) : pass[i]) j.acc.add(i);
-      if ((i & 1023) === 0 && performance.now() - t0 > budget) { j.i++; thinStepMax = Math.max(thinStepMax, performance.now() - t0); thinIdle(thinBuildStep); return; }
+    var n = 0, r;
+    if (j.ph === 0) {
+      for (; j.i < N; j.i++) {
+        var i = j.i;
+        if (j.focus ? (fpass[i] || i === j.rt) : pass[i]) j.acc.add(i);
+        if ((++n & 127) === 0 && tick()) { j.i++; return again(); }
+      }
+      j.ph = 1; j.it = j.acc.pb.values();
     }
-    // 대표들을 큰 네모(칸 8x8개)마다 나눠 담는다. 그릴 때는 화면에 걸친 큰 네모 몇 개만 본다.
-    var all = j.acc.done(), B = j.cs * 8, blk = new Map();
-    for (var k = 0; k < all.length; k++) { var c = all[k], bk = Math.floor(bx[c[0]] / B) * 1e6 + Math.floor(by[c[0]] / B), l = blk.get(bk); if (l) l.push(c); else blk.set(bk, [c]); }
+    if (j.ph === 1) {
+      while (!(r = j.it.next()).done) { j.acc.put(r.value); if ((++n & 127) === 0 && tick()) return again(); }
+      j.ph = 2;
+    }
     var keys = Object.keys(thinCache); if (keys.length >= 8) delete thinCache[keys[0]];
-    thinCache[j.ck] = { B: B, blk: blk };
+    thinCache[j.ck] = { B: j.acc.B, blk: j.acc.blk };
     thinStepMax = Math.max(thinStepMax, performance.now() - t0);
     thinJob = null;
     if (thinJobs.length) thinIdle(thinBuildStep);
@@ -7416,11 +7442,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (T) {
       for (var gx = Math.floor(X0 / T.B); gx <= Math.floor(X1 / T.B); gx++) for (var gy = Math.floor(Y0 / T.B); gy <= Math.floor(Y1 / T.B); gy++) {
         var l = T.blk.get(gx * 1e6 + gy); if (!l) continue;
-        for (k = 0; k < l.length; k++) {
-          var e = l[k], ex = bx[e[0]], ey = by[e[0]];
-          if (ex < X0 || ex >= X1 || ey < Y0 || ey >= Y1) continue;
+        l.forEach(function (e) {
+          var ex = bx[e[0]], ey = by[e[0]];
+          if (ex < X0 || ex >= X1 || ey < Y0 || ey >= Y1) return;
           thinOn[e[0]] = 1; win.push([e[0], e[1], e[2], e[3]]);
-        }
+        });
       }
       if (L + 1 < THIN_ALL) thinBuildWant((L + 1) + '|' + (focus ? 1 : 0) + '|' + rt + '|' + thinVer, cs / 2, focus, rt);   // 다음 배율 단계도 미리
     } else {
@@ -7465,7 +7491,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     thinMsB = performance.now() - tk0 - thinMsA;
   }
   // 시험용: 지금 화면의 카페 번호들과 그 가운데 큰 점으로 그린 것(확대하는 동안 큰 점이 작아지지 않는지 잴 때 쓴다).
-  window.testThin = function () { var o = [], v = []; for (var k = 0; k < vc; k++) { v.push(viewIdx[k]); if (thinOn[viewIdx[k]]) o.push(viewIdx[k]); } return { big: o, view: v, drawn: thinDrawn, ms: drawMs, stepMax: Math.round(thinStepMax * 10) / 10, cached: Object.keys(thinCache) }; };
+  window.testThin = function () { var o = [], v = []; for (var k = 0; k < vc; k++) { v.push(viewIdx[k]); if (thinOn[viewIdx[k]]) o.push(viewIdx[k]); } return { big: o, view: v, drawn: thinDrawn, ms: drawMs, stepMax: Math.round(thinStepMax * 10) / 10, resetStep: function () { thinStepMax = 0; thinCache = {}; }, cached: Object.keys(thinCache) }; };
   function outletBadge(px, py, r) { ctx.beginPath(); ctx.arc(px + r * .72, py - r * .72, 3.6, 0, 6.2832); ctx.fillStyle = C.ok; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = C.surface; ctx.stroke(); }
   // 찜한 곳은 점 오른쪽 아래에 흰 테두리의 작은 빨간 하트를 붙인다(메뉴와 카드의 찜 그림과 같은 모양).
   // 새로 오픈한 카페(개업 1년 이하)는 점 왼쪽 위에 초록 바탕의 작은 별을 붙인다.
