@@ -3490,13 +3490,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     list.forEach(function (k) { var j = ix[k]; if (j !== undefined) removed[j] = 1; });
   })();
   // v: 0 신고 취소, 1 폐업 신고, 2 카페 아님 신고
+  // 서버에 올리고, 올렸는지(true, false)를 돌려준다. 이 기기의 표시만 바꾸려면 setGoneLocal.
   function setGone(i, v) {
+    setGoneLocal(i, v);
+    return pushGone(i);
+  }
+  function setGoneLocal(i, v) {
     var k = cidOf(i);
     v = v === 2 ? 2 : v ? 1 : 0;
     myGone[i] = v;
     if (v) goneMine[k] = v; else delete goneMine[k];
     save('cafemap.gone', goneMine);
-    pushGone(i);
   }
   // ----- XP와 레벨 -----
   // 방문 인증과 콘센트 투표로 XP를 모으고, 1,000 XP마다 레벨이 오른다. 로그인한 계정에 저장한다(서버 v2/xp/<계정>, 본인만 읽고 쓴다).
@@ -6241,16 +6245,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   pull();
   // 없어진 카페 표시도 같은 서버에 올리고 받는다(gone/<카페>/<내 계정>).
+  // 올렸으면 true, 못 올렸으면 false로 끝나는 약속을 돌려준다(2026-12-03 B10: 예전에는 실패해도 "보냈어요"가 떴다).
   function pushGone(i) {
-    if (!shareOn) return;
+    if (!shareOn) return Promise.resolve(true);
     var k = cidOf(i), on = myGone[i] > 0, body = { t: { '.sv': 'timestamp' } };
     if (myGone[i] === 2) body.w = 'n';
-    token().then(function (t) {
+    return token().then(function (t) {
       return ensureAnon(t).then(function (a) {
         var url = SHARE.db + ROOT + '/gone/' + k + '/' + a + '.json?auth=' + encodeURIComponent(t);
         return fetch(url, on ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { method: 'DELETE' });
       });
-    }).then(function (r) { if (!r.ok) throw new Error('db'); }).catch(function () { /* 다음에 열 때 다시 올린다 */ });
+    }).then(function (r) { if (!r.ok) throw new Error('db'); return true; }).catch(function () { return false; });
   }
   // 운영자가 확인한 결과: v2/gonedec/<카페> = { d: 1 지움, 0 남김, t: 정한 때, m: 덧붙인 말 }. 누구나 읽고 운영자만 쓴다.
   // 지움이면 모두의 지도에서 빠진다. 남김이면 그 전 신고는 세지 않고 그 뒤에 들어온 신고만 센다.
@@ -13581,7 +13586,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 신고: 폐업(가 보니 없음)과 카페 아님(커피를 팔지 않는 식당, 술집, 마트)을 한 단추에 두고, 누르면 까닭을 고른다(사용자 2026-11-28).
     //  운영자가 확인한 뒤 모두의 지도에서 빼거나 남긴다. 한 카페에 내 신고는 하나만이라, 다른 까닭을 고르면 바꾼다.
     var bGone = voteBtn('수정 제안', function () {
-      confirmGone(function (v) { setGone(i, v); sync(); refilter(); requestDraw(); if (v) goneSent(v); }, myGone[i], i);
+      confirmGone(function (v) {
+        var was = myGone[i] || 0;
+        if (v) toast('보내는 중이에요');
+        setGone(i, v).then(function (ok) {
+          if (ok) { if (v) goneSent(v); else toast('제안을 거뒀어요'); return; }
+          // 서버에 올리지 못했으면 이 기기의 표시도 되돌리고 알린다(예전에는 "보냈어요"가 뜨고, 다음에 열면 말없이 사라졌다).
+          setGoneLocal(i, was); sync(); refilter(); requestDraw();
+          toast(v ? '보내지 못했어요. 인터넷을 확인하고 다시 보내 주세요' : '거두지 못했어요. 인터넷을 확인하고 다시 해 주세요');
+        });
+        sync(); refilter(); requestDraw();
+      }, myGone[i], i);
     }, 'gone');
     bGone[0].classList.add('quiet', 'rep'); bGone[0].insertBefore(fxIcon('mi_flag'), bGone[0].firstChild);
     bGone[0].title = '정보가 틀렸으면 알려 주세요';
