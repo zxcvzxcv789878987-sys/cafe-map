@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from brands import BRANDS, CLOSED
 
 # 브랜드 뒤에 붙어도 지점 이름이 아닌 말(커피, 코리아 등). 이런 말로 시작하면 고치지 않는다.
+# 매장 이름 앞에 붙은 운영 회사 이름. 이름을 고칠 때 떼어 낸다(풍전에프앤비그라찌에동남보건대혜주 정관점 → 그라찌에 동남보건대혜주정관점).
+CORP = ('풍전에프앤비',)
 GENERIC = re.compile(r'^(커피|카페|커피숍|코리아|도너츠|도넛|베이커리|스토어|본점|직영|에스프레소|로스터스|컴퍼니|커피전문점|앤|점|플레이스|레스토랑)')
 _pref = {}
 
@@ -41,6 +43,9 @@ def fix_name(name, b):
                 return name
             if name.startswith(a + ' '):
                 return name          # 이미 "브랜드 지점"으로 띄어 쓴 이름
+            for c in CORP:
+                if a.startswith(c) and len(a) > len(c):
+                    a = a[len(c):]
             return a + ' ' + rest
     return name
 
