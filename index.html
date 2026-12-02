@@ -5148,7 +5148,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var pd = el('div', 'xprog'), pl = el('div', 'l'), pr2 = el('div', 'r'), pn = el('b');
         pn.appendChild(document.createTextNode(String(count))); pn.appendChild(el('small', 'of', ' / ' + max + unit));
         pl.appendChild(el('small', null, what)); pl.appendChild(pn);
-        pr2.appendChild(el('b', null, '다 모았어요'));
+        // 다음 보너스 칸이 끝을 넘으면 여기로 온다. 아직 덜 모았으면(브랜드 266개 중 262개처럼) 보너스만 다 받은 것이다(B10)
+        pr2.appendChild(el('b', null, count >= max ? '다 모았어요' : '보너스를 다 받았어요'));
         pd.appendChild(pl); pd.appendChild(pr2); box.appendChild(pd);
         var bar2 = el('div', 'xpbar'), tr2 = el('div', 'tr'), f2 = el('i'); f2.style.width = '100%'; tr2.appendChild(f2); bar2.appendChild(tr2); box.appendChild(bar2);
         var g2 = el('div', 'xms'), c50b = null;
@@ -5294,8 +5295,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var nf = listOf('첫 콘센트 기록').length;
       goRow(nest, '첫 콘센트 기록', '첫 기록이면', 2000, nf ? nf + '곳' : '', function () { openRewards('list:첫 콘센트 기록'); });
       nest.appendChild(el('div', 'xnh', '이런 곳이면 더'));
-      [['새 동네', 'dong', xpCount(XP.dong), '동'], ['새 브랜드', 'brand', xpCount(XP.br), '개'], ['새로 연 카페', 'newb', xpLogCount('새로 연 카페'), '곳'], ['오랜만의 기록', 'oldb', xpLogCount('오랜만의 기록'), '곳']].forEach(function (x) {
-        goRow(nest, x[0], x[0], 500, x[2] + '/' + nextOf(x[2]) + x[3], function () { openRewards(x[1], true); });
+      // 새 브랜드는 도감과 같게 지금 있는 브랜드만 세고, 다음 목표가 브랜드 수를 넘으면 브랜드 수까지만 적는다(B10: 브랜드가 266개인데 "266/270개"로 닿을 수 없는 목표가 나왔다)
+      [['새 동네', 'dong', xpCount(XP.dong), '동'], ['새 브랜드', 'brand', dexHave(), '개', D.brands.length], ['새로 연 카페', 'newb', xpLogCount('새로 연 카페'), '곳'], ['오랜만의 기록', 'oldb', xpLogCount('오랜만의 기록'), '곳']].forEach(function (x) {
+        var nx = nextOf(x[2]); if (x[4] && nx > x[4]) nx = x[4];
+        goRow(nest, x[0], x[0], 500, x[2] + '/' + nx + x[3], function () { openRewards(x[1], true); });
       });
       box.appendChild(nest);
       box.appendChild(el('div', 'xsep'));
@@ -13045,11 +13048,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function extRoute(i) {
     var pid = D.kid ? D.kid[i] : 0, lat = D.lat[i] / 1e5, lng = D.lng[i] / 1e5, nm = encodeURIComponent(D.name[i]);
     var kakaoTo = 'https://map.kakao.com/link/to/' + (pid ? pid : encodeURIComponent(D.name[i].replace(/,/g, ' ')) + ',' + lat + ',' + lng);
-    var appTo = mobile.matches && S.nav === 'naver' ? 'nmap://route/public?dlat=' + lat + '&dlng=' + lng + '&dname=' + nm + '&appname=' + encodeURIComponent(location.hostname || 'cafemap') : '';
+    var appTo = mobile.matches && S.nav === 'naver' ? 'nmap://route/walk?dlat=' + lat + '&dlng=' + lng + '&dname=' + nm + '&appname=' + encodeURIComponent(location.hostname || 'cafemap') : '';
     var a = el('a', 'btn ext'); a.href = appTo || kakaoTo;
     if (appTo) a.addEventListener('click', function () { setTimeout(function () { if (!document.hidden) toast('네이버지도 앱이 열리지 않았어요. 메뉴의 환경설정에서 길찾기 앱을 바꿀 수 있어요'); }, 1800); });
     else { a.target = '_blank'; a.rel = 'noopener'; }
-    a.textContent = (appTo ? '네이버지도' : '카카오맵') + '에서 대중교통 보기';   // 차 길은 길 판의 차로에서 본다(2026-11-28)
+    a.textContent = (appTo ? '네이버지도' : '카카오맵') + '에서 길 보기';   // 내 위치 없이 열 때만 쓴다. 보통은 extRouteBy('walk')(B10)
     return a;
   }
   function clearRoute() {
@@ -13178,7 +13181,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         walkFetch(from, to).then(function (rt) {
           var c = rt.coords.slice(); c.unshift(from); c.push(to);
           drawRoute(c, from);
-          routeInfo = { i: i, dist: Math.round(rt.dist), min: Math.max(1, Math.round(rt.dist / 70)), src: rt.src, cafeMode: 'walk', lots: parkNearMem[i] || null };
+          routeInfo = { i: i, dist: Math.round(rt.dist), min: Math.max(1, Math.round(rt.dist / 70)), src: rt.src, cafeMode: 'walk', lots: parkNearMem[i] || null, me: from };
           var x0 = 180, y0 = 90, x1 = -180, y1 = -90;
           c.forEach(function (q) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
           setFollow(false);
@@ -13537,8 +13540,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var fe = btn('rtfee', null, r.to.open); fe.appendChild(el('span', null, r.to.fee ? '주차 요금' : '주차장')); fe.appendChild(el('b', null, r.to.fee || r.to.name));
       var more = el('em', null, '자세히'); more.appendChild(icon('right')); fe.appendChild(more); sc.appendChild(fe);
     }
+    // 걸어서 탭에는 카카오맵(네이버지도) 걷는 길 단추(B10: 동시작업 2가 찾음. 대중교통 탭이 따로 생긴 뒤에도 "대중교통 보기"가 남아 있었다)
     if (!r.to) {
-      sc.appendChild(extRoute(r.i));
+      sc.appendChild(r.me ? extRouteBy('walk', r.me, { name: D.name[r.i], to: [D.lng[r.i] / 1e5, D.lat[r.i] / 1e5] }) : extRoute(r.i));
     }
     if (!r.to || r.src) sc.appendChild(routeCredit(r.src || 'geoapify'));
     if (r.to && r.to.car && r.to.car.src && r.to.car.src !== r.src) sc.appendChild(routeCredit(r.to.car.src));
