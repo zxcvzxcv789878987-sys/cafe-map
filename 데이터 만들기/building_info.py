@@ -80,23 +80,36 @@ for l in raw:
     got_ym.setdefault(l, NOW_YM)
 
 
+def put(obj, path, **kw):
+    with open(path + '.tmp', 'w', encoding='utf-8') as f:
+        json.dump(obj, f, separators=(',', ':'), **kw)
+    for k in range(30):                      # OneDrive가 잠깐 잡고 있으면 조금 뒤 다시
+        try:
+            os.replace(path + '.tmp', path); return
+        except PermissionError:
+            time.sleep(1)
+    os.replace(path + '.tmp', path)
+
+
 def save():
-    json.dump(raw, open(RAW + '.tmp', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-    os.replace(RAW + '.tmp', RAW)
-    json.dump(got_ym, open(DATE + '.tmp', 'w', encoding='utf-8'), separators=(',', ':'))
-    os.replace(DATE + '.tmp', DATE)
+    put(raw, RAW, ensure_ascii=False)
+    put(got_ym, DATE)
 
 
 def ask(lot):
     p = {'sigunguCd': lot[:5], 'bjdongCd': lot[5:10], 'platGbCd': '1' if lot[10] == '2' else '0', 'bun': lot[11:15], 'ji': lot[15:19],
          'numOfRows': 100, 'pageNo': 1, '_type': 'json', 'serviceKey': KEY}
     time.sleep(0.4)     # 너무 자주 물으면 서버가 429로 막는다
-    try:
-        t = urllib.request.urlopen(urllib.request.Request(URL + '?' + urllib.parse.urlencode(p), headers={'User-Agent': 'Mozilla/5.0'}), timeout=60).read().decode('utf-8', 'replace')
-    except urllib.error.HTTPError as e:
-        if e.code == 429:
-            raise OverflowError('너무 자주 물음(429)')
-        raise
+    for k in range(60):     # 초당 제한(429, PER_SECOND)은 하루 한도가 아니니 쉬었다 다시
+        try:
+            t = urllib.request.urlopen(urllib.request.Request(URL + '?' + urllib.parse.urlencode(p), headers={'User-Agent': 'Mozilla/5.0'}), timeout=60).read().decode('utf-8', 'replace')
+        except urllib.error.HTTPError as e:
+            t = e.read().decode('utf-8', 'replace')
+            if e.code != 429:
+                raise
+        if 'PER_SECOND' in t:
+            time.sleep(1 + k % 5); continue
+        break
     if 'LIMITED_NUMBER_OF_SERVICE_REQUESTS' in t or 'EXCEEDS' in t.upper():
         raise OverflowError('하루 한도')
     d = json.loads(t)
