@@ -7303,7 +7303,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //   확대하는 동안 큰 점은 늘기만 하고 작아지지 않는다(화면 기준으로 고르면 조금만 움직여도 커졌다 작아졌다 한다, 사용자 2026-12-03).
   //  칸은 화면이 아니라 지도에 붙어 있어서, 지도를 옮겨도 같은 카페가 대표로 남는다(화면 밖 카페까지 견준다).
   //  이름: 큰 점끼리 넓은 순으로, 점 둘레 네 곳 가운데 다른 점이나 이름과 닿지 않는 자리에 쓴다. 자리는 thinSpot에 적어 둔다.
-  var THIN_ALL = 17, THIN_CELL = 90, THIN_PAD = 4, THIN_DOT = 2.4, thinOn = new Uint8Array(N), thinSpot = new Int8Array(N).fill(-1), thinTw = new Float32Array(N), thinCtx = document.createElement('canvas').getContext('2d');
+  var thinDrawn = 0, THIN_ALL = 17, THIN_CELL = 90, THIN_PAD = 4, THIN_DOT = 2.4, thinOn = new Uint8Array(N), thinSpot = new Int8Array(N).fill(-1), thinTw = new Float32Array(N), thinCtx = document.createElement('canvas').getContext('2d');
   function thinW(i, n) {
     if (n === 1 && thinTw[i] > 0) return thinTw[i];
     thinCtx.font = '600 12px ' + FONT;
@@ -7369,7 +7369,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
   }
   // 시험용: 지금 화면의 카페 번호들과 그 가운데 큰 점으로 그린 것(확대하는 동안 큰 점이 작아지지 않는지 잴 때 쓴다).
-  window.testThin = function () { var o = [], v = []; for (var k = 0; k < vc; k++) { v.push(viewIdx[k]); if (thinOn[viewIdx[k]]) o.push(viewIdx[k]); } return { big: o, view: v }; };
+  window.testThin = function () { var o = [], v = []; for (var k = 0; k < vc; k++) { v.push(viewIdx[k]); if (thinOn[viewIdx[k]]) o.push(viewIdx[k]); } return { big: o, view: v, drawn: thinDrawn }; };
   function outletBadge(px, py, r) { ctx.beginPath(); ctx.arc(px + r * .72, py - r * .72, 3.6, 0, 6.2832); ctx.fillStyle = C.ok; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = C.surface; ctx.stroke(); }
   // 찜한 곳은 점 오른쪽 아래에 흰 테두리의 작은 빨간 하트를 붙인다(메뉴와 카드의 찜 그림과 같은 모양).
   // 새로 오픈한 카페(개업 1년 이하)는 점 왼쪽 위에 초록 바탕의 작은 별을 붙인다.
@@ -7515,6 +7515,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var one = function (i) {
         var x = mx[i] * scale - ox, y = my[i] * scale - oy, fa = liveFade.get(i);
         if (RB) { rp(x, y); x = RPX; y = RPY; }
+        thinDrawn++;
         if (fa !== undefined) { ctx.globalAlpha = Math.max(0, Math.min(1, (performance.now() - fa) / LIVE_FADE)); stampDot(i, x, y, r); ctx.globalAlpha = 1; }
         else stampDot(i, x, y, r);
         hits.push({ x: x, y: y, r: Math.max(r + 3, 9), i: i });
@@ -7527,6 +7528,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       // 겹치는 점 숨기기(B3, 사용자 2026-12-03 확정): 점끼리 겹치면 하나만 남기고, 확대할수록 숨은 점이 나온다. THIN_ALL(17)부터는 전부 보인다.
       //  남기는 차례: 찜한 곳, 그다음 넓은 카페(넓을수록 콘센트 자리가 있을 가능성도 높다). 이름은 남은 점에만 붙는다.
       //  필터나 보너스로 좁혔으면 좁혀진 카페끼리만 견준다(숨은 카페는 처음부터 후보가 아니다).
+      thinDrawn = 0;
       var thinLab = wantLabel && z < THIN_ALL;
       thinKeep(thinLab, z, scale, ox, oy, r, x0, x1, y0, y1, focus);
       // 숨긴 카페도 아예 지우지 않는다(사용자 2026-12-03: 카카오처럼 "가게가 있다" 정도는 보여야 한다).
@@ -7754,14 +7756,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
   }
   // 할 일 2번(사용자 2026-11-27: 앱을 열 때와 확대할 때 점들이 미끄러져 난리다): 예전에는 건물 자리에 찍어 두었다가 받은 자리로 0.35초 미끄러뜨렸다.
-  // 지금은 카카오 장소 번호가 있는 카페는 그 칸(약 600m)을 받는 동안 그리지 않고(길어야 LIVE_WAIT), 받으면 제자리에서 서서히 나타난다.
+  // 그다음 카카오 장소 번호가 있는 카페는 그 칸(약 600m)을 받는 동안 그리지 않고 받으면 서서히 나타나게 했는데, 손을 뗄 때마다 깜박여서(2026-12-03) 지금은 liveHold 때만 숨긴다.
   // 카카오에 없던 카페, 받기가 늦거나 실패한 칸, 덜 확대한 화면(점이 작다)은 건물 자리에 그대로 그린다.
   var LIVE_WAIT = 2500, LIVE_FADE = 240, liveFade = new Map(), liveFadeRaf = 0;
   function liveWait(i) {
     if (!liveOn || liveSdk === 3 || !D.kid || !D.kid[i] || live[i] || liveCapped()) return false;
-    if (liveHold > Date.now()) return true;
-    var t = liveTiles[Math.floor(mx[i] * 65536) + ',' + Math.floor(my[i] * 65536)];
-    return t > 0 && Date.now() - t < LIVE_WAIT;
+    // 2026-12-03(사용자: 확대하고 손을 뗄 때 깜박인다): 손을 뗀 뒤 묻는 칸의 카페를 받을 때까지 지웠다가 다시 그리던 것을 없앴다.
+    //  이미 그려져 있던 점은 그대로 두고, 받으면 그 자리로 옮긴다(배율 14 근처에서는 몇 픽셀).
+    //  지우고 기다리는 것은 크게 확대된 화면이 갑자기 뜰 때(앱을 열 때, 내 위치로 갈 때, liveHold)만 한다. 그때는 그려진 점이 없어 깜박임이 아니다.
+    return liveHold > Date.now();
   }
   function liveFadeIn(got) {
     var now = performance.now();
@@ -7794,7 +7797,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       liveBusy = false;
       save('liveDay', liveDay);
       liveTiles[t[4]] = -1;   // 이 칸은 다 받았다(못 받은 카페는 이제 건물 자리에 그린다)
-      if (got.length) { liveSpread(got); liveFadeIn(got); if (nearDist && got.indexOf(nearDist.i) >= 0) nearDist.up(); } else requestDraw();
+      if (got.length) { liveSpread(got); if (liveHold > Date.now()) liveFadeIn(got); else {   // 숨겨 두었던 때만 서서히 나타낸다
+        got.forEach(function (i) { liveFrom.delete(i); }); requestDraw(); } if (nearDist && got.indexOf(nearDist.i) >= 0) nearDist.up(); } else requestDraw();
       if (!liveQueue.length && liveHold) { liveHold = 0; requestDraw(); }
       liveNext();
     });
