@@ -11211,6 +11211,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   if (window.visualViewport) { visualViewport.addEventListener('resize', syncSearchBox); visualViewport.addEventListener('scroll', syncSearchBox); }
   window.addEventListener('resize', syncSearchBox); syncSearchBox();
+  // 흔들어서 실행 취소 막기(사용자 2026-12-02, A4: 길찾기 중에 폰을 흔들면 "입력 실행 취소" 창이 뜸).
+  //  아이폰은 페이지에서 글자를 친 기록이 남아 있으면 흔들 때 이 창을 띄운다. 웹에서 이 기능을 끄는 방법은 없다.
+  //  대신 사파리는 페이지 안의 프레임이 새로 열리면 실행 취소 기록을 지운다(WebKit 버그 140262). 그래서 글 칸에서 손을 떼면
+  //  보이지 않는 빈 프레임을 잠깐 열었다 닫아 기록을 지운다. 글 칸 안에서 쓰는 실행 취소는 그 칸을 떠나면 못 쓰게 되지만 거의 쓰지 않는다.
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    var undoT = 0;
+    document.addEventListener('focusout', function (e) {
+      var t = e.target; if (!t || !/^(INPUT|TEXTAREA)$/.test(t.tagName) && !t.isContentEditable) return;
+      clearTimeout(undoT);
+      undoT = setTimeout(function () {
+        var a = document.activeElement; if (a && (/^(INPUT|TEXTAREA)$/.test(a.tagName) || a.isContentEditable)) return;   // 다른 글 칸으로 옮겨 갔으면 그대로
+        var f = document.createElement('iframe');
+        f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+        f.style.cssText = 'position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none;left:-9px;top:-9px';
+        f.onload = function () { setTimeout(function () { f.remove(); }, 50); };
+        document.body.appendChild(f); f.src = 'about:blank#u' + Date.now();
+        setTimeout(function () { if (f.parentNode) f.remove(); }, 2000);
+      }, 250);
+    });
+  }
   // 검색창을 누르면 아무것도 치기 전에도 탭이 보이는 판(지금 화면)이 열린다(사용자 2026-11-28).
   //  반만 열린 지금 화면(이 화면 N곳)에서 검색창을 누르면, 아래에서 올라온 전체 높이 판이 키보드에 가려졌다(사용자 2026-11-28).
   //  그래서 누르는 순간 검색창 바로 아래에서 키보드 위까지만 오는 검색 판으로 바꾸고, 그 안에서 스크롤한다.
