@@ -80,6 +80,12 @@ def norm_line(t):
     return t.replace('호선', '').replace('선', '').replace('라인', '')
 
 
+# 표준데이터 좌표가 크게 틀린 역(2026-12-02 서울시 역사마스터 정보 OA-21232와 맞대어 찾음, 값도 역사마스터).
+#  양원역: 표준데이터에 위도 36.96, 경도 129.09(경북)로 적혀 있음. 주소는 서울 중랑구 송림길 147.
+#  나머지 서울 역은 역사마스터와 1.6km 안으로 맞음(입구와 가운데 차이 정도라 그대로 둠).
+FIX = {('양원역', '경의중앙선'): (37.606596, 127.107906)}
+
+
 def read_rows():
     p = os.path.join(SRC, 'subway.xlsx')
     if not os.path.exists(p):
@@ -106,6 +112,7 @@ def read_rows():
             la, lo = float(r[ix['역위도']]), float(r[ix['역경도']])
         except ValueError:
             continue
+        la, lo = FIX.get((r[ix['역사명']].strip(), line), (la, lo))
         out.append({'name': r[ix['역사명']].strip(), 'line': line, 'la': la, 'lo': lo})
     if skip:
         print('노선 이름을 모르는 줄(빠짐):', skip)
