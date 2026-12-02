@@ -2,6 +2,7 @@
 # 경계 자료: 행정안전부 주소기반산업지원서비스의 "구역의 도형"(행정동 TL_SCCO_GEMD). juso_dong.py가 geojson으로 바꿔 준다.
 # (2026-11-24 전에는 github.com/vuski/admdongkor, 원자료 통계청 SGIS를 썼다.)
 # 사용법: python -X utf8 build_shapes.py <행정동 geojson> <cafes.js> <출력 regions.js>
+# 이걸로 regions.js를 새로 만들었거나 legal/을 다시 만들었으면 build_sgg_from_legal.py를 이어서 돌릴 것(구, 시 경계를 법정동 경계로 바꿔 옆 동네와 겹치지 않게, 2026-12-02).
 import sys, json, collections, re
 from shapely.geometry import shape, Point
 from shapely.ops import unary_union
