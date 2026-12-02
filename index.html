@@ -5346,6 +5346,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return { version: 8, glyphs: (base && base.glyphs) || 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sources: src, layers: L };
   }
   var dmOpen = null;
+  if (TEST) window.testDongMap = function () { if (!dmOpen) openDongMap(); return dmOpen && dmOpen.map; };   // 시험: 새 동네 지도를 열고 그 지도를 돌려준다
   // who: 랭킹에서 다른 사람의 지도를 볼 때 { n: 닉네임, dong: { 동: 1 } }(그 사람이 원두 기록 공개를 켰을 때만, 날짜 없음).
   //  남의 지도는 보기만 한다: 보너스 단추, 다녀온 날, 내가 기록한 카페 목록은 빼고 다녀왔는지만 보인다(사용자 2026-11-28).
   function openDongMap(who) {
@@ -5412,15 +5413,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           if (LG.gi[j] !== gi || LG.up[j] >= 0 || !lgRaw[j]) continue;
           var kk = ldUnitRow[j] === undefined ? -1 : ldUnitRow[j], f = dmPoly({ r: lgRaw[j] }, { k: kk, v: kk >= 0 && vis[kk] ? 1 : 0 });
           if (f) geo.dong.push(f);
+          // 카페가 없는 동도 이름을 붙인다(사용자 2026-12-02: 이름 없는 동이 많았다. 카페가 있는 동만 이름표가 있었음).
+          if (kk < 0 && f) geo.lab.push({ type: 'Feature', properties: { k: -1, v: 0, n: lgText[j] }, geometry: { type: 'Point', coordinates: [LG.c[2 * j] / 1e5, LG.c[2 * j + 1] / 1e5] } });
         }
         var src = dmOpen && dmOpen.map === dm && dm.getSource('dm-dong'); if (src) src.setData({ type: 'FeatureCollection', features: geo.dong });
+        var lsrc = dmOpen && dmOpen.map === dm && dm.getSource('dm-lab'); if (lsrc) lsrc.setData({ type: 'FeatureCollection', features: geo.lab });
       });
     }
     function addView() {
       if (!D.ldk || !o.classList.contains('deep')) return;
       var b = dm.getBounds(), n = 0;
       sggReg.forEach(function (r) {
-        if (n > 8) return;
+        // 한 번에 받는 시군구 수. 9곳까지만 받으면 화면 가장자리 동은 이름표만 있고 경계가 없었다(사용자 2026-12-02). 경계 파일은 시군구마다 수십 KB.
+        if (n > 30) return;
         var bb = regBounds(r);
         if (bb[1][0] < b.getWest() || bb[0][0] > b.getEast() || bb[1][1] < b.getSouth() || bb[0][1] > b.getNorth()) return;
         var gi = gOf(regPath(r)); if (gi !== undefined && !geo.files[gi]) { n++; addSgg(gi); }
