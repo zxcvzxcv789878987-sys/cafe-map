@@ -6509,11 +6509,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   ];
   function bonusOpt() { for (var n = 0; n < BONUS_OPT.length; n++) if (BONUS_OPT[n][0] === S.bonus) return BONUS_OPT[n]; return null; }
   var regMask = new Uint8Array(D.dong.length), totalPass = 0;
-  function refilter() {
+  // fast: 지도를 미는 도중 지역만 바뀌었을 때(followView). 조건 거르기(fpass)는 지난번 것을 그대로 쓰고 지역 칸만 다시 맞춘다.
+  //  다 멈추면 followView가 한 번 더 전부 거른다(regionLazy). (B2, 2026-12-03: 밀다 다른 동네로 넘어갈 때마다 전국 카페를 다시 걸러
+  //  폰 속도로 늦춘 크롬에서 20~30ms 멈췄다.)
+  var regionLazy = false;
+  function refilter(fast) {
     var k, i, r;
     // 고른 지역 안에 있는 동만 통과시킨다.
     // 환경설정에서 지역 경계를 껐으면 지역으로 자르지 않는다(보이지 않는 선 밖의 카페가 사라지면 이상하다).
     for (k = 0; k < regMask.length; k++) { regMask[k] = S.reg < 0 || !S.outline ? 1 : 0; for (r = dongReg[k]; r >= 0 && !regMask[k]; r = rParent[r]) if (r === S.reg) regMask[k] = 1; }
+    if (fast) {
+      var n2 = 0, dof = D.dongOf;
+      for (i = 0; i < N; i++) { pass[i] = fpass[i] && regMask[dof[i]] ? 1 : 0; n2 += pass[i]; }
+      totalPass = n2; thinVer++; regionLazy = true;
+      return;
+    }
+    regionLazy = false;
     rCnt.fill(0); rSx.fill(0); rSy.fill(0);
     var wantChair = chairBits(Object.keys(S.chairs).join(''));
     var anySel = nKeys(S.cats) + nKeys(S.brands) > 0, minArea = S.bigPy * PYEONG, n = 0, fn = 0;
@@ -7871,10 +7882,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
   }
   function followView() {
-    var c = map.getCenter(), r = regionFor((c.lng + 180) / 360, mercY(c.lat), map.getZoom());
-    if (r === S.reg) return;
+    var c = map.getCenter(), r = regionFor((c.lng + 180) / 360, mercY(c.lat), map.getZoom()), moving = map.isMoving();
+    if (r === S.reg) { if (!moving && regionLazy) { refilter(); renderChips(); } return; }
     S.reg = r; S.showAll = false; hoverPill = -1;
-    refilter(); renderChips();
+    refilter(moving); renderChips();
     if (P.kind === 'region') { regBrowse = r >= 0 && rLeaf[r] ? rParent[r] : r; renderPanel(); }
   }
   // ----- 카카오맵에서 실제 매장 좌표를 그때그때 받아서 찍기 -----
