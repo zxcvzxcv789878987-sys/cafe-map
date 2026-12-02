@@ -2680,6 +2680,7 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
 <script src="regions.js"></script>
 <script src="landmarks.js"></script>
 <script src="subway.js"></script>
+<script src="subway_lines.js"></script>
 <script>
 // 켜다가 막히면(인터넷이 약해 자료나 지도를 못 받았거나, 켜는 도중 오류) 로딩 화면 대신 안내와 다시 시도 단추를 보여 준다.
 window.cafeBootFail = function (msg) {
@@ -3459,6 +3460,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     grp('지하철', [
       ['역', '국가철도공단 전국도시철도역사정보 표준데이터'],
       ['실시간 도착', '서울특별시 열린데이터광장 지하철 실시간 도착정보'],
+      ['열차 위치', '서울특별시 열린데이터광장 지하철 실시간 열차 위치정보'],
+      ['노선 순서', '국가철도공단 철도 데이터 포털 도시철도 전체노선정보'],
       ['시간표', '국토교통부 TAGO 지하철정보, 서울교통공사 열차시간표'],
       ['공휴일', '한국천문연구원 특일 정보']
     ]);
@@ -7898,8 +7901,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         blk.appendChild(h);
         var list = el('div', 'alist');
         if (!g.t || !g.t.length) list.appendChild(el('div', 'msg', g.end ? '오늘 운행이 끝났어요' : g.nt ? '오늘 시간표 정보가 없어요' : '곧 오는 열차 정보가 없어요'));
+        var canLine = !!subPath(L0[0], st, g);   // 노선 순서를 아는 노선은 열차 줄을 눌러 세로 노선 창을 연다(B9)
         (g.t || []).forEach(function (t) {
           var r = el('div', 'rt'), ds = el('span', 'ds', t[1]);
+          if (canLine) { r.classList.add('tap'); r.setAttribute('role', 'button'); r.addEventListener('click', function () { subRouteSheet(st, cur, g.k, ci); }); }
           // 막차와 급행만 작게 표시한다(평범한 열차는 표시 없음).
           if (t[3]) ds.appendChild(el('em', 'bdg last', '막차'));
           if (t[4]) ds.appendChild(el('em', 'bdg exp', '급행'));
@@ -7955,7 +7960,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var dragOn = false, dx0 = 0, dy0 = 0, ddy = 0, soft = false, moved = false, pid = 0;
     sh.addEventListener('pointerdown', function (e) {
       var segBtn = e.target.closest('.nshseg button');
-      if (e.target.closest('button') && !segBtn) return;
+      if ((e.target.closest('button') && !segBtn) || e.target.closest('.rt.tap')) return;   // 열차 줄은 눌러서 노선 창을 연다(끌기 아님)
       dragOn = true; dx0 = e.clientX; dy0 = e.clientY; ddy = 0; soft = !!segBtn; moved = false; pid = e.pointerId;
       if (!soft) { sh.style.transition = 'none'; try { sh.setPointerCapture(e.pointerId); } catch (err) { /* 그대로 둔다 */ } }
     });
@@ -7979,6 +7984,209 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     o.appendChild(sh); document.body.appendChild(o); document.body.classList.add('osh-on');
     if (was) { o.classList.add('now', 'on'); requestAnimationFrame(function () { o.classList.remove('now'); }); }
     else requestAnimationFrame(function () { o.classList.add('on'); });
+  }
+  // ----- 지하철 노선 창(B9, 2026-12-02) -----
+  // 역 순서는 subway_lines.js(레일포털 도시철도 전체노선정보). 한 방향의 역들을 가는 차례로 늘어놓는다:
+  //  위쪽은 열차가 오는 쪽(이 역 앞), 아래쪽은 가는 쪽. 갈래(1호선 구로 뒤 등)에서는 종착역 쪽 갈래를 고른다.
+  var subKey = function (n) { return String(n || '').replace(/\(.*?\)/g, '').replace(/역$/, '').replace(/[·.\s]/g, ''); };
+  var subGraph = {};
+  function subLineGraph(line) {
+    if (subGraph[line] !== undefined) return subGraph[line];
+    var G = window.SUBWAY_LINES && SUBWAY_LINES[line];
+    if (!G) return (subGraph[line] = null);
+    var adj = G.n.map(function () { return []; }), at = {};
+    G.e.forEach(function (p) { if (adj[p[0]].indexOf(p[1]) < 0) adj[p[0]].push(p[1]); if (adj[p[1]].indexOf(p[0]) < 0) adj[p[1]].push(p[0]); });
+    G.n.forEach(function (x, a) { at[x[0]] = a; });
+    // 순환선(2호선)의 고리: 끝 역(이웃 하나)을 거듭 떼어 내면 성수지선, 신정지선이 빠지고 고리만 남는다.
+    var cyc = null;
+    if (line === '2호선') {
+      var deg = adj.map(function (x) { return x.length; }), q = [], k;
+      cyc = adj.map(function () { return true; });
+      for (k = 0; k < deg.length; k++) if (deg[k] <= 1) q.push(k);
+      while (q.length) { k = q.pop(); if (!cyc[k]) continue; cyc[k] = false; adj[k].forEach(function (b) { if (cyc[b] && --deg[b] <= 1) q.push(b); }); }
+    }
+    return (subGraph[line] = { n: G.n, adj: adj, at: at, ring: !!cyc, cyc: cyc });
+  }
+  // 한 점에서 모든 역까지 몇 정거장인지(넓이 우선).
+  function subHops(R, from) {
+    var d = R.n.map(function () { return -1; }), q = [from]; d[from] = 0;
+    while (q.length) { var a = q.shift(); R.adj[a].forEach(function (b) { if (d[b] < 0) { d[b] = d[a] + 1; q.push(b); } }); }
+    return d;
+  }
+  // 역 st에서 방향 g(역 창의 방면 칸)로 가는 역 줄. 답: { r: [SUBWAY 순번], me: st의 자리 } 또는 null(순서를 모르는 노선).
+  function subPath(line, st, g) {
+    var R = subLineGraph(line), si = SUBWAY.indexOf(st);
+    if (!R || R.at[si] == null || !g) return null;
+    var me = R.at[si], nb = R.adj[me];
+    if (!nb.length) return null;
+    // 고리 위의 역이면 고리만 따라간다(지선 역은 고리가 아니라 보통 노선처럼).
+    var ring = R.ring && R.cyc[me], adjOf = function (a) { return ring ? R.adj[a].filter(function (b) { return R.cyc[b]; }) : R.adj[a]; };
+    if (ring) nb = adjOf(me);
+    var nodeOf = function (nm) { var k = subKey(nm); if (!k) return -1; for (var a = 0; a < R.n.length; a++) if (subKey(SUBWAY[R.n[a][0]][2]) === k) return a; return -1; };
+    var head = String(g.h || '').replace(/\s*방면$/, '');
+    var endNm = g.t && g.t[0] ? String(g.t[0][1]).replace(/행$/, '') : g.m && g.m[0] ? g.m[0][1] : g.et || '';
+    var endA = nodeOf(endNm), endD = endA >= 0 ? subHops(R, endA) : null;
+    var ord = function (a) { return R.n[a][1]; };
+    // 가는 쪽 첫 역: 방면 이름이 이웃 역이면 그 역, 아니면 종착역에 가까워지는 이웃, 그것도 없으면 순번(2호선 내선은 순번이 커지는 쪽).
+    var fwd = -1, hA = nodeOf(head);
+    if (hA >= 0 && nb.indexOf(hA) >= 0) fwd = hA;
+    if (fwd < 0 && endD && endA !== me) nb.forEach(function (b) { if (endD[b] >= 0 && endD[b] < endD[me] && (fwd < 0 || endD[b] < endD[fwd])) fwd = b; });
+    if (fwd < 0 && ring) { var inner = /내선/.test(g.h || '') || g.k === 'U'; nb.forEach(function (b) { var dd = ord(b) - ord(me); if (Math.abs(dd) > 1) dd = -dd; if ((dd > 0) === inner) fwd = b; }); }
+    if (fwd < 0) return null;
+    var walk = function (prev, cur, sign, seen, max, useEnd) {
+      var out = [];
+      while (cur >= 0 && out.length < max) {
+        out.push(cur); seen[cur] = 1;
+        if (R.ring && !ring && R.cyc[cur]) break;   // 2호선 지선 역: 열차는 지선 끝과 고리의 갈림역(성수, 신도림) 사이만 다닌다
+        var c = adjOf(cur).filter(function (b) { return b !== prev && !seen[b]; });
+        if (c.length > 1) {
+          if (useEnd && endD) { var best = c.filter(function (b) { return endD[b] >= 0; }).sort(function (p, q) { return endD[p] - endD[q]; }); if (best.length) c = best; }
+          var same = c.filter(function (b) { return (ord(b) - ord(cur)) * sign > 0; }); if (same.length) c = same;
+        }
+        prev = cur; cur = c.length ? c[0] : -1;
+      }
+      return out;
+    };
+    var seen = {}; seen[me] = 1;
+    var sgn = ord(fwd) - ord(me) || 1, total = ring ? R.cyc.filter(Boolean).length : R.n.length;
+    var ahead = walk(me, fwd, sgn, seen, ring ? Math.ceil(total / 2) : 999, true);
+    var back = [], bs = nb.filter(function (b) { return b !== fwd && !seen[b]; });
+    if (bs.length) {
+      var b0 = bs.filter(function (b) { return (ord(b) - ord(me)) * sgn < 0; })[0]; if (b0 == null) b0 = bs[0];
+      back = walk(me, b0, -sgn, seen, ring ? total : 999, false);
+    }
+    var r = back.reverse().concat([me], ahead).map(function (a) { return R.n[a][0]; });
+    return r.length > 1 ? { r: r, me: back.length, ring: ring && r.length === total } : null;
+  }
+  // 서울 실시간 열차 위치(서버 /subpos, 20초 기억). 같은 노선은 15초 안에 다시 받지 않는다.
+  var subPosPre = {};
+  function subPosFetch(line) {
+    var c = subPosPre[line];
+    if (c && Date.now() - c.t < 15000) return c.p;
+    var p = fetch(SUB_API + 'pos?l=' + encodeURIComponent(line)).then(function (r) { if (!r.ok) throw new Error('pos'); return r.json(); });
+    p.catch(function () { delete subPosPre[line]; });
+    subPosPre[line] = { t: Date.now(), p: p };
+    return p;
+  }
+  // 받은 열차 위치를 노선 창의 역 줄에 맞춘다. 답: [[역 줄 순번(1부터), 0, 0, 열차 번호, 종착역]]
+  //  들어오는 중(진입), 앞 역을 떠남(전역출발)은 앞 역에서 이 역 쪽으로 가는 중으로, 도착과 출발은 이 역에 둔다(그 뒤로 다음 역 쪽으로 천천히 간다).
+  function subTrains(pos, P, k) {
+    var want = k === 'U' ? '0' : '1', at = {};
+    P.r.forEach(function (si, j) { at[subKey(SUBWAY[si][2])] = j; });
+    var out = [];
+    ((pos && pos.t) || []).forEach(function (t) {
+      if (t[1] !== want) return;
+      var j = at[subKey(t[0])]; if (j == null) return;
+      if ((t[2] === '0' || t[2] === '3') && j > 0) j--;
+      out.push([j + 1, 0, 0, t[4] || ('x' + j), t[3]]);
+    });
+    return out;
+  }
+  // 세로 노선 창: 한 방향의 역들, 첫차와 막차, 서울 노선은 열차가 실시간으로 움직인다(버스 노선 창과 같은 모양).
+  function subRouteSheet(st, li, k, ci) {
+    var L0 = st[3][li || 0], col = L0[1], line = L0[0];
+    var old = $('nsheet'), was = !!old && old.classList.contains('on'); if (old) old.remove();
+    var o = el('div', 'osh'), sh = el('div', 'oshbox rsheet');
+    o.id = 'nsheet'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', line + ' 노선');
+    var close = function () { o.classList.remove('on'); document.body.classList.remove('osh-on'); setTimeout(function () { o.remove(); }, 230); };
+    var back = function () { subSheet(st, li, ci); };
+    o.addEventListener('click', function (e) { if (e.target === o) close(); });
+    sh.appendChild(el('span', 'oshgrab'));
+    var hd = el('div', 'rshd'), bk = btn('rback', null, back); bk.setAttribute('aria-label', '역으로 돌아가기'); bk.appendChild(icon('back')); hd.appendChild(bk);
+    var no = el('span', 'no', line); no.style.background = col; hd.appendChild(no);
+    var tt = el('div', 'rtt'), tb = el('b', null, ''), ts = el('span', null, st[2] + '역에서'); tt.appendChild(tb); tt.appendChild(ts); hd.appendChild(tt);
+    sh.appendChild(hd);
+    var sc = el('div', 'rsched'); sh.appendChild(sc);
+    var list = el('div', 'rvl'); list.style.setProperty('--rc', col); list.appendChild(el('div', 'msg', '노선을 불러오는 중')); sh.appendChild(list);
+    var note = el('div', 'ssrc', ''); sh.appendChild(note);
+    var mb = btn('nshmap', null, null); mb.appendChild(icon('map')); mb.appendChild(document.createTextNode('지도로 노선보기')); mb.disabled = true; sh.appendChild(mb);
+    o.appendChild(sh); document.body.appendChild(o); document.body.classList.add('osh-on');
+    if (was) { o.classList.add('now', 'on'); requestAnimationFrame(function () { o.classList.remove('now'); }); } else requestAnimationFrame(function () { o.classList.add('on'); });
+    var live = !!L0[3], g = null, t0 = 0, P = null, d = null, T = null, mk = {}, rowEl = [], yc = null;
+    var mmss = function (sec) { sec = Math.floor(sec); return sec <= 0 ? '곧 도착' : sec < 60 ? sec + '초' : Math.floor(sec / 60) + '분 ' + (sec % 60) + '초'; };
+    var build = function () {
+      P = subPath(line, st, g);
+      list.textContent = '';
+      if (!P) { list.appendChild(el('div', 'msg', '이 노선의 역 순서를 몰라요')); return; }
+      tb.textContent = g.h || (k === 'U' ? '상행' : '하행');
+      sc.textContent = '';
+      [['첫차', g.f], ['막차', g.e ? g.e + (g.et ? '(' + g.et + '행)' : '') : '']].forEach(function (w) {
+        if (!w[1]) return; var sp = el('span'); sp.appendChild(el('i', null, w[0])); sp.appendChild(el('b', null, w[1])); sc.appendChild(sp);
+      });
+      // 버스 노선 창과 같은 자료 모양: s: [이름, 위도, 경도, 순번], l: 선(역끼리 곧게).
+      d = { s: P.r.map(function (si, j) { var a = SUBWAY[si]; return [a[2], a[1], a[0], j + 1]; }), l: P.r.concat(P.ring ? [P.r[0]] : []).map(function (si) { return [SUBWAY[si][0], SUBWAY[si][1]]; }), me: P.me + 1, ic: 'subway', P: P };
+      d.s.forEach(function (q, j) {
+        var r = el('div', 'rs' + (j === P.me ? ' cur' : '') + (j === 0 ? ' first' : '') + (j === d.s.length - 1 ? ' last' : ''));
+        r.appendChild(el('span', 'ln')); r.appendChild(el('span', 'dt')); r.appendChild(el('span', 'nm', q[0]));
+        rowEl[j] = r; list.appendChild(r);
+      });
+      requestAnimationFrame(function () { var m = rowEl[P.me]; if (m) list.scrollTop = m.offsetTop - list.clientHeight / 2 + m.offsetHeight / 2; });
+      T = trackMake(d);
+      note.textContent = live ? '실시간 열차 위치: 서울특별시 공공데이터' : '실시간 열차 위치가 없는 노선이에요';
+      mb.disabled = false;
+      mb.onclick = function () { close(); subLineOnMap(st, li, k, ci, d, g); };
+      if (live) askPos(); else T.B = {};
+      requestAnimationFrame(frame);
+    };
+    var askPos = function () { subPosFetch(line).then(function (pos) { if (T && list.isConnected) { trackUpdate(T, subTrains(pos, P, k)); } }, function () {}); };
+    var lastTxt = 0;
+    var frame = function () {
+      if (!list.isConnected || !T) return;
+      if (!yc) yc = rowEl.map(function (r) { return r.offsetTop + r.offsetHeight / 2; });
+      var t = performance.now(), G = T.G, up = []; trackStep(T, t);
+      Object.keys(T.B).forEach(function (key) {
+        var b = T.B[key], i0 = b.seq - 1, i1 = Math.min(i0 + 1, yc.length - 1), a = G.seqAt[b.seq], e = G.seqAt[i1 + 1];
+        var f = e > a ? Math.max(0, Math.min(1, (b.pos - a) / (e - a))) : 0, yy = yc[i0] + (yc[i1] - yc[i0]) * f;
+        var m = mk[key];
+        if (!m) { m = mk[key] = { ic: busMark(col, '', 'rvbus', false, 'subway'), tag: el('div', 'rvtag') }; m.tm = el('b', null, ''); m.tag.appendChild(m.tm); m.tag.appendChild(el('small', null, b.plate)); list.appendChild(m.ic); list.appendChild(m.tag); }
+        m.ic.style.top = (yy - 13) + 'px'; m.tag.style.top = yy + 'px';
+        if (i0 < P.me) up.push({ k: key, i: i0, p: b.pos }); else m.tm.textContent = '';
+      });
+      Object.keys(mk).forEach(function (key) { if (!T.B[key]) { mk[key].ic.remove(); mk[key].tag.remove(); delete mk[key]; } });
+      // 이 역까지 남은 시간: 가장 가까운 두 대는 역 창의 도착 시간 그대로(1초마다 줄어듦), 그 뒤는 정거장당 2분으로 어림해 "약"을 붙인다.
+      if (t - lastTxt > 250) {
+        lastTxt = t;
+        up.sort(function (p, q) { return q.i - p.i || q.p - p.p; });
+        var gone = (Date.now() - t0) / 1000;
+        up.forEach(function (u, r) {
+          var tt2 = g.t && g.t[r] && g.t[r][0] >= 0 ? g.t[r][0] : -1;
+          mk[u.k].tm.textContent = r < 2 && tt2 >= 0 ? mmss(tt2 - gone) : '약 ' + Math.max(1, (P.me - u.i) * 2) + '분';
+        });
+      }
+      requestAnimationFrame(frame);
+    };
+    var ask = function (fresh) {
+      subFetch(st, fresh).then(function (dd) {
+        if (!list.isConnected) return;
+        var Lx = (dd.L || []).filter(function (x) { return x.l === line; })[0], gg = Lx && Lx.g ? Lx.g.filter(function (x) { return x.k === k; })[0] : null;
+        if (!gg) { if (!g) { list.textContent = ''; list.appendChild(el('div', 'msg', '이 방향의 정보가 없어요')); } return; }
+        var first = !g; g = gg; t0 = dd.t0;
+        if (first) build();
+      }, function () { if (!g && list.isConnected) { list.textContent = ''; list.appendChild(el('div', 'msg', '노선 정보를 불러오지 못했어요')); } });
+    };
+    ask(false);
+    // 20초마다 열차 위치를, 30초마다 도착 시간을 새로 받는다(창이 열려 있는 동안만).
+    var n = 0, tick = setInterval(function () {
+      if (!list.isConnected) { clearInterval(tick); return; }
+      n++; if (live && T) askPos(); if (n % 3 === 0) ask(true);
+    }, 10000);
+    // 아래로 끌면 닫힌다(역 목록 위는 목록 넘기기).
+    var dragOn = false, dy0 = 0, ddy = 0;
+    sh.addEventListener('pointerdown', function (e) { if (e.target.closest('button') || e.target.closest('.rvl')) return; dragOn = true; dy0 = e.clientY; ddy = 0; sh.style.transition = 'none'; try { sh.setPointerCapture(e.pointerId); } catch (err) { /* 그대로 */ } });
+    sh.addEventListener('pointermove', function (e) { if (!dragOn) return; ddy = Math.max(0, e.clientY - dy0); sh.style.transform = 'translateY(' + ddy + 'px)'; });
+    var dragEnd = function () { if (!dragOn) return; dragOn = false; sh.style.transition = ''; if (ddy > 80) close(); else sh.style.transform = ''; };
+    sh.addEventListener('pointerup', dragEnd); sh.addEventListener('pointercancel', dragEnd);
+  }
+  // 지도로 노선보기: 버스 노선 지도(routeOnMap)를 그대로 쓴다. 역끼리 곧은 선, 가는 쪽 꺾쇠, 역 점과 이름, 서울 노선은 열차가 움직인다.
+  function subLineOnMap(st, li, k, ci, d, g) {
+    var L0 = st[3][li || 0], line = L0[0], col = L0[1];
+    var z = [line]; z.title = (g.h || (k === 'U' ? '상행' : '하행'));
+    var P = d.P;
+    d.v = [];
+    routeOnMap(d, z, col, function () { subRouteSheet(st, li, k, ci); });
+    if (!L0[3]) return;
+    var put = function () { subPosFetch(line).then(function (pos) { if (routeBar && routeGeo) routeBusDraw(d, subTrains(pos, P, k), col); }, function () {}); };
+    put(); routeBusTick = setInterval(put, 20000);
   }
   // ----- 주차장(2026-11-28) -----
   // 전국주차장정보 표준데이터를 정류장과 같은 0.05도 칸으로 나눈 파일(park/위도칸_경도칸.json, 데이터 만들기/park_tiles.py)을
@@ -8372,14 +8580,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // 버스 표시(지도와 노선 창 같은 모양): 동그라미 버스 그림, 위에 차량 번호(사용자 2026-11-28: 노선 번호가 아니라 차량 번호).
   //  fan: 가는 쪽을 가리키는 부채꼴(지도에서만, 사용자 2026-11-28). 위쪽(0도)을 보게 그려 두고 돌린다.
-  function busMark(col, plate, cls, fan) {
+  function busMark(col, plate, cls, fan, ic) {   // ic: 그림 이름(지하철 노선은 'subway', 없으면 버스)
     var e = el('div', cls);
     if (fan) {
       var fs = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); fs.setAttribute('class', 'rbusfan'); fs.setAttribute('viewBox', '-30 -30 60 60');
       var fp = document.createElementNS('http://www.w3.org/2000/svg', 'path'); fp.setAttribute('d', 'M0 0 L-12.6 -27 A30 30 0 0 1 12.6 -27 Z'); fp.setAttribute('fill', col);
       fs.appendChild(fp); e.appendChild(fs); e._fan = fs;
     }
-    var ic = el('span', 'rbusmk'); ic.style.background = col; ic.appendChild(icon('bus')); e.appendChild(ic);
+    var mk = el('span', 'rbusmk'); mk.style.background = col; mk.appendChild(icon(ic || 'bus')); e.appendChild(mk);
     if (plate) e.appendChild(el('b', 'rbuslb', plate));
     return e;
   }
@@ -8387,7 +8595,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var T = routeGeo || (routeGeo = trackMake(d));
     trackUpdate(T, v);
     Object.keys(T.B).forEach(function (k) {
-      if (!routeBusMk[k]) { var be = busMark(col, T.B[k].plate, 'rbus', true); routeBusMk[k] = { m: new maplibregl.Marker({ element: be }).setLngLat(T.G.at(T.B[k].pos)).addTo(map), at: -1, fan: be._fan, deg: null }; }
+      if (!routeBusMk[k]) { var be = busMark(col, T.B[k].plate, 'rbus', true, d.ic); routeBusMk[k] = { m: new maplibregl.Marker({ element: be }).setLngLat(T.G.at(T.B[k].pos)).addTo(map), at: -1, fan: be._fan, deg: null }; }
     });
     Object.keys(routeBusMk).forEach(function (k) { if (!T.B[k]) { routeBusMk[k].m.remove(); delete routeBusMk[k]; } });
     if (!routeBusRaf) {
@@ -8456,7 +8664,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 위쪽 띠: 노선 번호와 가는 곳. 누르면 노선 창으로 돌아가고, X로 지도에서 노선을 지운다.
     routeBar = el('div'); routeBar.id = 'rbar';
     var b0 = btn('rbo', null, function () { reopen(); });
-    var no = el('span', 'no', z[0]); no.style.background = col; b0.appendChild(no); b0.appendChild(el('b', null, (z[5] ? z[5] + '행' : z[0] + '번') + ' 노선'));
+    var no = el('span', 'no', z[0]); no.style.background = col; b0.appendChild(no); b0.appendChild(el('b', null, z.title || (z[5] ? z[5] + '행' : z[0] + '번') + ' 노선'));   // z.title: 지하철 노선(B9)은 방면 이름
     var bx = btn('rbx', null, routeClear); bx.setAttribute('aria-label', '노선 지우기'); bx.appendChild(icon('x'));
     routeBar.appendChild(b0); routeBar.appendChild(bx); document.body.appendChild(routeBar);
     document.body.classList.add('broute-on');

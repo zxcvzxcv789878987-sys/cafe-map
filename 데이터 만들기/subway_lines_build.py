@@ -1,0 +1,124 @@
+# 지하철 노선의 역 순서(subway_lines.js)를 만든다(2026-12-02, B9 세로 노선 창과 지도로 노선보기).
+#
+# 재료(공식 자료만):
+#  1) 국가철도공단 철도 데이터 포털(레일포털) "도시철도 전체노선정보"(trainUseInfo/subwayRouteInfo): 노선별 역 순서(stinConsOrdr).
+#     키는 카페지도-서버/kric_key.txt(서버 비밀값 KRIC_KEY와 같음). 레일포털 요청: 하루 한 번만 받기. 그래서 받은 것을 작업/kric/routes.json에 두고,
+#     --fetch를 줄 때만 다시 받는다.
+#  2) subway.js(우리 역 목록, subway_build.py): 레일포털 역을 이름과 노선으로 우리 역에 잇는다.
+#
+# 갈래: 레일포털은 갈래가 있는 노선(1호선 구로 뒤 경인선과 경부선, 2호선 성수지선 등)에서 같은 순번에 두 역을 적는다.
+#  그래서 각 역을 바로 앞 순번(없으면 그 앞)의 역 가운데 가장 가까운 역과 잇는다. 그렇게 생긴 선(e)이 노선 모양이다.
+#
+# 결과: window.SUBWAY_LINES = { 노선 이름: { n: [[SUBWAY 순번, 레일포털 순번], ...], e: [[n의 순번 a, n의 순번 b], ...] } }
+# 사용법: python -X utf8 subway_lines_build.py [--fetch]
+import json, math, os, re, sys, time, urllib.parse, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+RAW = os.path.join(HERE, '작업', 'kric', 'routes.json')
+KEY = os.path.join(os.path.dirname(ROOT), '카페지도-서버', 'kric_key.txt')
+sys.stdout.reconfigure(encoding='utf-8')
+
+# 레일포털 권역 코드/노선 코드 → 우리 노선 이름(subway_build.py의 이름)
+LINE = {}
+for k in range(1, 10):
+    LINE['01/%d' % k] = '%d호선' % k
+LINE.update({'01/A1': '공항철도', '01/D1': '신분당선', '01/E1': '에버라인', '01/G1': '김포골드라인', '01/I1': '인천1호선', '01/I2': '인천2호선',
+             '01/K1': '수인분당선', '01/K2': '경춘선', '01/K4': '경의중앙선', '01/K5': '경강선', '01/WS': '서해선', '01/L1': '신림선',
+             '01/UI': '우이신설선', '01/U1': '의정부경전철', '01/M1': '인천자기부상',
+             '02/1': '부산1호선', '02/2': '부산2호선', '02/3': '부산3호선', '02/4': '부산4호선', '02/B1': '부산김해경전철', '02/K6': '동해선',
+             '03/1': '대구1호선', '03/2': '대구2호선', '03/3': '대구3호선', '03/K7': '대경선', '04/1': '광주1호선', '05/1': '대전1호선'})
+
+
+def fetch():
+    key = open(KEY, encoding='utf-8').read().strip()
+    out = {}
+    for code in LINE:
+        m, l = code.split('/')
+        u = ('https://openapi.kric.go.kr/openapi/trainUseInfo/subwayRouteInfo?serviceKey=' + urllib.parse.quote(key, safe='') +
+             '&format=json&mreaWideCd=' + m + '&lnCd=' + urllib.parse.quote(l))
+        d = json.loads(urllib.request.urlopen(u, timeout=40).read().decode('utf-8', 'replace'))
+        out[code] = d.get('body') or []
+        time.sleep(.3)
+    os.makedirs(os.path.dirname(RAW), exist_ok=True)
+    json.dump(out, open(RAW, 'w', encoding='utf-8'), ensure_ascii=False)
+
+
+def short(n):
+    n = re.sub(r'\(.*?\)', '', str(n or '')).strip()
+    return n[:-1] if len(n) > 2 and n.endswith('역') else n
+
+
+def key(n):
+    return re.sub(r'[·.\s]', '', short(n))
+
+
+def dist(a, b):
+    k = math.cos(math.radians(a[1] / 1e5))
+    return math.hypot((a[0] - b[0]) * k, a[1] - b[1]) * 1.1132   # 미터
+
+
+def main():
+    if '--fetch' in sys.argv or not os.path.exists(RAW):
+        fetch()
+    raw = json.load(open(RAW, encoding='utf-8'))
+    s = open(os.path.join(ROOT, 'subway.js'), encoding='utf-8').read()
+    SUB = json.loads(s[s.index('=[') + 1:s.rindex(';')])
+    by = {}
+    for i, st in enumerate(SUB):
+        for L in st[3]:
+            by.setdefault((L[0], key(st[2])), []).append(i)
+    out, miss = {}, []
+    for code, rows in raw.items():
+        ln = LINE.get(code)
+        if not ln:
+            continue
+        nodes, seen, codes = [], set(), []
+        for r in sorted(rows, key=lambda x: (x['stinConsOrdr'], x['stinCd'])):
+            c = by.get((ln, key(r['stinNm'])))
+            if not c:
+                miss.append(ln + ' ' + r['stinNm']); continue
+            i = c[0]
+            if i in seen:
+                continue
+            seen.add(i)
+            nodes.append([i, int(r['stinConsOrdr'])])
+            m = re.match(r'\d+$', str(r.get('stinCd') or ''))
+            codes.append(int(m.group()) if m else None)
+        if len(nodes) < 2:
+            continue
+        # 좌표가 크게 틀린 역은 뺀다(2026-12-02: 표준데이터의 경의중앙선 양원역이 경북에 찍혀 있어 노선이 끊겼다). 앞뒤 두 순번 안의 역이 모두 40km 밖이면 틀린 것.
+        pos = [(SUB[i][0], SUB[i][1]) for i, _ in nodes]
+        bad = [a for a, (_, o) in enumerate(nodes) if min([dist(pos[a], pos[b]) for b, (_, o2) in enumerate(nodes) if o2 != o and abs(o2 - o) <= 2] or [0]) > 40000]
+        for a in reversed(bad):
+            miss.append(ln + ' ' + SUB[nodes[a][0]][2] + '(좌표 틀림)')
+            del nodes[a]; del codes[a]
+        pos = [(SUB[i][0], SUB[i][1]) for i, _ in nodes]
+        code = codes
+        edges = []
+        for a, (i, o) in enumerate(nodes):
+            for back in (1, 2, 3):
+                cand = [b for b, (_, o2) in enumerate(nodes) if o2 == o - back]
+                if cand:
+                    # 같은 갈래의 역은 역 코드가 이어진다(2호선 한양대 209와 뚝섬 210, 성수지선 용답 244). 코드 차이가 5 안인 역이 있으면 그 역,
+                    #  없으면 가장 가까운 역(2026-12-02: 거리만 보면 한양대가 용답에 이어졌다).
+                    cc = [(abs(code[a] - code[b]), b) for b in cand if code[a] is not None and code[b] is not None]
+                    cc = [x for x in cc if x[0] <= 5]
+                    b = min(cc)[1] if cc else min(cand, key=lambda b: dist(pos[a], pos[b]))
+                    if dist(pos[a], pos[b]) < 40000:   # 대경선 서대구와 왜관 사이가 15km 넘음
+                        edges.append([b, a])
+                    break
+        # 2호선은 순환선이라 맨 끝(을지로입구)과 맨 앞(시청)을 잇는다.
+        if ln == '2호선':
+            nm = {SUB[i][2]: a for a, (i, _) in enumerate(nodes)}
+            if '을지로입구' in nm and '시청' in nm:
+                edges.append([nm['을지로입구'], nm['시청']])
+        out[ln] = {'n': nodes, 'e': edges}
+    body = '// 지하철 노선의 역 순서(데이터 만들기/subway_lines_build.py, 레일포털 도시철도 전체노선정보). n: [[SUBWAY 순번, 레일포털 순번]], e: 이웃한 역 짝(n의 순번)\nwindow.SUBWAY_LINES=' + \
+           json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n'
+    open(os.path.join(ROOT, 'subway_lines.js'), 'w', encoding='utf-8').write(body)
+    print('노선', len(out), '역 이음', sum(len(v['n']) for v in out.values()), '못 이은 역', len(miss), miss[:30], len(body) // 1024, 'KB')
+
+
+if __name__ == '__main__':
+    main()
