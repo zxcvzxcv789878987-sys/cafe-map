@@ -6400,8 +6400,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     toast('로그아웃했어요');
   }
   function nKeys(o) { return Object.keys(o).length; }
+  // 사용법 안내(코치) 중에는 필터를 잠깐 풀어 두므로, 저장은 안내 전 필터로 한다(2026-12-03 A34: 안내 중에 앱을 끄면 필터가 다 풀려 있었다).
+  var coachKeep = null;
   function persist() {
-    var c = map.getCenter();
+    var c = map.getCenter(), real = null, kk;
+    if (coachKeep) { real = {}; var ks = JSON.parse(coachKeep); for (kk in ks) { real[kk] = S[kk]; S[kk] = ks[kk]; } }
+    try { persistNow(c); } finally { if (real) for (kk in real) S[kk] = real[kk]; }
+  }
+  function persistNow(c) {
     save(STORE, {
       cats: Object.keys(S.cats).map(Number), brands: Object.keys(S.brands).map(function (j) { return D.brands[j][0]; }),
       reg: S.reg >= 0 ? regPath(S.reg) : null,
@@ -14803,11 +14809,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
     // 안내하는 동안만: 고른 지역, 필터, 찜, 보너스를 풀어 둔다(지역을 골라 둔 채면 성수의 점이 하나도 안 그려진다).
     // 내 위치 따라가기도 멈춘다(켜져 있으면 위치가 잡힐 때마다 지도를 내 위치로 끌고 간다). 끝나면 둘 다 되돌린다(사용자 2026-11-27).
-    var keepS = JSON.stringify({ reg: S.reg, showAll: S.showAll, seen: S.seen, bonus: S.bonus, cats: S.cats, brands: S.brands, tab: S.tab, big: S.big, outlet: S.outlet, chairs: S.chairs });
+    var keepS = coachKeep = JSON.stringify({ reg: S.reg, showAll: S.showAll, seen: S.seen, bonus: S.bonus, cats: S.cats, brands: S.brands, tab: S.tab, big: S.big, outlet: S.outlet, chairs: S.chairs });
     var keepFollow = follow;
     var setRet = function (c, z, reg) {
       coachCam.c = c; coachCam.z = z;
-      if (reg >= 0) { var ks0 = JSON.parse(keepS); ks0.reg = reg; ks0.showAll = false; keepS = JSON.stringify(ks0); }
+      if (reg >= 0) { var ks0 = JSON.parse(keepS); ks0.reg = reg; ks0.showAll = false; keepS = coachKeep = JSON.stringify(ks0); }
     };
     if (pendReg > -2) setRet(coachCam.c, coachCam.z, pendReg);
     coachRet = setRet;   // 안내 중에 내 위치가 처음 잡히면 날아가지 않고 돌아갈 곳만 바꾼다
@@ -14874,6 +14880,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (!opts.memo) save('cafemap.coach', Date.now());
       if (opts.memo) save('cafemap.memoGuide', Date.now());
       var ks = JSON.parse(keepS); for (var kk in ks) S[kk] = ks[kk];
+      coachKeep = null;
       changed();
       setFollow(keepFollow);
       window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
