@@ -753,6 +753,13 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 .nearpin.alt .ic { background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .2); border: 2px solid #2f9e44; box-sizing: border-box; }
 .nearpin.alt .ic svg.i { color: #2f9e44; }
 .nearpin.alt b { background: #fff; color: #14171c; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); }
+.plpin { display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.pltag { position: relative; display: flex; align-items: center; gap: 7px; max-width: 62vw; padding: 5px 14px 5px 5px; border-radius: 999px; background: #14171c; color: #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, .28); }
+.pltag::after { content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: #14171c; }
+.pltag .ic { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; display: grid; place-items: center; }
+.pltag .ic svg.i { width: 16px; height: 16px; color: #14171c; }
+.pltag b { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pldot { width: 9px; height: 9px; margin-top: 8px; border-radius: 50%; background: #14171c; border: 2px solid #fff; box-sizing: content-box; }
 .nearpin b { background: #14171c; color: #fff; font-size: 12.5px; font-weight: 700; padding: 4px 8px; border-radius: 8px; white-space: nowrap; max-width: 56vw; overflow: hidden; text-overflow: ellipsis; }
 .oln .sdot { width: 8px; height: 8px; margin-left: 5px; vertical-align: 1px; }
 .oln .snext { display: block; font-size: 12.5px; color: var(--ink-2); }
@@ -9608,7 +9615,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var was = P.kind;
     if (kind === 'search' && was !== 'search' && !searchKeep) { searchTab = 'cafe'; searchTabUser = false; }   // 검색 판을 새로 열면 카페 탭부터(노선 창에서 뒤로 오면 보던 탭)
     searchKeep = false;
-    if (kind === 'search' && was !== 'search') hereHalf = !$('q').value.trim() && document.activeElement !== $('q');
+    if (kind === 'search' && was !== 'search') hereHalf = (!$('q').value.trim() || placeOn()) && document.activeElement !== $('q');
     P.kind = kind; P.anchor = anchor || null; eggIdleArm();
     if (kind === 'detail' && P.cafe >= 0) eggCardOpen(P.cafe);
     lift = 0;
@@ -11541,7 +11548,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     P.prev = null;
     if (S.seen === 'want') { openPanel('list'); return; }
     hereKind = 'cafe';
-    $('q').value = ''; $('qClear').hidden = true; searchTab = 'cafe'; searchTabUser = true; searchKeep = true; searchGuide = false; syncSearchBox(); openPanel('search');
+    if (!placeOn()) { $('q').value = ''; $('qClear').hidden = true; }   // 고른 장소가 있으면 그 장소 근처 그대로(A35)
+    searchTab = 'cafe'; searchTabUser = true; searchKeep = true; searchGuide = false; syncSearchBox(); openPanel('search');
   });
 
   // ----- 목록 -----
@@ -12045,7 +12053,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     else if (ago >= 0 && ago < 12) tg.appendChild(el('span', 'new', '새로 연 카페'));
     if (tg.firstChild) body.appendChild(tg);
     r.appendChild(body);
-    var dt = distText(i); if (dt) r.appendChild(el('span', 'hdist', dt));
+    // 장소를 고른 뒤(A35)는 그 장소에서 걸어서 몇 분. 곧은 거리의 1.25배를 걷는 길로 본다.
+    var dt = placeOn() ? '걸어서 ' + walkMin(distM(place.lat, place.lng, D.lat[i] / 1e5, D.lng[i] / 1e5) * 1.25) + '분' : distText(i);
+    if (dt) r.appendChild(el('span', 'hdist', dt));
     r.addEventListener('click', function () { selectCafe(i, true, 'search'); });
     r.addEventListener('mouseenter', function () { hoverI = i; requestDraw(); });
     r.addEventListener('mouseleave', function () { if (hoverI === i) { hoverI = -1; requestDraw(); } });
@@ -12163,7 +12173,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     for (k = 0; k < vc; k++) cafes.push(viewIdx[k]);
     var sortNow = HSORT.some(function (o) { return o[0] === S.hsort; }) ? S.hsort : 'near', ct = map.getCenter();
     // 가까운 순: 내 위치를 알면 내 위치에서, 모르면 화면 가운데에서
-    var cx = myLoc ? myLoc.x : (ct.lng + 180) / 360, cy = myLoc ? myLoc.y : mercY(ct.lat), d2 = function (p) { return (mx[p] - cx) * (mx[p] - cx) + (my[p] - cy) * (my[p] - cy); };
+    var cx = myLoc ? myLoc.x : (ct.lng + 180) / 360, cy = myLoc ? myLoc.y : mercY(ct.lat);
+    if (placeOn()) { cx = (place.lng + 180) / 360; cy = mercY(place.lat); }   // 고른 장소에서(A35)
+    var d2 = function (p) { return (mx[p] - cx) * (mx[p] - cx) + (my[p] - cy) * (my[p] - cy); };
     if (sortNow === 'size') cafes.sort(function (p, q) { return D.area[q] - D.area[p] || d2(p) - d2(q); });
     else if (sortNow === 'outlet') cafes.sort(function (p, q) { return outletYes(q) - outletYes(p) || d2(p) - d2(q); });
     else cafes.sort(function (p, q) { return d2(p) - d2(q); });
@@ -12305,7 +12317,67 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return false;
   }
   var searchMore = {}, searchMoreQ = '', searchGuide = false;   // searchGuide: 검색창을 눌러 연 검색 판(빈 검색어일 때 안내 판)   // 검색 결과에서 더 보기로 펼친 묶음(검색어가 바뀌면 다시 접는다)
+  // ----- 근처 카페 찾기(A35, 2026-12-03 사용자): 식당, 회사 같은 아무 장소나 검색해 고르면 그 장소 근처 카페를 가까운 순으로 -----
+  //  카카오 장소 검색(지도 SDK의 Places)을 쓴다. 카카오 자료는 보여 주기만 하고 저장하지 않는다(기기, 서버 어디에도).
+  //  메모리에는 마지막 검색어의 결과 하나와 지금 고른 장소 하나만 둔다. 동은 카카오 지번 주소의 법정동.
+  //  입력이 멈춘 뒤(0.35초) 한 번만 묻는다. 하루 한도는 카페 실시간 확인과 같은 칸(liveDay)으로 센다.
+  var placeQ = { q: '', list: [] }, placeT = 0, place = null, placeMk = null;
+  function placeOn() { return !!place && $('q').value === place.name; }
+  function placeAsk(text) {
+    if (placeQ.q === text) return;
+    clearTimeout(placeT);
+    if (!liveKey || liveCapped() || liveSdk === 3) return;
+    placeT = setTimeout(function () {
+      if ($('q').value.trim() !== text) return;
+      placeQ = { q: text, list: null };
+      liveSdkLoad(function () {
+        var S2 = kakao.maps.services, c = myLoc ? myLonLat() : map.getCenter();
+        liveSpent();
+        livePlaces.keywordSearch(text, function (data, st) {
+          if (placeQ.q !== text) return;
+          placeQ.list = st === S2.Status.OK ? data.filter(function (x) { return x.category_group_code !== 'CE7'; }).slice(0, 15).map(function (x) {
+            return { name: x.place_name, lat: +x.y, lng: +x.x, kind: String(x.category_name || '').split('>').pop().trim(), dong: placeDong(x.address_name || x.road_address_name || '') };
+          }) : [];
+          if (P.kind === 'search' && $('q').value.trim() === text) renderPanel();
+        }, { location: new kakao.maps.LatLng(c.lat, c.lng), sort: S2.SortBy.DISTANCE });
+      });
+      if (liveSdk === 3) placeQ.list = [];
+    }, 350);
+  }
+  function myLonLat() { var lng = myLoc.x * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * myLoc.y))) * 180 / Math.PI; return { lat: lat, lng: lng }; }
+  // 지번 주소(서울 강남구 역삼동 823-1)에서 번지를 뗀 법정동까지
+  function placeDong(a) { return a.trim().replace(/\s+(산\s*)?[0-9-]+(번지)?$/, ''); }
+  function placeRow(x, hl) {
+    var row = btn('row'), body = el('span', 'body'), pin = el('span', 'pin'), nm = el('span', 'name');
+    pin.style.setProperty('--c', 'var(--surface-2)'); pin.style.setProperty('--t', 'var(--ink-2)'); pin.appendChild(icon('pin'));
+    nm.appendChild(hlText(x.name, hl)); body.appendChild(nm);
+    var meta = el('span', 'meta'); [x.kind, x.dong].filter(Boolean).forEach(function (t) { meta.appendChild(el('span', null, t)); }); body.appendChild(meta);
+    row.appendChild(pin); row.appendChild(body);
+    if (myLoc) { var ll = myLonLat(), m = distM(ll.lat, ll.lng, x.lat, x.lng); row.appendChild(el('span', 'hdist', m < 950 ? Math.round(m / 10) * 10 + 'm' : (m / 1000).toFixed(1) + 'km')); }
+    row.addEventListener('click', function () { placePick(x); });
+    return row;
+  }
+  // 장소를 고르면: 검색창에 그 이름, 지도는 그 장소로 날아가 검은 핀 이름표, 아래는 이 화면 N곳을 그 장소에서 가까운 순으로 반만.
+  function placePick(x) {
+    place = { name: x.name, lat: x.lat, lng: x.lng };
+    $('q').value = x.name; $('qClear').hidden = false; $('q').blur();
+    if (placeMk) placeMk.remove();
+    // 말풍선 핀: 장소 위에 검은 이름표, 꼬리 아래 작은 점이 그 장소(시안 그대로). 지도 카페 이름표를 옆으로 덮지 않게 위로 띄운다.
+    var pin = document.createElement('span'), tag = el('span', 'pltag'), pic = el('span', 'ic');
+    pin.className = 'plpin'; pic.appendChild(icon('pin')); tag.appendChild(pic); tag.appendChild(el('b', null, x.name)); pin.appendChild(tag); pin.appendChild(el('span', 'pldot'));
+    placeMk = new maplibregl.Marker({ element: pin, anchor: 'bottom', offset: [0, 7] }).setLngLat([x.lng, x.lat]).addTo(map);
+    closePanel(); setFollow(false);
+    var ll = [x.lng, x.lat], z = Math.max(map.getZoom(), 16), dur = flyMsTo(ll, z), H = map.getContainer().clientHeight;
+    liveHoldOn(dur + 1000);
+    map.flyTo({ center: ll, zoom: z, offset: mobile.matches ? [0, -H * .2] : [180, 0], duration: dur, curve: 1.2, essential: true });
+    setTimeout(function () { if (!placeOn()) return; hereKind = 'cafe'; searchKeep = true; searchGuide = false; openPanel('search'); }, dur + 80);
+  }
+  function placeClear() {
+    place = null;
+    if (placeMk) { placeMk.remove(); placeMk = null; }
+  }
   function renderSearch() {
+    if (placeOn() && document.activeElement !== $('q')) { renderHere(); return; }   // 장소를 고른 뒤: 그 장소 근처 카페
     var words = $('q').value.toLowerCase().split(/\s+/).filter(Boolean), k, w, ok;
     if (!words.length) { if (searchGuide) renderGuide(); else renderHere(); return; }   // 아무것도 안 쳤으면: 검색창을 눌러 연 것은 안내 판, 이 화면 N곳으로 연 것은 목록
     if (searchMoreQ !== $('q').value.trim()) { searchMore = {}; searchMoreQ = $('q').value.trim(); }
@@ -12399,6 +12471,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     };
     var near40 = true;   // 카페, 주차장 묶음은 전체 수를 제목에 적고 끝까지 이어 보기
     sec('cafe', '카페', byName.map(function (f) { return [f[1], 0]; }).concat(byAddr.map(function (f) { return [f[1], 1]; })), function (x) { return cafeRow(x[0], true, 'search', hlw, !!x[1]); }, near40);
+    if (joined.length >= 2) placeAsk($('q').value.trim());
+    if (placeQ.q === $('q').value.trim() && placeQ.list) sec('place', '장소', placeQ.list, function (x) { return placeRow(x, hlw); }, near40);
     sec('reg', '지역', regs.map(function (r) { return ['r', r]; }).concat(lg.map(function (i) { return ['l', i]; })), function (x) {
       if (x[0] === 'l') return legalRow(x[1]);
       var r = x[1], row = btn('row'), body = el('span', 'body'), pin = el('span', 'pin'); pin.style.setProperty('--c', 'var(--surface-2)'); pin.style.setProperty('--t', 'var(--ink-2)'); pin.appendChild(icon('pin'));
@@ -12412,7 +12486,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     sec('route', '노선', routes || [], function (x) { return routeRow(x); });
     sec('park', '주차장', parks || [], function (o) { return parkSearchRow(o); }, near40);
     if (!shown) {
-      var busy = stops === null || routes === null || parks === null;
+      var busy = stops === null || routes === null || parks === null || (placeQ.q === $('q').value.trim() && placeQ.list === null) || (joined.length >= 2 && placeQ.q !== $('q').value.trim() && !!liveKey && !liveCapped() && liveSdk !== 3);
       var e = el('div', 'empty');
       e.appendChild(el('b', null, joined.length < 2 ? '두 글자 이상 입력해 주세요' : busy ? '찾는 중이에요' : '맞는 카페나 장소가 없어요'));
       if (joined.length >= 2 && !eggWord && !busy) eggNoSearch(e);
@@ -12427,6 +12501,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   $('q').addEventListener('input', function () {
     var v = this.value.trim();
     $('qClear').hidden = !this.value;
+    if (place && this.value !== place.name) placeClear();   // 글자를 고치면 고른 장소는 풀린다
     clearTimeout(qTimer);
     // 반만 열린 지금 화면에서 글자를 치면 검색 결과는 전체로 펼친다(끌기도 내리면 닫히는 보통 카드로).
     if (v && hereHalf && P.kind === 'search') { hereHalf = false; panel.removeAttribute('data-snap'); panel.style.removeProperty('--snapoff'); panel.style.transition = 'transform .3s cubic-bezier(.2, .8, .2, 1)'; panel.style.transform = ''; }
@@ -12492,7 +12567,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if ($('q').value.trim()) $('q').blur();
   });
   $('q').addEventListener('search', eggSearchEnter);
-  $('qClear').addEventListener('click', function () { $('q').value = ''; this.hidden = true; if (P.kind === 'search') renderPanel(); $('q').focus(); });
+  $('qClear').addEventListener('click', function () { var had = placeOn(); placeClear(); $('q').value = ''; this.hidden = true; if (had) { if (P.kind === 'search') closePanel(); return; } if (P.kind === 'search') renderPanel(); $('q').focus(); });
 
   // ----- 지역 고르기 -----
   var regBrowse = -1;
