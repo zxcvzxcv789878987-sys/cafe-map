@@ -7296,11 +7296,33 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (ctx.roundRect) { ctx.roundRect(x, y, w, h, r); return; }
     ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
-  // 카페 점의 크기는 모두 같다. 실제 아이콘이 있든, 첫 글자뿐이든, 개인카페든 같은 동그라미로 그린다.
-  // 가까이서는 확대할수록 커지다가 반지름 11에서 멈춘다. 가장 가까운 이웃이 14m 떨어져 있으니
-  // 아이콘 지름이 화면에서 14m보다 커지지 않게 해서 서로 겹치지 않게 한다(iconR은 그릴 때마다 다시 잰다).
-  var iconR = 11;
-  function dotR(i, z) { return z < 13 ? 4 : z < 15 ? 6 : iconR; }
+  // 카페 점은 두 가지뿐이다(사용자 2026-12-03, 카카오맵처럼): 숨긴 카페의 아주 작은 점(THIN_DOT)과 그림 든 원.
+  //  원은 배율과 상관없이 늘 같은 크기다. 바깥 지름 약 19px로 지도의 학교 아이콘(가장 확대했을 때)과 같다.
+  //  (전에는 반지름 4, 6인 그림 없는 색 원을 거쳐 확대할수록 11까지 커졌다.)
+  //  작은 점이 원이 되거나 원이 작은 점이 될 때는 GROW_MS 동안 크기가 서서히 바뀐다(dotGrow).
+  var ICON_R = 8.6, GROW_MS = 200;
+  function dotR(i, z) { return ICON_R; }
+  var dotFrame = 1, dotAnim = false, bigSeen = new Int32Array(N), smallSeen = new Int32Array(N), growT = new Float64Array(N), shrinkT = new Float64Array(N);
+  function easeOut(t) { return 1 - (1 - t) * (1 - t) * (1 - t); }
+  // 이번 그리기에서 원으로 그리는 카페: 지난 그리기에서 작은 점이었으면 자라기 시작한다. 0~1(1이면 다 자람).
+  function dotGrow(i, now) {
+    if (smallSeen[i] === dotFrame - 1) growT[i] = now;
+    bigSeen[i] = dotFrame;
+    var t = (now - growT[i]) / GROW_MS;
+    if (t >= 1 || t < 0) return 1;
+    dotAnim = true; return easeOut(t);
+  }
+  // 이번 그리기에서 작은 점으로 그리는 카페: 지난 그리기에서 원이었으면 줄어들기 시작한다. 1~0(0이면 다 줄어 작은 점).
+  function dotShrink(i, now) {
+    if (bigSeen[i] === dotFrame - 1) shrinkT[i] = now;
+    smallSeen[i] = dotFrame;
+    var t = (now - shrinkT[i]) / GROW_MS;
+    if (t >= 1 || t < 0) return 0;
+    dotAnim = true; return 1 - easeOut(t);
+  }
+  // 시험: 지금 자라는 중, 줄어드는 중인 카페 수
+  if (TEST) window.testGrowMs = function (ms) { GROW_MS = ms; };   // 시험: 자라는 시간을 늘려 가운데 모습을 찍는다
+  if (TEST) window.testDotAnim = function () { var now = performance.now(), g = 0, h = 0; for (var i = 0; i < N; i++) { if (bigSeen[i] === dotFrame && now - growT[i] < GROW_MS) g++; if (smallSeen[i] === dotFrame && now - shrinkT[i] < GROW_MS) h++; } return { frame: dotFrame, grow: g, shrink: h }; };
   // ----- 빠르게 그리기 -----
   // 지도를 움직이는 동안 매 프레임마다 점 수백 개와 이름 수백 개를 처음부터 다시 그리면 화면이 끊긴다.
   // 그래서 아이콘과 이름은 한 번만 작은 그림 조각으로 그려 두고, 그다음부터는 그 조각을 찍기만 한다.
@@ -7331,10 +7353,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function spriteStart() { spriteT0 = performance.now(); spriteN = 0; }
   function spriteOver() { if (spriteN >= 4 && performance.now() - spriteT0 > SPRITE_MS) return true; spriteN++; return false; }
   // 아이콘 조각. 같은 브랜드, 같은 크기면 같은 조각을 쓴다(크기는 0.5픽셀 단위로 묶는다).
-  function stampDot(i, px, py, r) {
+  //  sc: 자라거나 줄어드는 중이면 1보다 작다. 다 자란 조각을 그만큼 줄여 찍는다(크기마다 조각을 새로 만들지 않게).
+  function stampDot(i, px, py, r, sc) {
     var g = grp[i], rb = Math.round(r * 2) / 2, im = g !== 2 && rb >= 8 ? brandIm(D.brand[i]) : null;
     var key = (im && im.ok ? 'b' + D.brand[i] : 'g') + '|' + g + '|' + rb, sp = dotSprites[key], half = rb + 2;
-    if (!sp && spriteOver()) { drawDot(i, px, py, rb); return; }
+    var small = sc !== undefined && sc < 1;
+    if (!sp && spriteOver()) {
+      if (!small) { drawDot(i, px, py, rb); return; }
+      ctx.save(); ctx.translate(px, py); ctx.scale(sc, sc); paintDot(i, 0, 0, rb); ctx.restore(); return;
+    }
     if (!sp) {
       if (nDotSprites > 3000) { dotSprites = {}; nDotSprites = 0; }
       sp = dotSprites[key] = document.createElement('canvas'); nDotSprites++;
@@ -7343,6 +7370,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       paintDot(i, half, half, rb);
       ctx = keep;
     }
+    if (small) { ctx.drawImage(sp, px - half * sc, py - half * sc, half * 2 * sc, half * 2 * sc); return; }   // 자라는 중: 배지 없이 그림만 줄여서
     ctx.drawImage(sp, px - half, py - half, half * 2, half * 2);
     if (outlet[i] === 1) outletBadge(px, py, r);
     if (want[i] === 1) wantBadge(px, py, r);
@@ -7625,8 +7653,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var z = map.getZoom(), scale = 512 * Math.pow(2, z), ct = map.getCenter();
     var ox = (ct.lng + 180) / 360 * scale - W / 2, oy = mercY(ct.lat) * scale - H / 2;
     rotSet(W, H);
-    // 1m가 화면에서 몇 픽셀인지로 아이콘 반지름을 정한다. 테두리 두께 1픽셀은 빼 둔다.
-    iconR = Math.max(6, Math.min(11, GAP * .98 / 2 * scale / (40075016 * Math.cos(ct.lat * Math.PI / 180)) - 1));
     var pad = 14 / scale, x0 = ox / scale - pad, x1 = (ox + W) / scale + pad, y0 = oy / scale - pad, y1 = (oy + H) / scale + pad;
     // 지도가 돌아가 있으면 화면 대각선만큼 넓게 본다(돌린 화면의 귀퉁이까지).
     if (RB) { var hd = Math.hypot(W, H) / 2; x0 = (ox + W / 2 - hd) / scale - pad; x1 = (ox + W / 2 + hd) / scale + pad; y0 = (oy + H / 2 - hd) / scale - pad; y1 = (oy + H / 2 + hd) / scale + pad; }
@@ -7650,6 +7676,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     else if (S.reg >= 0 && S.outline && !focus) drawOutline(S.reg, scale, ox, oy);   // 걷는 길을 보는 동안은 경계를 그리지 않는다(길이 또렷하게)
 
     if (!indiv) {
+      dotFrame += 2;   // 카페별로 그리지 않는 동안: 다시 카페별로 돌아왔을 때 예전 상태와 잇지 않는다
       // 멀리서 볼 때: 지역 이름표에 개수만 적는다.
       if (hoverPill >= 0) drawExtent(hoverPill, z, scale, ox, oy, x0, x1, y0, y1);
       // 이름표는 고른 지역의 바로 아래 단계만 보여 준다. 전국이면 시도, 경기를 골랐으면 그 안의 시, 수원시를 골랐으면 그 안의 구.
@@ -7693,14 +7720,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       // 같은 건물의 카페들은 모아 두었다가 점 하나로 그린다.
       // 이름은 보통 LABEL_SOME(14)부터 쓴다. 동 하나를 골라 들어왔거나 찜한 곳만 볼 때는 덜 확대된 상태여도 쓴다(넓은 동은 화면에 맞추면 14가 안 된다).
       var labels = [], pass2, piles = {}, inDong = S.reg >= 0 && rLeaf[S.reg] === 1, wantLabel = z >= LABEL_SOME || inDong || S.seen === 'want', r = dotR(0, z);
+      var now0 = performance.now();
+      dotFrame++; dotAnim = false;
       var one = function (i) {
-        var x = mx[i] * scale - ox, y = my[i] * scale - oy, fa = liveFade.get(i);
+        var x = mx[i] * scale - ox, y = my[i] * scale - oy, fa = liveFade.get(i), gr = dotGrow(i, now0), sc = (THIN_DOT + (r - THIN_DOT) * gr) / r;
         if (RB) { rp(x, y); x = RPX; y = RPY; }
         thinDrawn++;
-        if (fa !== undefined) { ctx.globalAlpha = Math.max(0, Math.min(1, (performance.now() - fa) / LIVE_FADE)); stampDot(i, x, y, r); ctx.globalAlpha = 1; }
-        else stampDot(i, x, y, r);
+        if (fa !== undefined) { ctx.globalAlpha = Math.max(0, Math.min(1, (performance.now() - fa) / LIVE_FADE)); stampDot(i, x, y, r, sc); ctx.globalAlpha = 1; }
+        else stampDot(i, x, y, r, sc);
         hits.push({ x: x, y: y, r: Math.max(r + 3, 9), i: i });
-        if (wantLabel) labels.push([i, x, y, r, 1]);
+        if (wantLabel) labels.push([i, x, y, r, 1, gr]);
       };
       for (k = 0; k < vc; k++) {
         i = viewIdx[k];
@@ -7721,7 +7750,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var tp0 = pileOf[i] >= 0 && !(live && live[i]) ? piles[pileOf[i]] : null;
         if (tp0 && (tp0[0] !== i || thinOn[i])) continue;
         px = mx[i] * scale - ox; py = my[i] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
-        ctx.beginPath(); ctx.arc(px, py, THIN_DOT, 0, 6.2832); ctx.fillStyle = tp0 && tp0.length > 1 ? C.inv : COL[grp[i]]; ctx.fill();
+        var shk = dotShrink(i, now0);
+        if (shk > 0) {   // 원이었다가 줄어드는 중
+          var sr = THIN_DOT + (r - THIN_DOT) * shk;
+          ctx.globalAlpha = 1;
+          if (tp0 && tp0.length > 1) { ctx.beginPath(); ctx.arc(px, py, sr + 1, 0, 6.2832); ctx.fillStyle = C.inv; ctx.fill(); }
+          else stampDot(i, px, py, r, sr / r);
+          ctx.globalAlpha = .55;
+        } else { ctx.beginPath(); ctx.arc(px, py, THIN_DOT, 0, 6.2832); ctx.fillStyle = tp0 && tp0.length > 1 ? C.inv : COL[grp[i]]; ctx.fill(); }
         hits.push(tp0 && tp0.length > 1 ? { x: px, y: py, r: 7, pile: tp0 } : { x: px, y: py, r: 7, i: i });
       }
       ctx.globalAlpha = 1;
@@ -7738,12 +7774,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (mem.length === 1) { if (mem[0] !== big) one(mem[0]); continue; }
         // 묶음 점: 어두운 동그라미에 카페 수를 적는다. 작게 그릴 때는 숫자 없이 점만.
         px = mx[mem[0]] * scale - ox; py = my[mem[0]] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
-        var pr = r >= 8 ? r + 1 : r;
-        ctx.beginPath(); ctx.arc(px, py, pr, 0, 6.2832); ctx.fillStyle = C.inv; ctx.fill();
+        var pr = r >= 8 ? r + 1 : r, pg = dotGrow(mem[0], now0), prs = THIN_DOT + (pr - THIN_DOT) * pg;
+        ctx.beginPath(); ctx.arc(px, py, prs, 0, 6.2832); ctx.fillStyle = C.inv; ctx.fill();
         ctx.lineWidth = 1.6; ctx.strokeStyle = C.surface; ctx.stroke();
-        if (r >= 8) { ctx.font = '750 ' + Math.round(pr * 1.05) + 'px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.onInv; ctx.fillText(mem.length, px, py + .5); }
+        if (r >= 8 && pg > .7) { ctx.font = '750 ' + Math.round(pr * 1.05) + 'px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.onInv; ctx.fillText(mem.length, px, py + .5); }
         hits.push({ x: px, y: py, r: Math.max(pr + 3, 9), pile: mem });
-        if (wantLabel) labels.push([mem[0], px, py, pr, mem.length]);
+        if (wantLabel) labels.push([mem[0], px, py, pr, mem.length, pg]);
       }
       spriteStart();
       dbgT1 = performance.now();
@@ -7755,8 +7791,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           for (k = 0; k < labels.length; k++) {
             var tl = labels[k], ts = thinSpot[tl[0]]; if (ts < 0) continue;
             var ttx = tl[4] > 1 ? clip(D.name[tl[0]], 12) + ' 외 ' + (tl[4] - 1) : clip(D.name[tl[0]], 16), tp = labelSpot(ts, tl[1], tl[2], tl[3], thinW(tl[0], tl[4]));
+            ctx.globalAlpha = tl[5] === undefined ? 1 : tl[5];   // 원이 자라는 동안 이름도 서서히 나온다
             ctx.strokeText(ttx, tp[0], tp[1] + .5); ctx.fillText(ttx, tp[0], tp[1] + .5);
           }
+          ctx.globalAlpha = 1;
           labels.length = 0;
         }
       }
@@ -7795,7 +7833,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
             else pick = labelSpot(labSpot[ci], lb[1], lb[2], lb[3], tw);
           }
           var ls = labelSprite(ci, lb[4]);
-          if (ls) ctx.drawImage(ls.cv, pick[0] - 4, pick[1] - 10, ls.tw + 8, 20);
+          if (ls) { ctx.globalAlpha = lb[5] === undefined ? 1 : lb[5]; ctx.drawImage(ls.cv, pick[0] - 4, pick[1] - 10, ls.tw + 8, 20); ctx.globalAlpha = 1; }
         }
         if (spriteMore) requestDraw();   // 못 만든 이름표는 다음 그리기에서
       }
@@ -7817,6 +7855,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         hits.push({ x: px, y: py, r: bo, i: big });
       }
     }
+    if (dotAnim) requestDraw();   // 점이 자라거나 줄어드는 중이면 다음 장면도 그린다
     dbgT2 = performance.now();
     renderCount();
     placePile(scale, ox, oy);
@@ -12580,6 +12619,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (fly && r >= 0) zoomToRegion(r);
   }
   function goRegion(r) { if (r < 0) { setRegion(-1, false); map.fitBounds(KOREA, { padding: fitPad(), duration: 600 }); } else setRegion(r, true); }
+  if (TEST) window.testGoRegion = function (nm) { for (var r = 0; r < NR; r++) if (rLeaf[r] === 1 && rName[r] === nm) { goRegion(r); return r; } return -1; };   // 시험: 이름으로 동 하나를 고른다
   function renderRegion() {
     var h = head('지역'); h.appendChild(closeBtn()); panel.appendChild(h);
     var crumbs = el('div', 'crumbs'), chain = regChain(regBrowse);
