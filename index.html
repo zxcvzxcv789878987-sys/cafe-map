@@ -8823,16 +8823,99 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (!bad[i]) { out.push(mt[i]); i++; continue; }
       var b = i; while (b + 1 < M.length && bad[b + 1]) b++;
       var a0 = Math.max(0, i - 1), b1 = Math.min(M.length - 1, b + 1), path = MC[b1] - MC[a0], prog = (bad[b1] ? mx : S[b1]) - S[a0], far = 0;
-      for (var k1 = i; k1 <= b && far <= 35; k1++) far = Math.max(far, near(M[k1]));
+      for (var k1 = i; k1 <= b && far <= 60; k1++) far = Math.max(far, near(M[k1]));
       // 자르는 것: 앞으로 거의 못 나아가고(60m 안) 되돌아오는 가지와 고리, 또는 공식 선에서 35m 넘게 벗어나 돌아가는 길.
       //  공식 선 가까이(35m 안)에서 나란히 가는 실제 길은 공식 선이 빈 땅을 비스듬히 가로지른 것일 수 있어 둔다(수원역 환승센터 87번).
-      if (i > 0 && b < M.length - 1 && path < 1500 && path > 1.6 * Math.max(prog, 0) + 40 && (prog < 60 || far > 35)) {
+      //  공식 선에서 50m 넘게 벗어난 구간은 1.25배(+30m)만 길어도 자른다(2026-12-03 자동 점검: 구의동 234000873이 250m 나아가는 사이 450m 삼각형으로 돌았다).
+      if (i > 0 && b < M.length - 1 && path < 1500 && ((path > 1.6 * Math.max(prog, 0) + 40 && (prog < 60 || far > 35)) || (far > 50 && path > 1.25 * Math.max(prog, 0) + 30))) {
         // 공식 선으로 60m 넘게 나아간 구간만 공식 선으로 채우고, 그보다 짧으면 앞뒤 맞춘 점을 바로 잇는다(둘 다 실제 도로 위).
         if (prog >= 60) for (j = 0; j < raw.length; j++) if (RC[j] > S[a0] && RC[j] < S[b1]) out.push(raw[j]);
       } else for (var k2 = i; k2 <= b; k2++) out.push(mt[k2]);
       i = b + 1;
     }
+    return routeCutStray(routeCutSpur(out, near, kx, ky), raw, R, RC, G, C, kx, ky);
+  }
+  // 옆길로 길게 새기 바로잡기(2026-12-03 자동 점검: 파주 229000072가 큰길 옆 골목으로 600m를 가다가 블록을 한 바퀴 돌았다).
+  //  공식 선에서 40m 넘게 떨어진 점(그 자리 공식 선의 점 간격이 100m 안이라 공식 선이 길을 잘 따르는 곳)이 있으면
+  //  앞뒤로 공식 선 15m 안에 다시 들어오는 점까지를 한 구간으로 보고, 그 사이를 공식 선으로 바꾼다.
+  //  들고 나는 자리는 가는 방향이 같은 공식 선분과, 안 되면 공식 선에서 어림한 자리 가까이와 짝짓고, 공식 선으로 나아간 거리가 구간 길이의 1.5배(+50m)를 넘거나 뒤로 가면 짝이 어긋난 것으로 보고 둔다.
+  function routeCutStray(L, raw, R, RC, G, C, kx, ky) {
+    var P = L.map(function (q) { return [q[0] * kx, q[1] * ky]; }), n = P.length, D = [0], i;
+    if (n < 5) return L;
+    for (i = 1; i < n; i++) D[i] = D[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+    // → [거리, 선분 길이, 공식 선 위 자리]. how 1: 가는 방향이 같은 선분만, 2: 공식 선에서 어림한 자리 앞뒤 1.5km 안의 선분만
+    //  (같은 길을 두 번 지나는 노선에서 다른 때 지나는 공식 선과 짝짓지 않게. 맞춘 선은 공식 선과 길이가 1~2%만 달라 거리 비율로 어림한다)
+    var sc = RC[R.length - 1] / (D[n - 1] || 1);
+    var look = function (i, how) {
+      var q = P[i], best = [Infinity, 0, 0], qx = Math.floor(q[0] / C), qy = Math.floor(q[1] / C), s0 = D[i] * sc, hx = 0, hy = 0;
+      if (how === 1) { var pa = P[Math.max(0, i - 2)], pb = P[Math.min(n - 1, i + 2)]; hx = pb[0] - pa[0]; hy = pb[1] - pa[1]; var hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl; }
+      for (var ux = qx - 2; ux <= qx + 2; ux++) for (var uy = qy - 2; uy <= qy + 2; uy++) (G[ux + ',' + uy] || []).forEach(function (k) {
+        var ax = R[k][0], ay = R[k][1], vx = R[k + 1][0] - ax, vy = R[k + 1][1] - ay, L2 = vx * vx + vy * vy;
+        if (!L2) return;
+        var Lk = Math.sqrt(L2), t = Math.max(0, Math.min(1, ((q[0] - ax) * vx + (q[1] - ay) * vy) / L2)), dd = Math.hypot(q[0] - ax - vx * t, q[1] - ay - vy * t);
+        if (how === 1 && (vx * hx + vy * hy) / Lk < .3) return;
+        if (how === 2 && Math.abs(RC[k] + Lk * t - s0) > 1500) return;
+        if (dd < best[0]) best = [dd, Lk, RC[k] + Lk * t];
+      });
+      return best;
+    };
+    var nd = P.map(function (q, k) { return look(k, false); }), out = [];
+    for (i = 0; i < n; ) {
+      if (!(nd[i][0] > 40 && (nd[i][0] === Infinity || nd[i][1] < 100))) { out.push(L[i]); i++; continue; }
+      // 이 점이 든 구간: 앞뒤로 15m 안에 다시 들어온 점까지
+      var a = i, b = i;
+      while (a > 0 && nd[a - 1][0] > 15) a--;
+      while (b < n - 1 && nd[b + 1][0] > 15) b++;
+      var e0 = a - 1, e1 = b + 1, ok = e0 >= 0 && e1 < n;
+      if (ok) {
+        var path = D[e1] - D[e0], sE, sX, fit = function () { return sE[0] <= 30 && sX[0] <= 30 && sX[2] > sE[2] && sX[2] - sE[2] < 1.5 * path + 50 && path < 2000; };
+        sE = look(e0, 1); sX = look(e1, 1); ok = fit();
+        if (!ok) { sE = look(e0, 2); sX = look(e1, 2); ok = fit(); }
+      }
+      // out에는 이미 a 앞쪽 점이 들어가 있을 수 있으니 a부터 다시 쓴다
+      out.length -= Math.max(0, i - a);
+      if (ok) for (var j = 0; j < raw.length; j++) { if (RC[j] > sE[2] && RC[j] < sX[2]) out.push(raw[j]); }
+      else for (var k3 = a; k3 <= b; k3++) out.push(L[k3]);
+      i = b + 1;
+    }
     return out;
+  }
+  // 같은 길로 들어갔다 그대로 되나오는 가지 자르기(2026-12-03 자동 점검: 정릉 100100447에서 140m, 성남 204000018에서 40m).
+  //  맞춘 선이 150도 넘게 꺾여 되돌아가는 끝에서 양쪽 다리를 같은 거리씩 거슬러 가며 두 다리가 12m 안에 붙어 있는 데까지를 가지로 본다.
+  //  그 끝이 공식 선에서 25m 넘게 떨어져 있으면 공식 선에 없는 가지이므로 잘라 낸다. 공식 선 가까이에서 되돌아가는 것은 실제 회차라 둔다.
+  function routeCutSpur(L, near, kx, ky) {
+    for (var pass = 0, from = 1; pass < 20; pass++) {
+      var P = L.map(function (q) { return [q[0] * kx, q[1] * ky]; }), n = P.length, D = [0], i, cut = null;
+      if (n < 5) return L;
+      for (i = 1; i < n; i++) D[i] = D[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+      // 선을 따라 거리 s인 자리
+      var at = function (s) {
+        var lo = 0, hi = n - 1;
+        while (hi - lo > 1) { var md = (lo + hi) >> 1; if (D[md] <= s) lo = md; else hi = md; }
+        var t = D[hi] > D[lo] ? (s - D[lo]) / (D[hi] - D[lo]) : 0;
+        return [P[lo][0] + (P[hi][0] - P[lo][0]) * t, P[lo][1] + (P[hi][1] - P[lo][1]) * t];
+      };
+      for (i = from; i < n - 1 && !cut; i++) {
+        var a = at(D[i] - 15), b = at(D[i] + 15);
+        if (D[i] < 15 || D[n - 1] - D[i] < 15) continue;
+        var ux = P[i][0] - a[0], uy = P[i][1] - a[1], vx = b[0] - P[i][0], vy = b[1] - P[i][1];
+        if ((ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1) > -.866) continue;
+        if (near(P[i]) <= 25) continue;
+        var e = 0;
+        //  공식 선에 다시 붙는 데(두 다리 모두 12m 안)까지만 자른다. 노선 끝 회차처럼 공식 선도 같은 길을 되짚는 긴 구간은 남기고
+        //  맞춘 선이 공식 선 끝보다 더 나간 부분만 잘라야 한다(228000136에서 3.6km를 잘랐던 것을 바로잡음).
+        while (e + 5 <= D[i] && D[i] + e + 5 <= D[n - 1]) { var p1 = at(D[i] - e - 5), p2 = at(D[i] + e + 5); if (Math.hypot(p1[0] - p2[0], p1[1] - p2[1]) > 12 || (near(p1) <= 12 && near(p2) <= 12)) break; e += 5; }
+        if (e >= 10) cut = [D[i] - e, D[i] + e];
+      }
+      if (!cut) return L;
+      var nl = [], put = false;
+      for (i = 0; i < n; i++) {
+        if (D[i] < cut[0] || D[i] > cut[1]) nl.push(L[i]);
+        else if (!put) { var q = at(cut[0]); from = Math.max(1, nl.length - 1); nl.push([Math.round(q[0] / kx), Math.round(q[1] / ky)]); put = true; }
+      }
+      L = nl;
+    }
+    return L;
   }
   function routeLineClean(d) {
     if (d.lc) return d.lc;
@@ -9059,21 +9142,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     map.addSource('br-line', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: line } } });
     map.addSource('br-stop', { type: 'geojson', data: { type: 'FeatureCollection', features: d.s.map(function (q) { return { type: 'Feature', properties: { me: q[3] === me ? 1 : 0, n: q[0] }, geometry: { type: 'Point', coordinates: [q[2] / 1e5, q[1] / 1e5] } }; }) } });
     // 갈 때와 올 때 선이 같은 길에서 겹치지 않게(B5, 사용자 2026-12-02: >< 모양이 많다): 비켜 그리는 거리를 흰 테두리 폭의 반으로 둬서
-    //  두 선이 테두리끼리 맞닿아 나란히 선다. 예전에는 선 폭 7에 비켜 그리기 0~4.5라 두 선이 거의 겹쳐 서로 반대로 가는 꺾쇠가 한 줄에서 마주 봤다.
-    var BRW = ['interpolate', ['linear'], ['zoom'], 11, 3, 14, 5, 17, 6], BRE = ['interpolate', ['linear'], ['zoom'], 11, 6, 14, 8, 17, 9], BRO = ['interpolate', ['linear'], ['zoom'], 11, 3, 14, 4, 17, 4.5];
+    //  두 선이 테두리끼리 맞닿아 나란히 선다.
+    //  가는 두 줄(2026-12-03 사용자: 카카오맵처럼 깔끔하게): 선 폭 6, 테두리 9, 비켜 그리기 4.5일 때는 두 줄이 합쳐 18px이라 길 밖으로 삐져나가
+    //  길 옆에 붙은 선처럼 보였고, 꺾이는 곳에서 두 줄의 둥근 모서리가 하트처럼 벌어졌다. 카카오맵처럼 선 폭 4, 테두리 6, 비켜 그리기 3으로 줄여
+    //  두 줄이 합쳐 12px 안팎이 되게 해서 길 폭 안에 들어간다.
+    var BRW = ['interpolate', ['linear'], ['zoom'], 11, 2, 14, 3, 17, 4], BRE = ['interpolate', ['linear'], ['zoom'], 11, 4, 14, 5, 17, 6], BRO = ['interpolate', ['linear'], ['zoom'], 11, 2, 14, 2.5, 17, 3];
     map.addLayer({ id: 'br-edge', type: 'line', source: 'br-line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': BRE, 'line-offset': BRO } });
     map.addLayer({ id: 'br-line', type: 'line', source: 'br-line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': col, 'line-width': BRW, 'line-offset': BRO } });
     // 가는 방향(사용자 2026-11-28): 노선 안에 흰 꺾쇠(>)를 일정한 간격으로 찍는다. 선의 점 순서가 버스가 가는 순서다.
     //  선은 가는 방향의 오른쪽으로 조금 비켜 그린다(오른쪽 통행). 같은 길을 오가는 노선이 나란한 두 줄로 갈라져 꺾쇠가 겹치지 않는다.
     if (!map.hasImage('br-arrow')) {
       var cv = document.createElement('canvas'); cv.width = cv.height = 20;
-      var g2 = cv.getContext('2d'); g2.strokeStyle = '#ffffff'; g2.lineWidth = 3.2; g2.lineCap = 'round'; g2.lineJoin = 'round';
-      g2.beginPath(); g2.moveTo(7.5, 4.5); g2.lineTo(13, 10); g2.lineTo(7.5, 15.5); g2.stroke();
+      var g2 = cv.getContext('2d'); g2.strokeStyle = '#ffffff'; g2.lineWidth = 4; g2.lineCap = 'round'; g2.lineJoin = 'round';
+      g2.beginPath(); g2.moveTo(8, 5.5); g2.lineTo(12.5, 10); g2.lineTo(8, 14.5); g2.stroke();
       map.addImage('br-arrow', g2.getImageData(0, 0, 20, 20), { pixelRatio: 2 });
     }
     //  꺾쇠는 14.5부터(그보다 멀면 두 선이 가늘게 붙어 보여 반대로 가는 꺾쇠가 한 줄에서 마주 보는 것처럼 읽힌다).
-    //  icon-offset은 icon-size를 곱해 그려지므로 선을 비켜 그린 거리를 그 크기로 나눈 값을 둔다.
-    map.addLayer({ id: 'br-arrow', type: 'symbol', source: 'br-line', minzoom: 14.5, layout: { 'symbol-placement': 'line', 'symbol-spacing': 70, 'icon-image': 'br-arrow', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-size': ['interpolate', ['linear'], ['zoom'], 14.5, .85, 17, 1], 'icon-offset': ['interpolate', ['linear'], ['zoom'], 14.5, ['literal', [0, 4.8]], 15.5, ['literal', [0, 4.6]], 17, ['literal', [0, 4.5]]] } });
+    //  icon-offset은 icon-size를 곱해 그려지므로 선을 비켜 그린 거리를 그 크기로 나눈 값을 둔다(14.5: 2.58/0.62, 15.5: 2.75/0.68, 17: 3/0.78).
+    //  꺾쇠 크기는 가는 선(3~4px) 안에 들어가게 줄였다.
+    map.addLayer({ id: 'br-arrow', type: 'symbol', source: 'br-line', minzoom: 14.5, layout: { 'symbol-placement': 'line', 'symbol-spacing': 60, 'icon-image': 'br-arrow', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-size': ['interpolate', ['linear'], ['zoom'], 14.5, .62, 15.5, .68, 17, .78], 'icon-offset': ['interpolate', ['linear'], ['zoom'], 14.5, ['literal', [0, 4.16]], 15.5, ['literal', [0, 4.04]], 17, ['literal', [0, 3.85]]] } });
     map.addLayer({ id: 'br-stop', type: 'circle', source: 'br-stop', filter: ['==', ['get', 'me'], 0], paint: { 'circle-radius': 3.6, 'circle-color': '#ffffff', 'circle-stroke-color': col, 'circle-stroke-width': 2 } });
     map.addLayer({ id: 'br-stop-me', type: 'circle', source: 'br-stop', filter: ['==', ['get', 'me'], 1], paint: { 'circle-radius': 7, 'circle-color': col, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 } });
     // 정류장 이름: 카페 이름처럼 확대하면 보인다(14부터). 누른 정류장은 굵게 먼저, 겹치면 나머지가 숨는다.
