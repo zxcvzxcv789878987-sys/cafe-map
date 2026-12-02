@@ -12395,11 +12395,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         liveSpent();
         livePlaces.keywordSearch(text, function (data, st) {
           if (placeQ.q !== text) return;
+          // 이름이 검색어와 똑같은 곳, 검색어로 시작하는 곳을 먼저(같은 단계 안에서는 카카오가 준 차례 그대로)
+          var nq = text.replace(/\s+/g, ''), rank = function (x) { var n = String(x.place_name || '').replace(/\s+/g, ''); return n === nq ? 0 : n.indexOf(nq) === 0 ? 1 : 2; };
+          data = st === S2.Status.OK ? data.map(function (x, k) { return [rank(x), k, x]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (a) { return a[2]; }) : data;
           placeQ.list = st === S2.Status.OK ? data.filter(function (x) { return x.category_group_code !== 'CE7'; }).slice(0, 15).map(function (x) {
             return { name: x.place_name, lat: +x.y, lng: +x.x, kind: String(x.category_name || '').split('>').pop().trim(), dong: placeDong(x.address_name || x.road_address_name || '') };
           }) : [];
           if (P.kind === 'search' && $('q').value.trim() === text) renderPanel();
-        }, { location: new kakao.maps.LatLng(c.lat, c.lng), sort: S2.SortBy.DISTANCE });
+        }, { location: new kakao.maps.LatLng(c.lat, c.lng), sort: myLoc || map.getZoom() >= 10 ? S2.SortBy.DISTANCE : S2.SortBy.ACCURACY });   // 전국을 보고 있을 때는 화면 가운데(충청 쪽)가 기준이 되지 않게 정확도 순
       });
       if (liveSdk === 3) placeQ.list = [];
     }, 350);
@@ -12563,9 +12566,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       shown++;
     };
     var near40 = true;   // 카페, 주차장 묶음은 전체 수를 제목에 적고 끝까지 이어 보기
-    sec('cafe', '카페', byName.map(function (f) { return [f[1], 0]; }).concat(byAddr.map(function (f) { return [f[1], 1]; })), function (x) { return cafeRow(x[0], true, 'search', hlw, !!x[1]); }, near40);
+    // 장소 묶음(A35): 이름이 검색어로 시작하는 장소가 있고, 이름이 검색어로 시작하는 카페는 없으면 장소를 카페보다 위에 둔다
+    //  (사용자 2026-12-03: "궐리사"가 "오산대궐리사로점" 같은 카페 15곳 아래로 밀렸다. "스타벅스"처럼 카페 이름이면 카페가 위).
     if (joined.length >= 2) placeAsk($('q').value.trim());
-    if (placeQ.q === $('q').value.trim() && placeQ.list) sec('place', '장소', placeQ.list, function (x) { return placeRow(x, hlw); }, near40);
+    var placeSec = function () { if (placeQ.q === $('q').value.trim() && placeQ.list) sec('place', '장소', placeQ.list, function (x) { return placeRow(x, hlw); }, near40); };
+    var qn = $('q').value.trim().replace(/\s+/g, ''), startsQ = function (t) { return String(t || '').replace(/\s+/g, '').indexOf(qn) === 0; };
+    var placeFirst = placeQ.q === $('q').value.trim() && placeQ.list && placeQ.list.some(function (x) { return startsQ(x.name); }) && !byName.some(function (f) { return startsQ(D.name[f[1]]); });
+    if (placeFirst) placeSec();
+    sec('cafe', '카페', byName.map(function (f) { return [f[1], 0]; }).concat(byAddr.map(function (f) { return [f[1], 1]; })), function (x) { return cafeRow(x[0], true, 'search', hlw, !!x[1]); }, near40);
+    if (!placeFirst) placeSec();
     sec('reg', '지역', regs.map(function (r) { return ['r', r]; }).concat(lg.map(function (i) { return ['l', i]; })), function (x) {
       if (x[0] === 'l') return legalRow(x[1]);
       var r = x[1], row = btn('row'), body = el('span', 'body'), pin = el('span', 'pin'); pin.style.setProperty('--c', 'var(--surface-2)'); pin.style.setProperty('--t', 'var(--ink-2)'); pin.appendChild(icon('pin'));
