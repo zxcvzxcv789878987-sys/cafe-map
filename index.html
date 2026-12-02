@@ -7675,11 +7675,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  폰 배율로 화면 가득한 캔버스를 매번 새로 칠하는 브라우저 일이 컸다. 그래서 캔버스를 화면보다 SLIDE_M씩 넓게 그려 두고,
   //  배율과 방향이 그대로인 채 끄는 동안에는 CSS로 옮기기만 한다. SLIDE_M을 넘게 밀었거나 지도가 멈추면 다시 그린다.
   //  카페 점은 지도에 붙어 있어 옮기기만 해도 자리가 정확하다(배율이 바뀌면 원 크기가 그대로여야 해서 다시 그린다).
-  var SLIDE_M = 240, slideZ = -1, slideX = 0, slideY = 0, slid = false;
+  var SLIDE_M = 240, slideZ = -1, lastDrawZ = -1, zoomMove = false, slideX = 0, slideY = 0, slid = false;
   function moveDraw() {
     if (slideZ === map.getZoom() && !map.getBearing() && !dotAnim && !liveFade.size && map.isMoving()) {   // 자라기, 서서히 나타나기가 도는 동안은 다시 그린다
       var sc = 512 * Math.pow(2, slideZ), c = map.getCenter(), dx = (c.lng + 180) / 360 * sc - slideX, dy = mercY(c.lat) * sc - slideY;
-      if (Math.abs(dx) < SLIDE_M - 4 && Math.abs(dy) < SLIDE_M - 4) { canvas.style.transform = 'translate(' + (-dx).toFixed(2) + 'px,' + (-dy).toFixed(2) + 'px)'; slid = true; return; }
+      if (Math.abs(dx) < SLIDE_M - 4 && Math.abs(dy) < SLIDE_M - 4) { canvas.style.transform = 'translate(' + (-dx).toFixed(2) + 'px,' + (-dy).toFixed(2) + 'px)'; slid = true; if (FPS) FPS.slides++; return; }
     }
     draw();
   }
@@ -7689,6 +7689,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     dbgT0 = dbgT1 = dbgT2 = dbgT3 = 0;
     var t0 = performance.now();
     draw0();
+    if (FPS) { FPS.draws++; FPS.ms += performance.now() - t0; }
     drawMs.push([Math.round((performance.now() - t0) * 10) / 10, Math.round(thinMsA * 10) / 10, Math.round(thinMsB * 10) / 10, Math.round((dbgT0 - t0) * 10) / 10, Math.round((dbgT1 - dbgT0) * 10) / 10, Math.round((dbgT2 - dbgT1) * 10) / 10, Math.round((dbgT3 - dbgT2) * 10) / 10]);
     if (drawMs.length > 200) drawMs.shift();
   }
@@ -7707,6 +7708,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var dpr = window.devicePixelRatio || 1, W = boxW, H = boxH;
     var M = SLIDE_M = Math.max(0, Math.min(240, Math.floor((4096 / dpr - Math.max(W, H)) / 2)));
     if (dpr !== DPR) { DPR = dpr; dropSprites(); }
+    // 확대, 축소하는 동안(배율이 바뀐 움직임이 멈출 때까지)에는 캔버스를 화면 크기로 줄여 예전처럼 그린다(B2, 사용자 2026-12-03: 확대도 줄여).
+    //  넓은 캔버스를 매 장면 칠하면 4배 늦춘 크롬에서 확대 한 장면이 20~25ms에서 33~48ms로 늘었다(안쪽만 칠하도록 잘라도 33ms).
+    //  이렇게 그린 장면은 둘레가 없어서 밀기에 쓰지 않는다(slideZ = -1). 멈추면 넓은 캔버스로 다시 그린다.
+    var zNow = map.getZoom();
+    if (!map.isMoving()) zoomMove = false; else if (zNow !== lastDrawZ && lastDrawZ >= 0) zoomMove = true;
+    lastDrawZ = zNow;
+    if (zoomMove) M = 0;
     // 캔버스는 화면보다 사방 M씩 넓다(끄는 동안 밀기만 할 때 가장자리가 비지 않게). 좌표는 화면 기준 그대로 쓰고 M만큼 옮겨 그린다.
     if (canvas.width !== Math.round((W + 2 * M) * dpr) || canvas.height !== Math.round((H + 2 * M) * dpr)) {
       canvas.width = Math.round((W + 2 * M) * dpr); canvas.height = Math.round((H + 2 * M) * dpr);
@@ -7720,7 +7728,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var focus = !!routeBar || routing();
     var z = map.getZoom(), scale = 512 * Math.pow(2, z), ct = map.getCenter();
     var ox = (ct.lng + 180) / 360 * scale - W / 2, oy = mercY(ct.lat) * scale - H / 2;
-    slideZ = z; slideX = ox + W / 2; slideY = oy + H / 2;
+    slideZ = zoomMove ? -1 : z; slideX = ox + W / 2; slideY = oy + H / 2;
     rotSet(W, H);
     var pad = (14 + M) / scale, x0 = ox / scale - pad, x1 = (ox + W) / scale + pad, y0 = oy / scale - pad, y1 = (oy + H) / scale + pad;
     // 지도가 돌아가 있으면 화면 대각선만큼 넓게 본다(돌린 화면의 귀퉁이까지).
@@ -7962,6 +7970,31 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 지도가 움직이면 다음 프레임으로 미루지 않고 그 자리에서 바로 그린다.
   // 미루면 카페 점이 지도보다 한 박자 늦게 따라와서 지도 위에 떠 있는 것처럼 보인다.
   map.on('move', moveDraw);
+  // 폰에서 재기(B2, 사용자 2026-12-03: 끌기가 전혀 나아진 게 안 느껴진다). 주소 끝에 ?fps를 붙이면 화면 왼쪽 위에
+  //  지도를 움직일 때마다 장면 수와 간격, 느린 장면 수, 카페 점을 다시 그린 횟수와 시간이 뜬다. 다른 것은 바꾸지 않는다.
+  var FPS = /[?&]fps\b/.test(location.search) ? { draws: 0, ms: 0, slides: 0 } : null;
+  if (FPS) (function () {
+    var box = document.createElement('div'), lines = [], on = false, last = 0, gaps = [], z0 = 0, frame = 16.7, hz = 60;
+    box.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top, 0px) + 112px);z-index:9999;background:rgba(0,0,0,.8);color:#fff;font:600 11.5px/1.5 ui-monospace,monospace;padding:6px 9px;border-radius:8px;pointer-events:none;white-space:pre-wrap;max-width:calc(100vw - 32px)';
+    document.body.appendChild(box);
+    box.textContent = '지도를 움직여 보세요';
+    // 화면 주기(60Hz, 90Hz, 120Hz): 장면 사이 간격 가운데 짧은 쪽(10번째 백분위)을 그동안 본 것 중 가장 짧은 값으로 둔다.
+    //  첫 화면을 만드는 동안이나 창이 가려졌을 때 잰 느린 간격에 속지 않게, 움직일 때마다 다시 본다.
+    function setHz(g) { var s = g.slice().sort(function (p, q) { return p - q; }), f = s[Math.floor(s.length * .1)]; if (f > 5 && (f < frame || hz === 0)) { frame = f; hz = Math.round(1000 / f); } }
+    hz = 0;
+    function tick(a) { if (!on) return; if (last) gaps.push(a - last); last = a; requestAnimationFrame(tick); }
+    map.on('movestart', function () { on = true; last = 0; gaps = []; z0 = map.getZoom(); FPS.draws = 0; FPS.ms = 0; FPS.slides = 0; requestAnimationFrame(tick); });
+    map.on('moveend', function () {
+      on = false; if (gaps.length < 5) return;
+      setHz(gaps);
+      var sum = 0, slow = 0, mx = 0;
+      gaps.forEach(function (g) { sum += g; if (g > frame * 1.5) slow++; if (g > mx) mx = g; });
+      var kind = Math.abs(map.getZoom() - z0) > .05 ? '확대' : '끌기';
+      lines.unshift(kind + ' ' + gaps.length + '장면, 평균 ' + (sum / gaps.length).toFixed(1) + 'ms, 느린 ' + slow + ', 최대 ' + Math.round(mx) + 'ms\n  점 그림 ' + FPS.draws + '번(평균 ' + (FPS.draws ? (FPS.ms / FPS.draws).toFixed(1) : 0) + 'ms), 밀기 ' + FPS.slides + '번');
+      if (lines.length > 4) lines.length = 4;
+      box.textContent = '화면 ' + hz + 'Hz (한 장면 ' + frame.toFixed(1) + 'ms)\n' + lines.join('\n');
+    });
+  })();
   // ----- 지도를 손으로 옮기거나 확대, 축소하면 고른 지역도 따라 바뀐다 -----
   // 화면 가운데가 어느 지역 안에 있는지, 그리고 얼마나 확대했는지로 정한다.
   // 어떤 지역이 화면을 거의 채울 만큼 확대돼 있으면 그 지역 안으로 들어간 것으로 본다(시도, 시, 구, 동 순서로 내려간다).
