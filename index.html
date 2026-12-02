@@ -575,6 +575,12 @@ button.oli { width: 100%; padding: 11px 0; margin: 0; background: none; color: v
 .ohrs .k { font-size: 14px; font-weight: 700; color: #4c3fc4; }
 .ohrs > svg.i:last-child { flex: none; width: 16px; height: 16px; color: #4c3fc4; }
 .obnv { margin-top: 2px; }
+.obshf { display: flex; gap: 8px; padding: 2px 0 8px; }
+.obshf[hidden] { display: none; }
+.obshf input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-size: 15px; }
+.obshgo { flex: none; height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--pri); color: #fff; font: inherit; font-size: 15px; font-weight: 700; }
+.obshgo:disabled { opacity: .6; }
+.obk.obup { background: color-mix(in srgb, #2e9d5b 14%, var(--surface)); color: #1f7a45; }
 .omemol > span { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
 .oln { display: flex; align-items: center; gap: 12px; min-height: 46px; font-size: 15px; }
 .oln > svg.i { flex: none; width: 20px; height: 20px; color: var(--ink-2); }
@@ -13802,10 +13808,62 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (blogWait[c]) { blogWait[c].push(done); return; }
     blogWait[c] = [done];
     var fin = function (v) { var w = blogWait[c] || []; delete blogWait[c]; w.forEach(function (f) { f(v); }); };
-    fetch(BLOG_API + blogQuery(i))
-      .then(function (r) { if (!r.ok) throw new Error('blog'); return r.json(); })
-      .then(function (d) { var v = Array.isArray(d) ? { p: d, i: [] } : { p: d.p || [], i: d.i || [] }; v.i = pubPics(i).concat(v.i); blogMem[c] = v; fin(v); },
-        function () { var pp = pubPics(i); fin(pp.length ? { p: [], i: pp } : null); });
+    // 사용자가 올린 글(B13-3)도 같이 받아 맨 앞에 둔다. 다음 검색이 끝나도(2027-04-02) 이것은 남는다.
+    var sh = fetch(SHARE_API + '?c=' + c).then(function (r) { return r.ok ? r.json() : { p: [] }; }).then(function (d) { return d.p || []; }, function () { return []; });
+    var bl = fetch(BLOG_API + blogQuery(i)).then(function (r) { if (!r.ok) throw new Error('blog'); return r.json(); }).then(function (d) { return d; }, function () { return null; });
+    Promise.all([bl, sh]).then(function (a) {
+      var d = a[0], v = d ? (Array.isArray(d) ? { p: d, i: [] } : { p: d.p || [], i: d.i || [] }) : { p: [], i: [] };
+      v.p = shareMerge(a[1], v.p); v.i = pubPics(i).concat(sharePics(a[1]), v.i);
+      if (!d && !v.p.length && !v.i.length) { fin(null); return; }
+      if (d) blogMem[c] = v;
+      fin(v);
+    });
+  }
+  // 올라온 글을 블로그 글 모양으로 바꿔 맨 앞에. 같은 글(네이버는 아이디/글 번호가 같으면)은 한 번만.
+  var SHARE_API = BLOG_API.replace(/\/blog$/, '/share');
+  function shareKeyOf(u) { var m = /blog\.naver\.com\/([^\/?#]+)\/(\d+)/.exec(u || ''); return m ? m[1] + '/' + m[2] : u; }
+  // 올라온 글의 대표 사진도 사진 줄에 넣는다(공공 사진 다음).
+  function sharePics(sh) { return (sh || []).filter(function (x) { return x.p; }).map(function (x) { return { s: x.p, i: x.p, u: x.u, t: x.t, b: x.b, w: 1000, h: 750 }; }); }
+  function shareMerge(sh, list) {
+    var seen = {}, out = [];
+    (sh || []).forEach(function (x) { var k = shareKeyOf(x.u); if (seen[k]) return; seen[k] = 1; out.push({ t: x.t, u: x.u, b: x.b, d: x.d, p: x.p, e: 1, sh: 1 }); });
+    (list || []).forEach(function (x) { var k = shareKeyOf(x.u); if (seen[k]) return; seen[k] = 1; out.push(x); });
+    return out;
+  }
+  // 글 올리기에 보내는 카페 이름 낱말: 서버가 그 글에 이 낱말이 하나라도 있어야 받는다.
+  //  개인 카페는 이름과 끝의 커피, 카페를 뗀 꼴(세 글자 이상), 브랜드는 이름과 지점 이름(끝의 점 뗌).
+  function shareKeys(i) {
+    var n = D.name[i], k = [n], st = n.replace(/\s+/g, '').replace(/^(카페|까페|커피)|(카페|커피)$/g, '');
+    if (st.length >= 3) k.push(st);
+    if (D.brand[i] >= 0) { var br = n.split(' ').slice(1).join('').replace(/점$/, ''); if (br.length >= 2) k.push(br); }
+    return k;
+  }
+  // 글 올리기 줄(B13-3): 누르면 주소 칸이 펼쳐진다. 네이버 블로그, 티스토리, 인스타그램 글 주소.
+  function shareRow(i, box, redraw) {
+    var wrap = el('div', 'obsh');
+    var r = btn('ohrs obnv', null, function () { f.hidden = !f.hidden; if (!f.hidden) inp.focus(); });
+    r.appendChild(icon('plus')); r.appendChild(el('span', null, '내가 본 블로그, 인스타 글 올리기')); r.appendChild(el('span', 'k', '')); r.appendChild(icon('right'));
+    var f = el('form', 'obshf'), inp = el('input'), go = btn('obshgo', '올리기');
+    f.hidden = true; go.type = 'submit';
+    inp.type = 'url'; inp.inputMode = 'url'; inp.placeholder = '글 주소를 붙여 넣어 주세요'; inp.setAttribute('aria-label', '블로그, 인스타 글 주소');
+    f.appendChild(inp); f.appendChild(go);
+    var WHY = { url: '네이버 블로그, 티스토리, 인스타그램 글 주소만 올릴 수 있어요', read: '그 글을 열지 못했어요. 주소를 다시 확인해 주세요', name: '그 글에서 이 카페 이름을 찾지 못했어요', dup: '이미 올라온 글이에요', full: '이 카페는 더 올릴 수 없어요' };
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var u = inp.value.trim(); if (!u || go.disabled) return;
+      go.disabled = true; go.textContent = '확인 중';
+      fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ c: cidOf(i), u: u, k: shareKeys(i) }) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          go.disabled = false; go.textContent = '올리기';
+          if (!d.ok) { toast(WHY[d.why] || WHY.read); return; }
+          toast('글을 올렸어요. 이 카페 후기 맨 앞에 보여요');
+          var c = cidOf(i), v = blogMem[c] || { p: [], i: pubPics(i) };
+          v.p = shareMerge([d.x], v.p); v.i = v.i.slice(0, pubPics(i).length).concat(sharePics([d.x]), v.i.slice(pubPics(i).length)); blogMem[c] = v; redraw(v);
+        }, function () { go.disabled = false; go.textContent = '올리기'; toast(WHY.read); });
+    });
+    wrap.appendChild(r); wrap.appendChild(f);
+    return wrap;
   }
   // 목록(이 화면 N곳)의 작은 사진: 가벼운 찾기(m=th, 카카오 검색 3번: 글 2, 사진 1). 같은 규칙으로 그 카페 글의 사진만 고른다.
   //  카드를 열면 그때 전체 찾기(cafeBlog)를 한다. 하루 검색 한도(블로그, 사진 각 3만 번)를 아끼려는 것.
@@ -14174,6 +14232,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           th.appendChild(im); a.appendChild(th);
         }
         var tx = el('span', 'obtx'), tt = el('b');
+        if (x.sh) tt.appendChild(el('em', 'obk obup', '올라온 글'));   // 사용자가 올린 글(B13-3)
         if (x.k) tt.appendChild(el('em', 'obk', '카공'));
         tt.appendChild(document.createTextNode(x.t)); tx.appendChild(tt);
         var dd = x.d ? new Date(x.d) : null, ds = dd && !isNaN(dd) ? dd.getFullYear() + '.' + (dd.getMonth() + 1) + '.' + dd.getDate() : '';
@@ -14185,7 +14244,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (list.length > shown) { var mb = btn('obmore', '더 보기', function () { shown = list.length; draw(); }); mb.appendChild(icon('right')); hd.appendChild(mb); }
     };
     draw();
-    if (i != null) box.appendChild(naverBlogRow(i, !list.length));   // 글이 없어도 이 줄은 둔다
+    if (i != null) box.appendChild(naverBlogRow(i, !list.length));
+    if (i != null) box.appendChild(shareRow(i, box, function (v) { blogFill(box, v.p, v.i, title, i); }));   // 글 올리기(B13-3)   // 글이 없어도 이 줄은 둔다
     box.hidden = false;
   }
   // 카페지도 정보 탭에서 쓰는 그림: 기록 없을 때 "힝..." 하는 컵(입과 눈썹 없이 큰 눈에 눈물 맺힘), 콘센트 자리 넷(2026-11-28 시안 판에서 정함: 대각선에서 본 입체, 벽면석, 바테이블석, 일반석, 집중석. 만든 코드는 작업 폴더 밖 시안 작업에 있음).
