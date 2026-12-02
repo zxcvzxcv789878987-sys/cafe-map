@@ -8849,10 +8849,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var P = L.map(function (q) { return [q[0] * kx, q[1] * ky]; }), n = P.length, D = [0], i;
     if (n < 5) return L;
     for (i = 1; i < n; i++) D[i] = D[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
-    // → [거리, 선분 길이, 공식 선 위 자리]. how 1: 가는 방향이 같은 선분만, 2: 공식 선에서 어림한 자리 앞뒤 1.5km 안의 선분만
+    // → [거리, 선분 길이, 공식 선 위 자리]. how 1: 가는 방향이 같은 선분만, 2: 공식 선에서 어림한 자리 앞뒤 1.5km 안의 선분만,
+    //  3 넘는 수: 공식 선에서 그 자리 뒤 lim m 안의 선분만
     //  (같은 길을 두 번 지나는 노선에서 다른 때 지나는 공식 선과 짝짓지 않게. 맞춘 선은 공식 선과 길이가 1~2%만 달라 거리 비율로 어림한다)
     var sc = RC[R.length - 1] / (D[n - 1] || 1);
-    var look = function (i, how) {
+    var lim = 0, look = function (i, how) {
       var q = P[i], best = [Infinity, 0, 0], qx = Math.floor(q[0] / C), qy = Math.floor(q[1] / C), s0 = D[i] * sc, hx = 0, hy = 0;
       if (how === 1) { var pa = P[Math.max(0, i - 2)], pb = P[Math.min(n - 1, i + 2)]; hx = pb[0] - pa[0]; hy = pb[1] - pa[1]; var hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl; }
       for (var ux = qx - 2; ux <= qx + 2; ux++) for (var uy = qy - 2; uy <= qy + 2; uy++) (G[ux + ',' + uy] || []).forEach(function (k) {
@@ -8861,6 +8862,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var Lk = Math.sqrt(L2), t = Math.max(0, Math.min(1, ((q[0] - ax) * vx + (q[1] - ay) * vy) / L2)), dd = Math.hypot(q[0] - ax - vx * t, q[1] - ay - vy * t);
         if (how === 1 && (vx * hx + vy * hy) / Lk < .3) return;
         if (how === 2 && Math.abs(RC[k] + Lk * t - s0) > 1500) return;
+        if (how > 2 && (RC[k] + Lk * t <= how || RC[k] + Lk * t > how + lim)) return;
         if (dd < best[0]) best = [dd, Lk, RC[k] + Lk * t];
       });
       return best;
@@ -8877,6 +8879,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var path = D[e1] - D[e0], sE, sX, fit = function () { return sE[0] <= 30 && sX[0] <= 30 && sX[2] > sE[2] && sX[2] - sE[2] < 1.5 * path + 50 && path < 2000; };
         sE = look(e0, 1); sX = look(e1, 1); ok = fit();
         if (!ok) { sE = look(e0, 2); sX = look(e1, 2); ok = fit(); }
+        //  셋째: 들어간 자리에서 앞으로 나아간 공식 선 가운데서만 나온 자리를 찾는다(용인 228000136: 공식 선이 정류장을 끼고 작은 고리를 돌아
+        //  맞춘 선이 단지 안 길로 거꾸로 돌면 나온 자리가 들어간 자리보다 뒤로 짝지어졌다)
+        if (!ok && sE[0] <= 30) { lim = 1.5 * path + 50; sX = look(e1, Math.max(3, sE[2])); ok = fit(); }
       }
       // out에는 이미 a 앞쪽 점이 들어가 있을 수 있으니 a부터 다시 쓴다
       out.length -= Math.max(0, i - a);
