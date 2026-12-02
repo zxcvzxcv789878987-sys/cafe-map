@@ -12,6 +12,7 @@
 #      카카오에도 인허가에도 없는 카페는 그 자리의 카카오 카페로 확인해 숨기거나 인허가 이름으로 바꾼다(build.py 3-5).
 #   5. 점검: 카페 수가 지난번과 크게 다르면 멈추고 예전 파일을 그대로 둔다
 #   6. 깃허브에 올리기
+#   4-1. 법정동 경계: 브이월드 API로 받아(fetch_legal_api.py) 바뀌면 legal.js, legal/, regions.js 구 경계를 다시 만든다
 #   지하철 노선, 역, 아파트(landmarks.js)는 석 달에 한 번 fetch_landmarks.py로 다시 받는다
 #   0, 7. 키 점검(check_keys.py), 새 법정구역 파일 점검(check_legal.py), 새 브랜드 후보(brand_candidates.py)를 기록에 남긴다
 # 받은 원본은 "데이터 만들기/작업" 폴더에 둔다(깃허브에는 올리지 않는다).
@@ -73,7 +74,7 @@ def count(path):
 say('==== 갱신 시작 ====')
 # 0. 키 점검: 공공데이터, 카카오 키가 살아 있는지 한 번씩 물어본다. 문제가 있어도 멈추지 않고 보고에 남긴다.
 key_report = run('check_keys.py')
-legal_report = run('check_legal.py')     # 새 법정구역 파일이 나왔는지(받기는 사람이)
+legal_report = run('check_legal.py')     # 새 법정구역 zip이 나왔는지(경계는 매달 API로 받으니 참고만)
 
 # 1. 카페 목록
 say('1. 상가정보 파일 확인')
@@ -140,13 +141,29 @@ if os.path.exists(os.path.join(HERE, 'kakao_key.txt')):
     say('   짝 없는 카페를 이름으로 다시 묻기')
     run('kakao_kw.py')
     run('build.py', WORK, out_js, *lic)
-# 카페마다 법정동 붙이기(새 동네가 법정동으로 센다). 브이월드 법정구역정보 zip은 작업/법정구역/에 사람이 받아 둔다.
+# 법정동 경계(legal.js, legal/, regions.js의 구 경계): 매달 브이월드 API로 받아, 바뀐 달에만 다시 만든다(B15, 2026-12-02).
+#  받기나 대조가 실패하면 예전 경계를 그대로 쓴다. 사람이 받은 zip(작업/법정구역/AL_D001_...zip)도 계속 읽을 수 있다.
 legal_dir = os.path.join(WORK, '법정구역')
-legal_zips = sorted(f for f in os.listdir(legal_dir) if f.startswith('AL_D001') and f.endswith('.zip')) if os.path.isdir(legal_dir) else []
-if not legal_zips:
-    stop('작업/법정구역/에 브이월드 법정구역정보 zip이 없다(새 동네가 법정동으로 센다).')
-say('   카페마다 법정동 붙이기', legal_zips[-1])
-run('legal_cafes.py', os.path.join(legal_dir, legal_zips[-1]), out_js, local_js)
+legal_changed = False
+say('   법정동 경계 받기(브이월드 API)')
+api = run('fetch_legal_api.py').splitlines()[-1]
+if api.startswith('법정구역 API 바뀜'):
+    # 새 경계가 브이월드 주소 찾기와 더 잘 맞을 때만 바꾼다(2026-12-02 API 경계는 예전 zip보다 덜 맞았다)
+    gate = run('check_legal_src.py', os.path.join(legal_dir, api.split()[-1]), out_js).splitlines()[-1]
+    if not gate.startswith('법정구역 바꿈'):
+        api = '법정구역 API 쓰지 않음: ' + gate
+if api.startswith('법정구역 API 바뀜'):
+    say('   법정동 경계가 바뀌어 다시 만든다')
+    run('build_legal.py', os.path.join(legal_dir, api.split()[-1]), os.path.join(ROOT, 'legal.js'))
+    run('build_sgg_from_legal.py')
+    legal_changed = True
+# 카페마다 법정동 붙이기(새 동네가 법정동으로 센다). legal.js를 만든 것과 같은 자료로 한다.
+_s = open(os.path.join(ROOT, 'legal.js'), encoding='utf-8').read()
+legal_src = os.path.join(legal_dir, json.loads(_s[_s.index('{'):_s.rindex('}') + 1])['src'])
+if not os.path.exists(legal_src):
+    stop('legal.js를 만든 법정구역 자료가 없다: ' + legal_src)
+say('   카페마다 법정동 붙이기', os.path.basename(legal_src))
+run('legal_cafes.py', legal_src, out_js, local_js)
 
 # 5. 점검
 after = count(out_js)
@@ -185,7 +202,7 @@ else:
     say('6. 깃허브에 올리기')
     def git(*a):
         return subprocess.run(['git'] + list(a), cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace')
-    git('add', 'cafes.js', 'info', 'landmarks.js', 'park', 'parkidx')
+    git('add', 'cafes.js', 'info', 'landmarks.js', 'park', 'parkidx', 'legal.js', 'legal', 'regions.js')
     if git('diff', '--cached', '--quiet').returncode == 0:
         say('   바뀐 것이 없다.')
     else:
@@ -200,8 +217,10 @@ else:
 say('7. 사람이 볼 것')
 run('brand_candidates.py', out_js)
 for line in legal_report.splitlines():
-    if '새 파일' in line or '실패' in line:
+    if '실패' in line:
         say('   법정구역:', line)
+if not api.startswith('법정구역 API 바뀜') and not api.startswith('법정구역 API 같음'):
+    say('   법정동 경계:', api)
 for line in key_report.splitlines():
     if '문제' in line and '문제 0개' not in line:
         say('   키를 확인해야 한다:', line)

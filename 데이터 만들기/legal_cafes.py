@@ -1,16 +1,17 @@
 # 카페마다 법정동(법정 읍면동)을 붙인다. 새 동네 지도와 새 동네 보너스가 법정동으로 센다(사용자 2026-11-27).
-# 자료: 국토교통부 브이월드 법정구역정보(build_legal.py와 같은 zip). 카페의 공공데이터 좌표(건물 점)가 어느 법정동 경계 안에 있는지 본다.
+# 자료: 국토교통부 브이월드 법정구역정보(build_legal.py와 같은 zip이나 API 폴더). 카페의 공공데이터 좌표(건물 점)가 어느 법정동 경계 안에 있는지 본다.
 # cafes.js(와 있으면 cafes.local.js)에 두 칸을 더한다.
 #   ldk: 법정동 이름표 목록("경기 수원시 장안구 이목동", legal.js의 시군구 이름과 같은 꼴)
 #   ld:  카페마다 ldk 안의 번호
-# 사용법: python -X utf8 legal_cafes.py <AL_D001_..._YYYYMMDD.zip> <cafes.js> [cafes.local.js]
+# 사용법: python -X utf8 legal_cafes.py <AL_D001_..._YYYYMMDD.zip 또는 vworld_api_해시 폴더> <cafes.js> [cafes.local.js]
+#  legal.js를 만든 것과 같은 자료를 써야 동 이름이 맞는다(refresh.py가 legal.js의 src로 고른다).
 import sys, os, json, math, zipfile, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '작업', 'pylib'))   # shapely, pyshp, numpy(갱신 프로그램이 -I로 돌려서 PYTHONPATH를 못 쓴다)
 import numpy as np
 import shapely
 from shapely.geometry import shape
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_legal import layer, DROP_EMD, SIDO_CODE, SIDO_SHORT, A, E2, EP2, M0, E1, K0, FE, FN, LON0
+from build_legal import Source, DROP_EMD, SIDO_SHORT, A, E2, EP2, M0, E1, K0, FE, FN, LON0
 
 
 def to_lonlat_np(xy):
@@ -44,26 +45,18 @@ def save(path, d):
 
 
 def main(src, cafes, local=None):
-    z = zipfile.ZipFile(src)
-    tmp = tempfile.mkdtemp()
-    sig = {}
-    for rec in layer(z, tmp, 'SIG').records():
-        a = rec.as_dict()
-        parts = a['A2'].split()
-        sido = SIDO_CODE.get(a['A1'][:2]) or SIDO_SHORT.get(parts[0], parts[0])
-        sig[a['A1']] = '세종 세종특별자치시' if sido == '세종' else ' '.join([sido] + parts[1:])
+    S = Source(src)
+    sig = S.sig()
     keys, polys = [], []
-    for sr in layer(z, tmp, 'EMD').iterShapeRecords():
-        a = sr.record.as_dict()
-        if a['A1'] in DROP_EMD:   # 두 번 든 법정동(build_legal.py 참고)
+    for code, name, g in S.feats('EMD'):
+        if code in DROP_EMD:   # 두 번 든 법정동(build_legal.py 참고)
             continue
-        g = shape(sr.shape.__geo_interface__)
         if g.is_empty:
             continue
         if not g.is_valid:
             g = g.buffer(0)
         g = shapely.transform(g.simplify(3, preserve_topology=True), to_lonlat_np)
-        keys.append(sig.get(a['A1'][:5], '') + ' ' + a['A2'])
+        keys.append(sig.get(code[:5], '') + ' ' + name)
         polys.append(g)
     tree = shapely.STRtree(polys)
     D = load(cafes)

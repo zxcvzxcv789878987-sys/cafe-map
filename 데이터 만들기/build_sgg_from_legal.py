@@ -8,6 +8,7 @@
 # 사용법: python -X utf8 build_sgg_from_legal.py   (카페지도 폴더의 legal.js, legal/, regions.js를 읽고 regions.js를 고친다)
 #  build_shapes.py로 regions.js를 새로 만들었으면 이 스크립트를 이어서 돌린다.
 import json, os, sys, collections
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '작업', 'pylib'))   # 갱신 프로그램이 -I로 돌려서 PYTHONPATH를 못 쓴다
 import shapely
 from shapely.geometry import Polygon
 from shapely.ops import unary_union

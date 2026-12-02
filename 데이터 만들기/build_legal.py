@@ -4,7 +4,8 @@
 #  받은 zip 안에 (SIG) 시군구, (EMD) 법정 읍면동, (LIO) 법정리 zip이 들어 있다.
 # 좌표는 EPSG:5186(GRS80, 원점 127E 38N, 축척 1, 가산 200,000 / 600,000). pyproj를 쓸 수 없어 역변환을 직접 계산한다.
 # 경계선은 올리지 않고, 이름, 시군구, 안쪽 한 점, 네모 범위만 올린다.
-# 사용법: python -X utf8 build_legal.py <AL_D001_..._YYYYMMDD.zip> <출력 legal.js>
+# 사용법: python -X utf8 build_legal.py <AL_D001_..._YYYYMMDD.zip 또는 작업/법정구역/vworld_api_해시 폴더> <출력 legal.js>
+#  폴더는 fetch_legal_api.py가 매달 브이월드 API로 받는다(refresh.py가 돌림).
 import sys, io, os, math, json, zipfile, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '작업', 'pylib'))   # shapely, pyshp, numpy(갱신 프로그램이 -I로 돌려서 PYTHONPATH를 못 쓴다)
 import shapefile
@@ -70,17 +71,63 @@ def layer(z, tmp, tag):
     return shapefile.Reader(os.path.join(tmp, tag, base), encoding='cp949')
 
 
+def sig_path(code5, full):
+    """시군구 이름표: 앱의 지역 단계와 같게 '경기 수원시 장안구', 세종은 '세종 세종특별자치시'."""
+    parts = full.split()
+    # 원본의 시도 이름은 틀리거나 옛것일 때가 있다("전북특별차지도", "제주도"). 시군구 코드 앞 두 자리로 정한다.
+    sido = SIDO_CODE.get(code5[:2]) or SIDO_SHORT.get(parts[0], parts[0])
+    return '세종 세종특별자치시' if sido == '세종' else ' '.join([sido] + parts[1:])
+
+
+def to_tm_np(ll):
+    """경위도 배열을 EPSG:5186 미터 좌표로(to_lonlat의 반대). API 경계를 zip과 같은 좌표로 맞춰 아래 계산을 그대로 쓴다."""
+    import numpy as np
+    phi, lam = np.radians(ll[:, 1]), np.radians(ll[:, 0])
+    s, c, t = np.sin(phi), np.cos(phi), np.tan(phi)
+    n = A / np.sqrt(1 - E2 * s * s)
+    tt, cc, a = t * t, EP2 * c * c, (lam - LON0) * c
+    e4, e6 = E2 * E2, E2 ** 3
+    m = A * ((1 - E2 / 4 - 3 * e4 / 64 - 5 * e6 / 256) * phi - (3 * E2 / 8 + 3 * e4 / 32 + 45 * e6 / 1024) * np.sin(2 * phi)
+             + (15 * e4 / 256 + 45 * e6 / 1024) * np.sin(4 * phi) - (35 * e6 / 3072) * np.sin(6 * phi))
+    x = FE + K0 * n * (a + (1 - tt + cc) * a ** 3 / 6 + (5 - 18 * tt + tt * tt + 72 * cc - 58 * EP2) * a ** 5 / 120)
+    y = FN + K0 * (m - M0 + n * t * (a * a / 2 + (5 - tt + 9 * cc + 4 * cc * cc) * a ** 4 / 24
+                                     + (61 - 58 * tt + tt * tt + 600 * cc - 330 * EP2) * a ** 6 / 720))
+    return np.column_stack([x, y])
+
+
+class Source:
+    """법정구역 자료 하나. 브이월드에서 사람이 받은 zip(AL_D001_..._날짜.zip)이나 fetch_legal_api.py가 받은 폴더(vworld_api_해시)."""
+
+    def __init__(self, src):
+        self.src = src
+        self.api = os.path.isdir(src)
+        if not self.api:
+            self.z, self.tmp = zipfile.ZipFile(src), tempfile.mkdtemp()
+
+    def sig(self):
+        """{시군구 코드: 이름표}"""
+        if self.api:
+            rows = [json.loads(l) for l in open(os.path.join(self.src, 'SIG.jsonl'), encoding='utf-8') if l.strip()]
+            return {a['A1']: sig_path(a['A1'], a['A2']) for a in rows}
+        return {a['A1']: sig_path(a['A1'], a['A2']) for a in (r.as_dict() for r in layer(self.z, self.tmp, 'SIG').records())}
+
+    def feats(self, tag):
+        """(코드, 이름, EPSG:5186 경계)를 하나씩. tag는 EMD(법정동)나 LIO(리)."""
+        import shapely
+        if self.api:
+            for l in open(os.path.join(self.src, tag + '.jsonl'), encoding='utf-8'):
+                if l.strip():
+                    a = json.loads(l)
+                    yield a['A1'], a['A2'], shapely.transform(shape(a['g']), to_tm_np)
+            return
+        for sr in layer(self.z, self.tmp, tag).iterShapeRecords():
+            a = sr.record.as_dict()
+            yield a['A1'], a['A2'], shape(sr.shape.__geo_interface__)
+
+
 def main(src, out):
-    z = zipfile.ZipFile(src)
-    tmp = tempfile.mkdtemp()
-    sig = {}
-    for rec in layer(z, tmp, 'SIG').records():
-        a = rec.as_dict()
-        parts = a['A2'].split()
-        # 원본의 시도 이름은 틀리거나 옛것일 때가 있다("전북특별차지도", "제주도"). 시군구 코드 앞 두 자리로 정한다.
-        sido = SIDO_CODE.get(a['A1'][:2]) or SIDO_SHORT.get(parts[0], parts[0])
-        # 앱의 지역 단계와 같게: 세종은 "세종 > 세종특별자치시 > 동"이다.
-        sig[a['A1']] = '세종 세종특별자치시' if sido == '세종' else ' '.join([sido] + parts[1:])
+    S = Source(src)
+    sig = S.sig()
     groups, gidx, gcode = [], {}, []
     rows, emd_row, rings_all = [], {}, []
 
@@ -108,9 +155,7 @@ def main(src, out):
                 out.append(flat)
         return out
 
-    def add(sr, code5, up):
-        a = sr.record.as_dict()
-        g = shape(sr.shape.__geo_interface__)
+    def add(name, g, code5, up):
         if g.is_empty:
             return None
         if not g.is_valid:
@@ -125,25 +170,23 @@ def main(src, out):
             gidx[path] = len(groups)
             groups.append(path)
             gcode.append(code5)
-        rows.append([a['A2'], gidx[path], up, round(cx * 1e5), round(cy * 1e5),
+        rows.append([name, gidx[path], up, round(cx * 1e5), round(cy * 1e5),
                      round(min(xs) * 1e5), round(min(ys) * 1e5), round(max(xs) * 1e5), round(max(ys) * 1e5)])
         return len(rows) - 1
 
-    for sr in layer(z, tmp, 'EMD').iterShapeRecords():
-        a = sr.record.as_dict()
-        if a['A1'] in DROP_EMD:
+    for code, name, g in S.feats('EMD'):
+        if code in DROP_EMD:
             continue
         # A4는 시 단위 코드(수원시 41110)라 구가 빠진다. 법정동 코드 앞 다섯 자리가 시군구(장안구 41111)다.
-        k = add(sr, a['A1'][:5], -1)
+        k = add(name, g, code[:5], -1)
         if k is not None:
-            emd_row[a['A1']] = k
+            emd_row[code] = k
     nli = 0
-    for sr in layer(z, tmp, 'LIO').iterShapeRecords():
-        a = sr.record.as_dict()
-        if add(sr, a['A1'][:5], emd_row.get(a['A1'][:8], -1)) is not None:
+    for code, name, g in S.feats('LIO'):
+        if add(name, g, code[:5], emd_row.get(code[:8], -1)) is not None:
             nli += 1
     # 작게 담기: 이름은 | 로 이은 글자 하나, 숫자는 칸마다 한 줄씩. 네모 범위는 안쪽 점에서 떨어진 거리로 적는다.
-    pack = {'src': os.path.basename(src), 'g': groups, 'gc': gcode, 'n': '|'.join(r[0] for r in rows),
+    pack = {'src': os.path.basename(os.path.normpath(src)), 'g': groups, 'gc': gcode, 'n': '|'.join(r[0] for r in rows),
             'gi': [r[1] for r in rows], 'up': [r[2] for r in rows],
             'c': [v for r in rows for v in (r[3], r[4])],
             'b': [v for r in rows for v in (r[3] - r[5], r[4] - r[6], r[7] - r[3], r[8] - r[4])]}
@@ -161,7 +204,7 @@ def main(src, out):
     for k, r in enumerate(rows):
         by_g.setdefault(r[1], []).append(k)
     for gi_, ks in by_g.items():
-        body = json.dumps({'src': os.path.basename(src), 'i': ks, 'r': [rings_all[k] for k in ks]}, separators=(',', ':'))
+        body = json.dumps({'src': os.path.basename(os.path.normpath(src)), 'i': ks, 'r': [rings_all[k] for k in ks]}, separators=(',', ':'))
         open(os.path.join(sdir, gcode[gi_] + '.json'), 'w', encoding='utf-8').write(body)
         total += len(body)
     print('경계선 파일', len(by_g), '개, 합계', total // 1024, 'KB')
