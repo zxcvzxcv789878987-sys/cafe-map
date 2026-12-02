@@ -3104,7 +3104,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var u = iconUrl(j);
     if (!u) return (brandImg[j] = null);
     var im = new Image();
-    im.onload = function () { im.ok = true; if (typeof requestDraw === 'function') requestDraw(); };
+    im.onload = function () { im.ok = true; if (im.decode) im.decode().catch(function () {}); if (typeof requestDraw === 'function') requestDraw(); };
     // 앱 아이콘은 네모 가득 색이 차 있어서 동그라미에 꽉 채우고, 사이트 아이콘은 모서리가 잘리지 않게 안쪽에 넣는다.
     im.full = iconFull(u);
     im.src = u;
@@ -6984,8 +6984,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function preLogos() {
     if (map.getZoom() < 12.5) return;
     for (var k = 0; k < vc; k++) { var i = viewIdx[k]; if (grp[i] !== 2) brandIm(D.brand[i]); }
+    warmDots();
   }
-  var viewIdx = new Int32Array(N), vc = 0, indiv = false;
+  // viewIdx[0, vcIn): 화면 안 카페, [vcIn, vc): 화면 둘레(SLIDE_M) 카페. 그리기는 vc까지, 개수와 목록은 vcIn까지 쓴다.
+  var viewIdx = new Int32Array(N), viewTmp = new Int32Array(N), vc = 0, vcIn = 0, indiv = false;
   var hits = [], sel = -1, hoverI = -1, hoverPill = -1, queued = false, myLoc = null;
   // 지역 경계 모양. regions.js에 "경기 수원시 영통구" 같은 이름으로 들어 있고, 처음 쓸 때 화면 좌표계로 풀어 둔다.
   var SHAPES = SHAPES || window.REGION_SHAPES || {}, shapeCache = shapeCache || {};   // 위에서 동을 바로잡을 때 먼저 채워 둔 것을 그대로 쓴다.
@@ -7367,6 +7369,38 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function spriteOver() { if (spriteN >= 4 && performance.now() - spriteT0 > SPRITE_MS) return true; spriteN++; return false; }
   // 아이콘 조각. 같은 브랜드, 같은 크기면 같은 조각을 쓴다(크기는 0.5픽셀 단위로 묶는다).
   //  sc: 자라거나 줄어드는 중이면 1보다 작다. 다 자란 조각을 그만큼 줄여 찍는다(크기마다 조각을 새로 만들지 않게).
+  function makeDotSprite(i, key, rb) {
+    if (nDotSprites > 3000) { dotSprites = {}; nDotSprites = 0; }
+    var half = rb + 2, sp = dotSprites[key] = document.createElement('canvas'); nDotSprites++;
+    sp.width = sp.height = Math.ceil(half * 2 * DPR);
+    var keep = ctx; ctx = sp.getContext('2d'); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    paintDot(i, half, half, rb);
+    ctx = keep;
+    return sp;
+  }
+  // 지도가 멈췄을 때 화면(과 둘레) 카페의 점 조각을 미리 만들어 둔다(B2: 끌다가 다시 그릴 때 새 조각과 로고 풀기로 멈칫하지 않게).
+  //  로고를 다 받은 브랜드만 만든다(덜 받은 채 만들면 컵 그림 조각이 생긴다). 쉴 때 6ms씩 나눠 한다.
+  var warmQ = null;
+  function warmDots() {
+    if (warmQ) return;
+    var rb = Math.round(ICON_R * 2) / 2, seen = {}, q = [];
+    for (var k = 0; k < vc; k++) {
+      var i = viewIdx[k], g = grp[i], im = g !== 2 ? brandIm(D.brand[i]) : null;
+      if (im && !im.ok) continue;
+      var key = (im ? 'b' + D.brand[i] : 'g') + '|' + g + '|' + rb;
+      if (dotSprites[key] || seen[key]) continue;
+      seen[key] = 1; q.push([i, key]);
+    }
+    if (!q.length) return;
+    warmQ = q;
+    var idle = window.requestIdleCallback ? function (f) { requestIdleCallback(f, { timeout: 1500 }); } : function (f) { setTimeout(f, 50); };
+    var step = function () {
+      var t0 = performance.now();
+      while (warmQ.length && performance.now() - t0 < 6) { var w = warmQ.pop(); if (!dotSprites[w[1]]) makeDotSprite(w[0], w[1], rb); }
+      if (warmQ.length) idle(step); else warmQ = null;
+    };
+    idle(step);
+  }
   function stampDot(i, px, py, r, sc) {
     var g = grp[i], rb = Math.round(r * 2) / 2, im = g !== 2 && rb >= 8 ? brandIm(D.brand[i]) : null;
     var key = (im && im.ok ? 'b' + D.brand[i] : 'g') + '|' + g + '|' + rb, sp = dotSprites[key], half = rb + 2;
@@ -7375,14 +7409,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (!small) { drawDot(i, px, py, rb); return; }
       ctx.save(); ctx.translate(px, py); ctx.scale(sc, sc); paintDot(i, 0, 0, rb); ctx.restore(); return;
     }
-    if (!sp) {
-      if (nDotSprites > 3000) { dotSprites = {}; nDotSprites = 0; }
-      sp = dotSprites[key] = document.createElement('canvas'); nDotSprites++;
-      sp.width = sp.height = Math.ceil(half * 2 * DPR);
-      var keep = ctx; ctx = sp.getContext('2d'); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-      paintDot(i, half, half, rb);
-      ctx = keep;
-    }
+    if (!sp) sp = makeDotSprite(i, key, rb);
     if (small) { ctx.drawImage(sp, px - half * sc, py - half * sc, half * 2 * sc, half * 2 * sc); return; }   // 자라는 중: 배지 없이 그림만 줄여서
     ctx.drawImage(sp, px - half, py - half, half * 2, half * 2);
     if (outlet[i] === 1) outletBadge(px, py, r);
@@ -7550,7 +7577,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!lab) return;
     var pos = function (i) { var x = mx[i] * scale - ox, y = my[i] * scale - oy; if (RB) { rp(x, y); x = RPX; y = RPY; } return [x, y]; };
     // 네모(점 자리, 이름 자리)를 64픽셀 칸에 나눠 담아 두고 겹치는지 본다.
-    var CELL = 64, cells = new Map(), P = THIN_PAD, SW = canvas.clientWidth, SH = canvas.clientHeight;
+    var CELL = 64, cells = new Map(), P = THIN_PAD, SW = boxW, SH = boxH;
     var each = function (a0, b0, a1, b1, f) {
       for (var gx = Math.floor(a0 / CELL); gx <= Math.floor(a1 / CELL); gx++) for (var gy = Math.floor(b0 / CELL); gy <= Math.floor(b1 / CELL); gy++) if (f(gx * 65536 + gy)) return true;
       return false;
@@ -7568,7 +7595,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (sel >= 0) { var s0 = pos(sel); add(s0[0] - 20, s0[1] - 20, s0[0] + 20, s0[1] + 20); }
     for (k = 0; k < win.length; k++) {
       var w = win[k], x = w[4], y = w[5], rr2 = w[6];
-      if (w[0] === sel || x < -160 || x > SW + 10 || y < -20 || y > SH + 20) continue;   // 화면 밖 점은 이름 자리를 찾지 않는다
+      if (w[0] === sel || x < -160 - SLIDE_M || x > SW + 10 + SLIDE_M || y < -20 - SLIDE_M || y > SH + 20 + SLIDE_M) continue;   // 화면 밖 점은 이름 자리를 찾지 않는다
       var tw = thinW(w[0], w[3]), pick = -1, L = null;
       for (var s = 0; s < 4 && pick < 0; s++) {
         L = labelSpot(s, x, y, rr2, tw);
@@ -7629,7 +7656,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (strong) {
       var w = ctx.measureText(text).width + 16;
       // 화면 오른쪽을 넘으면 점 왼쪽에 붙인다.
-      if (x + w > canvas.clientWidth - 8) x = Math.max(8, x - gap * 2 - w);
+      if (x + w > boxW - 8) x = Math.max(8, x - gap * 2 - w);
       ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 2;
       rr(x, y - 13, w, 26, 8); ctx.fillStyle = C.inv; ctx.fill(); ctx.restore();
       ctx.fillStyle = C.onInv; ctx.fillText(text, x + 8, y + .5);
@@ -7643,7 +7670,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 그리기 한 번에 걸린 시간을 최근 200번 적어 둔다(시험용 testThin().ms, 폰에서 멈칫하는지 잴 때 쓴다).
   //  [전체, 점 숨기기 칸 고르기, 점 숨기기 이름 자리, 카페 점 앞까지, 카페 점(점 숨기기 포함), 카페 이름, 나머지] ms. 멀리서 볼 때(지역 이름표)는 뒤 넷이 0이다.
   var drawMs = [], thinMsA = 0, thinMsB = 0, dbgT0 = 0, dbgT1 = 0, dbgT2 = 0, dbgT3 = 0;
+  // 끄는 동안에는 다시 그리지 않고 밀기만 한다(B2, 사용자 2026-12-03: 카카오맵보다 끌기가 무겁다, 끊기고 늦게 따라온다).
+  //  4배 늦춘 크롬(강남 16)에서 한 장면이 카페 점을 끄면 16.5ms, 매 장면 다시 그리면 21~37ms였다. JS 시간(약 4ms)보다
+  //  폰 배율로 화면 가득한 캔버스를 매번 새로 칠하는 브라우저 일이 컸다. 그래서 캔버스를 화면보다 SLIDE_M씩 넓게 그려 두고,
+  //  배율과 방향이 그대로인 채 끄는 동안에는 CSS로 옮기기만 한다. SLIDE_M을 넘게 밀었거나 지도가 멈추면 다시 그린다.
+  //  카페 점은 지도에 붙어 있어 옮기기만 해도 자리가 정확하다(배율이 바뀌면 원 크기가 그대로여야 해서 다시 그린다).
+  var SLIDE_M = 240, slideZ = -1, slideX = 0, slideY = 0, slid = false;
+  function moveDraw() {
+    if (slideZ === map.getZoom() && !map.getBearing() && !dotAnim && !liveFade.size && map.isMoving()) {   // 자라기, 서서히 나타나기가 도는 동안은 다시 그린다
+      var sc = 512 * Math.pow(2, slideZ), c = map.getCenter(), dx = (c.lng + 180) / 360 * sc - slideX, dy = mercY(c.lat) * sc - slideY;
+      if (Math.abs(dx) < SLIDE_M - 4 && Math.abs(dy) < SLIDE_M - 4) { canvas.style.transform = 'translate(' + (-dx).toFixed(2) + 'px,' + (-dy).toFixed(2) + 'px)'; slid = true; return; }
+    }
+    draw();
+  }
   function draw() {
+    if (slid) { canvas.style.transform = ''; slid = false; }
     thinMsA = thinMsB = 0;
     dbgT0 = dbgT1 = dbgT2 = dbgT3 = 0;
     var t0 = performance.now();
@@ -7652,25 +7693,36 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (drawMs.length > 200) drawMs.shift();
   }
   var pinBox = null;
+  // 지도 칸 크기를 기억해 둔다(B2, 사용자 2026-12-03: 끌기가 무겁다). 그리기마다 clientWidth를 읽으면
+  //  바로 앞에서 글자 하나만 바뀌어도(이 화면 N곳 개수 등) 브라우저가 그 자리에서 배치를 다시 계산했다.
+  //  크기가 바뀌면 ResizeObserver가 지우고, 다음에 읽을 때 한 번만 잰다.
+  var boxW = 0, boxH = 0;
+  function boxSize() { if (!boxW) { var b = map.getContainer(); boxW = b.clientWidth; boxH = b.clientHeight; } }
+  if (window.ResizeObserver) new ResizeObserver(function () { boxW = 0; requestDraw(); }).observe(map.getContainer());
+  else window.addEventListener('resize', function () { boxW = 0; });
   function draw0() {
     spriteStart(); spriteMore = false;
     pinBox = placeSync();
-    var box = map.getContainer(), dpr = window.devicePixelRatio || 1, W = box.clientWidth, H = box.clientHeight;
+    boxSize();
+    var dpr = window.devicePixelRatio || 1, W = boxW, H = boxH;
+    var M = SLIDE_M = Math.max(0, Math.min(240, Math.floor((4096 / dpr - Math.max(W, H)) / 2)));
     if (dpr !== DPR) { DPR = dpr; dropSprites(); }
-    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
-      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-      canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    // 캔버스는 화면보다 사방 M씩 넓다(끄는 동안 밀기만 할 때 가장자리가 비지 않게). 좌표는 화면 기준 그대로 쓰고 M만큼 옮겨 그린다.
+    if (canvas.width !== Math.round((W + 2 * M) * dpr) || canvas.height !== Math.round((H + 2 * M) * dpr)) {
+      canvas.width = Math.round((W + 2 * M) * dpr); canvas.height = Math.round((H + 2 * M) * dpr);
+      canvas.style.width = (W + 2 * M) + 'px'; canvas.style.height = (H + 2 * M) + 'px'; canvas.style.left = canvas.style.top = -M + 'px';
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
+    ctx.setTransform(dpr, 0, 0, dpr, M * dpr, M * dpr);
+    ctx.clearRect(-M, -M, W + 2 * M, H + 2 * M);
     // 길찾기와 지도로 노선보기(사용자 2026-12-02 확정): 지역 이름표와 경계는 그리지 않는다.
     //  동이 보이는 배율(POINT_ZOOM, 14)보다 멀리서는 카페를 그리지 않고(길찾기의 도착 카페만 남김),
     //  그만큼 확대하면 고른 지역과 상관없이 화면 안의 카페를 점으로 그린다. 카페 숨기기 토글은 이 규칙으로 바뀌어 없앴다.
     var focus = !!routeBar || routing();
     var z = map.getZoom(), scale = 512 * Math.pow(2, z), ct = map.getCenter();
     var ox = (ct.lng + 180) / 360 * scale - W / 2, oy = mercY(ct.lat) * scale - H / 2;
+    slideZ = z; slideX = ox + W / 2; slideY = oy + H / 2;
     rotSet(W, H);
-    var pad = 14 / scale, x0 = ox / scale - pad, x1 = (ox + W) / scale + pad, y0 = oy / scale - pad, y1 = (oy + H) / scale + pad;
+    var pad = (14 + M) / scale, x0 = ox / scale - pad, x1 = (ox + W) / scale + pad, y0 = oy / scale - pad, y1 = (oy + H) / scale + pad;
     // 지도가 돌아가 있으면 화면 대각선만큼 넓게 본다(돌린 화면의 귀퉁이까지).
     if (RB) { var hd = Math.hypot(W, H) / 2; x0 = (ox + W / 2 - hd) / scale - pad; x1 = (ox + W / 2 + hd) / scale + pad; y0 = (oy + H / 2 - hd) / scale - pad; y1 = (oy + H / 2 + hd) / scale + pad; }
     var i, k, j, px, py;
@@ -7683,11 +7735,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (hideCafes) { if (only >= 0 && mx[only] >= x0 && mx[only] < x1 && my[only] >= y0 && my[only] < y1) viewIdx[vc++] = only; }
     else if (focus) for (i = 0; i < N; i++) { if ((fpass[i] || (routing() && i === routeInfo.i)) && mx[i] >= x0 && mx[i] < x1 && my[i] >= y0 && my[i] < y1) viewIdx[vc++] = i; }
     else for (i = 0; i < N; i++) if (pass[i] && mx[i] >= x0 && mx[i] < x1 && my[i] >= y0 && my[i] < y1) viewIdx[vc++] = i;
+    // 화면 안 카페를 앞으로 모은다(둘레 카페는 뒤로). "이 화면 N곳"과 목록은 화면 안만 센다.
+    var sp0 = 14 / scale, sx0 = ox / scale - sp0, sx1 = (ox + W) / scale + sp0, sy0 = oy / scale - sp0, sy1 = (oy + H) / scale + sp0, nOut = 0;
+    if (RB) { sx0 = (ox + W / 2 - hd) / scale - sp0; sx1 = (ox + W / 2 + hd) / scale + sp0; sy0 = (oy + H / 2 - hd) / scale - sp0; sy1 = (oy + H / 2 + hd) / scale + sp0; }
+    vcIn = 0;
+    for (k = 0; k < vc; k++) { i = viewIdx[k]; if (mx[i] >= sx0 && mx[i] < sx1 && my[i] >= sy0 && my[i] < sy1) viewIdx[vcIn++] = i; else viewTmp[nOut++] = i; }
+    for (k = 0; k < nOut; k++) viewIdx[vcIn + k] = viewTmp[k];
     // 카페 점은 동까지 골랐거나, 동네가 보일 만큼 확대했을 때만 찍는다.
     // 조건을 좁혀서 화면 안에 150곳 이하로 남았을 때는 멀리서도 하나씩 보여 준다.
     // 150곳 이하일 때 멀리서도 점으로 보여 주는 것은 필터, 찜, 보너스로 좁혔을 때만이다. 아무 조건 없이 구를 확대하다 화면 안이 150곳 아래가 되면
     // 동 이름표 대신 점이 나와 버려서(사용자 2026-11-27, 장안구에서 93곳) 조건을 붙였다.
-    indiv = focus || (S.reg >= 0 && rLeaf[S.reg] === 1) || (S.showAll && canShowAll()) || z >= POINT_ZOOM || (vc <= 150 && (anyFilter() || S.seen === 'want' || !!S.bonus));
+    indiv = focus || (S.reg >= 0 && rLeaf[S.reg] === 1) || (S.showAll && canShowAll()) || z >= POINT_ZOOM || (vcIn <= 150 && (anyFilter() || S.seen === 'want' || !!S.bonus));
     hits = [];
     if (legalSel >= 0 && S.outline && !focus && legalShape(legalSel)) drawRings(legalShape(legalSel), scale, ox, oy);
     else if (S.reg >= 0 && S.outline && !focus) drawOutline(S.reg, scale, ox, oy);   // 걷는 길을 보는 동안은 경계를 그리지 않는다(길이 또렷하게)
@@ -7705,7 +7763,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (!rCnt[k] || !ps || z < ps.z - .001) continue;
         // 기억해 둔 지도 좌표를 지금 화면 좌표로 바꾸기만 한다. 그때그때 자리를 다시 잡지 않는다.
         px = ps.x * scale - ox; py = ps.y * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
-        if (px < -90 || px > W + 90 || py < -30 || py > H + 30) continue;
+        if (px < -90 - M || px > W + 90 + M || py < -30 - M || py > H + 30 + M) continue;
         // 개수는 시 안으로 들어왔을 때만 이름 옆에 적는다. 좁은 화면에서 옆 이름표와 닿는 곳은 이름만 보이다가, 확대해서 자리가 나면(ps.zc) 개수가 붙는다.
         var name = rName[k], num = inCity(S.reg) && z >= ps.zc - .001 ? fmt(rCnt[k]) : '';
         ctx.font = '600 12.5px ' + FONT; var w1 = ctx.measureText(name).width;
@@ -7868,7 +7926,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (big >= 0) {
       px = mx[big] * scale - ox; py = my[big] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
       var bo = big === sel ? 17 : 23, bi = bo - 4;   // 길 판의 도착 카페는 더 크게
-      if (px > -50 && px < W + 50 && py > -50 && py < H + 50) {
+      if (px > -50 - M && px < W + 50 + M && py > -50 - M && py < H + 50 + M) {
         ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 3;
         ctx.beginPath(); ctx.arc(px, py, bo, 0, 6.2832); ctx.fillStyle = C.surface; ctx.fill(); ctx.restore();
         drawDot(big, px, py, bi);
@@ -7883,6 +7941,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     dbgT3 = performance.now();
   }
 
+  // 시험(B2): 화면 가운데에서 가까운 카페 점 하나의 화면 자리와 번호, 지금 고른 카페
+  if (TEST) window.testHitNear = function () { var b = null, bd = 1e9; hits.forEach(function (h) { if (h.i === undefined || h.r < 9) return; var d = Math.hypot(h.x - boxW / 2, h.y - boxH / 2); if (d < bd) { bd = d; b = h; } }); return b && { x: b.x, y: b.y, i: b.i, name: D.name[b.i] }; };
+  if (TEST) window.testSel = function () { return sel; };
   function hit(p) {
     for (var k = hits.length - 1; k >= 0; k--) {
       var h = hits[k];
@@ -7900,7 +7961,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var listTimer = 0;
   // 지도가 움직이면 다음 프레임으로 미루지 않고 그 자리에서 바로 그린다.
   // 미루면 카페 점이 지도보다 한 박자 늦게 따라와서 지도 위에 떠 있는 것처럼 보인다.
-  map.on('move', draw);
+  map.on('move', moveDraw);
   // ----- 지도를 손으로 옮기거나 확대, 축소하면 고른 지역도 따라 바뀐다 -----
   // 화면 가운데가 어느 지역 안에 있는지, 그리고 얼마나 확대했는지로 정한다.
   // 어떤 지역이 화면을 거의 채울 만큼 확대돼 있으면 그 지역 안으로 들어간 것으로 본다(시도, 시, 구, 동 순서로 내려간다).
@@ -11605,7 +11666,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
 
   // ----- 아래 개수 단추 -----
   function renderCount() {
-    var c = $('count'), txt = vc ? '이 화면 ' + fmt(vc) + '곳' : '이 화면에는 없어요';
+    var c = $('count'), txt = vcIn ? '이 화면 ' + fmt(vcIn) + '곳' : '이 화면에는 없어요';
     // 시 안으로 들어왔을 때부터 보여 준다. 전국이나 도 단위에서는 목록이 쓸모가 없다.
     var hide = !inCity(S.reg) && S.seen !== 'want';   // 찜한 곳만 볼 때는 전국에서도 목록을 열 수 있어야 한다.
     // 지도를 미는 동안 매 프레임 불리므로 바뀐 것만 넣고, 개수는 글자만 바꾼다(B2, 2026-12-03: 매번 속성을 다시 넣고 아이콘째 새로 만들어 프레임마다 배치 계산이 돌았다).
@@ -11699,7 +11760,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     //  문을 닫은 카페(지운 곳, 자료에서 빠진 곳)는 빼지 않고 아래에 "문을 닫았어요"로 따로 모은다(2026-12-03 A33).
     var wl = null, shut = [];
     if (wantOnly) { wantInfoSync(); wl = []; for (var w0 = 0; w0 < N; w0++) if (want[w0] === 1 && removed[w0] !== 1) wl.push(w0); shut = wantClosed(); }
-    var cnt = wl ? wl.length : vc;
+    var cnt = wl ? wl.length : vcIn;
     var h = head(wantOnly ? '찜한 곳' : S.reg >= 0 ? rName[S.reg] : '이 화면', (bonusOpt() && !wantOnly ? bonusOpt()[2] + ' ' : '') + fmt(cnt + (wantOnly ? shut.length + busFavs.length + subFavs.length + parkFavs.length : 0)) + '곳'), sc = el('div', 'scroll'), k;
     if (cnt) {
       var sort = el('div', 'sort');
@@ -11775,7 +11836,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       sc.appendChild(ask);
     }
     var cx = myLoc ? myLoc.x : 0, cy = myLoc ? myLoc.y : 0, arr = [];
-    if (wl) arr = wl; else for (k = 0; k < vc; k++) arr.push(viewIdx[k]);
+    if (wl) arr = wl; else for (k = 0; k < vcIn; k++) arr.push(viewIdx[k]);
     if (sortNow === 'size') arr.sort(function (p, q) { return D.area[q] - D.area[p]; });
     else arr.sort(function (p, q) { return (mx[p] - cx) * (mx[p] - cx) + (my[p] - cy) * (my[p] - cy) - (mx[q] - cx) * (mx[q] - cx) - (my[q] - cy) * (my[q] - cy); });
     arr.slice(0, wl ? arr.length : 60).forEach(function (i) { sc.appendChild(cafeRow(i, wantOnly, 'list')); });
@@ -12246,7 +12307,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function renderHere() {
     if (hereKind !== 'cafe') { renderHereOther(); return; }
     var cafes = [], k;
-    for (k = 0; k < vc; k++) cafes.push(viewIdx[k]);
+    for (k = 0; k < vcIn; k++) cafes.push(viewIdx[k]);
     var sortNow = HSORT.some(function (o) { return o[0] === S.hsort; }) ? S.hsort : 'near', ct = map.getCenter();
     // 가까운 순: 내 위치를 알면 내 위치에서, 모르면 화면 가운데에서
     var cx = myLoc ? myLoc.x : (ct.lng + 180) / 360, cy = myLoc ? myLoc.y : mercY(ct.lat);
