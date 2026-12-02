@@ -7268,7 +7268,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var DPR = window.devicePixelRatio || 1, dotSprites = {}, nDotSprites = 0, labSprites = {}, nLabSprites = 0;
   function dropSprites() { dotSprites = {}; nDotSprites = 0; labSprites = {}; nLabSprites = 0; }
   // 글꼴이 늦게 도착하면 먼저 그려 둔 이름 조각은 다른 글꼴로 그려져 있으므로 버리고 다시 그린다.
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { dropSprites(); requestDraw(); });
+  // 앱 글자의 글꼴 조각 미리 받기(B2, 2026-12-03): Pretendard는 92조각으로 나뉘어 있어 새 화면에 처음 쓰는 글자가 나오면 그제야 조각을 받는다.
+  //  그동안 다른 글꼴로 그렸다가 바뀌며(font-display: swap) 글자 폭이 달라져 다시 배치되므로, 메뉴나 카드가 처음 올라오는 도중에 글자가 흔들리고
+  //  배치 계산이 몰렸다(메뉴를 처음 열 때 배치 41ms, 두 번째는 2ms). 그래서 앱이 쉴 때 이 페이지의 화면 글자에 든 한글을 한 번에 받아 둔다.
+  //  처음 한 번만 받고(44조각, 약 1.3MB) 그다음부터는 폰에 남은 것을 쓴다. 데이터 절약을 켠 폰에서는 받지 않는다.
+  (function () {
+    if (!document.fonts || !document.fonts.load || (navigator.connection && navigator.connection.saveData)) return;
+    var go = function () {
+      var src = document.documentElement.innerHTML, seen = {}, txt = '';
+      for (var k = 0; k < src.length; k++) { var c = src.charCodeAt(k); if (c >= 0xAC00 && c <= 0xD7A3 && !seen[c]) { seen[c] = 1; txt += src[k]; } }
+      //  다 받으면 다른 글꼴로 그려 둔 이름 조각을 버리고 다시 그린다. 지도가 움직이는 중이면 멈춘 뒤에(움직이는 도중에 조각을 한꺼번에 다시 그리면 끊긴다).
+      var redo = function () { dropSprites(); thinCWFont = ''; requestDraw(); };
+      document.fonts.load('600 16px "Pretendard Variable"', txt).then(function () { if (map.isMoving()) map.once('moveend', redo); else redo(); }, function () { /* 못 받으면 쓸 때 받는다 */ });
+    };
+    var later = function () { setTimeout(function () { if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else go(); }, 2500); };
+    if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
+  })();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { dropSprites(); thinCWFont = ''; requestDraw(); });   // 이름 너비도 새 글꼴로 다시 잰다
   // 아이콘 조각. 같은 브랜드, 같은 크기면 같은 조각을 쓴다(크기는 0.5픽셀 단위로 묶는다).
   function stampDot(i, px, py, r) {
     var g = grp[i], rb = Math.round(r * 2) / 2, im = g !== 2 && rb >= 8 ? brandIm(D.brand[i]) : null;
@@ -8070,6 +8086,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   if (TEST) window.testView = function () { return map.getBounds().toArray(); };
   if (TEST) window.testBusTap = function (s) { busTap(s); };   // 시험: 정류장 한 줄을 주면 그 정류장 창을 연다
   if (TEST) window.testJump = function (lng, lat, z) { map.jumpTo({ center: [lng, lat], zoom: z }); };
+  // 시험(B2): 지도를 실제로 날아가게 하고 그동안 프레임 간격을 잰다 → { n: 그린 프레임, slow: 33ms 넘은 프레임, max: 가장 긴 간격 ms }
+  if (TEST) window.testFly = function (lng, lat, z, ms) {
+    return new Promise(function (ok) {
+      var gaps = [], last = 0, on = true;
+      (function tick(t) { if (last) gaps.push(t - last); last = t; if (on) requestAnimationFrame(tick); })(performance.now());
+      map.flyTo({ center: [lng, lat], zoom: z, duration: ms || 1500, essential: true });
+      map.once('moveend', function () { on = false; ok({ n: gaps.length, slow: gaps.filter(function (g) { return g > 33; }).length, max: Math.round(Math.max.apply(null, gaps.concat([0]))) }); });
+    });
+  };
   if (TEST) window.testBus = function () { var sc = map.getSource('lm-busstops'); return { z: map.getZoom(), layer: !!map.getLayer('lm-bus'), src: !!sc, same: sc === busSrc, n: busFC.features.length, keys: busKeyStr, img: map.hasImage('ic-bus') }; };
   // 지도 모양을 다시 입히면(setStyle) 자료 칸이 새로 생기므로 받아 둔 정류장을 다시 넣는다.
   map.on('styledata', function () { var s3 = map.getSource('lm-busstops'); if (s3 && s3 !== busSrc) { busSrc = s3; s3.setData(busFC); busKeyStr = ''; busRefresh(); } });
@@ -8430,7 +8455,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     sh.addEventListener('pointerup', dragEnd); sh.addEventListener('pointercancel', dragEnd);
     o.appendChild(sh); document.body.appendChild(o); document.body.classList.add('osh-on');
     if (was) { o.classList.add('now', 'on'); requestAnimationFrame(function () { o.classList.remove('now'); }); }
-    else requestAnimationFrame(function () { o.classList.add('on'); });
+    // 창이 올라오는 움직임(B2): 'on'을 붙이기 전에 처음 모습을 한 번 계산시킨다(void offsetWidth). 그러지 않으면 브라우저가 처음 모습을 건너뛰어 창이 움직임 없이 툭 나타날 수 있다. 같은 줄이 이 아래 창들에도 있다.
+    else requestAnimationFrame(function () { void o.offsetWidth; o.classList.add('on'); });
   }
   // ----- 지하철 노선 창(B9, 2026-12-02) -----
   // 역 순서는 subway_lines.js(레일포털 도시철도 전체노선정보). 한 방향의 역들을 가는 차례로 늘어놓는다:
@@ -8550,7 +8576,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var note = el('div', 'ssrc', ''); sh.appendChild(note);
     var mb = btn('nshmap', null, null); mb.appendChild(icon('map')); mb.appendChild(document.createTextNode('지도로 노선보기')); mb.disabled = true; sh.appendChild(mb);
     o.appendChild(sh); document.body.appendChild(o); document.body.classList.add('osh-on');
-    if (was) { o.classList.add('now', 'on'); requestAnimationFrame(function () { o.classList.remove('now'); }); } else requestAnimationFrame(function () { o.classList.add('on'); });
+    if (was) { o.classList.add('now', 'on'); requestAnimationFrame(function () { o.classList.remove('now'); }); } else requestAnimationFrame(function () { void o.offsetWidth; o.classList.add('on'); });
     var live = !!L0[3], g = null, t0 = 0, P = null, d = null, T = null, mk = {}, rowEl = [], yc = null;
     var mmss = function (sec) { sec = Math.floor(sec); return sec <= 0 ? '곧 도착' : sec < 60 ? sec + '초' : Math.floor(sec / 60) + '분 ' + (sec % 60) + '초'; };
     var build = function () {
@@ -8862,7 +8888,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var list = el('div', 'rvl'); list.appendChild(el('div', 'msg', '노선을 불러오는 중')); sh.appendChild(list);
     var mb = btn('nshmap', null, null); mb.appendChild(icon('map')); mb.appendChild(document.createTextNode('지도로 노선보기')); mb.disabled = true; sh.appendChild(mb);
     o.appendChild(sh); document.body.appendChild(o); document.body.classList.add('osh-on');
-    if (was) { o.classList.add('now', 'on'); requestAnimationFrame(function () { o.classList.remove('now'); }); } else requestAnimationFrame(function () { o.classList.add('on'); });
+    if (was) { o.classList.add('now', 'on'); requestAnimationFrame(function () { o.classList.remove('now'); }); } else requestAnimationFrame(function () { void o.offsetWidth; o.classList.add('on'); });
     var rq = routeUrl(z, y);
     routeFetch(rq)
       .then(function (d) {
@@ -12315,9 +12341,24 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     qTimer = setTimeout(function () { if (P.kind === 'search') renderPanel(); else openPanel('search'); }, v ? 140 : 60);
   });
   // 검색 결과 판의 자리: 검색창 바로 아래부터 키보드 위까지. 키보드가 오르내리면 visualViewport가 알려 준다.
+  //  키보드가 오르내릴 때 판의 높이가 한 번에 뚝 바뀌지 않게(B2, 2026-12-03): 아이폰은 키보드가 다 올라온 뒤에야 높이를 알려 줘서
+  //  판의 아래 끝이 툭 튀어 올라왔다. 높이가 40px 넘게 바뀌면 그 순간만 높이에 .26초 움직임을 붙였다가 원래대로 돌린다.
+  //  끌고 있는 중(transition none)에는 붙이지 않는다.
+  var kbH = 0, kbT = 0;
   function syncSearchBox() {
     var vv = window.visualViewport, h = vv ? vv.height + vv.offsetTop : innerHeight, r = ($('q').closest('.search') || $('q')).getBoundingClientRect();
-    document.documentElement.style.setProperty('--vvh', Math.round(h) + 'px');
+    var nh = Math.round(h), t0 = panel.style.transition;
+    if (kbH && Math.abs(nh - kbH) > 40 && !panel.hidden && panel.dataset.kind === 'search' && t0 !== 'none' && !REDUCE) {
+      var KB = 'max-height .26s cubic-bezier(.2, .8, .2, 1), height .26s cubic-bezier(.2, .8, .2, 1)';
+      if (t0.indexOf('max-height') < 0) {
+        var put = (t0 ? t0 + ', ' : 'transform .42s cubic-bezier(.35, .5, .2, 1), ') + KB;
+        panel.style.transition = put; put = panel.style.transition;   // 브라우저가 고쳐 적은 꼴로 다시 받아 둔다
+        clearTimeout(kbT);
+        kbT = setTimeout(function () { if (panel.style.transition === put) panel.style.transition = t0; }, 320);   // 그사이 다른 움직임이 바꿨으면 그대로 둔다
+      }
+    }
+    kbH = nh;
+    document.documentElement.style.setProperty('--vvh', nh + 'px');
     document.documentElement.style.setProperty('--srchTop', Math.round(r.bottom + 8) + 'px');
   }
   if (window.visualViewport) { visualViewport.addEventListener('resize', syncSearchBox); visualViewport.addEventListener('scroll', syncSearchBox); }
@@ -13395,7 +13436,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       };
       sh.addEventListener('pointerup', dragEnd); sh.addEventListener('pointercancel', dragEnd);
       o.appendChild(sh); document.body.appendChild(o); document.body.classList.add('osh-on'); show();
-      requestAnimationFrame(function () { o.classList.add('on'); });
+      requestAnimationFrame(function () { void o.offsetWidth; o.classList.add('on'); });
     }
     sync();
     var refit = function () {};
@@ -13746,7 +13787,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     sh.addEventListener('pointerup', dragEnd); sh.addEventListener('pointercancel', dragEnd);
     o.appendChild(sh); document.body.appendChild(o); document.body.classList.add('osh-on');
     if (was) { o.classList.add('now', 'on'); requestAnimationFrame(function () { o.classList.remove('now'); }); }
-    else requestAnimationFrame(function () { o.classList.add('on'); });
+    else requestAnimationFrame(function () { void o.offsetWidth; o.classList.add('on'); });
   }
   // 지도에서 보기: 카페에서 정류장(주차장)까지 걷는 길을 지도에 그리고, 그 자리에 표시를 둔다. 걷는 길 판의 뒤로를 누르면 카페 카드로 돌아간다.
   //  other: 반대편 정류장 { to, label, go }. 흐린 표시로 같이 두고, 누르면 그 정류장으로 길을 다시 그린다(go).
@@ -14126,7 +14167,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     fr.title = name + ' 블로그 글'; fr.src = murl; fr.referrerPolicy = 'no-referrer';
     fr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
     o.appendChild(hd); o.appendChild(fr); document.body.appendChild(o);
-    requestAnimationFrame(function () { o.classList.add('on'); });
+    requestAnimationFrame(function () { void o.offsetWidth; o.classList.add('on'); });
   }
   // 사진 크게 보기(사용자 2026-11-28: 카카오맵처럼 사진을 누르면 크게, 출처는 블로그). 옆으로 넘기고, 아래에 그 블로그 글 제목과 주소.
   //  사진은 카카오 이미지 검색이 준 원본 주소를 그때그때 불러오고 저장하지 않는다. 제목을 누르면 그 글을 앱 안에서 연다.
