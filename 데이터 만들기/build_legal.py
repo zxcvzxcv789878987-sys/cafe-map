@@ -55,6 +55,13 @@ SIDO_CODE = {'11': '서울', '26': '부산', '27': '대구', '28': '인천', '29
              '45': '전북', '52': '전북', '47': '경북', '48': '경남', '50': '제주'}
 
 
+# 원자료에 두 번 든 법정동 가운데 뺄 쪽(법정동 코드 8자리).
+#  41597101 화성시 동탄구 능동: 2026-11-09 자료에 병점구 능동(41595103)과 똑같은 경계로 한 번 더 들어 있다(화성시가 구로 나뉠 때 남은 것으로 보임).
+#  브이월드 주소 찾기(getAddress)와 도로명주소는 능동을 병점구로 적는다(2026-12-02 확인). 그래서 동탄구 쪽을 뺀다.
+#  새 자료에서 이 코드가 없어지면 저절로 아무 일도 하지 않는다.
+DROP_EMD = {'41597101'}
+
+
 def layer(z, tmp, tag):
     inner = [n for n in z.namelist() if n.endswith('(%s).zip' % tag)][0]
     zz = zipfile.ZipFile(io.BytesIO(z.read(inner)))
@@ -124,6 +131,8 @@ def main(src, out):
 
     for sr in layer(z, tmp, 'EMD').iterShapeRecords():
         a = sr.record.as_dict()
+        if a['A1'] in DROP_EMD:
+            continue
         # A4는 시 단위 코드(수원시 41110)라 구가 빠진다. 법정동 코드 앞 다섯 자리가 시군구(장안구 41111)다.
         k = add(sr, a['A1'][:5], -1)
         if k is not None:

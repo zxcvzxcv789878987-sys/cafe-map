@@ -10,7 +10,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_legal import layer, SIDO_CODE, SIDO_SHORT, A, E2, EP2, M0, E1, K0, FE, FN, LON0
+from build_legal import layer, DROP_EMD, SIDO_CODE, SIDO_SHORT, A, E2, EP2, M0, E1, K0, FE, FN, LON0
 
 
 def to_lonlat_np(xy):
@@ -55,6 +55,8 @@ def main(src, cafes, local=None):
     keys, polys = [], []
     for sr in layer(z, tmp, 'EMD').iterShapeRecords():
         a = sr.record.as_dict()
+        if a['A1'] in DROP_EMD:   # 두 번 든 법정동(build_legal.py 참고)
+            continue
         g = shape(sr.shape.__geo_interface__)
         if g.is_empty:
             continue
@@ -75,6 +77,23 @@ def main(src, cafes, local=None):
     if len(miss):                     # 바다 위나 경계 밖에 찍힌 점은 가장 가까운 동
         mi, mg = tree.query_nearest(pts[miss], return_distance=False)
         hit[miss[mi]] = mg
+    # 시군구 경계 바로 위의 카페(2026-12-02, 대구 팔달로처럼 경계가 도로 가운데인 곳): 점이 주소의 시군구와 다른 동에 들었는데
+    #  주소의 시군구 동이 30m 안에 있으면 그 동으로 한다. 브이월드 주소 찾기와 맞대 보니 이런 7곳은 모두 주소 쪽이 맞았다.
+    sgg_names = [(SIDO_SHORT.get(D['sido'][g[1]], D['sido'][g[1]]), g[0]) for g in D['sgg']]
+    def addr_pre(i):
+        sd, sg = sgg_names[D['dong'][D['dongOf'][i]][1]]
+        return '세종 세종특별자치시' if sd == '세종' else sd + ' ' + sg
+    pre = [k.rsplit(' ', 1)[0] for k in keys]
+    fixed = 0
+    for i in range(len(hit)):
+        ap = addr_pre(i)
+        if pre[hit[i]] == ap:
+            continue
+        near = [int(g) for g in tree.query(pts[i].buffer(0.0003), predicate='intersects') if pre[int(g)] == ap]
+        if near:
+            hit[i] = min(near, key=lambda g: polys[g].distance(pts[i]))
+            fixed += 1
+    print('주소 시군구 쪽으로 옮긴 경계 위 카페', fixed)
     used = sorted(set(int(h) for h in hit))
     ix = {h: n for n, h in enumerate(used)}
     ldk = [keys[h] for h in used]
