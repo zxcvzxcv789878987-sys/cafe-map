@@ -3133,19 +3133,31 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var n = ux.length, M = 1 << 18, head = new Int32Array(M), next = new Int32Array(n), gap = new Float64Array(n);
     for (i = 0; i < n; i++) gap[i] = GAP / (40075016 * Math.cos(ulat[i] / 1e5 * Math.PI / 180));
     var cell = GAP / (40075016 * Math.cos(39.5 * Math.PI / 180));
+    // B1 속도(2026-12-03): 두 번째 바퀴부터는 둘레 9칸에 움직인 점(지난 바퀴나 이번 바퀴)이 있는 점만 살핀다.
+    //  움직인 점이 없는 곳의 점 사이 거리는 지난 바퀴에 이미 맞춰져 있어 살펴도 바뀌는 것이 없다. 결과는 전과 똑같고 7바퀴가 1바퀴 남짓 시간이 된다.
+    var hc = new Int32Array(n), mv = new Uint8Array(n), actA = new Uint8Array(M), actB = new Uint8Array(M);
+    var hOf = function (x, y) { return (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) & (M - 1); };
     for (it = 0; it < 80; it++) {
       head.fill(-1);
-      for (i = 0; i < n; i++) { var h = (Math.imul(Math.floor(ux[i] / cell), 73856093) ^ Math.imul(Math.floor(uy[i] / cell), 19349663)) & (M - 1); next[i] = head[h]; head[h] = i; }
+      if (it) { actA.fill(0); actB.fill(0); }
+      for (i = 0; i < n; i++) { var h = hOf(Math.floor(ux[i] / cell), Math.floor(uy[i] / cell)); next[i] = head[h]; head[h] = i; hc[i] = h; if (mv[i]) actA[h] = 1; }
+      mv.fill(0);
       moved = 0;
       for (i = 0; i < n; i++) {
-        var cx = Math.floor(ux[i] / cell), cy = Math.floor(uy[i] / cell), g = gap[i];
-        for (var ax = -1; ax <= 1; ax++) for (var ay = -1; ay <= 1; ay++)
-          for (j = head[(Math.imul(cx + ax, 73856093) ^ Math.imul(cy + ay, 19349663)) & (M - 1)]; j >= 0; j = next[j]) {
+        var cx = Math.floor(ux[i] / cell), cy = Math.floor(uy[i] / cell), g = gap[i], ax, ay, hh;
+        if (it) {
+          var near = 0;
+          for (ax = -1; ax <= 1 && !near; ax++) for (ay = -1; ay <= 1; ay++) { hh = hOf(cx + ax, cy + ay); if (actA[hh] || actB[hh]) { near = 1; break; } }
+          if (!near) continue;
+        }
+        for (ax = -1; ax <= 1; ax++) for (ay = -1; ay <= 1; ay++)
+          for (j = head[hOf(cx + ax, cy + ay)]; j >= 0; j = next[j]) {
             if (j <= i) continue;
             var dx = ux[j] - ux[i], dy = uy[j] - uy[i], d = Math.sqrt(dx * dx + dy * dy);
             if (d >= g * .98) continue;
             if (d < g * 1e-4) { dx = Math.cos(i * 2.399963); dy = Math.sin(i * 2.399963); f = g / 2; } else f = (g - d) / 2 / d;
             ux[i] -= dx * f; uy[i] -= dy * f; ux[j] += dx * f; uy[j] += dy * f; moved++;
+            mv[i] = mv[j] = 1; actB[hc[i]] = actB[hc[j]] = 1;
           }
       }
       if (!moved) break;
@@ -3332,7 +3344,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // 카페마다 바뀌지 않는 이름표. 좌표는 자료를 새로 만들 때마다 달라질 수 있어서 이름과 주소로 만든다.
   // 이름표는 원래 이름으로 만든다(2026-12-02 A16: 브랜드 매장 이름 띄어쓰기를 고쳐도 찜, 기록, 카드 정보가 그대로 이어지게. D.cname {번호: 원래 이름}).
-  function cidOf(i) { return hash36(((D.cname && D.cname[i]) || D.name[i]) + '|' + fullAddr(i)); }
+  // B1 속도: 이름표는 카페마다 한 번만 셈해 기억한다(켤 때 12만 곳을 두세 번씩 셈해서 0.2초쯤 걸렸다).
+  var cidMemo = new Array(N);
+  function cidOf(i) { var c = cidMemo[i]; if (c === undefined) c = cidMemo[i] = hash36(((D.cname && D.cname[i]) || D.name[i]) + '|' + fullAddr(i)); return c; }
   var idxOfCid = null;
   function cidIndex() {
     if (!idxOfCid) { idxOfCid = {}; for (var j = 0; j < N; j++) { var c = cidOf(j), o = idxOfCid[c]; if (o === undefined || !(D.kid && D.kid[o]) || (D.kid && D.kid[j])) idxOfCid[c] = j; } }
