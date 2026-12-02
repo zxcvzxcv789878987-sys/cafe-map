@@ -3469,6 +3469,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       // 2026-12-02 A25: 실제로 받은 글 132개 중 네이버 블로그 127개, 티스토리 5개, 다음 블로그 0개. 글이 올라온 곳과 찾는 데 쓴 검색을 나눠 적는다.
       ['블로그 글', '네이버 블로그, 티스토리'],
       ['찾는 방법', '카카오 다음 검색(블로그, 이미지)'],
+      ['카페 사진', '한국관광공사 관광정보와 관광사진(공공누리 제1유형, 제3유형), 제주관광공사 비짓제주'],
       ['로드뷰', '카카오맵 로드뷰']
     ], '사진은 블로그 글에서 가져와요. 사진을 크게 보면 아래에 그 글이 나와요.');
     grp('지역', [
@@ -13409,6 +13410,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // 같은 카페를 받는 중에 또 부르면(카드를 닫았다 바로 다시 열 때) 새로 묻지 않고 그 답을 같이 받는다.
   var blogWait = {};
+  // 공공 사진(2026-12-03 B13, 데이터 만들기/public_photos.py → photos.js): 한국관광공사, 비짓제주가 출처 표시 조건으로 내준 카페 사진.
+  //  다음 검색 API가 끝나도 남는 우리 자료라서 블로그 사진보다 앞에 둔다. 사진 칸 모양(s, i, u, t, b)으로 바꿔 준다.
+  //  photos.js는 첫 화면을 늦추지 않게 앱이 뜬 뒤에 따로 불러온다.
+  var PUB_SRC = ['한국관광공사', '한국관광공사(공공누리 제3유형)', '비짓제주'];
+  function pubPics(i) {
+    var a = window.PUB_PHOTOS && window.PUB_PHOTOS[cidOf(i)];
+    return a ? a.map(function (x) { return { s: x[0], i: x[0], u: x[2] || '', t: '', b: PUB_SRC[x[1]] || '', w: 1000, h: 750, pub: 1 }; }) : [];
+  }
+  setTimeout(function () { var sc = document.createElement('script'); sc.src = 'photos.js'; sc.async = true; document.head.appendChild(sc); }, 1500);
   function cafeBlog(i, done) {
     var c = cidOf(i);
     if (blogMem[c]) { done(blogMem[c]); return; }
@@ -13417,12 +13427,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var fin = function (v) { var w = blogWait[c] || []; delete blogWait[c]; w.forEach(function (f) { f(v); }); };
     fetch(BLOG_API + blogQuery(i))
       .then(function (r) { if (!r.ok) throw new Error('blog'); return r.json(); })
-      .then(function (d) { var v = Array.isArray(d) ? { p: d, i: [] } : { p: d.p || [], i: d.i || [] }; blogMem[c] = v; fin(v); }, function () { fin(null); });
+      .then(function (d) { var v = Array.isArray(d) ? { p: d, i: [] } : { p: d.p || [], i: d.i || [] }; v.i = pubPics(i).concat(v.i); blogMem[c] = v; fin(v); },
+        function () { var pp = pubPics(i); fin(pp.length ? { p: [], i: pp } : null); });
   }
   // 목록(이 화면 N곳)의 작은 사진: 가벼운 찾기(m=th, 카카오 검색 3번: 글 2, 사진 1). 같은 규칙으로 그 카페 글의 사진만 고른다.
   //  카드를 열면 그때 전체 찾기(cafeBlog)를 한다. 하루 검색 한도(블로그, 사진 각 3만 번)를 아끼려는 것.
   function cafeThumb(i, done) {
     var c = cidOf(i);
+    var pp = pubPics(i); if (pp.length) { done(pp[0]); return; }   // 공공 사진이 있으면 그것을 먼저 쓰고 검색하지 않는다(카드 사진 순서와 같게)
     if (blogMem[c]) { done(blogPics(blogMem[c].p, blogMem[c].i).pics[0] || null); return; }
     if (c in thumbMem) { done(thumbMem[c]); return; }
     fetch(BLOG_API + blogQuery(i) + '&m=th')
@@ -13433,6 +13445,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  사진을 따로 가져오지 않고 블로그 글 화면을 그대로 띄운다(카카오맵 탭과 같은 방식). 네이버 블로그는 휴대폰용 주소로 연다.
   //  네이버 블로그가 아니면(티스토리 등 안에 띄울 수 없는 곳이 있어서) 새 창으로 연다.
   function openBlogView(url, name) {
+    if (!url) return;   // 원문 쪽이 없는 공공 사진(한국관광공사)
     var m = /^https?:\/\/(m\.)?blog\.naver\.com\//.test(url);
     if (!m) { window.open(url, '_blank', 'noopener'); return; }
     var murl = url.replace(/^https?:\/\/(m\.)?blog\.naver\.com\//, 'https://m.blog.naver.com/');
@@ -13527,7 +13540,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (dx) return;
       load(n); load(n - 1); load(n + 1);
       var it = imgs[n];
-      cnt.textContent = (n + 1) + ' / ' + imgs.length; ct.textContent = it.t; cu.textContent = it.u.replace(/^https?:\/\//, '');
+      cnt.textContent = (n + 1) + ' / ' + imgs.length; ct.textContent = it.pub ? '사진 출처: ' + it.b : it.t; cu.textContent = it.u.replace(/^https?:\/\//, '');   // 공공 사진은 출처 기관을 적는다(출처 표시 조건)
       prev.hidden = n === 0; next.hidden = n === imgs.length - 1;
     }
     function go(d) { var m = Math.max(0, Math.min(imgs.length - 1, n + d)); if (m !== n) { n = m; move(true); } else move(true); }
@@ -13566,7 +13579,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     imgs = (imgs || []).filter(function (x) { return (x.w || 0) >= 400 && (x.h || 0) >= 300 && !hidePics[x.i] && !/dthumb|localimg|staticmap/.test(x.i || ''); });
     var best = -1;
     imgs.some(function (x, k) { if (picSized(x, 'w966') && x.w >= 600) { best = k; return true; } return false; });
-    if (best > 0) imgs = [imgs[best]].concat(imgs.slice(0, best), imgs.slice(best + 1));
+    if (best > 0 && !imgs[0].pub) imgs = [imgs[best]].concat(imgs.slice(0, best), imgs.slice(best + 1));   // 공공 사진이 앞에 있으면 그 순서 그대로
     var pics = imgs.length ? imgs : list.filter(function (x) { return x.p && x.e !== 0; }).map(function (x) { return { s: x.p, i: x.p, u: x.u, t: x.t, b: x.b }; });   // 대표 사진도 그 카페 글(e)만
     return { imgs: imgs, pics: pics };
   }
