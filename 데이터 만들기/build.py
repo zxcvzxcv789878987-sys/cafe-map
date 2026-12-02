@@ -1502,6 +1502,7 @@ data = {
 # 브랜드 매장 이름 띄어쓰기(던킨동 수원점 → 던킨 동수원점). 원래 이름은 cname에 남겨 이름표(찜, 기록)를 그대로 잇는다(name_fix.py).
 import name_fix
 print('브랜드 매장 이름 고침', name_fix.apply(data))
+print('매장 없는 브랜드 도감에서 뺌', name_fix.prune_brands(data))
 def write(path, d):
     with open(path, 'w', encoding='utf-8') as o:
         o.write('window.CAFES=')

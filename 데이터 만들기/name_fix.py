@@ -45,6 +45,23 @@ def fix_name(name, b):
     return name
 
 
+def prune_brands(d):
+    """매장이 한 곳도 없는 브랜드를 브랜드 목록(도감)에서 뺀다(사용자 2026-12-02 A17). 매장의 브랜드 번호는 새 목록에 맞춰 다시 매긴다.
+    도감 기록은 브랜드 이름으로 저장돼서 번호가 바뀌어도 이어진다. 뺀 브랜드 이름 목록을 돌려준다."""
+    cnt = [0] * len(d['brands'])
+    for b in d['brand']:
+        if b is not None and 0 <= b < len(cnt):
+            cnt[b] += 1
+    keep = [j for j in range(len(cnt)) if cnt[j] > 0]
+    if len(keep) == len(cnt):
+        return []
+    new = {j: k for k, j in enumerate(keep)}
+    gone = [d['brands'][j][0] for j in range(len(cnt)) if cnt[j] == 0]
+    d['brands'] = [d['brands'][j] for j in keep]
+    d['brand'] = [new.get(b, -1) if b is not None and b >= 0 else b for b in d['brand']]
+    return gone
+
+
 def apply(d):
     """d(cafes.js 자료)의 이름을 고치고 원래 이름을 cname에 남긴다. 고친 수를 돌려준다."""
     cname = d.get('cname') or {}
@@ -65,6 +82,7 @@ if __name__ == '__main__':
     s = open(p, encoding='utf-8').read()
     d = json.loads(s[s.index('{'):s.rindex('}') + 1])
     print('고친 이름', apply(d))
+    print('매장 없는 브랜드 뺌', prune_brands(d))
     with open(p, 'w', encoding='utf-8') as o:
         o.write('window.CAFES=')
         json.dump(d, o, ensure_ascii=False, separators=(',', ':'))
