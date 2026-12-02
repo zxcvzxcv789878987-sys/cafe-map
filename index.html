@@ -7287,7 +7287,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  이름을 쓰는 배율(LABEL_SOME부터): 점과 이름을 한 덩어리로 놓는다. 점 둘레 네 곳 가운데 다른 점이나 이름과 닿지 않는 자리가 있을 때만 그 카페를 보여 준다.
   //   그래서 보이는 점에는 늘 이름이 붙는다(카카오맵처럼). 자리는 thinSpot에 적어 두고 이름 그리기가 그대로 쓴다.
   //  그보다 멀리서(필터로 좁혔을 때 등): 점 중심끼리 (지름 + THIN_GAP) 픽셀보다 가까우면 뒤 차례의 점을 숨긴다.
-  var THIN_ALL = 17, THIN_GAP = 10, THIN_PAD = 3, thinOn = new Uint8Array(N), thinSpot = new Int8Array(N).fill(-1), thinTw = new Float32Array(N), thinCtx = document.createElement('canvas').getContext('2d');
+  var THIN_ALL = 17, THIN_GAP = 16, THIN_PAD = 22, THIN_DOT = 2.4, thinOn = new Uint8Array(N), thinSpot = new Int8Array(N).fill(-1), thinTw = new Float32Array(N), thinCtx = document.createElement('canvas').getContext('2d');
   function thinW(i, n) {
     if (n === 1 && thinTw[i] > 0) return thinTw[i];
     thinCtx.font = '600 12px ' + FONT;
@@ -7521,6 +7521,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       //  필터나 보너스로 좁혔으면 좁혀진 카페끼리만 견준다(숨은 카페는 처음부터 후보가 아니다).
       var thinLab = wantLabel && z < THIN_ALL;
       thinKeep(z < THIN_ALL ? 2 * r + THIN_GAP : 0, thinLab, piles, scale, ox, oy, r);
+      // 숨긴 카페도 아예 지우지 않는다(사용자 2026-12-03: 카카오처럼 "가게가 있다" 정도는 보여야 한다).
+      //  이름 없는 아주 작은 점으로 먼저 깔고, 남긴 점과 이름을 그 위에 그린다. 눌러도 열린다(남긴 점보다 뒤 차례로 잡힌다).
+      ctx.globalAlpha = .55;
+      for (k = 0; k < vc; k++) {
+        i = viewIdx[k];
+        if (thinOn[i] || i === big || liveWait(i)) continue;
+        var tp0 = pileOf[i] >= 0 && !(live && live[i]) ? piles[pileOf[i]] : null;
+        if (tp0 && (tp0[0] !== i || thinOn[i])) continue;
+        px = mx[i] * scale - ox; py = my[i] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
+        ctx.beginPath(); ctx.arc(px, py, THIN_DOT, 0, 6.2832); ctx.fillStyle = tp0 && tp0.length > 1 ? C.inv : COL[grp[i]]; ctx.fill();
+        hits.push(tp0 && tp0.length > 1 ? { x: px, y: py, r: 7, pile: tp0 } : { x: px, y: py, r: 7, i: i });
+      }
+      ctx.globalAlpha = 1;
       for (pass2 = 0; pass2 < 2; pass2++) for (k = 0; k < vc; k++) {
         i = viewIdx[k];
         if (liveWait(i)) continue;   // 카카오의 실제 자리를 받는 중: 건물 자리에 그렸다가 미끄러뜨리지 않고, 받으면 제자리에 그린다
