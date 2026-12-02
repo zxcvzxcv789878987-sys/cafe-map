@@ -164,6 +164,11 @@ legal_src = os.path.join(legal_dir, json.loads(_s[_s.index('{'):_s.rindex('}') +
 if not os.path.exists(legal_src):
     stop('legal.js를 만든 법정구역 자료가 없다: ' + legal_src)
 say('   카페마다 법정동 붙이기', os.path.basename(legal_src))
+# 경계 가까운 카페는 공식 주소 찾기(지번)의 법정동을 쓴다. 새 카페만 묻고(저장본 작업/addr_dong.json), 실패해도 멈추지 않는다.
+try:
+    run('addr_dong.py', legal_src, out_js, '--max', '20000')
+except SystemExit:
+    say('   주소 찾기 실패(지난 저장본으로 한다)')
 run('legal_cafes.py', legal_src, out_js, local_js)
 
 # 5. 점검

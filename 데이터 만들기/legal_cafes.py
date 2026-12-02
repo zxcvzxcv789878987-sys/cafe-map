@@ -47,7 +47,7 @@ def save(path, d):
 def main(src, cafes, local=None):
     S = Source(src)
     sig = S.sig()
-    keys, polys = [], []
+    keys, polys, codes = [], [], []
     for code, name, g in S.feats('EMD'):
         if code in DROP_EMD:   # 두 번 든 법정동(build_legal.py 참고)
             continue
@@ -58,6 +58,7 @@ def main(src, cafes, local=None):
         g = shapely.transform(g.simplify(3, preserve_topology=True), to_lonlat_np)
         keys.append(sig.get(code[:5], '') + ' ' + name)
         polys.append(g)
+        codes.append(code)
     tree = shapely.STRtree(polys)
     D = load(cafes)
     lon = np.array(D['lng'], dtype=float) / 1e5
@@ -87,6 +88,22 @@ def main(src, cafes, local=None):
             hit[i] = min(near, key=lambda g: polys[g].distance(pts[i]))
             fixed += 1
     print('주소 시군구 쪽으로 옮긴 경계 위 카페', fixed)
+    # 경계 가까운 카페는 공식 주소 찾기(지번)의 법정동을 따른다(2026-12-03, addr_dong.py가 물어 둔 저장본).
+    #  경계 파일과 지적도가 어긋나는 곳이 있어서다(제천 수도사니아: 경계로는 화산동, 주소는 남천동). 그 동이 50m 안에 있을 때만 쓴다.
+    ap = os.path.join(os.path.dirname(os.path.abspath(__file__)), '작업', 'addr_dong.json')
+    if os.path.exists(ap):
+        ad = json.load(open(ap, encoding='utf-8'))
+        by_code = {c: n for n, c in enumerate(codes)}
+        moved = 0
+        for i in range(len(hit)):
+            c = ad.get('%d,%d' % (D['lng'][i], D['lat'][i]), '')[:8]
+            g = by_code.get(c)
+            if g is None or g == hit[i]:
+                continue
+            if polys[g].distance(pts[i]) <= 50 / 111000:
+                hit[i] = g
+                moved += 1
+        print('주소 찾기의 법정동으로 옮긴 카페', moved)
     used = sorted(set(int(h) for h in hit))
     ix = {h: n for n, h in enumerate(used)}
     ldk = [keys[h] for h in used]
