@@ -585,6 +585,11 @@ button.oli { width: 100%; padding: 11px 0; margin: 0; background: none; color: v
 .obnv { margin-top: 2px; }
 .obshf { display: flex; gap: 8px; padding: 2px 0 10px; }
 .obhr { display: flex; align-items: center; gap: 14px; }
+.obtx > span.obmeta { display: flex; align-items: center; overflow: visible; }
+.psmore.obmw { margin-left: auto; padding-left: 8px; }
+.psmore.obmw .ib { width: 32px; height: 24px; margin: -4px -8px -4px 0; }
+.psmore.obmw .ib svg.i { width: 18px; height: 18px; }
+.psmore.obmw .psmenu { top: 26px; }
 .obadd { height: 36px; padding: 0; border: 0; background: none; display: inline-flex; align-items: center; gap: 2px; font: inherit; font-size: 14px; font-weight: 700; color: var(--pri); }
 .obadd svg.i { width: 16px; height: 16px; }
 .obnvl { display: flex; align-items: center; justify-content: center; gap: 3px; width: 100%; height: 44px; margin-top: 2px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink-2); }
@@ -14546,8 +14551,50 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     r.appendChild(document.createTextNode(none ? '네이버에서 후기 찾아보기' : '네이버에서 후기 더 보기')); r.appendChild(icon('out'));
     return r;
   }
+  // 올라온 글의 케밥: 누르면 작은 메뉴(신고하기). 카카오맵, 네이버 플레이스 후기처럼. 앱의 다른 신고(사람 정보 창)도 케밥 안에 둔다.
+  function postMore(x, c, done) {
+    var mw = el('span', 'psmore obmw'), mb = btn('ib', null, null), pop = el('div', 'psmenu');
+    mb.setAttribute('aria-label', '더 보기'); mb.setAttribute('aria-haspopup', 'menu'); mb.appendChild(icon('more'));
+    pop.hidden = true; pop.setAttribute('role', 'menu');
+    var shut = function () { pop.hidden = true; document.removeEventListener('click', out, true); };
+    var out = function (e) { if (!mw.contains(e.target)) shut(); };
+    mb.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); pop.hidden = !pop.hidden; if (!pop.hidden) document.addEventListener('click', out, true); });
+    var it = btn(null, '신고하기', function (e) { e.preventDefault(); e.stopPropagation(); shut(); postReport(x, c, done); }); it.setAttribute('role', 'menuitem'); pop.appendChild(it);
+    mw.appendChild(mb); mw.appendChild(pop);
+    return mw;
+  }
+  // 올라온 글 신고: 사진 신고처럼 바로 적어서 보낸다. 문의함(운영자 알림)과 중계 서버(서로 다른 3명이면 그 글을 숨김) 둘 다에 보낸다.
+  //  신고한 글은 이 기기에서 바로 안 보인다.
+  var hidePosts = load('cafemap.hideposts') || {};
+  function postReport(x, c, done) {
+    var old = $('xinfo'); if (old) old.remove();
+    var o = el('div'), box = el('div', 'xbox nick report'), two = el('div', 'two'), sending = false;
+    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '글 신고');
+    o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+    box.appendChild(el('h2', null, '글 신고'));
+    var ta = document.createElement('textarea'); ta.className = 'rpta'; ta.maxLength = 300; ta.placeholder = '이 글의 무엇이 문제인지 적어 주세요'; ta.setAttribute('aria-label', '신고 내용');
+    box.appendChild(ta);
+    var send = btn('btn pri', '보내기', function () {
+      var tx = ta.value.trim();
+      if (!tx) { toast('신고 내용을 적어 주세요'); ta.focus(); return; }
+      if (sending) return;
+      sending = true; send.textContent = '보내는 중';
+      var srv = fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ rep: 1, c: c, u: x.u }) }).then(function (r) { if (!r.ok) throw new Error('srv'); });
+      var rec = { k: 'etc', m: ('[글 신고] ' + tx + '\n카페: ' + c + '\n글: ' + x.u).slice(0, 1500), t: { '.sv': 'timestamp' } };
+      var post = function (t) { if (t) rec.u = who.u; return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }); };
+      var fb = SHARE.db ? (signedIn() ? token().then(post, function () { return post(''); }) : post('')).catch(function () {}) : Promise.resolve();
+      Promise.all([srv, fb]).then(function () {
+        hidePosts[x.u] = 1; save('cafemap.hideposts', hidePosts); o.remove(); done();
+        toast('신고했어요. 이 글은 이제 안 보여요');
+      }, function () { sending = false; send.textContent = '보내기'; toast('보내지 못했어요. 잠시 뒤에 다시 해 주세요'); });
+    });
+    two.appendChild(btn('btn', '닫기', function () { o.remove(); })); two.appendChild(send);
+    box.appendChild(two); o.appendChild(box); document.body.appendChild(o);
+    setTimeout(function () { ta.focus(); }, 50);
+  }
   function blogFill(box, list, imgs, title, i) {
     box.textContent = ''; box.classList.remove('wait');
+    list = list.filter(function (y) { return !(y.sh && hidePosts[y.u]); });   // 이 기기에서 신고한 올라온 글은 뺀다
     var hd = el('div', 'obhd'), hr = el('div', 'obhr'); hd.appendChild(el('h2', null, '블로그 후기')); hd.appendChild(hr); box.appendChild(hd);
     if (i != null) { var sh = shareRow(i, box, function (v) { blogFill(box, v.p, v.i, title, i); }); hr.appendChild(sh.b); box.appendChild(sh.f); }   // 글 올리기(B13-3), 글이 없어도 둔다
     var shown = 3, rows = el('div', 'obrows');
@@ -14571,7 +14618,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (x.k) tt.appendChild(el('em', 'obk', '카공'));
         tt.appendChild(document.createTextNode(x.t)); tx.appendChild(tt);
         var dd = x.d ? new Date(x.d) : null, ds = dd && !isNaN(dd) ? dd.getFullYear() + '.' + (dd.getMonth() + 1) + '.' + dd.getDate() : '';
-        tx.appendChild(el('span', null, x.b + (ds ? ', ' + ds : ''))); a.appendChild(tx);
+        var meta = el('span', x.sh ? 'obmeta' : null, x.b + (ds ? ', ' + ds : '')); tx.appendChild(meta); a.appendChild(tx);
+        if (x.sh) meta.appendChild(postMore(x, cidOf(i), function () { list = list.filter(function (y) { return y.u !== x.u; }); draw(); }));   // 올라온 글만 케밥(⋮) 안에 신고(B13-3). 신고 글자를 늘 보이게 두지 않는다(2026-12-03 사용자)
         rows.appendChild(a);
       });
       // 더 보기는 제목 줄 오른쪽(시안 A). 누르면 나머지 글을 아래로 모두 펼친다.
