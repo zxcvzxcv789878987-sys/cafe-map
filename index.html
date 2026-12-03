@@ -2716,7 +2716,7 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
   if (/[?&]shot=/.test(location.search)) { sp.remove(); window.cafeSplashDone = function () {}; return; }   // 스토어 그림 찍을 때는 없이
   window.cafeSplashDone = function () {
     if (done) return; done = true;
-    setTimeout(function () { sp.classList.add('out'); setTimeout(function () { sp.remove(); }, 400); }, Math.max(0, 900 - (Date.now() - t0)));
+    setTimeout(function () { sp.classList.add('out'); if (window.cafeIntro) window.cafeIntro(); setTimeout(function () { sp.remove(); }, 400); }, Math.max(0, 900 - (Date.now() - t0)));   // 걷히면서 지도가 쑥 확대해 들어간다
   };
   setTimeout(window.cafeSplashDone, 10000);
 })();
@@ -6722,11 +6722,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function styleUrl() { return 'https://tiles.openfreemap.org/styles/liberty'; }
   // 시작 위치가 내 위치이면 지난번에 받은 내 위치(이 기기에만 적어 둠, 약 100m 단위)에서 바로 시작한다(B1 속도, 사용자 2026-12-03:
   //  전국에서 내 위치로 날아가는 동안 지도를 못 받아 빈 화면이었다). 새 위치를 받으면 거기서 조금만 옮긴다.
-  // 한 단계 멀리(14)서 시작해 위치를 받으면 15로 쑥 확대해 들어간다(사용자 2026-12-03: 가만히 있으니 다 열렸는지 알기 어렵다.
-  //  전에 싫다고 한 것은 GPS 흔들림으로 생긴 어정쩡한 작은 움직임이라, 일부러 하는 분명한 확대로 바꿨다).
+  //  처음 움직임은 아래 지도 만든 바로 뒤(cafeIntro)에서 한다.
   var lastMe = S.start === 'me' ? load('cafemap.lastMe') : null;
   var mapAt = saved.view && S.start === 'last' ? { center: [saved.view[1], saved.view[0]], zoom: saved.view[2] }
-    : lastMe && lastMe.length === 2 ? { center: lastMe, zoom: 14 }
+    : lastMe && lastMe.length === 2 ? { center: lastMe, zoom: 15 }
     : { bounds: KOREA, fitBoundsOptions: { padding: fitPad() } };   // 처음부터 단추와 같은 화면
   // 화면째 확대(사용자 2026-11-28: 지도를 끝까지 확대한 뒤 더 벌리면 브라우저가 화면을 키워 단추가 밀리고 멈춘 것처럼 됐다).
   //  손가락 동작을 막는 방식(touch-action, gesturestart)은 아이폰에서 지도까지 안 움직이게 해서 뺐다(같은 날).
@@ -6752,6 +6751,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 지도 안의 한글은 화면 글꼴과 같은 글꼴로 그린다.
     localIdeographFontFamily: '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'
   }, mapAt));
+  // 처음 움직임(사용자 2026-12-03: 가만히 있으니 다 열렸는지 알기 어렵다. 내 위치, 전국, 마지막 본 곳 어느 시작이든 살짝 움직여야 한다).
+  //  조금 멀리서 그리기 시작해 두고, 시작 화면이 걷힐 때 원래 자리로 쑥 확대해 들어간다. 전에 싫다고 한 것은 GPS 흔들림으로 생긴
+  //  어정쩡한 작은 움직임이라, 일부러 하는 분명한 확대로 한다. 내 위치 시작에서 새 위치가 그 전에 오면 확대해 들어갈 곳만 바꾼다(locateMe).
+  var introTo = null;
+  (function () {
+    if (/[?&]shot=/.test(location.search) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var z = map.getZoom(), dz = mapAt.bounds ? .6 : 1;
+    if (z - dz < map.getMinZoom()) map.setMinZoom(z - dz);   // 전국 화면은 가장 먼 배율이라 잠깐만 더 멀리 갈 수 있게
+    introTo = { c: map.getCenter(), z: z, dz: dz };
+    map.jumpTo({ zoom: z - dz });
+  })();
+  window.cafeIntro = function () {
+    var t = introTo; if (!t) return; introTo = null;
+    var dur = flyMs(t.dz, 0);
+    map.easeTo({ center: t.c, zoom: t.z, duration: dur, essential: true });
+    setTimeout(function () { map.setMinZoom(5.2); }, dur + 100);
+  };
   // 지도 출처는 지도 구석의 i 단추 대신 메뉴(줄 세 개 단추)의 "지도 자료"에 적는다.
   window.cafeMap = map;
   map.once('idle', function () { setTimeout(warmKorea, 1500); });   // 전국 지도 조각 미리 받기(warmKorea)
@@ -16088,6 +16104,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         pend.off = function () { map.off('moveend', arrive); };
         setTimeout(function () { map.off('moveend', arrive); }, 8000);
       }
+      // 시작 화면이 아직 떠 있어 처음 움직임(cafeIntro)을 하기 전이면 날아가지 않고, 그 움직임이 확대해 들어갈 곳만 새 위치로 바꾼다.
+      if (introTo) { introTo.c = ll; introTo.z = Math.max(introTo.z, 15); if (zTo >= LIVE_ZOOM) liveFetchAt(ll[0], ll[1], zTo); return; }
       // 앱을 열 때 지난번 내 위치에서 시작했고 새 위치가 거의 같으면(화면에서 48px 안, 줌 15에서 약 90m) 날아가지 않고 그 자리에 맞춘다(사용자 2026-12-03: 아주 살짝 움직이며 시작한다).
       if (quiet && far * box.clientWidth < 48 && Math.abs(zTo - map.getZoom()) < .01) {
         if (zTo >= LIVE_ZOOM) liveFetchAt(ll[0], ll[1], zTo);
