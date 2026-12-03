@@ -10075,7 +10075,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 같은 건물의 카페에서 왔으면 그 카페 카드로 돌아간다. 그 카드의 뒤로(목록 등)도 처음처럼 둔다.
     if (P.prev === 'same' && P.sameBack && P.sameBack.length) { var sb = P.sameBack.pop(); selectCafe(sb.i, true, sb.prev); P.prevView = sb.view; return; }
     var k = P.prev, v = P.prevView; sel = -1; P.prev = null; P.prevView = null;
-    if (v && k === 'search') searchGuide = false;
+    if (v && k === 'search') searchGuide = !!v.guide;   // 검색 안내 판의 최근 본 카페에서 열었으면 안내 판으로, 이 화면 N곳 목록에서 열었으면 목록으로
     // 카드를 열 때 지도가 그 카페로 옮겨 갔으면 목록을 그리기 전에 보던 자리로 되돌린다(이 화면 N곳이 처음부터 같은 목록으로 나오게, 옮겨 간 거리는 짧다)
     if (v) map.jumpTo({ center: v.c, zoom: v.z });
     openPanel(k);
@@ -12594,7 +12594,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function recentQ() { var r = load(RECENT_KEY); return Array.isArray(r) ? r.filter(function (x) { return typeof x === 'string' && x; }).slice(0, 8) : []; }
   function recentAdd(t) { t = String(t || '').trim(); if (t.length < 1 || S.noRecent) return; var r = recentQ().filter(function (x) { return x !== t; }); r.unshift(t); save(RECENT_KEY, r.slice(0, 8)); }
   // 검색 기록 남기기 켜고 끄기(사용자 2026-11-29: 메뉴의 환경설정에서). 끄면 남아 있던 기록도 지운다.
-  function setNoRecent(off) { S.noRecent = !!off; if (off) save(RECENT_KEY, []); persist(); }
+  function setNoRecent(off) { S.noRecent = !!off; if (off) { save(RECENT_KEY, []); save(SEEN_KEY, []); } persist(); }
+  // 최근 본 카페(B11, 2026-12-03 사용자): 카드를 연 카페를 이 기기에만 12곳까지 남긴다. 카페 이름표(cid)로 적어서 자료가 새로 바뀌어도 이어진다.
+  //  검색 기록 남기기를 끈 사람은 남기지 않는다. 처음 안내가 보여 주려고 연 카드는 치지 않는다. 지도에서 빠진 카페(문 닫음, 다방)는 보여 주지 않는다.
+  var SEEN_KEY = 'cafemap.recentC';
+  function seenList() { var r = load(SEEN_KEY), ix = cidIndex(); return Array.isArray(r) ? r.map(function (c) { return ix[c]; }).filter(function (i) { return i !== undefined && !removed[i] && !dabang[i]; }) : []; }
+  function seenAdd(i) { if (S.noRecent || $('coach')) return; var c = cidOf(i), r = load(SEEN_KEY); r = (Array.isArray(r) ? r : []).filter(function (x) { return x !== c; }); r.unshift(c); save(SEEN_KEY, r.slice(0, 12)); }
   function searchFor(t) { var q = $('q'); q.value = t; $('qClear').hidden = !t; q.dispatchEvent(new Event('input', { bubbles: true })); try { q.focus(); } catch (e) { /* 그대로 둔다 */ } }
   function renderGuide() {
     var h = head('검색'); h.appendChild(closeBtn()); panel.appendChild(h);
@@ -12602,7 +12607,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var sc = el('div', 'scroll sguide'); panel.appendChild(sc);
     // 검색 기록을 쓰는 사람은 최근 검색만, 안 쓰는 사람(또는 아직 기록이 없을 때)은 찾는 법 안내만 보여 준다(사용자 2026-11-29: 공간이 부족하다).
     //  검색 기록 남기기 켜고 끄기는 메뉴의 환경설정에만 둔다.
-    var rec = S.noRecent ? [] : recentQ();
+    var rec = S.noRecent ? [] : recentQ(), seen = S.noRecent ? [] : seenList().slice(0, 3);
+    // 최근 본 카페 세 곳을 최근 검색 위에. 누르면 그 카드가 열리고, 카드의 뒤로를 누르면 이 판으로 돌아온다.
+    if (seen.length) {
+      var hs = el('div', 'ssec'); hs.appendChild(el('b', null, '최근 본 카페'));
+      hs.appendChild(btn('ssmore', '모두 지우기', function () { save(SEEN_KEY, []); renderPanel(); }));
+      sc.appendChild(hs);
+      seen.forEach(function (i) { sc.appendChild(cafeRow(i, false, 'search')); });
+    }
     if (rec.length) {
       var hd = el('div', 'ssec'); hd.appendChild(el('b', null, '최근 검색'));
       hd.appendChild(btn('ssmore', '모두 지우기', function () { save(RECENT_KEY, []); renderPanel(); }));
@@ -12615,6 +12627,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       });
       return;
     }
+    if (seen.length) return;
     var hd2 = el('div', 'ssec'); hd2.appendChild(el('b', null, '이렇게 찾을 수 있어요')); sc.appendChild(hd2);
     [['cup', '카페', '스타벅스 강남'], ['pin', '동네', '연남동'], ['subway', '역과 정류장', '홍대입구역'], ['bus', '버스 노선', '7016'], ['park', '주차장', '공영주차장']].forEach(function (x) {
       var row = btn('row'), pin = el('span', 'pin'), body = el('span', 'body');
@@ -13707,8 +13720,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 주소의 시군구는 카페 자료(주소 기준, 행정동 쪽)를 쓴다. 카페 이름표(cidOf)도 이것으로 만들어서, 동 기준이 바뀌어도 기록과 찜이 그대로 붙는다.
   function fullAddr(i) { var d = (D.dongOfA || D.dongOf)[i], g = (D.dongA || D.dong)[d][1]; var sido = D.sido[sggSido[g]], sg = D.sgg[g][0]; return (sg === sido ? sido : sido + ' ' + sg) + ' ' + D.road[i]; }
   function selectCafe(i, pan, from) {
+    seenAdd(i);
     // 목록에서 열면 그 목록의 높이(반, 전체)와 스크롤 자리를 기억해 두고, 카드의 뒤로 화살표로 돌아갈 때 그대로 연다(사용자 2026-12-03)
-    if (from && P.kind === from) { var sc0 = panel.querySelector('.scroll'); P.prevView = { snap: snap, top: sc0 ? sc0.scrollTop : 0, half: hereHalf, c: map.getCenter(), z: map.getZoom() }; } else P.prevView = null;
+    if (from && P.kind === from) { var sc0 = panel.querySelector('.scroll'); P.prevView = { snap: snap, top: sc0 ? sc0.scrollTop : 0, half: hereHalf, c: map.getCenter(), z: map.getZoom(), guide: from === 'search' && searchGuide && !$('q').value.trim() }; } else P.prevView = null;
     sel = i; P.cafe = i; P.prev = from; P.ktab = -1;
     if (from !== 'same') P.sameBack = [];   // 같은 건물로 넘어온 것이 아니면 돌아갈 카드 더미를 비운다
     if (pileAt) closePile();
