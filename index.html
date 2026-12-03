@@ -15941,7 +15941,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     meMarker(ll);
     myLoc = { x: (ll[0] + 180) / 360, y: mercY(ll[1]) };
     // 다음에 켤 때 내 위치 캐릭터를 먼저 둘 자리. 전국이나 마지막 본 곳 시작에서도 적어 둔다(1분에 한 번만).
-    if (!onFix.saved || Date.now() - onFix.saved > 60000) { onFix.saved = Date.now(); save('cafemap.lastMe', [Math.round(ll[0] * 1e5) / 1e5, Math.round(ll[1] * 1e5) / 1e5]); }
+    if (!onFix.saved || Date.now() - onFix.saved > 60000) { onFix.saved = Date.now(); save('cafemap.lastMe', [Math.round(ll[0] * 1e5) / 1e5, Math.round(ll[1] * 1e5) / 1e5]); save('cafemap.locOk', 1); }
     if (!follow || flying) return;
     var pc = map.project(ll), box2 = map.getContainer();
     if (Math.hypot(pc.x - box2.clientWidth / 2, pc.y - box2.clientHeight / 2) > 12) map.easeTo({ center: ll, duration: 600 });
@@ -15953,7 +15953,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   function startWatch() {
     if (meWatch !== null || !navigator.geolocation || document.hidden) return;
-    meWatch = navigator.geolocation.watchPosition(onFix, function () {}, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+    meWatch = navigator.geolocation.watchPosition(onFix, function (er) { if (er && er.code === 1) save('cafemap.locOk', 0); }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
   }
   function stopWatch() { if (meWatch !== null) { navigator.geolocation.clearWatch(meWatch); meWatch = null; } }
   document.addEventListener('visibilitychange', function () { if (document.hidden) stopWatch(); else if (me) startWatch(); });
@@ -16066,7 +16066,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var fail = function (er) {
       setFollow(false);
       if (quiet) return;      // 앱을 열 때는 막혀 있어도 묻지 않는다(열 때마다 뜨지 않게)
-      if (er && er.code === 1) locDenied();
+      if (er && er.code === 1) { save('cafemap.locOk', 0); locDenied(); }
       else toast('위치를 찾지 못했어요. 휴대폰 위치가 켜져 있는지 확인해 주세요');
     };
     navigator.geolocation.getCurrentPosition(gotHere, function (er) {
@@ -16076,6 +16076,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     function gotHere(p) {
       lastFix = { p: p, t: Date.now() };
       var ll = [p.coords.longitude, p.coords.latitude];
+      save('cafemap.locOk', 1);   // 위치를 받은 적이 있다(아이폰은 허용해 두어도 권한을 "아직 안 물음"으로 알려 줘서 이것으로 가린다)
       save('cafemap.lastMe', [Math.round(ll[0] * 1e5) / 1e5, Math.round(ll[1] * 1e5) / 1e5]);   // 다음에 열 때 여기서 시작(위 mapAt). 이 기기에만 둔다
       meMarker(ll); startWatch();
       myLoc = { x: (ll[0] + 180) / 360, y: mercY(ll[1]) };
@@ -16618,9 +16619,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!(navigator.permissions && navigator.permissions.query)) { then(''); return; }
     navigator.permissions.query({ name: 'geolocation' }).then(function (st) { then(st.state); }, function () { then(''); });
   }
+  // 위치를 허용한 사람으로 볼지. 아이폰은 허용해 두어도 prompt로 알려 줘서, 이 앱에서 위치를 받은 적이 있으면(locOk, 이전부터 쓰던 사람은 lastMe) 허용으로 본다.
+  //  거절 오류를 받으면 locOk를 0으로 적어 다시 묻지 않는다.
+  function locLikely(st) { var ok = load('cafemap.locOk'); return st === 'granted' || (st !== 'denied' && ok !== 0 && !!(ok || load('cafemap.lastMe'))); }
   function locStart() {
     locState(function (st) {
-      if (st !== 'prompt') locGo();
+      if (st !== 'prompt' || locLikely(st)) locGo();   // 아이폰: 허용해 두어도 prompt로 알려 줘서, 위치를 받은 적이 있으면 그냥 간다
       else if (!load('cafemap.locAsk')) locAskMaybe(0);
     });
   }
@@ -16786,15 +16790,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   if (map.getZoom() >= LIVE_ZOOM) { liveHoldOn(); liveFetch(); }
   if (S.start === 'me') locStart();
   // 위치를 이미 허락해 둔 사람은 시작 위치와 상관없이 내 위치 점을 실시간으로 보여 준다(지도는 옮기지 않는다).
-  else if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: 'geolocation' }).then(function (st) {
-    if (st.state === 'granted') { startWatch(); startHeading(false); }
-  }).catch(function () {});
+  //  아이폰은 허용해 두어도 권한을 "아직 안 물음"(prompt)으로 알려 줘서, 이 앱에서 위치를 받은 적이 있으면(locOk) 허용한 것으로 본다.
+  else locState(function (st) { if (locLikely(st)) { startWatch(); startHeading(false); } });
   // 내 위치 캐릭터는 내 위치, 전국, 마지막 본 곳 어느 시작이든 켤 때부터 보인다(사용자 2026-12-03). 위치를 허용한 사람만.
   //  새 위치가 오기 전에는 지난번 받은 자리(이 기기에만 적어 둔 것)에 먼저 두고, 새 위치가 오면 그리로 옮긴다.
   (function () {
     var lm = load('cafemap.lastMe');
-    if (!lm || lm.length !== 2 || !(navigator.permissions && navigator.permissions.query)) return;
-    navigator.permissions.query({ name: 'geolocation' }).then(function (st) { if (st.state === 'granted' && !lastFix) meMarker(lm); }).catch(function () {});
+    if (!lm || lm.length !== 2) return;
+    locState(function (st) { if (locLikely(st) && !lastFix) meMarker(lm); });
   })();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { FONT = getComputedStyle(document.body).fontFamily; layoutCache = {}; draw(); renderChips(); });
   // 동 경계와 동 이름표 자리에 쓰는 법정동 자료(legal.js)를 미리 받아 둔다. 처음 그린 동 이름표는 자료가 오면 제자리로 옮긴다.
