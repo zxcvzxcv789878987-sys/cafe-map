@@ -30,13 +30,25 @@ def main(src, cafes):
     if not key:
         print('법정구역 안 바꿈: vworld_key.txt가 없다')
         return
-    tmp = os.path.join(tempfile.mkdtemp(), 'cafes.js')
-    shutil.copy2(cafes, tmp)
-    p = subprocess.run([sys.executable, '-I', '-X', 'utf8', os.path.join(HERE, 'legal_cafes.py'), src, tmp], capture_output=True, text=True, encoding='utf-8', errors='replace')
-    if p.returncode != 0:
-        print('법정구역 안 바꿈: 새 자료로 동 붙이기 실패', (p.stderr or '')[-300:])
+    # 예전 동도 여기서 다시 붙인다(B19, 2026-12-03). refresh.py는 build.py로 cafes.js를 새로 만든 직후(아직 ld 칸이 없을 때) 이 대조를 불러서,
+    #  cafes.js의 ld를 그대로 읽으면 KeyError로 갱신 전체가 멈췄다. 예전 자료는 legal.js를 만든 자료(src)다.
+    try:
+        old_src = os.path.join(HERE, '작업', '법정구역', load(os.path.join(ROOT, 'legal.js'))['src'])
+    except (OSError, ValueError, KeyError):
+        old_src = ''
+    if not os.path.exists(old_src):
+        print('법정구역 안 바꿈: 예전 법정구역 자료가 없다', old_src)
         return
-    a, b = load(cafes), load(tmp)
+    out = {}
+    for name, s in (('예전', old_src), ('새', src)):
+        tmp = os.path.join(tempfile.mkdtemp(), 'cafes.js')
+        shutil.copy2(cafes, tmp)
+        p = subprocess.run([sys.executable, '-I', '-X', 'utf8', os.path.join(HERE, 'legal_cafes.py'), s, tmp], capture_output=True, text=True, encoding='utf-8', errors='replace')
+        if p.returncode != 0:
+            print('법정구역 안 바꿈: %s 자료로 동 붙이기 실패' % name, (p.stderr or '')[-300:])
+            return
+        out[name] = load(tmp)
+    a, b = out['예전'], out['새']
     pairs = {}
     for i in range(len(a['ld'])):
         o, n = a['ldk'][a['ld'][i]], b['ldk'][b['ld'][i]]
