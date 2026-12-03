@@ -9928,8 +9928,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var closeTimer = 0, lastSwap = '';
   function openPanel(kind, anchor) {
     var was = P.kind;
-    if (kind === 'search' && was !== 'search' && !searchKeep) { searchTab = 'cafe'; searchTabUser = false; }   // 검색 판을 새로 열면 카페 탭부터(노선 창에서 뒤로 오면 보던 탭)
-    searchKeep = false;
     if (kind === 'search' && was !== 'search') hereHalf = (!$('q').value.trim() || placeOn()) && document.activeElement !== $('q');
     P.kind = kind; P.anchor = anchor || null; eggIdleArm();
     if (kind === 'detail' && P.cafe >= 0) eggCardOpen(P.cafe);
@@ -10072,7 +10070,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 같은 건물의 카페에서 왔으면 그 카페 카드로 돌아간다. 그 카드의 뒤로(목록 등)도 처음처럼 둔다.
     if (P.prev === 'same' && P.sameBack && P.sameBack.length) { var sb = P.sameBack.pop(); selectCafe(sb.i, true, sb.prev); P.prevView = sb.view; return; }
     var k = P.prev, v = P.prevView; sel = -1; P.prev = null; P.prevView = null;
-    if (v && k === 'search') { searchKeep = true; searchGuide = false; }
+    if (v && k === 'search') searchGuide = false;
     // 카드를 열 때 지도가 그 카페로 옮겨 갔으면 목록을 그리기 전에 보던 자리로 되돌린다(이 화면 N곳이 처음부터 같은 목록으로 나오게, 옮겨 간 거리는 짧다)
     if (v) map.jumpTo({ center: v.c, zoom: v.z });
     openPanel(k);
@@ -11915,14 +11913,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     c.textContent = '';
     c.appendChild(icon('list')); c.appendChild(el('span', null, txt));
   }
-  // 이 화면 N곳: 찜만 볼 때는 찜 목록, 아니면 검색 판의 지금 화면(카페 탭)을 연다(사용자 2026-11-28, 가안: 판을 하나로).
+  // 이 화면 N곳: 찜만 볼 때는 찜 목록, 아니면 검색 판에 지금 화면의 카페 목록을 연다(사용자 2026-11-28, 가안: 판을 하나로).
   $('count').addEventListener('click', function () {
     if (P.kind === 'list' || (P.kind === 'search' && !$('q').value.trim())) { closePanel(); return; }
     P.prev = null;
     if (S.seen === 'want') { openPanel('list'); return; }
     hereKind = 'cafe';
     if (!placeOn()) { $('q').value = ''; $('qClear').hidden = true; }   // 고른 장소가 있으면 그 장소 근처 그대로(A35)
-    searchTab = 'cafe'; searchTabUser = true; searchKeep = true; searchGuide = false; syncSearchBox(); openPanel('search');
+    searchGuide = false; syncSearchBox(); openPanel('search');
   });
 
   // ----- 목록 -----
@@ -12362,7 +12360,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       $('q').blur(); closePanel();
       routeSheet(z, y, busColorOf(x[2]), function () {
         var s0 = $('nsheet'); if (s0) { s0.classList.remove('on'); document.body.classList.remove('osh-on'); setTimeout(function () { s0.remove(); }, 230); }
-        searchKeep = true; openPanel('search');
+        openPanel('search');
       });
     });
     return row;
@@ -12622,9 +12620,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     });
   }
   // ----- 검색 -----
-  // 결과는 탭(카페, 지역, 정류장, 노선, 주차장)으로 나눠 본다(사용자 2026-11-28). 처음에는 카페 탭, 카페가 없으면 결과가 있는 첫 탭.
-  //  탭을 직접 누르면 검색 판을 닫을 때까지 그 탭을 지킨다.
-  var flat = null, flatCho = null, qTimer = 0, searchTab = 'cafe', searchTabUser = false, searchKeep = false;
+  // 결과는 탭 없이 묶음(카페, 지역, 정류장과 역, 노선, 주차장)으로 한 목록에 보여 준다(renderSearch).
+  var flat = null, flatCho = null, qTimer = 0;
   // ----- 검색어 넓히기(2026-11-29 사용자: "성대 1호선"처럼 줄여 써도 잡히게, 예를 하나하나 말할 수 없으니 포털 방식으로) -----
   //  다음(카카오)은 줄임말, 영어와 한글을 섞어 쓴 낱말에 동의어 사전을 쓰고, 초성 검색과 한영 자판 오타 고침도 쓴다. 우리 자료에 맞게 다섯 가지를 넣었다.
   //  1) 한영 자판 오타: 영어 자판 그대로 친 것(tjdeo)을 한글(성대)로도 찾는다. 바꾼 글자가 모두 온전한 글자일 때만.
@@ -12772,7 +12769,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     liveHoldOn(dur + 1000);
     map.flyTo({ center: ll, zoom: z, offset: mobile.matches ? [0, -H * .2] : [180, 0], duration: dur, curve: 1.2, essential: true });
     // 날아가기가 끝나면 그 자리의 카페로 판을 연다(폰이 느려 날아가기가 늦게 끝나도 전국 개수가 나오지 않게 도착을 기다린다)
-    var opened = false, openNear = function () { if (opened) return; opened = true; if (!placeOn()) return; nearFit(); hereKind = 'cafe'; searchKeep = true; searchGuide = false; openPanel('search'); };
+    var opened = false, openNear = function () { if (opened) return; opened = true; if (!placeOn()) return; nearFit(); hereKind = 'cafe'; searchGuide = false; openPanel('search'); };
     // 가장 가까운 세 곳의 점이 서로 44px, 장소 점과 30px보다 가까우면 그만큼 더 확대한다(최대 18, B10 점검 33). 같은 건물(10m 안)은 확대해도 안 갈라지니 이름을 쌓아서 보여 준다.
     var nearFit = function () {
       var cx = (x.lng + 180) / 360, cy = mercY(x.lat), a = [], k, j, z0 = map.getZoom(), sc0 = 512 * Math.pow(2, z0), mw = 40075016 * Math.cos(x.lat * Math.PI / 180), min = 1e9;
@@ -12817,10 +12814,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function renderSearch() {
     if (placeOn() && document.activeElement !== $('q')) { renderHere(); return; }   // 장소를 고른 뒤: 그 장소 근처 카페
     var words = $('q').value.toLowerCase().split(/\s+/).filter(Boolean), k, w, ok;
-    if (!words.length) { if (searchGuide) renderGuide(); else renderHere(); return; }
+    if (!words.length) { if (searchGuide) renderGuide(); else renderHere(); return; }   // 아무것도 안 쳤으면: 검색창을 눌러 연 것은 안내 판, 이 화면 N곳으로 연 것은 목록
     // "연남동 카페", "강남역 근처"처럼 뒤에 붙인 흔한 낱말은 빼고 찾는다. 그 낱말만 쳤으면 그대로 찾는다(B10 점검 8: 지역이 안 나왔다).
     var core = words.filter(function (x) { return !SEARCH_FILLER[x]; });
-    if (core.length && core.length < words.length) words = core;   // 아무것도 안 쳤으면: 검색창을 눌러 연 것은 안내 판, 이 화면 N곳으로 연 것은 목록
+    if (core.length && core.length < words.length) words = core;
     if (searchMoreQ !== $('q').value.trim()) { searchMore = {}; searchMoreQ = $('q').value.trim(); }
     var h = head('검색 결과'); h.appendChild(closeBtn());
     var joined = words.join(''), regs = [], eggWord = joined === '이스터에그' || joined === 'easteregg';
