@@ -208,7 +208,10 @@ else:
     say('6. 깃허브에 올리기')
     def git(*a):
         return subprocess.run(['git'] + list(a), cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace')
-    git('add', 'cafes.js', 'info', 'landmarks.js', 'park', 'parkidx', 'legal.js', 'legal', 'regions.js', 'bounds.json')
+    # 지도 자료 창의 갱신일(dates.js): 카페와 주차장은 매달, 동과 시군구 경계는 바뀐 달만(B11).
+    import sys as _s, os as _o; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); from stamp import stamp
+    stamp('cafe', 'park', *(['legal'] if legal_changed else []))
+    git('add', 'cafes.js', 'info', 'landmarks.js', 'park', 'parkidx', 'legal.js', 'legal', 'regions.js', 'bounds.json', 'dates.js')
     if git('diff', '--cached', '--quiet').returncode == 0:
         say('   바뀐 것이 없다.')
     else:

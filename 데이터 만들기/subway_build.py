@@ -226,6 +226,7 @@ def main():
          json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n'
     open(os.path.join(ROOT, 'subway.js'), 'w', encoding='utf-8').write(js)
     print('역', len(out), '곳, subway.js', len(js.encode('utf-8')) // 1024, 'KB')
+    import sys as _s, os as _o; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); from stamp import stamp; stamp('sub')   # 지도 자료 창의 역 갱신일(dates.js). subway.js와 같이 커밋한다
 
 
 if __name__ == '__main__':

@@ -73,3 +73,5 @@ isz = sum(os.path.getsize(os.path.join(IDX, f)) for f in os.listdir(IDX))
 print('색인 파일', len(shards), '크기 %.1fMB' % (isz / 1e6), '가장 큰 파일 %.0fKB' % (max(os.path.getsize(os.path.join(IDX, f)) for f in os.listdir(IDX)) / 1e3))
 size = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT))
 print('칸', len(tiles), '정류장', total, '크기 %.1fMB' % (size / 1e6), '가장 큰 칸', max(len(v) for v in tiles.values()))
+import sys as _s, os as _o; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); from stamp import stamp; stamp('bus')   # 지도 자료 창의 정류장 갱신일(dates.js). bus/, busidx/와 같이 커밋한다
+
