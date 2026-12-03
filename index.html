@@ -11562,6 +11562,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       ['묻는 창, 확인 창', [
         ['오늘 기록 여기까지 (하루 3곳)', function () { dayFullBox(); }],
         ['첫 사용 안내 (처음 켰을 때)', function () { openCoach(); }],
+        ['위치 허용 묻기 (처음 켰을 때, 첫 사용 안내 뒤)', function () { openLocAsk(); }],
         ['메모 사용법 안내 (메모 단추를 연 직후)', function () { XP.egs = XP.egs || {}; if (!XP.egs.qmark2) { XP.egs.qmark2 = Date.now(); favRender(); } openCoach(COACH_MEMO, { memo: true }); }],
         ['사용법에서 처음 안내 다시 보기 (메모 단추 연 사람)', function () { XP.egs = XP.egs || {}; if (!XP.egs.qmark2) { XP.egs.qmark2 = Date.now(); favRender(); } openCoach(null, { rewatch: true }); }],
         ['첫 기록 지우기 (다른 기록 없음)', function () { firstUndoBox(2000, false, function () { toast('지웠어요 (시험)'); }); }],
@@ -16295,6 +16296,36 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (fromMenu && load('cafemap.coach') && opened.dot && opened.rec && opened.faq) setTimeout(function () { if (o.isConnected) eggFound('guide'); }, 1500);
     }
   }
+  // 프리 퍼미션(B11, 2026-12-03 사용자): 위치를 아직 한 번도 묻지 않은 사람에게는 폰의 허용 창을 열자마자 띄우지 않고, 왜 쓰는지 먼저 보여 준다.
+  //  처음 켠 사람은 처음 안내가 끝난 뒤에, 다른 창이 떠 있으면 비켜 있다가. "나중에"를 누르면 다음부터 열 때 묻지 않고, 내 위치 단추를 누를 때 폰이 묻는다.
+  //  이미 허용했거나 막은 사람, 권한을 알 수 없는 브라우저는 예전처럼 바로 내 위치로 간다(막혀 있으면 조용히 넘어간다).
+  function locGo() { setFollow(true); startHeading(false); locateMe(null, true); }
+  function locState(then) {
+    if (!(navigator.permissions && navigator.permissions.query)) { then(''); return; }
+    navigator.permissions.query({ name: 'geolocation' }).then(function (st) { then(st.state); }, function () { then(''); });
+  }
+  function locStart() {
+    locState(function (st) {
+      if (st !== 'prompt') locGo();
+      else if (!load('cafemap.locAsk')) locAskMaybe(0);
+    });
+  }
+  function locAskMaybe(n) {
+    var busy = (!TEST && !load('cafemap.coach')) || $('coach') || P.kind || $('xinfo') || dmOpen || $('celeb') || $('lvup') || $('egrev') || (loginEl && !loginEl.hidden) || !$('loading').hidden;
+    if (busy) { if (n < 120) setTimeout(function () { locAskMaybe(n + 1); }, 1500); return; }
+    locState(function (st) { if (st === 'prompt') openLocAsk(); else if (st === 'granted') locGo(); });
+  }
+  function openLocAsk() {
+    var old = $('xinfo'); if (old) old.remove();
+    var o = el('div'), box = el('div', 'xbox nick done'), ti = el('div', 'dti'), two = el('div', 'two');
+    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '내 위치 쓰기');
+    ti.appendChild(fxArt('mi_pin')); box.appendChild(ti);
+    box.appendChild(el('h2', null, '내 근처 카페부터 보여 드릴게요'));
+    box.appendChild(el('p', 'xexp', '위치를 허용하면 지금 있는 곳으로 지도를 옮기고, 가까운 카페까지 가는 길도 찾아 줘요. 위치 허용을 누르면 폰이 한 번 더 물어요.'));
+    two.appendChild(btn('btn', '나중에', function () { save('cafemap.locAsk', Date.now()); o.remove(); toast('내 위치 단추를 누르면 언제든 켤 수 있어요'); }));
+    two.appendChild(btn('btn pri', '위치 허용', function () { save('cafemap.locAsk', Date.now()); o.remove(); locGo(); }));
+    box.appendChild(two); o.appendChild(box); document.body.appendChild(o);
+  }
   // 앱을 처음 켠 사람에게만. 다른 창(로그인, 축하, 카드 등)이 떠 있으면 비켜 있다가 다시 본다.
   function coachMaybe(n) {
     if (TEST || load('cafemap.coach')) return;
@@ -16420,7 +16451,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   refilter(); draw(); renderChips();
   // 환경설정에서 "내 위치"에서 시작하기로 했으면 열자마자 내 위치로 간다(위치 허용을 묻는다).
   if (map.getZoom() >= LIVE_ZOOM) { liveHoldOn(); liveFetch(); }
-  if (S.start === 'me') { setFollow(true); startHeading(false); locateMe(null, true); }
+  if (S.start === 'me') locStart();
   // 위치를 이미 허락해 둔 사람은 시작 위치와 상관없이 내 위치 점을 실시간으로 보여 준다(지도는 옮기지 않는다).
   else if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: 'geolocation' }).then(function (st) {
     if (st.state === 'granted') { startWatch(); startHeading(false); }
