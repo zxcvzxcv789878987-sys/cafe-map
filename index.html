@@ -7619,10 +7619,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     thinJob = null;
     if (thinJobs.length) thinIdle(thinBuildStep);
   }
+  // 다 펼치는 배율 낮추기 미리보기(사용자 2026-12-03: 다 펼치려면 너무 확대해야 해서 지도가 좁다). 주소에 ?thinfull=16.5처럼 붙였을 때만 켠다.
+  //  그 배율부터는 칸 대신 실제로 겹치는지를 본다: 찜, 넓은 카페 순으로 원을 놓고, 이미 놓은 원과 겹치는 카페만 점으로 남긴다. 같은 건물 묶음은 한 덩어리.
+  var THIN_FULL = (function () { var m = /[?&]thinfull=([0-9.]+)/.exec(location.search); return m ? +m[1] : 0; })();
+  function thinNoOverlap(z, r, focus) {
+    var sc0 = 512 * Math.pow(2, z), md = (r * 2 - 1) / sc0, md2 = md * md, unit = new Map(), k, i, u, rt = focus && routing() ? routeInfo.i : -1;
+    for (k = 0; k < vc; k++) {
+      i = viewIdx[k]; u = pileOf[i] >= 0 ? pileOf[i] : i;
+      var o = unit.get(u);
+      if (!o) unit.set(u, o = { m: [], w: 0, a: 0, x: mx[i], y: my[i] });
+      o.m.push(i); if (want[i] > o.w) o.w = want[i]; if (D.area[i] > o.a) o.a = D.area[i]; if (i === sel || i === rt) o.w = 9;
+    }
+    var list = Array.from(unit.values()).sort(function (p, q) { return q.w - p.w || q.a - p.a || p.m[0] - q.m[0]; }), grid = new Map();
+    for (k = 0; k < list.length; k++) {
+      var c = list[k], gx = Math.floor(c.x / md), gy = Math.floor(c.y / md), bad = false;
+      for (var dx = -1; dx <= 1 && !bad; dx++) for (var dy = -1; dy <= 1 && !bad; dy++) {
+        var l = grid.get((gx + dx) * 1e8 + gy + dy); if (!l) continue;
+        for (var q = 0; q < l.length; q++) { var ex = l[q].x - c.x, ey = l[q].y - c.y; if (ex * ex + ey * ey < md2) { bad = true; break; } }
+      }
+      if (bad) continue;
+      var key = gx * 1e8 + gy; (grid.get(key) || grid.set(key, []).get(key)).push(c);
+      for (var j = 0; j < c.m.length; j++) thinOn[c.m[j]] = 1;
+    }
+    if (sel >= 0) thinOn[sel] = 1;
+  }
   function thinKeep(lab, z, scale, ox, oy, r, x0, x1, y0, y1, focus) {
     var k, i, tk0 = performance.now();
     for (k = 0; k < vc; k++) { i = viewIdx[k]; thinOn[i] = 0; thinSpot[i] = -1; }
     if (z >= THIN_ALL) { for (k = 0; k < vc; k++) thinOn[viewIdx[k]] = 1; return; }
+    if (THIN_FULL && z >= THIN_FULL) { thinNoOverlap(z, r, focus); return; }
     var L = Math.floor(z), cs = THIN_CELL / (512 * Math.pow(2, L)), rt = focus && routing() ? routeInfo.i : -1;
     var X0 = x0 - cs, X1 = x1 + cs, Y0 = y0 - cs, Y1 = y1 + cs, win = [];
     // 칸마다 대표 고르기. 화면에 걸친 칸은 X0~X1, Y0~Y1 안에 통째로 들어오므로, 그 안만 훑어도 전국을 훑은 것과 같은 대표가 나온다.
@@ -7955,7 +7980,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       //  남기는 차례: 찜한 곳, 그다음 넓은 카페(넓을수록 콘센트 자리가 있을 가능성도 높다). 이름은 남은 점에만 붙는다.
       //  필터나 보너스로 좁혔으면 좁혀진 카페끼리만 견준다(숨은 카페는 처음부터 후보가 아니다).
       thinDrawn = 0;
-      var thinLab = wantLabel && z < THIN_ALL; dbgT0 = performance.now();
+      var thinLab = wantLabel && z < (THIN_FULL || THIN_ALL); dbgT0 = performance.now();
       thinKeep(thinLab, z, scale, ox, oy, r, x0, x1, y0, y1, focus);
       // 숨긴 카페도 아예 지우지 않는다(사용자 2026-12-03: 카카오처럼 "가게가 있다" 정도는 보여야 한다).
       //  이름 없는 아주 작은 점으로 먼저 깔고, 남긴 점과 이름을 그 위에 그린다. 눌러도 열린다(남긴 점보다 뒤 차례로 잡힌다).
