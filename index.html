@@ -2004,6 +2004,10 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .xlnums > div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border-radius: 12px; background: var(--surface-2); }
 .xlnums small { font-size: 12px; font-weight: 650; color: var(--ink-2); }
 .xlnums b { font-size: 15px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* 운영 약속(B20): 약속마다 보라 동그라미 안의 체크 */
+.plist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 11px; text-align: left; }
+.plist li { position: relative; padding-left: 28px; font-size: 14px; line-height: 1.55; color: var(--ink); }
+.plist li::before { content: ""; position: absolute; left: 0; top: 2px; width: 19px; height: 19px; border-radius: 50%; background: var(--pri) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.2l2.2 2.2 4.6-4.8' fill='none' stroke='%23fff' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; }
 /* 이스터 에그 도감 */
 /* 첫 에그를 알린 뒤 메뉴에 이스터 에그 줄이 처음 생길 때(B21): 판이 다 올라온 뒤 그 줄이 보이게 목록을 내리고,
    줄이 아래로 펼쳐지고, 옅은 보라로 한 번 빛나고, 알이 흔들린다. 그 전까지는 접혀 있다(egpre). */
@@ -3975,6 +3979,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var now = Math.floor(XP.xp / 1000);
       if (xpLvFrom && now > xpLvFrom) xpLevelUp(xpLvFrom, now, xpLvItems);
       xpLvFrom = 0; xpLvItems = [];
+      rateSoon();
       return;
     }
     xpBusy = true;
@@ -3992,6 +3997,32 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (pic) { var ti = el('div', 'ti'); ti.appendChild(bjx !== undefined ? dexArt(bjx, true, 'pop') : fxArt(pic)); x.insertBefore(ti, x.firstChild); x.classList.add('art'); }
     void x.offsetWidth; x.hidden = false;
     toastTimer = setTimeout(function () { toastOut(x, xpPump); }, pic ? 2000 : 1500);
+  }
+  // 별점 부탁(B20, 사용자 2026-12-03): 플레이 스토어로 깐 앱에서만, 콘센트 기록한 카페가 3곳이 된 뒤 원두 풍선과 축하가 다 끝나면 한 사람에게 딱 한 번.
+  //  레벨 업이나 다른 창이 떠 있으면 닫힐 때까지 기다리고, 길찾기 중이거나 버스, 지하철 창이 열려 있으면 이번에는 묻지 않고 다음 기록 뒤로 미룬다.
+  //  원두 같은 보상은 걸지 않는다(스토어 정책). 운영 약속 창에도 같은 약속이 적혀 있다.
+  var RATE_KEY = TEST ? 'cafemap.rateaskT' : 'cafemap.rateask', PLAY_URL = 'https://play.google.com/store/apps/details?id=kr.rdh.spot';
+  var fromPlay = /^android-app:\/\/kr\.rdh\.spot/.test(document.referrer || '');
+  try { if (fromPlay) sessionStorage.setItem('cafemap.twa', '1'); else fromPlay = sessionStorage.getItem('cafemap.twa') === '1'; } catch (e) { /* 막힌 브라우저 */ }
+  function rateTry() {
+    if (load(RATE_KEY) || !fromPlay || !XP_ON || xpCount(XP.vote || {}) < 3) return '';
+    if (document.body.classList.contains('osh-on') || routeOn || P.kind === 'route') return '';
+    if ($('xinfo') || $('celeb') || $('lvup') || $('egrev') || xpBusy) return 'wait';
+    rateShow(); return 'ok';
+  }
+  function rateSoon() { var n = 0; (function tick() { if (rateTry() === 'wait' && ++n < 40) setTimeout(tick, 1500); })(); }
+  function rateShow() {
+    save(RATE_KEY, Date.now());
+    var old = $('xinfo'); if (old) old.remove();
+    var o = el('div'), box = el('div', 'xbox nick done'), ti = el('div', 'dti');
+    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '별점 남기기');
+    ti.appendChild(fxArt('char')); box.appendChild(ti);
+    box.appendChild(el('h2', null, '카페지도가 쓸 만했나요?'));
+    box.appendChild(el('p', 'xexp', '플레이 스토어에 별점이나 한 줄 후기를 남겨 주시면 큰 힘이 돼요. 다시 묻지 않을게요.'));
+    var two = el('div', 'two');
+    two.appendChild(btn('btn', '괜찮아요', function () { o.remove(); }));
+    two.appendChild(btn('btn pri', '별점 남기기', function () { o.remove(); window.open(PLAY_URL, '_blank', 'noopener'); }));
+    box.appendChild(two); o.appendChild(box); document.body.appendChild(o);
   }
   // 로티 애니메이션: 재생기는 처음 필요할 때 받아 온다. 그림 자료는 lottie/ 폴더(출처는 lottie/CREDITS.txt).
   var LOTTIE_JS = 'https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie_light.min.js', lottieP = null, lottieJ = {};
@@ -10331,6 +10362,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var sl = el('a', null, '지도 자료'); sl.href = '#'; sl.addEventListener('click', function (e) { e.preventDefault(); openSources(); }); lk.appendChild(sl);
     // 지난 소식(2026-12-03 A31, 사용자: 메뉴 줄을 늘리지 말고 맨 아래 회색 글씨로)
     if ((window.NEWS || []).length) { var nl = el('a', null, '지난 소식'); nl.href = '#'; nl.addEventListener('click', function (e) { e.preventDefault(); openNews(window.NEWS, false); }); lk.appendChild(nl); }
+    // 운영 약속(B20, 사용자 2026-12-03: 메뉴 줄을 늘리지 않고 맨 아래 회색 글씨로)
+    var pl = el('a', null, '운영 약속'); pl.href = '#'; pl.addEventListener('click', function (e) { e.preventDefault(); openPromise(); }); lk.appendChild(pl);
     [['개인정보처리방침', 'privacy.html'], ['이용약관', 'terms.html']].forEach(function (x) { var a3 = el('a', null, x[0]); a3.href = x[1]; a3.target = '_blank'; a3.rel = 'noopener'; lk.appendChild(a3); });
     foot2.appendChild(lk);
     info.appendChild(foot2); sc.appendChild(info);
@@ -11599,6 +11632,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       ]],
       ['묻는 창, 확인 창', [
         ['오늘 기록 여기까지 (하루 3곳)', function () { dayFullBox(); }],
+        ['별점 부탁 (기록 3곳 뒤 한 번, 플레이 스토어 앱에서만)', function () { rateShow(); }],
+        ['운영 약속 (메뉴 맨 아래 회색 글씨)', function () { openPromise(); }],
         ['첫 사용 안내 (처음 켰을 때)', function () { openCoach(); }],
         ['위치 허용 묻기 (처음 켰을 때, 첫 사용 안내 뒤)', function () { openLocAsk(); }],
         ['메모 사용법 안내 (메모 단추를 연 직후)', function () { XP.egs = XP.egs || {}; if (!XP.egs.qmark2) { XP.egs.qmark2 = Date.now(); favRender(); } openCoach(COACH_MEMO, { memo: true }); }],
@@ -16389,6 +16424,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 새 소식(2026-12-03 A31): 다른 앱에서 사람들이 떠난 첫째 이유가 업데이트로 익숙한 것이 말없이 바뀐 것이라, 바뀐 것을 알린다.
   //  소식은 changes.js에 손으로 적는다. pop이 붙은 소식(공지사항, 큰 업데이트)만 앱을 열 때 모달로 한 번 띄운다.
   //  처음 쓰는 사람에게는 띄우지 않고(처음 안내가 먼저다) 지금 소식까지 본 것으로 적어 둔다.
+  // 운영 약속(B20, 사용자 2026-12-03). 답장은 며칠 안이라고 못 박지 않는다(사용자: 부담스럽다, 되도록 빨리 하고 놓치지만 않으면 된다).
+  var PROMISES = [
+    '자주 쓰는 단추와 보기 방식은 업데이트로 없애지 않아요. 바꿀 때는 예전 방식도 고를 수 있게 둬요.',
+    '원두 얻는 양이나 레벨 기준이 바뀌어도, 이미 모은 원두와 레벨, 도감은 줄이지 않아요.',
+    '보내 주신 문의와 제보는 빠짐없이 읽고 되도록 빨리 답해요.',
+    '별점이나 후기는 한 번만 부탁해요. 길찾기, 버스, 지하철 창을 보고 있을 때는 묻지 않아요.',
+    '플레이 스토어에 남겨 주신 리뷰에도 답글을 달아요.'
+  ];
+  function openPromise() {
+    var old = $('xinfo'); if (old) old.remove();
+    var o = el('div'), box = el('div', 'xbox nick promise'), ul = el('ul', 'plist');
+    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '운영 약속');
+    o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+    box.appendChild(el('h2', null, '운영 약속'));
+    PROMISES.forEach(function (t) { ul.appendChild(el('li', null, t)); });
+    box.appendChild(ul);
+    box.appendChild(btn('btn pri', '확인', function () { o.remove(); }));
+    o.appendChild(box); document.body.appendChild(o); fitVisible(o);
+  }
   function openNews(list, isNew) {
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox news');
