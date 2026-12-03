@@ -757,12 +757,12 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 .nearpin.alt .ic svg.i { color: #2f9e44; }
 .nearpin.alt b { background: #fff; color: #14171c; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); }
 .plpin { display: flex; flex-direction: column; align-items: center; pointer-events: none; }
-.pltag { position: relative; display: flex; align-items: center; gap: 7px; max-width: 62vw; padding: 5px 14px 5px 5px; border-radius: 999px; background: #14171c; color: #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, .28); }
+.pltag { position: relative; display: flex; align-items: center; gap: 5px; max-width: 46vw; padding: 3px 10px 3px 3px; border-radius: 999px; background: #14171c; color: #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, .28); }
 .pltag::after { content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: #14171c; }
-.pltag .ic { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; display: grid; place-items: center; }
-.pltag .ic svg.i { width: 16px; height: 16px; color: #14171c; }
-.pltag b { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.plpin.mini .pltag { padding: 4px; }
+.pltag .ic { flex: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; display: grid; place-items: center; }
+.pltag .ic svg.i { width: 13px; height: 13px; color: #14171c; }
+.pltag b { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plpin.mini .pltag { padding: 3px; }
 .plpin.mini .pltag b { display: none; }
 .pldot { width: 9px; height: 9px; margin-top: 8px; border-radius: 50%; background: #14171c; border: 2px solid #fff; box-sizing: content-box; }
 .nearpin b { background: #14171c; color: #fff; font-size: 12.5px; font-weight: 700; padding: 4px 8px; border-radius: 8px; white-space: nowrap; max-width: 56vw; overflow: hidden; text-overflow: ellipsis; }
@@ -7721,6 +7721,58 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
     // 대형카페는 지도에 따로 표시하지 않는다. 필터로만 걸러 본다. 콘센트 좌석이 있다고 기록된 곳의 초록 점은 outletBadge가 붙인다.
   }
+  // 장소 근처 카페 목록과 지도 맞추기(B10 점검 33, 사용자 2026-12-03): 목록에서 지금 보이는 줄의 카페를 지도에서 크게, 이름을 굵게 쓴다.
+  //  목록을 내리면 내린 자리에 보이는 줄의 카페로 바뀐다. 이름은 다른 크게 쓴 카페의 점과 이름, 장소 핀을 피해 점 둘레 16곳 가운데 빈 곳에.
+  //  같은 건물(점이 10px 안)이면 앞 줄 카페 이름 바로 아래에 목록 순서대로 쌓는다. 다른 카페 이름은 이 자리를 피한다.
+  var hereFocus = [], focusL = [], focusBoxes = [], focusSet = new Uint8Array(N);
+  function focusClear() { for (var k = 0; k < focusL.length; k++) focusSet[focusL[k].i] = 0; focusL = []; focusBoxes = []; }
+  function focusLay(scale, ox, oy, r0) {
+    focusClear();
+    if (!hereFocus.length) return;
+    var R = r0 + 3, ob = [], k, j, sp, f, q;
+    ctx.font = '700 13px ' + FONT;
+    for (k = 0; k < hereFocus.length; k++) {
+      var i = hereFocus[k], px = mx[i] * scale - ox, py = my[i] * scale - oy;
+      if (RB) { rp(px, py); px = RPX; py = RPY; }
+      f = { i: i, x: px, y: py, R: R, t: clip(D.name[i], 14) }; f.tw = ctx.measureText(f.t).width;
+      focusL.push(f); focusSet[i] = 1; ob.push([px - R - 2, py - R - 2, R * 2 + 4, R * 2 + 4]);
+    }
+    if (pinBox) ob.push(pinBox);
+    var hitB = function (x, y, w, h, skip) { for (var m = 0; m < ob.length; m++) { if (m === skip) continue; var b = ob[m]; if (x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]) return true; } return false; };
+    for (k = 0; k < focusL.length; k++) {
+      f = focusL[k]; var mate = null;
+      for (j = 0; j < k; j++) { q = focusL[j]; if (Math.abs(q.x - f.x) < 10 && Math.abs(q.y - f.y) < 10) mate = q; }
+      if (mate) { f.x = mate.x; f.y = mate.y; f.ly = mate.ly + 17; f.lx = mate.left ? mate.lx + mate.tw - f.tw : mate.lx; f.left = mate.left; f.stack = true; }
+      else {
+        var pick = null;
+        for (sp = 0; sp < 16 && !pick; sp++) {
+          var c = labelSpot(sp, f.x, f.y, R, f.tw);
+          if (c[0] < 4 || c[0] + f.tw > boxW - 4) continue;
+          if (!hitB(c[0] - 3, c[1] - 9, f.tw + 6, 18, k)) { pick = c; f.left = (sp & 7) === 1 || (sp & 7) >= 6; }
+        }
+        if (!pick) { pick = labelSpot(0, f.x, f.y, R, f.tw); f.left = false; }
+        f.lx = pick[0]; f.ly = pick[1];
+      }
+      ob.push([f.lx - 3, f.ly - 9, f.tw + 6, 18]);
+    }
+    focusBoxes = ob;
+  }
+  function focusHit(x, y, w) { for (var m = 0; m < focusBoxes.length; m++) { var b = focusBoxes[m]; if (x < b[0] + b[2] && x + w > b[0] && y - 8 < b[1] + b[3] && y + 8 > b[1]) return true; } return false; }
+  function focusDraw() {
+    var k, f;
+    for (k = focusL.length - 1; k >= 0; k--) {   // 목록 위쪽 카페가 맨 위에 오게 거꾸로 그린다
+      f = focusL[k]; if (f.i === big) continue;
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.R + 2.5, 0, 6.2832); ctx.fillStyle = C.surface; ctx.fill(); ctx.restore();
+      drawDot(f.i, f.x, f.y, f.R);
+    }
+    ctx.font = '700 13px ' + FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+    for (k = 0; k < focusL.length; k++) {
+      f = focusL[k]; if (f.i === big) continue;
+      ctx.strokeStyle = C.surface; ctx.strokeText(f.t, f.lx, f.ly + .5); ctx.fillStyle = C.ink; ctx.fillText(f.t, f.lx, f.ly + .5);
+    }
+    for (k = focusL.length - 1; k >= 0; k--) { f = focusL[k]; if (f.i !== big) hits.push({ x: f.x, y: f.y, r: f.R + 3, i: f.i }); }
+  }
   function drawLabel(text, x, y, strong, gap) {
     ctx.font = (strong ? '700 13px ' : '600 12px ') + FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     if (strong) {
@@ -7827,6 +7879,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 동 이름표 대신 점이 나와 버려서(사용자 2026-11-27, 장안구에서 93곳) 조건을 붙였다.
     indiv = focus || (S.reg >= 0 && rLeaf[S.reg] === 1) || (S.showAll && canShowAll()) || z >= POINT_ZOOM || (vcIn <= 150 && (anyFilter() || S.seen === 'want' || !!S.bonus));
     hits = [];
+    focusClear();
     if (legalSel >= 0 && S.outline && !focus && legalShape(legalSel)) drawRings(legalShape(legalSel), scale, ox, oy);
     else if (S.reg >= 0 && S.outline && !focus) drawOutline(S.reg, scale, ox, oy);   // 걷는 길을 보는 동안은 경계를 그리지 않는다(길이 또렷하게)
 
@@ -7875,6 +7928,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       // 같은 건물의 카페들은 모아 두었다가 점 하나로 그린다.
       // 이름은 보통 LABEL_SOME(14)부터 쓴다. 동 하나를 골라 들어왔거나 찜한 곳만 볼 때는 덜 확대된 상태여도 쓴다(넓은 동은 화면에 맞추면 14가 안 된다).
       var labels = [], pass2, piles = {}, inDong = S.reg >= 0 && rLeaf[S.reg] === 1, wantLabel = z >= LABEL_SOME || inDong || S.seen === 'want', r = dotR(0, z);
+      if (hereFocus.length) focusLay(scale, ox, oy, r);
       var now0 = performance.now();
       dotFrame++; dotAnim = false;
       var one = function (i) {
@@ -7950,9 +8004,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           // 이름표 그림 조각을 만들지 않고 바로 쓴다(이름이 30개 안팎이라 매번 써도 가볍고, 줌을 바꾼 첫 번에 조각 수십 개를 만드느라 멈칫하지 않는다).
           ctx.font = '600 12px ' + FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3.5; ctx.lineJoin = 'round'; ctx.strokeStyle = C.surface; ctx.fillStyle = C.ink;
           for (k = 0; k < labels.length; k++) {
-            var tl = labels[k], ts = thinSpot[tl[0]]; if (ts < 0) continue;
+            var tl = labels[k], ts = thinSpot[tl[0]]; if (ts < 0 || focusSet[tl[0]]) continue;
             var ttx = tl[4] > 1 ? clip(D.name[tl[0]], 12) + ' 외 ' + (tl[4] - 1) : clip(D.name[tl[0]], 16), ttw = thinW(tl[0], tl[4]), tp = labelSpot(ts, tl[1], tl[2], tl[3], ttw);
             if (pinBox && tp[0] < pinBox[0] + pinBox[2] && tp[0] + ttw > pinBox[0] && tp[1] - 8 < pinBox[1] + pinBox[3] && tp[1] + 8 > pinBox[1]) continue;   // 장소 핀에 가리는 이름은 쓰지 않는다(A35)
+            if (focusBoxes.length && focusHit(tp[0], tp[1], ttw)) continue;   // 목록에 보이는 카페 자리는 비워 둔다
             ctx.globalAlpha = tl[5] === undefined ? 1 : tl[5];   // 원이 자라는 동안 이름도 서서히 나온다
             ctx.strokeText(ttx, tp[0], tp[1] + .5); ctx.fillText(ttx, tp[0], tp[1] + .5);
           }
@@ -7972,6 +8027,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           lastLayout = now; layoutGen++;
           for (k = 0; k < labels.length; k++) { var dq = labels[k]; boxes.push([dq[1] - dq[3], dq[2] - dq[3], dq[3] * 2, dq[3] * 2]); }
           if (pinBox) boxes.push(pinBox);   // 장소 핀 자리(A35)
+          for (j = 0; j < focusBoxes.length; j++) boxes.push(focusBoxes[j]);   // 목록에 보이는 카페 점과 이름 자리
           if (!all) { labels.sort(function (p, q) { return D.area[q[0]] - D.area[p[0]] || p[0] - q[0]; }); var cap = Math.round(24 + Math.max(0, z - LABEL_SOME) * 70); if (inDong || S.seen === 'want') cap = 400; if (labels.length > cap) labels.length = cap; }
         }
         var nSpots = all ? 24 : 4, padX = all ? 2 : 10, padY = all ? 1 : 5;   // 덜 확대했을 때는 이름 사이를 더 띄운다.
@@ -7979,6 +8035,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (!all && (inDong || S.seen === 'want')) { nSpots = 8; padX = 4; padY = 2; }
         for (k = 0; k < labels.length; k++) {
           // 이름 너비는 어림(thinW)으로 자리를 잡는다. 이름표 조각은 실제로 쓸 이름만 만든다(전에는 자리를 못 받은 후보까지 400개를 다 만들었다).
+          if (focusSet[labels[k][0]]) continue;
           var lb = labels[k], ci = lb[0], tw = labSprites[lb[4] > 1 ? ci + '+' + lb[4] : ci] ? labSprites[lb[4] > 1 ? ci + '+' + lb[4] : ci].tw : thinW(ci, lb[4]), pick = null;
           if (full) {
             for (var sp = 0; sp < nSpots && !pick; sp++) {
@@ -8001,6 +8058,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         }
         if (spriteMore) requestDraw();   // 못 만든 이름표는 다음 그리기에서
       }
+      if (focusL.length) focusDraw();
       if (hoverI >= 0 && hoverI !== sel) {
         px = mx[hoverI] * scale - ox; py = my[hoverI] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
         var hr = dotR(hoverI, z) + 2;
@@ -9938,11 +9996,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     panel.style.transform = 'translateY(' + snapOffset(which) + 'px)';
     // 반만 열렸을 때 판의 아랫부분은 화면 밖이라, 그만큼 목록 아래에 여백을 두어 마지막 줄까지 스크롤해 볼 수 있게 한다(사용자 2026-11-28: 찜 목록이 끝까지 안 내려간다).
     panel.style.setProperty('--snapoff', (which === 'full' ? 0 : snapOffset(which)) + 'px');
+    hereFocusSoon(); setTimeout(hereFocusSoon, animate ? 500 : 0);   // 판 높이가 바뀌면 보이는 줄도 바뀐다
   }
   // now: 움직임 없이 바로 닫는다(끌어내려 닫을 때는 이미 내려가 있다).
   var routeHold = false;   // 길찾기 중에 카페 카드를 열어 본 상태(길은 지도에 그대로)
   function closePanel(now) {
     if (!P.kind) return;
+    hereFocusSoon();   // 장소 근처 목록을 닫으면 크게 그린 카페도 원래대로
     if (P.kind === 'detail' && routeHold && routeOn && routeInfo) {
       // 열어 본 카드를 닫으면 길 판으로 돌아간다.
       routeHold = false;
@@ -12477,6 +12537,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var e3 = el('div', 'empty'); e3.appendChild(el('b', null, wait ? '불러오는 중이에요' : '이 화면에는 ' + (hereKind === 'stop' ? '정류장과 역이' : '주차장이') + ' 없어요')); sc.appendChild(e3);
     }
   }
+  // 장소 근처 목록에서 지금 보이는 줄의 카페(지도에서 크게 그린다, B10 점검 33)
+  var hereFocusSc = null, hereFocusQ = false;
+  function hereFocusSoon() { if (hereFocusQ) return; hereFocusQ = true; requestAnimationFrame(function () { hereFocusQ = false; hereFocusCalc(); }); }
+  function hereFocusCalc() {
+    var sc = hereFocusSc, f = [];
+    if (sc && sc.isConnected && P.kind === 'search' && hereKind === 'cafe' && placeOn()) {
+      var b = sc.getBoundingClientRect(), bot = Math.min(b.bottom, window.innerHeight);
+      for (var c = sc.firstChild; c; c = c.nextSibling) {
+        if (c._ci === undefined) continue;
+        var rc = c.getBoundingClientRect();
+        if (rc.top + rc.height / 2 < b.top) continue;   // 반 넘게 가려진 줄은 뺀다
+        if (rc.top + rc.height / 2 > bot) break;
+        f.push(c._ci);
+      }
+    }
+    if (f.join() !== hereFocus.join()) { hereFocus = f; requestDraw(); }
+  }
   function renderHere() {
     if (hereKind !== 'cafe') { renderHereOther(); return; }
     var cafes = [], k;
@@ -12499,8 +12576,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     thumbQ = [];
     thumbIO = 'IntersectionObserver' in window ? new IntersectionObserver(function (es) { es.forEach(function (e) { if (!e.isIntersecting) return; thumbIO.unobserve(e.target); if (e.target._load) e.target._load(); }); }, { root: sc, rootMargin: '0px 0px 1000px 0px' }) : null;
     var meter = function (m) { return m >= 1000 ? (Math.round(m / 100) / 10) + 'km' : (Math.round(m / 10) * 10) + 'm'; };
+    hereFocusSc = placeOn() ? sc : null;
+    if (hereFocusSc) sc.addEventListener('scroll', hereFocusSoon, { passive: true });
+    hereFocusSoon();
     if (cafes.length) {
-      cafes.slice(0, 60).forEach(function (i) { sc.appendChild(hereRow(i)); });
+      cafes.slice(0, 60).forEach(function (i) { var rw = hereRow(i); rw._ci = i; sc.appendChild(rw); });
       if (cafes.length > 60) sc.appendChild(el('p', 'note', '60곳까지 보여요. 지도를 확대하면 더 좁혀져요.'));
     } else {
       var e1 = el('div', 'empty'); e1.appendChild(el('b', null, '이 화면에는 조건에 맞는 카페가 없어요')); sc.appendChild(e1);
@@ -12700,7 +12780,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     liveHoldOn(dur + 1000);
     map.flyTo({ center: ll, zoom: z, offset: mobile.matches ? [0, -H * .2] : [180, 0], duration: dur, curve: 1.2, essential: true });
     // 날아가기가 끝나면 그 자리의 카페로 판을 연다(폰이 느려 날아가기가 늦게 끝나도 전국 개수가 나오지 않게 도착을 기다린다)
-    var opened = false, openNear = function () { if (opened) return; opened = true; if (!placeOn()) return; hereKind = 'cafe'; searchKeep = true; searchGuide = false; openPanel('search'); };
+    var opened = false, openNear = function () { if (opened) return; opened = true; if (!placeOn()) return; nearFit(); hereKind = 'cafe'; searchKeep = true; searchGuide = false; openPanel('search'); };
+    // 가장 가까운 세 곳의 점이 서로 44px보다 가까우면 그만큼 더 확대한다(최대 18, B10 점검 33). 같은 건물(10m 안)은 확대해도 안 갈라지니 이름을 쌓아서 보여 준다.
+    var nearFit = function () {
+      var cx = (x.lng + 180) / 360, cy = mercY(x.lat), a = [], k, j, z0 = map.getZoom(), sc0 = 512 * Math.pow(2, z0), mw = 40075016 * Math.cos(x.lat * Math.PI / 180), min = 1e9;
+      for (k = 0; k < vcIn; k++) a.push(viewIdx[k]);
+      a.sort(function (p, q) { return (mx[p] - cx) * (mx[p] - cx) + (my[p] - cy) * (my[p] - cy) - (mx[q] - cx) * (mx[q] - cx) - (my[q] - cy) * (my[q] - cy); });
+      a = a.slice(0, 3);
+      for (k = 0; k < a.length; k++) for (j = k + 1; j < a.length; j++) {
+        var dw = Math.hypot(mx[a[k]] - mx[a[j]], my[a[k]] - my[a[j]]);
+        if (dw * mw < 10) continue;
+        min = Math.min(min, dw * sc0);
+      }
+      if (min >= 44) return;
+      var z2 = Math.min(18, z0 + Math.log2(44 / min));
+      if (z2 - z0 < .15) return;
+      map.flyTo({ center: ll, zoom: z2, offset: mobile.matches ? [0, -H * .2] : [180, 0], duration: flyMsTo(ll, z2), curve: 1.2, essential: true });
+    };
     map.once('moveend', openNear); setTimeout(openNear, dur + 3000);
   }
   function placeClear() {
