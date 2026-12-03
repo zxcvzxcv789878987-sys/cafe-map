@@ -1365,17 +1365,13 @@ button.xlink .xbadge.rank, .xbox.rank { --pri: #6a5ae0; --pri2: #8b7bf2; }
 .rkinfo .rkleft { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .rkinfo .rkleft b { color: var(--ink); }
 .rkinfo svg.i { width: 15px; height: 15px; }
-.rkinfo .rkprize { display: inline-flex; align-items: center; gap: 3px; color: var(--ink); font-weight: 700; white-space: nowrap; }
 .rkmed { flex: none; width: 24px; height: 28px; }
 .rkmed.sm { width: 13px; height: 15px; }
-.rkl .rkname .rkmed.sm { margin-left: -4px; }
-.rkl .rkname .rkmed.sm + .rkmed.sm { margin-left: -6px; }
 .rkmine { border-top: 1.5px solid var(--line-2); padding-top: 6px; }
 .rkmine[hidden] { display: none; }
 .rkmine .xli { border-bottom: 0; }
 .xbox.person .psmed { display: flex; flex-direction: column; gap: 4px; margin-top: -4px; }
 .xbox.person .psmed p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; color: var(--ink-2); font-size: 13px; }
-.xbox.person .psmed .pstag span { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-weight: 650; }
 .xbox.person .psmed .psbest b { color: var(--ink); }
 /* 랭킹에서 누른 사람 창 */
 .xbox.person { padding-top: 10px; }
@@ -3907,7 +3903,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         for (var vk in XP.vis) devClaim(vk);
         xpReady = true; if (fbLast) cafeReward(fbLast); goneReward();   // 반영된 제보의 원두
         if (P.kind === 'menu' || P.kind === 'detail') renderPanel();
-        eggPull(); setTimeout(eggAnnounce, 1500); setTimeout(nickResetCheck, 2500); setTimeout(weekReward, 3500);
+        eggPull(); setTimeout(eggAnnounce, 1500); setTimeout(nickResetCheck, 2500); setTimeout(weekBest, 3500);
         // 앱을 열 때(로그인 단추가 아닐 때) 닉네임을 아직 안 정했으면 정하기 창. 로그인 단추로 들어오면 로그인 확인 창 뒤에 띄운다.
         if (!fromLogin && XP_ON && !XP.nickOk) setTimeout(openNickFirst, 400);
       }).catch(function () { /* 서버에 닿지 못하면 이 기기에 적어 둔 것으로 보여 준다 */ });
@@ -10578,16 +10574,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     sub.appendChild(document.createTextNode((no ? ', ' : '') + 'Lv.' + plv + ' ' + TIERS[ptr][1]));
     ht.appendChild(sub);
     hero.appendChild(ht); box.appendChild(hero);
-    // B22: 지난주 1~3등 메달(이번 주 동안)과 주 랭킹 최고 기록
+    // B22: 주 랭킹 최고 기록
     var med = el('div', 'psmed'), best = [['x', x.hx], ['b', x.hb], ['d', x.hd]].filter(function (q) { return q[1] > 0; });
     if (best.length) { var bl = el('p', 'psbest'); bl.appendChild(el('b', null, '최고 기록')); bl.appendChild(document.createTextNode(' 주간 ' + best.map(function (q) { return rkLabel(q[0]) + ' ' + q[1] + '등'; }).join(', '))); med.appendChild(bl); }
     if (best.length) box.appendChild(med);
-    rkTagsGet().then(function (tags) {
-      var got = tags[x.u] || []; if (!got.length) return;
-      var tl = el('p', 'pstag');
-      got.forEach(function (g) { var it = el('span'); it.appendChild(rkMedal(g[1], true)); it.appendChild(document.createTextNode(rkTagText(g))); tl.appendChild(it); });
-      med.insertBefore(tl, med.firstChild); if (!med.parentNode) box.insertBefore(med, hero.nextSibling);
-    });
     // 차례(사용자 2026-12-02): 히어로(사진, 닉네임, 레벨), 콘센트 기록표, 동네 지도와 도감 가로로 긴 단추 둘, 원두 기록.
     var see = el('div', 'pssee');
     var act = box, bn = box;
@@ -10736,18 +10726,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // ----- 랭킹(B22, 사용자 2026-12-03, 타이니팜 방식) -----
   //  위에 종류 탭(원두, 브랜드 도감, 새 동네 지도), 왼쪽에 기간 탭(이번 주, 지난주, 누적). 1~3등은 금은동 메달, 내 줄은 몇 등이든 맨 아래에 붙는다.
   //  주는 월요일 0시(한국 시각)에 바뀐다. 주마다 /v2/week/주 번호/계정 에 그 주에 모은 원두(x), 새 브랜드(b), 새 동네(d)를 올린다.
-  //  지난주 1~3등은 다음 주에 앱을 열 때 원두 3,000, 2,000, 1,000을 받고(종류마다 따로), 한 주 동안 닉네임 옆에 작은 메달이 붙는다.
+  //  등수에 따른 보상(지난주 1~3등 원두와 이름표 메달)은 빼고 C로 넘김(사용자 2026-12-03). 랭킹만 보여 준다.
   //  주마다 받은 가장 좋은 등수는 최고 기록으로 남긴다(XP.hb, 랭킹 칸의 hx, hb, hd).
   var WEEK_MS = 604800000, WEEK_0 = 313200000;   // 1970-01-05(월) 0시 한국 시각부터 센다
   function wkNo(t) { return Math.floor((t - WEEK_0) / WEEK_MS); }
   function wkStart(n) { return n * WEEK_MS + WEEK_0; }
-  var RK_TYPES = [['x', '원두'], ['b', '브랜드 도감'], ['d', '새 동네 지도']], RK_PRIZE = [3000, 2000, 1000];
+  var RK_TYPES = [['x', '원두'], ['b', '브랜드 도감'], ['d', '새 동네 지도']];
   var RK = { t: 'x', p: 'w' };   // 마지막으로 본 탭(사람 창에서 돌아오면 그대로 연다)
   function rkLabel(t) { for (var k = 0; k < RK_TYPES.length; k++) if (RK_TYPES[k][0] === t) return RK_TYPES[k][1]; return ''; }
-  // 그 주에 모은 것. 지난주 보상 원두는 빼고 센다(상을 받은 사람이 다음 주를 앞서 시작하지 않게).
+  // 그 주에 모은 것
   function weekMine(n) {
     var a = wkStart(n), z = wkStart(n + 1), x = 0, b = 0, d = 0, k;
-    (XP.log || []).forEach(function (e) { if (e.t >= a && e.t < z && !/^지난주 /.test(e.r || '')) x += e.a || 0; });
+    (XP.log || []).forEach(function (e) { if (e.t >= a && e.t < z) x += e.a || 0; });
     for (k in XP.dong) if (XP.dong[k] >= a && XP.dong[k] < z) d++;
     for (k in XP.br || {}) if (brandIx[k] !== undefined && XP.br[k] >= a && XP.br[k] < z) b++;
     return { x: Math.max(0, x), b: b, d: d };
@@ -10783,19 +10773,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       return c + 1;
     });
   }
-  // 지난주 1~3등(이번 주 동안 닉네임 옆에 붙는 메달). { 계정: [[종류, 등수], ...] }
-  var rkTags = null;
-  function rkTagsGet() {
-    var prev = wkNo(Date.now()) - 1, u = {};
-    if (rkTags && rkTags.wk === prev) return Promise.resolve(rkTags.u);
-    if (!SHARE.db) return Promise.resolve(u);
-    return Promise.all(RK_TYPES.map(function (ty) {
-      return fetch(SHARE.db + '/v2/week/' + prev + '.json?orderBy=%22' + ty[0] + '%22&limitToLast=8').then(function (r) { return r.ok ? r.json() : null; }).then(function (all) {
-        rkRanked(all, ty[0], prev).forEach(function (q) { if (q.no <= 3) (u[q.u] = u[q.u] || []).push([ty[0], q.no]); });
-      }).catch(function () { /* 메달만 못 붙인다 */ });
-    })).then(function () { rkTags = { wk: prev, u: u }; return u; });
-  }
-  // 금은동 메달. small은 닉네임 옆 이름표(숫자 없이).
+  // 금은동 메달(1~3등). small은 숫자 없는 작은 것.
   function rkMedal(no, small, title) {
     var NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), C = [['#f6bd2f', '#d99412'], ['#b9c3cd', '#8793a1'], ['#dc9459', '#ad6a32']][no - 1];
     s.setAttribute('viewBox', '0 0 24 28'); s.setAttribute('class', 'rkmed' + (small ? ' sm' : ''));
@@ -10809,7 +10787,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     else { var tx = add('text', { x: 12, y: 22, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 800, fill: '#fff' }); tx.textContent = String(no); }
     return s;
   }
-  function rkTagText(g) { return '지난주 ' + rkLabel(g[0]) + ' ' + g[1] + '등'; }
   function rkLeft(ms) {
     var m = Math.max(1, Math.ceil(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
     return d ? d + '일 ' + h + '시간' : h ? h + '시간 ' + m % 60 + '분' : m + '분';
@@ -10824,8 +10801,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var hb = XP.hb || {};
     return { n: XP.nick, x: XP.xp, s: XP.sp || 0, v: xpCount(XP.vote), d: xpCount(XP.dong), o: xpLogCount('새로 연 카페'), r: xpLogCount('오랜만의 기록'), b: dexHave(), hx: hb.x || 0, hb: hb.b || 0, hd: hb.d || 0, t: 0 };
   }
-  // 지난주 보상과 최고 기록. 주가 바뀐 뒤 처음 앱을 열 때 한 번(XP.wkr에 본 주를 적는다).
-  function weekReward() {
+  // 주간 최고 기록. 주가 바뀐 뒤 처음 앱을 열 때 지난주 내 등수를 세어 가장 좋은 등수를 남긴다(XP.wkr에 본 주를 적는다).
+  function weekBest() {
     if (!loginOn || !signedIn() || !XP.nickOk || !SHARE.db) return;
     var cur = wkNo(Date.now()), prev = cur - 1, base = SHARE.db + '/v2/week/' + prev;
     if (XP.wkr === cur) return;
@@ -10838,13 +10815,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }).then(function (got) {
       if (XP.wkr === cur) return;
       XP.wkr = cur; XP.hb = XP.hb || {};
-      var items = [];
-      (got || []).forEach(function (g) {
-        if (!g) return;
-        if (!XP.hb[g[0]] || g[1] < XP.hb[g[0]]) XP.hb[g[0]] = g[1];
-        if (g[1] <= 3) items.push([RK_PRIZE[g[1] - 1], rkTagText(g)]);
-      });
-      if (items.length) xpGive(items); else xpSave();
+      (got || []).forEach(function (g) { if (g && (!XP.hb[g[0]] || g[1] < XP.hb[g[0]])) XP.hb[g[0]] = g[1]; });
+      xpSave();
     }).catch(function () { /* 다음에 열 때 다시 본다 */ });
   }
   function openRank() {
@@ -10866,13 +10838,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     o.appendChild(box); document.body.appendChild(o);
     var seq = 0, tick = 0;
     var unit = function (t, v) { return t === 'x' ? bean(el('b', null, fmt(v) + ' 원두')) : el('b', null, fmt(v) + (t === 'b' ? '개' : '동')); };
-    // 한 줄: 등수(1~3등은 메달), 누적에서는 레벨 그림, 닉네임, 지난주 메달, 값
-    var line = function (q, t, p, tags, go) {
+    // 한 줄: 등수(1~3등은 메달), 누적에서는 레벨 그림, 닉네임, 값
+    var line = function (q, t, p, go) {
       var r = btn('xli' + (q.u === me ? ' rkme' : ''), null, go), l = el('span', 'rkname'), rt = el('span', 'rt');
       l.appendChild(q.no >= 1 && q.no <= 3 ? rkMedal(q.no, false, q.no + '등') : el('b', 'rkn', q.no ? String(q.no) : '-'));
       if (p === 'a' && q.row && typeof q.row.x === 'number') { var rkt = el('span', 'rkt'); rkt.appendChild(fxIcon(tierPic(tierOf(Math.floor(q.row.x / 1000))))); l.appendChild(rkt); }
       l.appendChild(el('span', 'rs' + (isHid(q.u) ? ' hid' : ''), isHid(q.u) ? '숨긴 사용자' : q.n || '이름 없음'));
-      (tags[q.u] || []).forEach(function (g) { l.appendChild(rkMedal(g[1], true, rkTagText(g))); });
       if (q.u === SHARE.admin) l.appendChild(el('span', 'rktag', '운영자'));
       if (q.u === me) l.appendChild(el('span', 'rktag', '나'));
       if (p === 'a' && t === 'x') { rt.appendChild(el('b', null, 'Lv.' + Math.floor(q.val / 1000))); rt.appendChild(bean(el('small', null, fmt(q.val) + ' 원두'))); }
@@ -10892,12 +10863,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       clearInterval(tick); info.textContent = ''; info.hidden = p === 'a';
       var cur = wkNo(Date.now());
       if (p === 'w') {
-        var lf = el('span', 'rkleft'), pz = el('span', 'rkprize');
+        var lf = el('span', 'rkleft');
         var upd = function () { lf.textContent = ''; lf.appendChild(icon('clock')); lf.appendChild(document.createTextNode('남은 시간 ')); lf.appendChild(el('b', null, rkLeft(wkStart(cur + 1) - Date.now()))); if (!$('xinfo') || !$('xinfo').contains(info)) clearInterval(tick); };
         upd(); tick = setInterval(upd, 30000);
-        pz.appendChild(rkMedal(1, true)); pz.appendChild(bean(el('span', null, '+' + fmt(RK_PRIZE[0]))));
-        pz.setAttribute('aria-label', '지난주 1등은 원두 ' + fmt(RK_PRIZE[0]) + '을 받아요');
-        info.appendChild(lf); info.appendChild(pz);
+        info.appendChild(lf);
       } else if (p === 'l') {
         info.appendChild(el('span', 'rkleft', rkDay(wkStart(cur - 1)) + '부터 ' + rkDay(wkStart(cur) - 1) + '까지'));
       }
@@ -10913,30 +10882,29 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var base = SHARE.db + (wk === undefined ? '/v2/rank' : '/v2/week/' + wk);
       Promise.all([
         fetch(base + '.json?orderBy=%22' + t + '%22&limitToLast=50').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }),
-        rkTagsGet(),
         // 지난주 내 줄은 서버 것을 쓴다(50등 밖이어도 값을 알아야 해서)
         p === 'l' && me ? fetch(base + '/' + me + '.json').then(function (r) { return r.ok ? r.json() : null; }, function () { return null; }) : null
       ]).then(function (res) {
         if (my !== seq) return;
-        var all = res[0] || {}, tags = res[1] || {}, myRow = null;
+        var all = res[0] || {}, myRow = null;
         // 내 줄은 이 기기의 것이 더 새것이라 그것으로 바꾼다(이번 주, 누적).
         if (me) {
           if (p === 'a') myRow = rkMeRow();
           else if (p === 'w') { var m = weekMine(cur); myRow = { n: XP.nick, k: cur, x: m.x, b: m.b, d: m.d, t: Date.now() }; }
-          else myRow = res[2] && res[2].k === wk ? res[2] : null;
+          else myRow = res[1] && res[1].k === wk ? res[1] : null;
           if (all[me] && myRow) myRow.t = all[me].t || myRow.t;
           if (myRow) all[me] = myRow; else delete all[me];
         }
         var list = rkRanked(all, t, wk).slice(0, 50), mine = null;
         ll.textContent = '';
         if (!list.length) ll.appendChild(el('p', 'xnone', p === 'w' ? '이번 주에는 아직 아무도 없어요' : '아직 없어요'));
-        list.forEach(function (q) { var r = line(q, t, p, tags, function () { openAt(q, t, p); }); if (q.u === me) mine = q; ll.appendChild(r); });
+        list.forEach(function (q) { var r = line(q, t, p, function () { openAt(q, t, p); }); if (q.u === me) mine = q; ll.appendChild(r); });
         if (!me) return;
         var val = myRow && typeof myRow[t] === 'number' ? myRow[t] : 0;
         var pin = function (no) {
           if (my !== seq) return;
           var q = { u: me, n: XP.nick, val: val, no: no, row: myRow || rkMeRow() };
-          mineBox.textContent = ''; mineBox.appendChild(line(q, t, p, tags, function () { openAt(q, t, p); }));
+          mineBox.textContent = ''; mineBox.appendChild(line(q, t, p, function () { openAt(q, t, p); }));
         };
         if (mine) pin(mine.no);
         else if (val > 0) { pin(0); rkCountAbove(base, t, val, wk).then(pin).catch(function () { /* 등수만 못 붙인다 */ }); }
@@ -11748,7 +11716,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var tdg = {}, tbd = {}; Object.keys(testDongMap()).slice(0, mp[1] === 'p0' ? 12 : 4).forEach(function (q) { tdg[q] = 1; }); D.brands.slice(0, mp[1] === 'p0' ? 12 : 5).forEach(function (q) { tbd[q[0]] = 1; });
         return { n: nk, dg: tdg, bd: tbd, log: [{ d: '2026-11-20', a: 1000, r: '로그인' }, { d: '2026-11-21', a: 2000, r: '첫 콘센트 기록', c: '스타벅스 강남역점' }, { d: '2026-11-21', a: 500, r: '새 동네', c: '역삼1동' }, { d: '2026-11-24', a: 1000, r: '콘센트 기록', c: '투썸플레이스 역삼점' }, { d: '2026-11-24', a: 500, r: '새로 연 카페', c: '투썸플레이스 역삼점' }] };
       }
-      // B22 주 랭킹(시험용): 이번 주와 지난주에 시험 사람들이 모은 것. 지난주에는 나도 원두 2등, 새 동네 지도 2등(같은 등수)이라 보상을 볼 수 있다.
+      // B22 주 랭킹(시험용): 이번 주와 지난주에 시험 사람들이 모은 것. 지난주에는 나도 원두 2등, 새 동네 지도 2등(같은 등수).
       var mw = path.match(/^\/v2\/week\/(\d+)(?:\/([^/]+))?\.json$/);
       if (mw) {
         var wkk = +mw[1], cw = wkNo(Date.now()), wo = {};
@@ -11917,7 +11885,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       ]],
       ['사람', [
         ['전체 랭킹', function () { openRank(); }],
-        ['지난주 1~3등 보상 받기', function () { XP.wkr = 0; weekReward(); }],
         ['기록한 사람', function () { var now = Date.now(); voters[0] = [{ u: SHARE.admin, o: 1, c: 'wn', t: now - 3600000, admin: true }, { u: 'p0', o: 1, c: 's', t: now - 86400000 }, { u: 'p5', o: -1, c: '', t: now - 2 * 86400000 }, { u: 'test-user', o: 1, c: 'w', t: now - 600000, me: true }]; openVoters(0); }]
       ]],
       ['문의, 정보 수정 제안', [
