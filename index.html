@@ -2005,6 +2005,15 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .xlnums small { font-size: 12px; font-weight: 650; color: var(--ink-2); }
 .xlnums b { font-size: 15px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
 /* 이스터 에그 도감 */
+/* 첫 에그를 알린 뒤 메뉴에 이스터 에그 줄이 처음 생길 때(B21): 판이 다 올라온 뒤 그 줄이 보이게 목록을 내리고,
+   줄이 아래로 펼쳐지고, 옅은 보라로 한 번 빛나고, 알이 흔들린다. 그 전까지는 접혀 있다(egpre). */
+@media (prefers-reduced-motion: no-preference) {
+  button.xlink.xrow.egpre { max-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; overflow: hidden; }
+  button.xlink.xrow.egnew { border-radius: 10px; animation: egRowOpen .55s cubic-bezier(.2, .9, .3, 1) both, egRowGlow 1.8s .45s ease-out both; }
+  .egnew [class*="fx-egg"] .egw { animation-delay: .55s; }
+}
+@keyframes egRowOpen { from { max-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; clip-path: inset(0 -10px 100% -10px); } to { max-height: 70px; opacity: 1; clip-path: inset(-10px -10px -10px -10px); } }
+@keyframes egRowGlow { from { background: color-mix(in srgb, #6a5ae0 15%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, #6a5ae0 15%, transparent); } to { background: transparent; box-shadow: 0 0 0 6px transparent; } }
 .xbox.eggs { width: min(380px, 100%); }
 .egsum { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; padding: 11px 14px; border-radius: 14px; background: color-mix(in srgb, var(--pri) 8%, var(--surface)); font-size: 13px; color: var(--ink-2); }
 .egsum b { color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -4224,6 +4233,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 같은 값이 처음엔 오래, 뒤로 갈수록 짧게(10, 8, 6, 5, 4, 3, 2, 2, 1개) 이어지다 한 칸씩 오르고, 일반 5,000, 어려운 알 10,000에서 멈춘다.
   // 에그가 늘어도 이 규칙대로 이어진다. 지금 28개를 다 열면 27,000(카페 8곳쯤), 100개여도 346,500(Lv.347, 바리스타 즈음).
   var EGG_STAIRS = [10, 8, 6, 5, 4, 3, 2, 2, 1], EGG_WAIT = 60000, EGG_VIEW = TEST ? 'cafemap.eggviewT' : 'cafemap.eggview';
+  // 첫 에그 창을 띄우면 남겨 두고, 메뉴가 이스터 에그 줄을 처음 보여 줄 때 펼쳐지는 움직임을 한 번 하고 지운다(B21)
+  var EGG_ROW = TEST ? 'cafemap.eggrowT' : 'cafemap.eggrow';
   var DOKDO = [131.8686, 37.2413];
   // 백령도: 한국섬진흥원 2025 유인섬 경계(옹진군 백령도)의 가운데. 시험 단추로 가 볼 때 쓴다.
   var BAENG = [124.678, 37.94987];
@@ -4315,10 +4326,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var o = el('div'), box = el('div', 'xbox nick done'), ti = el('div', 'dti'), art = fxArt('eggcrack');
     var title = n > 1 ? '이스터 에그를 ' + n + '개 찾았어요' : '이스터 에그를 찾았어요';
     o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', title);
+    if (first) save(EGG_ROW, 1);
     ti.appendChild(art); box.appendChild(ti); box.appendChild(el('h2', null, title));
     box.appendChild(el('p', 'xexp', (first ? '메뉴에 이스터 에그 도감이 생겼어요. ' : '') + '무엇을 해서 찾았는지는 이스터 에그 도감에서 원두로 열어볼 수 있어요.'));
     var two = el('div', 'two');
-    two.appendChild(btn('btn', '확인', function () { o.remove(); }));
+    // 메뉴 위에서 확인을 누르면 메뉴를 다시 그려, 창에 가려 있던 이스터 에그 줄이 펼쳐지는 것을 보게 한다
+    two.appendChild(btn('btn', '확인', function () { o.remove(); if (first && P.kind === 'menu') renderPanel(); }));
     two.appendChild(btn('btn pri', '도감 보기', function () { o.remove(); openEggs(); }));
     box.appendChild(two); o.appendChild(box); document.body.appendChild(o);
   }
@@ -10229,6 +10242,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (eggNew()) egl.appendChild(el('i', 'fbdot egdot'));
         egr.appendChild(egl); egr.appendChild(icon('right'));
         xsec.insertBefore(egr, xsec.lastChild);
+        if (load(EGG_ROW) && !$('xinfo')) {
+          save(EGG_ROW, 0); egr.classList.add('egpre');
+          egr.addEventListener('animationend', function (e) { if (e.animationName === 'egRowGlow') egr.classList.remove('egnew'); });
+          // 반만 열린 판은 아랫부분이 화면 밖이라, 펼쳐질 줄이 가려지면 목록을 그만큼 내린 뒤 펼친다(판이 올라오는 .42초를 기다린다)
+          setTimeout(function () {
+            var sc = egr.parentNode;
+            while (sc && sc !== panel && !(sc.scrollHeight > sc.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentNode;
+            var over = egr.getBoundingClientRect().top + 54 + 28 - window.innerHeight;
+            if (sc && sc !== panel && over > 0) sc.scrollBy({ top: over, behavior: 'smooth' });
+            setTimeout(function () { egr.classList.remove('egpre'); egr.classList.add('egnew'); }, over > 0 ? 320 : 0);
+          }, 460);
+        }
       }
       var rk = btn('xrow xlink', null, function () { openRank(); }), rkb = el('span', 'xbadge pic mn');
       rkb.appendChild(fxStill('mi_rank')); rk.appendChild(rkb); rk.appendChild(el('span', null, '전체 랭킹')); rk.appendChild(icon('right'));
