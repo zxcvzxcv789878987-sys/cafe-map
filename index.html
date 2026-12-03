@@ -1750,6 +1750,8 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
   #panel[data-kind=region], #panel[data-kind=filter], #panel[data-kind=search], #panel[data-kind=list] { max-height: 74% !important; }
   /* 끝까지 올린 카드(카페 카드, 목록)는 검색창 바로 아래까지만(사용자 2026-11-28: 검색창을 가려 답답하다). --srchTop은 검색창 아래 8px. */
   #panel[data-kind=detail][data-embed], #panel[data-kind=list] { max-height: calc(100% - var(--srchTop, 64px)) !important; }
+  /* 메뉴도 끝까지 올리면 카페 카드와 같은 높이(사용자 2026-12-03). 늘 그 높이로 만들어 두고 아래로 밀어 62%만 보이게 연다. */
+  #panel[data-kind=menu] { max-height: calc(100% - var(--srchTop, 64px)) !important; height: calc(100% - var(--srchTop, 64px)); }
   /* 검색 결과는 검색창 바로 아래에서 내려온다. 아래에 두면 아이폰 키보드에 가려져서 한두 곳이면 안 나온 줄 알았다(사용자 2026-11-28).
      높이는 키보드 위까지(--vvh: 화면에서 키보드를 뺀 높이, --srchTop: 검색창 아래, 둘 다 JS가 맞춘다). */
   #panel[data-kind=search] { top: var(--srchTop, 112px) !important; bottom: auto; margin: 0 10px; border-radius: 18px; max-height: calc(var(--vvh, 100vh) - var(--srchTop, 112px) - 10px) !important; }
@@ -9992,7 +9994,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  지금 화면(검색창이 비어 있는 검색 판)도 목록처럼 반만 올라온다(사용자 2026-11-28: 이 화면 N곳을 누르면 화면을 다 덮어 닫을 수가 없다).
   //  검색창을 눌러 연 검색 판(자판이 올라옴)과 글자를 친 검색 결과는 전체로 둔다. hereHalf: 이번 검색 판이 반만 열리는 지금 화면인가.
   var hereHalf = false;
-  function twoStage() { return mobile.matches && (P.kind === 'list' || (P.kind === 'detail' && panel.hasAttribute('data-embed')) || (P.kind === 'search' && hereHalf)); }
+  // 메뉴도 두 단계(사용자 2026-12-03): 지금처럼 화면의 62%로 열리고, 윗줄을 끌어 올리면 카페 카드를 끝까지 올린 높이까지 올라간다.
+  function twoStage() { return mobile.matches && (P.kind === 'list' || P.kind === 'menu' || (P.kind === 'detail' && panel.hasAttribute('data-embed')) || (P.kind === 'search' && hereHalf)); }
   var closeTimer = 0, lastSwap = '';
   function openPanel(kind, anchor) {
     var was = P.kind;
@@ -10000,7 +10003,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     P.kind = kind; P.anchor = anchor || null; eggIdleArm();
     if (kind === 'detail' && P.cafe >= 0) eggCardOpen(P.cafe);
     lift = 0;
-    panel.style.removeProperty('max-height');   // 이스터 에그 줄을 펼치려고 키운 메뉴 판 높이(B21)를 되돌린다
     clearTimeout(closeTimer);
     // 컴퓨터에서 닫히며 흐려지던 중에 다시 열면 그 흐려짐을 멈춘다(CSS 움직임은 그대로 둔다).
     panel.getAnimations().forEach(function (a) { if (!(window.CSSAnimation && a instanceof CSSAnimation) && !(window.CSSTransition && a instanceof CSSTransition)) a.cancel(); });
@@ -10051,6 +10053,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         return Math.round(Math.max(220, Math.min(cut, window.innerHeight - b - 60)));
       }
     }
+    // 메뉴는 예전 한 단계 판과 같은 높이(화면의 62%)로 연다
+    if (P.kind === 'menu') return Math.round(Math.min(window.innerHeight * .62, panel.offsetHeight));
     // 지금 화면 판(반만 올라온 검색 판)은 줄이 적으면 그 줄들만큼만 올라온다(한두 곳인데 화면 절반을 가리지 않게).
     if (P.kind === 'search' && hereHalf) {
       var sc = panel.querySelector('.scroll'), lastEl = sc && sc.lastElementChild;
@@ -10283,29 +10287,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (load(EGG_ROW) && !$('xinfo')) {
           save(EGG_ROW, 0); egr.classList.add('egpre');
           egr.addEventListener('animationend', function (e) { if (e.animationName === 'egRowGlow') egr.classList.remove('egnew'); });
-          // 판이 올라오는 .42초를 기다린 뒤, 폰에서는 메뉴 판을 위로 키워 올리고(판은 화면 아래에 붙어 높이가 62%까지다),
-          //  같이 목록을 천천히 내려 새 동네 지도 줄이 판 맨 위에 오게 한다. 다 올라온 뒤에 이스터 에그 줄이 천천히 열린다
-          //  (사용자 2026-12-03: 메뉴를 올려서 보여 주고, 새 동네 지도가 맨 위일 때까지 올라온 뒤 천천히 열리게).
-          //  폰 판 높이는 CSS에서 !important로 정해져 있어 같은 힘으로 덮는다. 키운 높이는 다음에 판을 열 때 되돌린다.
+          // 판이 올라오는 .42초를 기다린 뒤, 폰에서는 메뉴 판을 끝까지(카페 카드를 끝까지 올린 높이) 저절로 올리고,
+          //  다 올라온 뒤에도 줄이 화면 아래에 가려 있을 때만 그만큼 목록을 내린 다음 이스터 에그 줄이 천천히 열린다
+          //  (사용자 2026-12-03: 메뉴 바텀 시트를 가장 길게 연 상태로 끌지 않아도 올라오게, 새 동네 지도를 맨 위로 올릴 필요는 없다).
           setTimeout(function () {
-            var dur = 800, sc = egr.parentNode;
-            while (sc && sc !== panel && !(sc.scrollHeight > sc.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentNode;
-            if (mobile.matches && P.kind === 'menu') {
-              var h0 = panel.getBoundingClientRect().height, h1 = window.innerHeight * .84;
-              if (h1 > h0 + 4) {
-                panel.style.setProperty('max-height', h0 + 'px', 'important'); void panel.offsetHeight;
-                panel.style.transition = 'max-height ' + dur + 'ms cubic-bezier(.4, 0, .2, 1)'; panel.style.setProperty('max-height', h1 + 'px', 'important');
-              }
-            }
-            if (sc && sc !== panel) {
-              var from = sc.scrollTop, to = Math.max(0, from + dmr.getBoundingClientRect().top - sc.getBoundingClientRect().top - 6), t0 = performance.now();
-              var step = function (now) {
-                var k = Math.min(1, (now - t0) / dur), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-                sc.scrollTop = from + (to - from) * e; if (k < 1) requestAnimationFrame(step);
-              };
-              requestAnimationFrame(step);
-            }
-            setTimeout(function () { egr.classList.remove('egpre'); egr.classList.add('egnew'); }, dur + 250);
+            var up = twoStage() && snap === 'half' && P.kind === 'menu';
+            if (up) setSnap('full', 'slow');
+            setTimeout(function () {
+              var rest = egr.getBoundingClientRect().top + 54 + 24 - window.innerHeight, wait = 0, sc = egr.parentNode;
+              while (sc && sc !== panel && !(sc.scrollHeight > sc.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentNode;
+              if (rest > 0 && sc && sc !== panel) { sc.scrollBy({ top: rest, behavior: 'smooth' }); wait = 420; }
+              setTimeout(function () { egr.classList.remove('egpre'); egr.classList.add('egnew'); }, wait + 150);
+            }, up ? 520 : 0);
           }, 460);
         }
       }
