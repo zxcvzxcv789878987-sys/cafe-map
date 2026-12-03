@@ -191,6 +191,8 @@ say('   카페 주변 정보 만들기')
 # 건축물대장: 새 카페의 건물과 열두 달 지난 건물을 한 번에 5,000곳까지(서버가 느려 한 시간쯤). 다 못 받으면 다음 달에 이어 받는다.
 run('building_info.py', '--max', '5000', '--workers', '2')
 run('cafe_info.py', '--fetch')
+# 카페 링크 미리보기에서 서버가 진짜 이름과 주소를 찾는 이름표 표(cn/*.json)
+run('cafe_names.py')
 # 지도의 주차장 표시(park/*.json)와 검색 색인(parkidx/): 방금 받은 전국 주차장 자료로 만든다.
 run('park_tiles.py')
 # 지하철 노선, 역, 아파트 단지(landmarks.js): 석 달에 한 번 OpenStreetMap에서 다시 받는다. 실패하면 옛 파일을 둔다.
@@ -211,7 +213,7 @@ else:
     # 지도 자료 창의 갱신일(dates.js): 카페와 주차장은 매달, 동과 시군구 경계는 바뀐 달만(B11).
     import sys as _s, os as _o; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); from stamp import stamp
     stamp('cafe', 'park', *(['legal'] if legal_changed else []))
-    git('add', 'cafes.js', 'info', 'landmarks.js', 'park', 'parkidx', 'legal.js', 'legal', 'regions.js', 'bounds.json', 'dates.js')
+    git('add', 'cafes.js', 'info', 'cn', 'landmarks.js', 'park', 'parkidx', 'legal.js', 'legal', 'regions.js', 'bounds.json', 'dates.js')
     if git('diff', '--cached', '--quiet').returncode == 0:
         say('   바뀐 것이 없다.')
     else:
