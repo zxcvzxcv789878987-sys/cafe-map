@@ -6327,6 +6327,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return mineOnServer;
   }
   // 내 신고 목록: [{ k, j, t: 신고한 때, dec: 내 신고 뒤에 나온 결정 }]. 최근 것부터.
+  // 내가 문 닫음, 카페 아님으로 제안해서 내 지도에서 뺀 카페인가. 운영자가 확인하고 남기기로 했으면 다시 보인다(2026-12-03).
+  function goneHideMe(i) {
+    if (!(myGone[i] > 0)) return false;
+    var k = cidOf(i), t = ((goneAll[k] || {})[myA()] || {}).t || 0, dec = goneDec[k];
+    return !(dec && dec.d === 0 && (dec.t || 0) >= t);
+  }
   function myGoneList() {
     var ix = cidIndex(), out = [], k, j, t, dec;
     for (k in goneMine) {
@@ -6612,8 +6618,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (ok && S.outlet) ok = outlet[i] === 1 && (!wantChair || (chair[i] & wantChair) !== 0);
       if (ok && S.seen === 'want') ok = want[i] === 1;
       if (ok && S.bonus) ok = bonusOk(i);
-      // 없어진 카페: 운영자가 확인하고 지우기로 한 곳만 뺀다. 신고만 된 곳은 그대로 둔다.
-      if (ok && removed[i] === 1) ok = false;
+      // 없어진 카페: 운영자가 확인하고 지우기로 한 곳은 모두에게서 뺀다. 내가 문 닫음, 카페 아님으로 제안한 곳은 내 지도에서만 뺀다
+      //  (사용자 2026-12-03: 모든 신고는 신고한 사람에게는 숨기고, 모두에게서 뺄지는 운영자가 정한다). 메뉴의 내 정보 수정 제안에서 거두면 다시 보인다.
+      if (ok && (removed[i] === 1 || myGone[i] > 0 && goneHideMe(i))) ok = false;
       if (ok) { r = dongReg[D.dongOf[i]]; rCnt[r]++; rSx[r] += mx[i]; rSy[r] += my[i]; }
       pass[i] = ok && regMask[D.dongOf[i]] ? 1 : 0;
       fpass[i] = ok ? 1 : 0; if (ok) fn++;
@@ -8665,7 +8672,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       cont.textContent = ''; cont.classList.remove('stale');
       var L0 = lines[cur], box = el('div');
       // 2호선 순환 열차는 어느 역에서나 성수행이다(성수에서 떠나 한 바퀴 돌아 성수로). 성수역에서 성수행이라고 적으면 여기서 끝나는 열차처럼 보여 순환으로 적는다(B10)
-      var dsName = function (s) { return L0[0] === '2호선' && s === st[2] + '행' ? '순환' : s; };
+      // 사용자 2026-12-03: 순환 대신 내선순환, 외선순환(안쪽 선로로 시계 방향, 바깥쪽으로 반대 방향). U가 내선이다.
+      var dsName = function (s, k) { return L0[0] === '2호선' && s === st[2] + '행' ? (k === 'U' ? '내선순환' : '외선순환') : s; };
       cont.appendChild(box);
       // 노선이 하나뿐인 역은 탭 대신 이름 아래에 노선 이름.
       if (!seg) { var one = el('div', 'nshsub subone'), dt = el('i', 'ldot'); dt.style.background = L0[1]; one.appendChild(dt); one.appendChild(el('span', null, L0[0])); box.appendChild(one); }
@@ -8682,7 +8690,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var mw = el('div', 'nsharr subdir smlist'), ml = el('div', 'alist');
         if (!gm.m || !gm.m.length) ml.appendChild(el('div', 'msg', '오늘 더 남은 열차가 없어요'));
         (gm.m || []).forEach(function (t) {
-          var r = el('div', 'rt'), ds = el('span', 'ds', dsName(t[1] + '행'));
+          var r = el('div', 'rt'), ds = el('span', 'ds', dsName(t[1] + '행', gm.k));
           if (t[3]) ds.appendChild(el('em', 'bdg last', '막차'));
           if (t[2]) ds.appendChild(el('em', 'bdg exp', '급행'));
           r.appendChild(ds);
@@ -8709,7 +8717,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var list = el('div', 'alist');
         if (!g.t || !g.t.length) list.appendChild(el('div', 'msg', g.end ? '오늘 운행이 끝났어요' : g.nt ? '오늘 시간표 정보가 없어요' : '곧 오는 열차 정보가 없어요'));
         (g.t || []).forEach(function (t) {
-          var r = el('div', 'rt'), ds = el('span', 'ds', dsName(t[1]));
+          var r = el('div', 'rt'), ds = el('span', 'ds', dsName(t[1], g.k));
           if (canLine) { r.classList.add('tap'); r.setAttribute('role', 'button'); r.addEventListener('click', openLine); }
           // 막차와 급행만 작게 표시한다(평범한 열차는 표시 없음).
           if (t[3]) ds.appendChild(el('em', 'bdg last', '막차'));
@@ -10473,7 +10481,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var o = el('div'), box = el('div', 'xbox nick report'), why = -1, opts = el('div', 'rpopts');
     o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '신고');
     box.appendChild(el('h2', null, '신고하기'));
-    box.appendChild(el('p', 'xexp', (isHid(x.u) ? '숨긴 사용자' : x.n || '이름 없음') + '님을 신고하는 까닭을 골라 주세요. 운영자가 확인하고 닉네임을 바꾸거나 랭킹에서 빼요.'));
+    box.appendChild(el('p', 'xexp', (isHid(x.u) ? '숨긴 사용자' : x.n || '이름 없음') + '님을 신고하는 까닭을 골라 주세요. 보내면 이 기기에서는 바로 숨기고, 운영자가 확인해서 닉네임을 바꾸거나 랭킹에서 빼요.'));
     var bs = REPORT_WHY.map(function (w, k) {
       var b = btn('rpopt', w, function () { why = k; bs.forEach(function (y, n) { y.classList.toggle('on', n === k); y.setAttribute('aria-pressed', n === k ? 'true' : 'false'); }); });
       b.setAttribute('aria-pressed', 'false'); opts.appendChild(b); return b;
@@ -10494,7 +10502,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) });
       };
       (signedIn() ? token().then(go, function () { return go(''); }) : go(''))
-        .then(function (r) { if (!r.ok) throw new Error('db'); o.remove(); doneBox('mi_flag', '신고를 보냈어요', '운영자가 확인할게요. 알려 주셔서 고마워요.'); })
+        .then(function (r) {
+          if (!r.ok) throw new Error('db');
+          // 신고한 사람에게는 바로 숨긴다(사용자 2026-12-03: 모든 신고는 신고한 사람에게는 숨김, 모두에게서 뺄지는 운영자가 정한다).
+          if (x.u && !isHid(x.u)) { hiddenU[x.u] = x.n || ''; save('cafemap.hideUsers', hiddenU); if (P.kind === 'menu') renderPanel(); }
+          o.remove(); doneBox('mi_flag', '신고를 보냈어요', '운영자가 확인할게요. 이 사람의 닉네임은 이 기기에서 숨겼어요(환경설정에서 풀 수 있어요).');
+        })
         .catch(function () { sending = false; send.textContent = '신고 보내기'; toast('보내지 못했어요. 잠시 뒤에 다시 해 주세요'); });
     });
     var two = el('div', 'two');
@@ -10787,6 +10800,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       ll.appendChild(el('div', 'fbt', fbWhen(x.t) + (x.u ? ', 로그인한 사용자' : ', 로그인 안 한 사용자')));
       if (x.d) ll.appendChild(el('div', 'fbt', x.d));
       if (x.k === 'report' && x.to) ll.appendChild(reportActs(x.to, tk));
+      if (/^\[(글|사진) 신고\]/.test(x.m || '')) { var pa = postPicActs(x.m, decodeURIComponent(tk)); if (pa) ll.appendChild(pa); }
       var ta = document.createElement('textarea'); ta.maxLength = 1500; ta.value = x.r ? x.r.m : ''; ta.setAttribute('aria-label', '답변');
       ll.appendChild(el('b', 'fbal', x.r ? '보낸 답변 (고칠 수 있어요)' : '답변'));
       ll.appendChild(ta);
@@ -10845,6 +10859,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var two = el('div', 'two'); two.appendChild(nickBtn); two.appendChild(banBtn); box.appendChild(two);
     return box;
   }
+  // 운영자: 글 신고, 사진 신고를 보고 모두에게서 숨기거나 되돌린다(사용자 2026-12-03: 모두에게서 뺄지는 운영자가 정한다).
+  //  중계 서버가 구글에 운영자 로그인을 확인받고 바꾼다. 신고 글 끝의 "카페: ", "글: ", "사진: " 줄에서 무엇인지 읽는다.
+  function postPicActs(m, t) {
+    var line = function (k) { var a = m.lastIndexOf('\n' + k + ': '); return a < 0 ? '' : m.slice(a + k.length + 3).split('\n')[0].trim(); };
+    var pic = /^\[사진 신고\]/.test(m), body = pic ? { k: 'pic', u: line('사진') } : { k: 'post', c: line('카페'), u: line('글') };
+    if (!body.u || (!pic && !body.c)) return null;
+    var box = el('div', 'rpadm'), b = btn('btn', '불러오는 중', null), h = -1;
+    var ask = function (want) {
+      var q = { adm: 1, t: t, k: body.k, c: body.c, u: body.u }; if (want != null) q.h = want;
+      return fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(q) }).then(function (r) { return r.json(); });
+    };
+    var show = function () { b.textContent = h === 1 ? '모두에게 다시 보이기' : h === 0 ? '모두에게 숨기기' : (pic ? '사진' : '글') + '을 찾지 못했어요'; b.disabled = h < 0; };
+    ask(null).then(function (d) { h = d && d.ok ? (d.h ? 1 : 0) : -1; show(); }, function () { h = -1; show(); });
+    b.addEventListener('click', function () {
+      if (h < 0) return; var want = h ? 0 : 1; b.disabled = true;
+      ask(want).then(function (d) { if (!d || !d.ok) throw new Error('adm'); h = d.h ? 1 : 0; show(); toast(h ? '모두에게 숨겼어요' : '모두에게 다시 보여요'); }).catch(function () { show(); toast('하지 못했어요. 잠시 뒤에 다시 해 주세요'); });
+    });
+    box.appendChild(b); return box;
+  }
   // ----- 폐업 신고의 결과 -----
   var GONE_SAY = {
     1: ['지도에서 지웠어요', '확인해 보니 문을 닫은 카페라 지도에서 지웠어요. 알려 주셔서 고마워요.'],
@@ -10885,7 +10918,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         ll.appendChild(a);
         seen[x.k] = x.dec.t; save('cafemap.goneseen', seen); goneNewCount();
         if (P.kind === 'menu') renderPanel();
-      } else ll.appendChild(el('p', 'fbwait', '운영자가 확인하고 있어요. 결과가 나오면 메뉴 단추에 빨간 점이 떠요.'));
+      } else {
+        ll.appendChild(el('p', 'fbwait', '운영자가 확인하고 있어요. 결과가 나오면 메뉴 단추에 빨간 점이 떠요. 그동안 이 카페는 내 지도에서 빠져 있어요.'));
+        // 거두면 내 지도에 다시 보인다(2026-12-03: 제안한 카페를 내 지도에서 빼면서 되돌릴 길을 둠).
+        ll.appendChild(btn('btn', '제안 거두기', function () {
+          var was = myGone[x.j] || 0;
+          setGone(x.j, 0).then(function (ok) {
+            if (!ok) { setGoneLocal(x.j, was); toast('거두지 못했어요. 인터넷을 확인하고 다시 해 주세요'); return; }
+            refilter(); requestDraw(); toast('제안을 거뒀어요. 지도에 다시 보여요'); o.remove(); openMyGone(fromFb);
+          });
+        }));
+      }
       ends(function () { o.remove(); openMyGone(fromFb); });
     };
     if (!list.length) ll.appendChild(el('p', 'xnone', '아직 보낸 정보 수정 제안이 없어요'));
@@ -12726,7 +12769,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       for (k = 0; k < N; k++) {
         var it;
         // 지도에서 뺀 카페(문을 닫은 곳, 같은 카페가 두 번 든 곳)는 검색에도 내지 않는다(2026-12-03 사용자: 스무디킹 대전이 안 빠졌다).
-        if (removed[k] === 1) continue;
+        if (removed[k] === 1 || myGone[k] > 0 && goneHideMe(k)) continue;   // 내가 문 닫음, 카페 아님으로 제안한 곳도 내 검색에서는 뺀다(2026-12-03)
         ok = true;
         for (w = 0; w < words.length; w++) if (!hayHas(flat[k], alts[w], anyCho ? flatCho[k] : null)) { ok = false; break; }
         if (!ok) {
@@ -13666,6 +13709,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     bWant.appendChild(fxIcon('mi_heart')); bWant.appendChild(document.createTextNode('찜'));
     // 신고: 폐업(가 보니 없음)과 카페 아님(커피를 팔지 않는 식당, 술집, 마트)을 한 단추에 두고, 누르면 까닭을 고른다(사용자 2026-11-28).
     //  운영자가 확인한 뒤 모두의 지도에서 빼거나 남긴다. 한 카페에 내 신고는 하나만이라, 다른 까닭을 고르면 바꾼다.
+    //  보낸 사람의 지도와 검색에서는 바로 빠진다(2026-12-03 사용자).
     var bGone = voteBtn('수정 제안', function () {
       confirmGone(function (v) {
         var was = myGone[i] || 0;
@@ -14680,6 +14724,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  사진은 카카오 이미지 검색이 준 원본 주소를 그때그때 불러오고 저장하지 않는다. 제목을 누르면 그 글을 앱 안에서 연다.
   // 신고한 사진은 이 기기에서 다시 보이지 않는다(운영자는 받은 문의에서 보고 서버에서도 막는다).
   var hidePics = load('cafemap.hidepics') || {};
+  // 운영자가 사진 신고를 보고 모두에게서 막은 사진(중계 서버의 막은 사진 목록). 앱을 켜고 조금 뒤에 한 번 받는다(2026-12-03 사용자: 모두에게서 뺄지는 운영자가 정한다).
+  var picBlock = {};
+  setTimeout(function () { fetch(SHARE_API + '?pb=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { ((d && d.p) || []).forEach(function (u) { picBlock[u] = 1; }); }, function () {}); }, 3000);
   // 사진 신고: 고르는 단계 없이 바로 적어서 보낸다(사용자 2026-11-28).
   function photoReport(it, done) {
     var old = $('xinfo'); if (old) old.remove();
@@ -14793,7 +14840,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  블로그에 붙인 지도나 링크 미리보기 그림(카카오맵 로고 같은 것, dthumb)은 카페 사진이 아니라서 뺀다(사용자 2026-11-28: 대표 사진이 카카오맵 로고였다).
   //  맨 앞(사진 줄의 큰 칸)에는 네이버 블로그 원본이 있고 충분히 큰 사진을 둔다.
   function blogPics(list, imgs) {
-    imgs = (imgs || []).filter(function (x) { return (x.w || 0) >= 400 && (x.h || 0) >= 300 && !hidePics[x.i] && !/dthumb|localimg|staticmap/.test(x.i || ''); });
+    imgs = (imgs || []).filter(function (x) { return (x.w || 0) >= 400 && (x.h || 0) >= 300 && !hidePics[x.i] && !picBlock[x.i] && !/dthumb|localimg|staticmap/.test(x.i || ''); });
     var best = -1;
     imgs.some(function (x, k) { if (picSized(x, 'w966') && x.w >= 600) { best = k; return true; } return false; });
     if (best > 0 && !imgs[0].pub) imgs = [imgs[best]].concat(imgs.slice(0, best), imgs.slice(best + 1));   // 공공 사진이 앞에 있으면 그 순서 그대로
@@ -15010,7 +15057,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     mw.appendChild(mb); mw.appendChild(pop);
     return mw;
   }
-  // 올라온 글 신고: 사진 신고처럼 바로 적어서 보낸다. 문의함(운영자 알림)과 중계 서버(서로 다른 3명이면 그 글을 숨김) 둘 다에 보낸다.
+  // 올라온 글 신고: 사진 신고처럼 바로 적어서 보낸다. 문의함(운영자 알림)과 중계 서버(신고한 사람 수만 센다) 둘 다에 보낸다.
+  //  신고한 사람에게는 바로 숨기고, 모두에게서 숨길지는 운영자가 받은 문의에서 정한다(2026-12-03 사용자. 전에는 서로 다른 3명이면 저절로 숨겼다).
   //  신고한 글은 이 기기에서 바로 안 보인다.
   var hidePosts = load('cafemap.hideposts') || {};
   function postReport(x, c, done) {
