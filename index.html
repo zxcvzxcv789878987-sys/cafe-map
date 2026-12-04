@@ -1822,7 +1822,11 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 #tabbar { position: fixed; z-index: 26; left: 50%; transform: translateX(-50%); bottom: var(--tabBot); width: min(420px, calc(100% - 42px)); height: 58px; box-sizing: border-box; display: flex; padding: 4px; border-radius: 999px; background: rgba(255, 255, 255, .62); -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6); border: 1px solid rgba(255, 255, 255, .75); box-shadow: 0 4px 18px rgba(0, 0, 0, .14); transition: transform .22s ease, opacity .22s ease; }
 #tabbar button { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 999px; color: #4a4f57; font-size: 11.5px; font-weight: 600; letter-spacing: -.2px; -webkit-tap-highlight-color: transparent; }
 #tabbar button svg.i { width: 22px; height: 22px; }
-#tabbar button[aria-current=page] { background: rgba(40, 40, 60, .09); color: var(--pri); }
+#tabbar button { z-index: 1; transition: color .2s ease; }
+#tabbar button[aria-current=page] { color: var(--pri); }
+/* 고른 칸 뒤의 회색 타원(인디케이터). 칸을 바꾸면 새 칸으로 미끄러져 옮겨 간다(사용자 2026-12-04). 자리와 너비는 tabSync가 정한다. */
+#tabpill { position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; border-radius: 999px; background: rgba(40, 40, 60, .09); pointer-events: none; transition: transform .34s cubic-bezier(.3, .8, .25, 1), width .34s cubic-bezier(.3, .8, .25, 1); }
+@media (prefers-reduced-motion: reduce) { #tabpill { transition: none; } }
 #tabbar button[data-tab=want][aria-current=page] svg.i { fill: currentColor; }
 #tabbar button.dot::after { content: ""; position: absolute; top: 6px; left: calc(50% + 9px); width: 8px; height: 8px; border-radius: 50%; background: #fa5252; box-shadow: 0 0 0 2px #fff; }
 #tabbar[hidden] { display: none; }
@@ -2834,6 +2838,7 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
   <div id="toast" role="status" aria-live="polite" hidden></div>
   <!-- 아래 탭 바(B28, 사용자 2026-12-04): 바닥에서 띄운 투명한 캡슐. 지도, 찜, 모으기, 내 정보 네 칸 -->
   <nav id="tabbar" aria-label="탭">
+    <span id="tabpill" aria-hidden="true"></span>
     <button type="button" data-tab="map"><svg class="i"><use href="#i-map"/></svg><span>지도</span></button>
     <button type="button" data-tab="want"><svg class="i"><use href="#i-heart"/></svg><span>찜</span></button>
     <button type="button" data-tab="collect"><svg class="i"><use href="#i-trophy"/></svg><span>모으기</span></button>
@@ -12131,7 +12136,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var cur = P.kind === 'menu' ? menuTab : P.kind === 'list' && S.seen === 'want' ? 'want' : 'map';
     Array.prototype.forEach.call(tb.children, function (b) { if (b.dataset.tab === cur) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     document.body.classList.toggle('tab-hide', !!(P.kind && P.kind !== 'menu' && P.kind !== 'list'));
+    // 회색 타원을 지금 칸으로 옮긴다. 처음 놓을 때는 움직이지 않고 바로 그 자리에.
+    var on = tb.querySelector('[aria-current]'), pill = $('tabpill');
+    if (on && pill && on.offsetWidth) {
+      var first = !pill.style.width;
+      if (first) pill.style.transition = 'none';
+      pill.style.width = on.offsetWidth + 'px'; pill.style.transform = 'translateX(' + on.offsetLeft + 'px)';
+      if (first) { void pill.offsetWidth; pill.style.transition = ''; }
+    }
   }
+  window.addEventListener('resize', function () { var pill = $('tabpill'); if (pill) { pill.style.width = ''; tabSync(); } });
   // 모으기 칸은 레벨과 원두를 쓰는 곳에서만 보인다.
   if (!(XP_ON && loginOn)) $('tabbar').querySelector('[data-tab=collect]').hidden = true;
   function wantOff() { if (S.seen !== 'want') return; S.seen = 'all'; refilter(); draw(); renderChips(); persist(); }
