@@ -1495,6 +1495,10 @@ button.xlink .xbadge.rank, .xbox.rank { --pri: #6a5ae0; --pri2: #8b7bf2; }
 .rkl .rkgap { text-align: center; color: var(--ink-3); padding: 4px 0; }
 .xbox .xexp.warn { background: #fff4e6; color: #a8460b; }
 .nkcur { margin: 4px 0 2px; font-size: 20px; font-weight: 800; }
+.nkcost { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 13px; background: var(--surface-2); }
+.nkcost p { display: flex; justify-content: space-between; align-items: center; margin: 0; font-size: 14px; color: var(--ink-2); }
+.nkcost b { color: var(--ink); font-weight: 800; }
+.nknote span { word-break: keep-all; }
 .nkrow { display: flex; gap: 8px; margin-top: 6px; }
 .nkrow input { flex: 1; min-width: 0; height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
 .nkrow input:focus { outline: 2px solid var(--pri); outline-offset: -1px; border-color: transparent; }
@@ -10687,19 +10691,39 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var NICK_GAP = 180 * 86400000;
   // 날짜가 줄 끝에서 끊기지 않게 칸 대신 붙는 빈칸을 쓴다.
   function ymd(t) { var d = new Date(t); return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일'; }
-  function openNick() {
+  // 6개월 안에 또 바꾸는 값(D1, 사용자 2026-12-04): 50,000 원두. 지난 6개월 안에 원두로 바꾼 적이 있으면 그 수만큼 두 배씩.
+  //  쓴 원두는 이스터 에그처럼 XP.sp와 XP.spl('닉네임 바꾸기')에 적어서 레벨, 총 원두, 랭킹은 줄지 않는다.
+  var NICK_PAY = 50000;
+  function nickPrice() {
+    var since = Date.now() - NICK_GAP;
+    return NICK_PAY * Math.pow(2, (XP.spl || []).filter(function (e) { return e.r === '닉네임 바꾸기' && e.t > since; }).length);
+  }
+  // paid: 잠긴 동안 원두를 내고 바꾸는 창
+  function openNick(paid) {
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox nick');
-    var nextOk = (XP.nickT || 0) + NICK_GAP, locked = !!XP.nickT && Date.now() < nextOk;
+    var nextOk = (XP.nickT || 0) + NICK_GAP, locked = !!XP.nickT && Date.now() < nextOk, price = nickPrice();
+    if (!locked) paid = false;
     var note = function (text) { var p = el('p', 'nknote'); p.appendChild(fxIcon('mi_clock')); p.appendChild(el('span', null, text)); return p; };
     o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '닉네임');
     o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
     box.appendChild(el('h2', null, '닉네임'));
-    if (locked) {
-      // 아직 바꿀 수 없을 때: 지금 닉네임과 다음에 바꿀 수 있는 날
+    if (locked && !paid) {
+      // 아직 무료로 바꿀 수 없을 때: 지금 닉네임, 다시 무료인 날, 원두를 내고 지금 바꾸는 단추
       box.appendChild(el('div', 'nkcur', XP.nick || ''));
-      box.appendChild(note('6개월에 한 번만 바꿀 수 있어요. ' + ymd(nextOk) + '부터 다시 바꿀 수 있어요.'));
-      box.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
+      box.appendChild(note('6개월에 한 번만 무료로 바꿀 수 있어요. ' + ymd(nextOk) + '부터 다시 무료예요.'));
+      // 값과 가진 원두를 두 줄로 나란히 두고, 단추는 짧게(폰 폭에서 단추 글자가 두 줄로 깨지지 않게)
+      var cost = el('div', 'nkcost');
+      [['지금 바꾸는 값', price], ['쓸 수 있는 원두', eggSpendable()]].forEach(function (x) {
+        var r = el('p'); r.appendChild(el('span', null, x[0])); r.appendChild(bean(el('b', null, fmt(x[1]) + ' 원두'))); cost.appendChild(r);
+      });
+      box.appendChild(cost);
+      var pay = btn('btn pri', eggSpendable() >= price ? '원두로 바꾸기' : '원두가 모자라요', function () { openNick(true); });
+      if (eggSpendable() < price) pay.disabled = true;
+      var two0 = el('div', 'two');
+      two0.appendChild(btn('btn', '닫기', function () { o.remove(); }));
+      two0.appendChild(pay);
+      box.appendChild(two0);
       o.appendChild(box); document.body.appendChild(o);
       return;
     }
@@ -10709,7 +10733,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     again.appendChild(fxIcon('mi_dice')); again.appendChild(el('span', null, '다른 이름'));
     field.appendChild(inp); field.appendChild(again);
     box.appendChild(field);
-    box.appendChild(note('6개월에 한 번만 바꿀 수 있어요. 저장하면 ' + ymd(Date.now() + NICK_GAP) + '까지 다시 바꿀 수 없어요.'));
+    box.appendChild(note(paid ? '원두 ' + fmt(price) + '개를 쓰고 바꿔요. 저장하면 ' + ymd(Date.now() + NICK_GAP) + '까지 다시 무료로 바꿀 수 없어요.'
+      : '6개월에 한 번만 무료로 바꿀 수 있어요. 저장하면 ' + ymd(Date.now() + NICK_GAP) + '까지 다시 무료로 바꿀 수 없어요.'));
     box.appendChild(termsNote('닉네임은 다른 사람에게 보여요. 저장하면'));
     var done = function () {
       var v = inp.value.trim().replace(/\s+/g, ' ');
@@ -10717,7 +10742,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (Array.from(v).length > 12) { toast('닉네임은 열두 자까지예요'); return; }
       if (nickBad(v)) { toast('쓸 수 없는 말이 들어 있어요'); return; }
       if (v === XP.nick) { o.remove(); return; }
-      XP.nick = v; XP.nickT = Date.now(); XP.nickP = 1; xpSave(); o.remove();
+      var now = Date.now();
+      if (paid) {
+        if (eggSpendable() < price) { toast('원두가 모자라요'); return; }
+        XP.sp = (XP.sp || 0) + price; XP.spl = XP.spl || []; XP.spl.push({ t: now, a: price, r: '닉네임 바꾸기' });
+      }
+      XP.nick = v; XP.nickT = now; XP.nickP = 1; xpSave(); o.remove();
       if (P.kind === 'menu') renderPanel();
       doneBox('cup', '닉네임을 바꿨어요', v, true);
     };
@@ -12081,6 +12111,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         ['처음 정하기 창', function () { XP.nickOk = 0; openNickFirst(); }],
         ['바꾸기 창', function () { XP.nickOk = 1; XP.nickT = 0; openNick(); }],
         ['6개월 잠김', function () { XP.nickOk = 1; XP.nickT = Date.now(); openNick(); }],
+        ['6개월 잠김, 원두로 바꾸기 (원두 넉넉)', function () { XP.nickOk = 1; XP.nickT = Date.now(); if (eggSpendable() < nickPrice()) XP.xp = (XP.sp || 0) + 120000; openNick(); }],
         ['정했어요 창', function () { doneBox('cup', '닉네임을 정했어요', XP.nick || '시험 쿼카', true); }],
         ['바꿨어요 창', function () { doneBox('cup', '닉네임을 바꿨어요', XP.nick || '시험 쿼카', true); }]
       ]],
@@ -16844,7 +16875,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     [
       ['카페 이름이 카카오맵과 왜 달라요?', '지도의 이름은 소상공인시장진흥공단 상가(상권)정보와 행정안전부 지방행정 인허가 데이터에 등록된 이름이에요. 그래서 간판이나 카카오맵과 다를 수 있어요.'],
       ['콘센트 기록은 왜 하루 3곳까지예요?', '기록하려고 일부러 돌아다니지 않아도 되게요. 내일 또 기록할 수 있어요.'],
-      ['원두는 어디에 써요?', '원두 1,000개마다 레벨이 1 올라요. 이스터 에그를 찾으면 원두로 열 수 있어요.'],
+      ['원두는 어디에 써요?', '원두 1,000개마다 레벨이 1 올라요. 이스터 에그를 찾으면 원두로 열 수 있어요. 닉네임을 6개월 안에 또 바꾸고 싶을 때도 원두를 내면 바꿀 수 있어요.'],
       ['지도에 없는 카페가 있어요', '메뉴의 문의와 제보에서 없는 카페 제보로 알려 주세요. 운영자가 확인하고 지도에 넣으면 ' + fmt(CAFE_ADD_XP) + ' 원두를 드려요.'],
       ['문을 닫았거나 카페가 아닌 곳이 있어요', '카드 맨 아래의 정보 수정 제안을 눌러 주세요. 운영자가 확인하고 지도에서 지우면 ' + fmt(GONE_XP) + ' 원두를 드려요.'],
       ['앱 오류나 바꾸면 좋을 점이 있어요', '메뉴의 문의와 제보에서 문의하기로 보내 주세요. 로그인하고 보낸 앱 오류, 개선 제안, 기타 문의가 앱에 반영되면 ' + fmt(FB_XP) + ' 원두를 드려요.'],
