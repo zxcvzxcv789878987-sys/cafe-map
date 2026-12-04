@@ -2113,6 +2113,7 @@ body:has(.cmdim) #toast { z-index: 97; }
 .cmgo:disabled { opacity: .45; }
 .cmmine { max-height: 120px; overflow: auto; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); font-size: 14.5px; line-height: 1.5; white-space: pre-wrap; }
 .cmbal { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; font-size: 14.5px; font-weight: 700; }
+.cmrule { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); word-break: keep-all; }   /* 끌어올리기 규칙(B58) */
 .cmplist { max-height: 60vh; margin: 0 -20px; overflow: auto; }
 .cmplist .cmrow { width: calc(100% - 40px); margin: 0 20px; }
 .cmoff { margin: 0 20px 6px; }
@@ -14307,12 +14308,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // ----- 커뮤니티 칸(B52, 2026-12-05 사용자) -----
   // 세 탭: 이야기(내 동네, 법정동의 카페 이야기), 기록 부탁, 링크 부탁(B51, B54에서 글 부탁을 링크 부탁으로). 부탁 두 탭은 지금 걸린 부탁을 가까운 순으로, 누르면 그 카페 카드.
   // 이야기 글: 글, 카페 붙이기(고르기), 사진 4장까지. 카페를 붙인 글의 사진은 그 카페 카드 사진 줄에도 들어간다(commCafePics, 사용자 2026-12-05).
-  // 내 글은 원두 1,000개를 내고 맨 위로 끌어올린다(하루 한 번).
+  // 내 글은 원두를 내고 맨 위로 끌어올린다(B58, 2026-12-05 사용자): 글마다 1시간에 한 번, 하루 5번까지.
+  //  값은 그날 그 글을 올린 횟수에 따라 1,000, 2,000, 3,000, 4,000, 5,000원두. 다음 날(한국 시각 0시) 1,000원두부터 다시.
+  //  글에 up(끌어올린 때), ud(그날 0시, 한국 시각), uc(그날 올린 횟수)를 적고 서버 규칙이 같은 한도를 지킨다.
   // 출시 전에는 잠근다(COMM_OPEN): 이야기 탭을 흐리게 깔고 그 위에 곧 열려요(사용자 2026-12-05). 시험 모드에서는 열려 있고, 시험 메뉴로 잠금 화면을 본다.
   //  운영자는 주소 끝에 ?comm 을 붙이면 잠금 없이 실제 서버로 써 본다(출시 전 확인용).
-  // 저장: 글은 Firebase v2/comm/<글 번호> = { a: 무작위 번호, n: 닉네임, lv, t, up: 끌어올린 때, x: 글, d: 동 이름표, dn: 동 이름, c, cn: 붙인 카페, p: [사진 번호] }.
+  // 저장: 글은 Firebase v2/comm/<글 번호> = { a: 무작위 번호, n: 닉네임, lv, t, up: 끌어올린 때, ud, uc: 그날 0시와 그날 올린 횟수(B58), x: 글, d: 동 이름표, dn: 동 이름, c, cn: 붙인 카페, p: [사진 번호] }.
   //  사진은 중계 서버 /pic(1번 방, KV)에 올리고 번호만 적는다. 시험 모드는 서버에 쓰지 않고 이 기기에만 둔다.
-  var COMM_OPEN = false, COMM_UP = 1000, COMM_PICS = 4, COMM_MAX = 500, COMM_KEY = 'cafemap.comm';
+  var COMM_OPEN = false, COMM_UP = 1000, COMM_UP_N = 5, COMM_UP_GAP = 3600000, COMM_PICS = 4, COMM_MAX = 500, COMM_KEY = 'cafemap.comm';
+  // 한국 시각으로 그날 0시(ms). 끌어올리기 횟수는 이 값이 바뀌면 처음부터 센다(B58).
+  function commDay(t) { return Math.floor((t + 32400000) / 86400000) * 86400000 - 32400000; }
+  // 지금 끌어올릴 수 있는지: n 그날 올린 횟수, cost 이번 값, wait 다음까지 남은 ms
+  function commUpState(p, now) {
+    var n = p.ud === commDay(now) ? p.uc || 0 : 0;
+    return { n: n, cost: (n + 1) * COMM_UP, wait: p.up ? Math.max(0, p.up + COMM_UP_GAP - now) : 0, full: n >= COMM_UP_N };
+  }
   var commSeg = 0, commLockView = false, commPosts = null, commSrv = {}, commByC = {};
   LOGIN_TEXT.comm = ['로그인하고 글쓰기', '글에 내 닉네임과 레벨이 같이 보여요.'];
   function commDev() { return !TEST && isAdmin() && /[?&]comm(&|$)/.test(location.search); }
@@ -14526,8 +14536,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var j = p.c ? cidIndex()[p.c] : undefined;
     if (j !== undefined) { var cb = btn('cmcafe', null, function () { selectCafe(j, true, 'menu'); }); cb.appendChild(pinEl(j)); cb.appendChild(el('span', null, D.name[j])); cb.appendChild(icon('right')); w.appendChild(cb); }
     if (!lock && p.a === commMe()) {
-      var ac = el('div', 'cmact'), today = p.up && new Date(p.up).toDateString() === new Date().toDateString(), sure = false;
-      var ub = btn('cmlink', today ? '오늘 끌어올렸어요' : '끌어올리기', function () { commBump(p, dk); }); ub.disabled = !!today; ac.appendChild(ub);
+      var ac = el('div', 'cmact'), us = commUpState(p, Date.now()), sure = false;
+      // 끌어올리기(B58): 하루 5번을 다 쓰면 내일, 1시간이 안 됐으면 남은 분
+      var ub = btn('cmlink', us.full ? '오늘은 다 올렸어요' : us.wait ? Math.ceil(us.wait / 60000) + '분 뒤 끌어올리기' : '끌어올리기', function () { commBump(p, dk); });
+      ub.disabled = us.full || us.wait > 0; ac.appendChild(ub);
       var del = btn('cmlink', '지우기', function () {
         if (!sure) { sure = true; del.textContent = '한 번 더 누르면 지워져요'; setTimeout(function () { sure = false; del.textContent = '지우기'; }, 3000); return; }
         var gone = function () {
@@ -14632,25 +14644,30 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     setTimeout(function () { try { ta.focus(); } catch (e) { /* 그대로 둔다 */ } }, 60);
   }
   function commBump(p, dk) {
-    var s = commSheet('글 끌어올리기'), have = eggSpendable(), bal = el('div', 'cmbal');
+    var now = Date.now(), us = commUpState(p, now), cost = us.cost;
+    if (us.full || us.wait) return;
+    var s = commSheet('글 끌어올리기'), have = eggSpendable(), bal = el('div', 'cmbal'), cnt = el('div', 'cmbal');
     s.box.appendChild(el('div', 'cmmine', p.x));
     bal.appendChild(el('span', null, '내 원두')); bal.appendChild(bean(el('b', null, fmt(have) + ' 원두'))); s.box.appendChild(bal);
+    cnt.appendChild(el('span', null, '오늘 이 글')); cnt.appendChild(el('b', null, (us.n + 1) + '번째 (하루 ' + COMM_UP_N + '번까지)')); s.box.appendChild(cnt);
+    s.box.appendChild(el('p', 'cmrule', '1시간에 한 번 올릴 수 있어요. 올릴 때마다 1,000원두씩 늘고, 다음 날 1,000원두부터 다시 시작해요.'));
     var go = btn('cmgo', null, function () {
-      if (eggSpendable() < COMM_UP || go.disabled) return;
+      if (eggSpendable() < cost || go.disabled) return;
+      var day = commDay(Date.now()), un = day === commDay(now) ? us.n + 1 : 1;
       var paid = function (when) {
         // 원두 기록 이름 규칙(5번 방): { t, a, r, c, k }, 이름은 한 가지
-        var e = { t: Date.now(), a: COMM_UP, r: '글 끌어올리기', c: p.cn || '' }; if (p.c) e.k = p.c;
-        XP.sp = (XP.sp || 0) + COMM_UP; XP.spl = XP.spl || []; XP.spl.push(e); xpSave();
-        p.up = when; if (TEST) commSave();
+        var e = { t: Date.now(), a: cost, r: '글 끌어올리기', c: p.cn || '' }; if (p.c) e.k = p.c;
+        XP.sp = (XP.sp || 0) + cost; XP.spl = XP.spl || []; XP.spl.push(e); xpSave();
+        p.up = when; p.ud = day; p.uc = un; if (TEST) commSave();
         s.close(); commSeg = 0; renderPanel(); var sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = 0;
         toast('맨 위로 올렸어요');
       };
       if (TEST) { paid(Date.now()); return; }
       go.disabled = true;
-      commPatch(p, { up: { '.sv': 'timestamp' } }).then(function () { paid(Date.now()); }, function () { go.disabled = false; toast('끌어올리지 못했어요. 잠시 뒤 다시 해 주세요'); });
+      commPatch(p, { up: { '.sv': 'timestamp' }, ud: day, uc: un }).then(function () { paid(Date.now()); }, function () { go.disabled = false; toast('끌어올리지 못했어요. 잠시 뒤 다시 해 주세요'); });
     });
-    if (have < COMM_UP) { go.textContent = '원두가 모자라요'; go.disabled = true; }
-    else { go.appendChild(bean(el('span', null, fmt(COMM_UP) + ' 원두'))); go.appendChild(document.createTextNode(' 내고 맨 위로')); }
+    if (have < cost) { go.textContent = '원두가 모자라요'; go.disabled = true; }
+    else { go.appendChild(bean(el('span', null, fmt(cost) + ' 원두'))); go.appendChild(document.createTextNode(' 내고 맨 위로')); }
     s.box.appendChild(go);
   }
   // ----- 아래 탭 바(B28) -----
