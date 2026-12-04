@@ -4111,7 +4111,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var dirty = load('cafemap.xpDirty') === who.u && local && typeof local.xp === 'number';
         if (dirty && srv && typeof srv.xp === 'number') { srv = JSON.parse(JSON.stringify(local)); setTimeout(xpSave, 0); }
         if (srv && typeof srv.xp === 'number') {
-          delete srv.t; XP = xpNorm(srv); save(xpKey(), XP); xpHeal(); xpFixMore(); xpDropSeat(); xpBrandCatchUp(); if (xpLegalFix()) xpSave();
+          delete srv.t; XP = xpNorm(srv); save(xpKey(), XP); xpHeal(); xpFixMore(); askLogFix(); xpDropSeat(); xpBrandCatchUp(); if (xpLegalFix()) xpSave();
           if (eggMerge(local || {}) | eggSpendSync()) xpSave();
           favRender();
           if (!XP.nick) { XP.nick = randomNick(); xpSave(); } else rankPush();
@@ -4197,6 +4197,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     XP.log = keep; XP.xp = Math.max(0, XP.xp - seat);
     xpSave(); rankPush();
   }
+  // 예전에 '기록 부탁 돌려받음' 하나로 적힌 줄을 지금 이름으로 고쳐 적는다(사용자 2026-12-04: 내 기록 문구도 최신으로).
+  //  같은 카페를 같은 때(1분 안) 콘센트 기록한 줄이 있으면 걸고 내가 기록한 것(내가 기록), 아니면 부탁 취소.
+  function askLogFix() {
+    var n = 0;
+    (XP.spl || []).forEach(function (e) {
+      if (e.r !== '기록 부탁 돌려받음') return;
+      var self = e.k && (XP.log || []).some(function (g) { return g.k === e.k && /콘센트 기록$/.test(g.r || '') && Math.abs((g.t || 0) - (e.t || 0)) < 60000; });
+      e.r = self ? '내가 기록' : '부탁 취소'; n++;
+    });
+    if (n) xpSave();
+  }
   function xpFixMore() {
     var fixed = false;
     if (!Array.isArray(XP.log)) XP.log = xpRebuild();
@@ -4213,7 +4224,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (fixed) { xpSave(); rankPush(); }
   }
   // 예전 이름(투표, 정보 새로 고침)으로 저장된 XP 기록을 지금 이름으로 바꿔 읽는다.
-  var XP_OLD = { '콘센트 투표': '콘센트 기록', '첫 콘센트 투표': '첫 콘센트 기록', '콘센트 좌석 투표': '콘센트 좌석 기록', '생애 첫 투표': '생애 첫 기록', '오랜만의 투표': '오랜만의 기록', '정보 새로 고침': '오랜만의 기록', '투표 취소': '기록 취소' };
+  var XP_OLD = { '콘센트 투표': '콘센트 기록', '첫 콘센트 투표': '첫 콘센트 기록', '콘센트 좌석 투표': '콘센트 좌석 기록', '생애 첫 투표': '생애 첫 기록', '오랜만의 투표': '오랜만의 기록', '정보 새로 고침': '오랜만의 기록', '투표 취소': '기록 취소', '기록 부탁 돌려받음': '부탁 취소' };
   function xpName(r) { r = r || ''; return XP_OLD[r] || r.replace(/^투표한 카페 (\d+)곳 달성$/, '기록한 카페 $1곳 달성'); }
   function xpSame(r, label) { return xpName(r) === label; }
   // 화면에 보이는 이름. 기록 안의 이름(xpName)은 그대로 두고, 달성 보너스만 각 보너스 창의 표 안 이름에 맞춘다(사용자 2026-11-26).
@@ -6762,7 +6773,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 기록이 없는 카페에 원두를 걸어 콘센트가 있는지 알려 달라고 부탁한다. 건 뒤 그 카페를 처음 기록한 사람이 건 원두를 다 받는다.
   //  서버: v2/asks/<카페 이름표>/<무작위 번호> = { a: 건 원두, t: 건 때 }. 누구나 읽고 내 칸만 쓴다. 여러 사람이 걸면 쌓인다.
   //  기록한 사람은 그 카페에 자기 기록이 있을 때만 남의 칸을 지울 수 있다(firebase-rules.json).
-  //  건 원두는 쓴 원두(XP.spl '기록 부탁')로 세서 레벨, 총 원두, 랭킹은 줄지 않는다. 돌려받으면 같은 값을 빼기로 적는다('기록 부탁 돌려받음').
+  //  건 원두는 쓴 원두(XP.spl '기록 부탁')로 세서 레벨, 총 원두, 랭킹은 줄지 않는다. 돌려받으면 같은 값을 빼기로 적는다('부탁 취소', '내가 기록').
   //  값은 기본 2,000, 500씩, 1,000~5,000(끝은 설명 없이 단추만 흐리게). 30일이 지나도 아무도 기록하지 않으면
   //  건 사람이 앱을 열 때 계속 걸어 둘지 돌려받을지 묻는다(계속이면 30일 뒤 또 묻는다).
   var ASK_MIN = 1000, ASK_MAX = 5000, ASK_STEP = 500, ASK_DEF = 2000, ASK_WAIT = 30 * 86400000;
@@ -6789,9 +6800,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       });
     }).then(function (r) { if (!r.ok) throw new Error('db'); return true; });
   }
-  function askSpend(k, a, name, back) {
+  // 원두 기록의 이름은 하나만(사용자 2026-12-04: 두 정보를 나열하지 않기): 걸 때 기록 부탁, 취소해서 돌아오면 부탁 취소, 걸고 내가 기록해서 돌아오면 내가 기록(사용자가 짧게 정함).
+  //  예전에 적힌 '기록 부탁 돌려받음'은 부탁 취소로 보인다(XP_OLD).
+  function askSpend(k, a, name, back, self) {
     XP.sp = Math.max(0, (XP.sp || 0) + (back ? -a : a)); XP.spl = XP.spl || [];
-    XP.spl.push({ t: Date.now(), a: back ? -a : a, r: back ? '기록 부탁 돌려받음' : '기록 부탁', c: name, k: k }); xpSave();
+    XP.spl.push({ t: Date.now(), a: back ? -a : a, r: !back ? '기록 부탁' : self ? '내가 기록' : '부탁 취소', c: name, k: k }); xpSave();
   }
   function askPlace(i, a, done) {
     var k = cidOf(i);
@@ -6815,7 +6828,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!o) return;
     for (var u in o) { var a = +(o[u] && o[u].a) || 0; if (!a) continue; if (u === aid) mineA = a; else s += a; ids.push(u); }
     if (s) items.push([s, '기록 부탁', D.name[i], k]);
-    if (mineA) askSpend(k, mineA, D.name[i], true);
+    if (mineA) askSpend(k, mineA, D.name[i], true, true);
     delete asks[k]; askRebuild(); requestDraw();
     askDrop(k, ids, 0);
   }
@@ -6834,7 +6847,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if ($('xinfo') || $('celeb') || $('lvup')) { if (tries < 6) setTimeout(function () { askCheckMine(tries + 1); }, 4000); return; }
     var ix = cidIndex(), now = Date.now(), seen = load('cafemap.askSeen') || {}, k, open = {};
     // 쓴 원두 기록에서 아직 걸려 있어야 할 내 부탁(마지막이 '기록 부탁'인 것)
-    (XP.spl || []).forEach(function (e) { if (!e.k) return; if (e.r === '기록 부탁') open[e.k] = e; else if (e.r === '기록 부탁 돌려받음') delete open[e.k]; });
+    (XP.spl || []).forEach(function (e) { if (!e.k) return; if (e.r === '기록 부탁') open[e.k] = e; else if (/^(기록 부탁 돌려받음|부탁 취소|내가 기록)$/.test(e.r)) delete open[e.k]; });
     for (k in open) {
       if (asks[k] && asks[k][aid]) continue;
       if ((seen[k] || 0) >= open[k].t) continue;
@@ -11873,7 +11886,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
     };
     // 받은 기록과 쓴 기록을 함께, 최근 것부터(날짜를 모르는 예전 기록은 맨 뒤).
-    var ents = XP.log.concat((XP.spl || []).map(function (e) { return { t: e.t, a: -e.a, r: e.r }; }));
+    var ents = XP.log.concat((XP.spl || []).map(function (e) { return { t: e.t, a: -e.a, r: e.r, c: e.c }; }));   // 쓴 원두에도 카페 이름(기록 부탁, 부탁 취소, 내가 기록)
     ents = ents.map(function (e, q) { return [e, q]; }).sort(function (A, B) { return (B[0].t || 0) - (A[0].t || 0) || B[1] - A[1]; }).map(function (p) { return p[0]; });
     ents.forEach(function (e) {
       var r = el('div', 'xli' + (e.a < 0 ? ' minus' : '')), l = el('span'), rt = el('span', 'rt');
