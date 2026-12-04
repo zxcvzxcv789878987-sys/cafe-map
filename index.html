@@ -850,10 +850,17 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 .rtbox { margin: 2px 16px 14px; padding: 4px 6px 4px 14px; border-radius: 16px; background: var(--surface-2); display: flex; align-items: center; gap: 8px; }
 .rtbox .ends { flex: 1; min-width: 0; }
 .rtbox .end { display: flex; align-items: center; gap: 11px; width: 100%; height: 46px; padding: 0; border: 0; background: none; font-family: inherit; font-size: 15px; font-weight: 650; color: var(--ink); text-align: left; cursor: pointer; }
-.rtbox .end + .end { border-top: 1px solid var(--line); }
+.rtbox .endw { display: flex; align-items: center; }
+.rtbox .endw + .endw { border-top: 1px solid var(--line); }
+.rtbox .endw .vx { flex: none; width: 34px; height: 34px; margin-right: -4px; }
+.rtbox .endw .vx svg.i { width: 16px; height: 16px; color: var(--ink-3); }
 .rtbox .end i { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 3px var(--surface); }
 .rtbox .end.from i { background: #2f6fdf; }
 .rtbox .end.to i { background: var(--pri); }
+.rtbox .end.via i { background: #8a93a0; }   /* 경유지(D4) */
+.rtvia { display: inline-flex; align-items: center; gap: 5px; height: 36px; margin: -8px 0 4px 12px; padding: 0 8px; border: 0; background: none; font-family: inherit; font-size: 13.5px; font-weight: 650; color: var(--ink-2); cursor: pointer; }
+.rtvia svg.i { width: 16px; height: 16px; }
+.trstep.via .trdot { background: #8a93a0; }
 .rtbox .end .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rtbox .end .phx { color: var(--ink-3); font-weight: 500; }
 .rtbox .end input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; font-family: inherit; font-size: 16px; font-weight: 600; color: var(--ink); outline: none; padding: 0; }
@@ -16276,6 +16283,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function clearRoute() {
     routeOn = false; routeLine = null; offN = 0; onRouteSeen = false; headShow();
     if (nearMk) { nearMk.remove(); nearMk = null; }
+    if (viaMk) { viaMk.remove(); viaMk = null; }
     if (nearMk2) { nearMk2.remove(); nearMk2 = null; }
     parkAlts.forEach(function (m) { m.remove(); }); parkAlts = [];
     if (parkZoomFn) { map.off('zoom', parkZoomFn); parkZoomFn = null; document.body.classList.remove('pk-far'); }
@@ -16429,7 +16437,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     mePin(dest);
     (dest.from ? Promise.resolve(dest.from) : myFix()).then(function (me) {
       if (!dest.from) { meMarker(me); startWatch(); }
-      return (car ? driveFetch(me, to) : walkFetch(me, to)).then(function (rt) { var c = rt.coords.slice(); c.unshift(me); c.push(to); return { c: c, rt: rt, me: me }; }, function () { return { fail: true, me: me }; });
+      // 경유지(D4)가 있으면 두 구간을 이어서 받는다(rtLegs)
+      return rtLegs(car ? driveFetch : walkFetch, me, to, dest.via).then(function (rt) { var c = rt.coords.slice(); c.unshift(me); c.push(to); return { c: c, rt: rt, me: me }; }, function () { return { fail: true, me: me }; });
     }).then(function (d) {
       if (tok !== meTok) return;
       if (d.fail) { routeFail(dest, mode, d.me); return; }
@@ -16455,9 +16464,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     });
   }
   // 목적지 표시(정류장, 역, 주차장). 카페는 지도에 카페 점이 크게 그려지므로 따로 두지 않는다.
+  var viaMk = null;   // 경유지 표시(D4)
   function mePin(dest) {
     if (nearMk) { nearMk.remove(); nearMk = null; }
     if (nearMk2) { nearMk2.remove(); nearMk2 = null; }
+    if (viaMk) { viaMk.remove(); viaMk = null; }
+    if (dest.via) {
+      var vp = el('div', 'nearpin'), vic = el('span', 'ic'); vic.style.background = '#8a93a0'; vic.appendChild(icon('pin')); vp.appendChild(vic); vp.appendChild(el('b', null, dest.viaName || '내 위치'));
+      viaMk = new maplibregl.Marker({ element: vp, anchor: 'left', offset: [-19, 0] }).setLngLat(dest.via).addTo(map);
+    }
     if (dest.cafe >= 0) return;
     if (dest.kind === 'x' && placeMk) return;   // 고른 장소(B41)는 검은 이름표 핀이 그 자리에 있다
     var pin = document.createElement('button'), pic = el('span', 'ic'); pin.type = 'button'; pin.className = 'nearpin'; pic.style.background = ME_COL[dest.ic] || ME_COL.bus;
@@ -16488,8 +16503,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var naver = mobile.matches && S.nav === 'naver';
     var nv = { walk: 'walk', car: 'car', transit: 'public' }[mode], kk = { walk: 'walk', car: 'car', transit: 'traffic' }[mode];
     var to = encodeURIComponent(dest.name.replace(/,/g, ' ')) + ',' + dest.to[1] + ',' + dest.to[0];
-    a.href = naver ? 'nmap://route/' + nv + '?' + (me ? 'slat=' + me[1] + '&slng=' + me[0] + '&sname=' + encodeURIComponent(dest.fromName || '내 위치') + '&' : '') + 'dlat=' + dest.to[1] + '&dlng=' + dest.to[0] + '&dname=' + nm + '&appname=' + encodeURIComponent(location.hostname || 'cafemap')
-      : me ? 'https://map.kakao.com/link/by/' + kk + '/' + encodeURIComponent((dest.fromName || '내 위치').replace(/,/g, ' ')) + ',' + me[1] + ',' + me[0] + '/' + to : 'https://map.kakao.com/link/to/' + to;
+    var vn = dest.via ? (dest.viaName || '내 위치') : '';   // 경유지(D4)
+    a.href = naver ? 'nmap://route/' + nv + '?' + (me ? 'slat=' + me[1] + '&slng=' + me[0] + '&sname=' + encodeURIComponent(dest.fromName || '내 위치') + '&' : '') + (vn ? 'v1lat=' + dest.via[1] + '&v1lng=' + dest.via[0] + '&v1name=' + encodeURIComponent(vn) + '&' : '') + 'dlat=' + dest.to[1] + '&dlng=' + dest.to[0] + '&dname=' + nm + '&appname=' + encodeURIComponent(location.hostname || 'cafemap')
+      : me ? 'https://map.kakao.com/link/by/' + kk + '/' + encodeURIComponent((dest.fromName || '내 위치').replace(/,/g, ' ')) + ',' + me[1] + ',' + me[0] + '/' + (vn ? encodeURIComponent(vn.replace(/,/g, ' ')) + ',' + dest.via[1] + ',' + dest.via[0] + '/' : '') + to : 'https://map.kakao.com/link/to/' + to;
     if (naver) a.addEventListener('click', function () { setTimeout(function () { if (!document.hidden) toast('네이버지도 앱이 열리지 않았어요. 메뉴의 환경설정에서 길찾기 앱을 바꿀 수 있어요'); }, 1800); });
     else { a.target = '_blank'; a.rel = 'noopener'; }
     a.textContent = (naver ? '네이버지도' : '카카오맵') + '에서 ' + ({ walk: '걷는 길', car: '차 길', transit: '대중교통' }[mode]) + ' 보기';
@@ -16551,20 +16567,24 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     toast('대중교통 길을 찾는 중');
     (dest.from ? Promise.resolve(dest.from) : myFix()).then(function (me) {   // dest.from: 길찾기 칸에서 고른 출발지(D4)
       if (!dest.from) { meMarker(me); startWatch(); }
-      var u = BUS_API.replace(/\/bus$/, '/transit') + '?f=' + me[0].toFixed(5) + ',' + me[1].toFixed(5) + '&t=' + dest.to[0].toFixed(5) + ',' + dest.to[1].toFixed(5);
-      return fetch(u).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j || {}, me: me }; }); }, function () { return { ok: false, j: {}, me: me }; })
-        .then(function (d) {
-          // 카카오, 서울시, 티맵이 안 되면(한도, 오류, 길 없음) ODsay. 1km 안이라 길이 없는 것만 ODsay도 같으니 묻지 않는다.
-          //  (2026-11-29 사용자: 광주 쪽 역을 찾았는데 "가까워서"라고 나왔다. 카카오는 도시 사이 길이 없으면 똑같이 길 없음을 준다.)
-          var near = distM(me[1], me[0], dest.to[1], dest.to[0]) < 1000;
-          var none = d.ok && (!(d.j.r || []).length) && d.j.st === 'NO_RESULTS' && near;
-          if ((d.ok && (d.j.r || []).length) || none) return d;
-          return odsayTransit(me, dest.to).then(function (o) { return { ok: true, j: o, me: me }; }, function () { return d; });
-        });
+      var leg = function (p, q) {   // p에서 q까지 한 구간. 경유지(D4)가 있으면 두 번 부른다.
+        var u = BUS_API.replace(/\/bus$/, '/transit') + '?f=' + p[0].toFixed(5) + ',' + p[1].toFixed(5) + '&t=' + q[0].toFixed(5) + ',' + q[1].toFixed(5);
+        var near = distM(p[1], p[0], q[1], q[0]) < 1000;
+        return fetch(u).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j || {}, me: me, near: near }; }); }, function () { return { ok: false, j: {}, me: me, near: near }; })
+          .then(function (d) {
+            // 카카오, 서울시, 티맵이 안 되면(한도, 오류, 길 없음) ODsay. 1km 안이라 길이 없는 것만 ODsay도 같으니 묻지 않는다.
+            //  (2026-11-29 사용자: 광주 쪽 역을 찾았는데 "가까워서"라고 나왔다. 카카오는 도시 사이 길이 없으면 똑같이 길 없음을 준다.)
+            var none = d.ok && (!(d.j.r || []).length) && d.j.st === 'NO_RESULTS' && near;
+            if ((d.ok && (d.j.r || []).length) || none) return d;
+            return odsayTransit(p, q).then(function (o) { return { ok: true, j: o, me: me, near: near }; }, function () { return d; });
+          });
+      };
+      if (!dest.via) return leg(me, dest.to);
+      return Promise.all([leg(me, dest.via), leg(dest.via, dest.to)]).then(function (z) { var d = trJoin(z[0], z[1], dest.via); d.me = me; return d; });
     }).then(function (d) {
       if (tok !== meTok) return;
       var routes = d.j.r || [];
-      var near = distM(d.me[1], d.me[0], dest.to[1], dest.to[0]) < 1000;
+      var near = d.near != null ? d.near : distM(d.me[1], d.me[0], dest.to[1], dest.to[0]) < 1000;
       var err = !d.ok ? (d.j.q ? 'quota' : 'fail') : (!routes.length ? (near ? 'none' : 'fail') : '');
       clearRoute();
       routeInfo = { i: dest.cafe >= 0 ? dest.cafe : -1, dist: 0, min: 0, src: d.j.src || 'kakao', transit: { r: routes, sel: 0, open: 0, me: d.me, err: err },
@@ -16647,6 +16667,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (on) {
         var steps = el('div', 'trsteps');
         x.s.forEach(function (g) {
+          if (g.via) { var vw = el('div', 'trstep via'); vw.appendChild(el('span', 'trdot')); vw.appendChild(el('div', 'trtxt', (dest.viaName || '내 위치') + '에 들러요')); steps.appendChild(vw); return; }   // 경유지(D4)
           if (g.m === 'W') { if ((g.d || 0) < 30) return; var w = el('div', 'trstep walk'); w.appendChild(el('span', 'trdot')); w.appendChild(el('div', 'trtxt', '걷기 ' + trMin(g.sec || 0) + ' (' + (g.d >= 1000 ? (Math.round(g.d / 100) / 10) + 'km' : Math.round(g.d) + 'm') + ')')); steps.appendChild(w); return; }
           var st = el('div', 'trstep'), dot = el('span', 'trdot'), col = trSegColor(g); dot.style.background = col; st.appendChild(dot);
           var tx = el('div', 'trtxt'), nm = el('b', null, (g.n || []).slice(0, 3).join(', ')); nm.style.color = col; tx.appendChild(nm);
@@ -16689,33 +16710,41 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  칸을 누르면 그 칸이 글자 칸이 되고 아래에 찾은 곳(카카오 장소, 주소 검색. 하루 한도는 장소 검색과 같이 센다).
   //  두 칸이 다 차면 바로 길을 찾는다. 길은 지금 길 판(걸어서, 대중교통, 차로)을 그대로 쓰고, 1.5km까지 걸어서, 넘으면 차로 먼저.
   //  한 칸: { me: true }(내 위치) 또는 { name, lat, lng }. 빈 칸은 null.
-  var RT = { from: { me: true }, to: null, pick: '' }, rtQ = { q: '', list: [] }, rtT = 0, RTR_KEY = 'cafemap.recentRt';
+  //  경유지(D4, 2026-12-05 사용자 "지금 넣기"): 하나까지. 서버는 출발과 도착만 받아서, 출발에서 경유지, 경유지에서 도착을 따로 찾아 잇는다(rtLegs, trJoin).
+  var RT = { from: { me: true }, to: null, via: null, pick: '' }, rtQ = { q: '', list: [] }, rtT = 0, RTR_KEY = 'cafemap.recentRt';
   var SWAP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v15M4.5 7.5 8 4l3.5 3.5M16 20V5M12.5 16.5 16 20l3.5-3.5"/></svg>';
   function rtName(e) { return e ? (e.me ? '내 위치' : e.name) : ''; }
   function rtRecent() { var r = load(RTR_KEY); return Array.isArray(r) ? r.filter(function (x) { return x && x.f && x.t && (x.t.me || isFinite(x.t.lat)); }).slice(0, 6) : []; }
   function rtKey(e) { return e.me ? 'me' : e.name + '|' + (+e.lat).toFixed(4) + ',' + (+e.lng).toFixed(4); }
-  function rtRemember(f, t) {
+  function rtTripKey(x) { return rtKey(x.f) + '>' + (x.v ? rtKey(x.v) + '>' : '') + rtKey(x.t); }   // 최근 길찾기 한 줄(x.v: 경유지)
+  function rtTrip(x) { return [x.f, x.v, x.t].filter(Boolean).map(rtName).join(' → '); }
+  function rtRemember(f, t, v) {
     if (S.noRecent) return;
-    var key = rtKey(f) + '>' + rtKey(t), keep = function (e) { return e.me ? { me: true } : { name: e.name, lat: +e.lat, lng: +e.lng }; };
-    var r = rtRecent().filter(function (x) { return rtKey(x.f) + '>' + rtKey(x.t) !== key; });
-    r.unshift({ f: keep(f), t: keep(t) }); save(RTR_KEY, r.slice(0, 6));
+    var keep = function (e) { return e.me ? { me: true } : { name: e.name, lat: +e.lat, lng: +e.lng }; }, x = { f: keep(f), t: keep(t) };
+    if (v) x.v = keep(v);
+    var key = rtTripKey(x), r = rtRecent().filter(function (y) { return rtTripKey(y) !== key; });
+    r.unshift(x); save(RTR_KEY, r.slice(0, 6));
   }
-  // 두 칸과 바꾸기 단추. ends: { from, to }, onEnd(k): 칸을 누름, onSwap, edit: 글자 칸으로 둘 칸('from'|'to'|'')
+  // 칸과 바꾸기 단추. ends: { from, via, to }(via는 없어도 됨), onEnd(k): 칸을 누름('from'|'via'|'to'), 경유지 줄의 x는 onEnd('novia'),
+  //  onSwap, edit: 글자 칸으로 둘 칸('from'|'via'|'to'|'')
   function rtBox(ends, onEnd, onSwap, edit) {
     var box = el('div', 'rtbox'), col = el('div', 'ends');
-    ['from', 'to'].forEach(function (k) {
-      var e = ends[k], row;
+    var PH = { from: '출발지 검색', via: '경유지 검색', to: '도착지 검색' }, LB = { from: '출발 ', via: '경유 ', to: '도착 ' };
+    (ends.via || edit === 'via' ? ['from', 'via', 'to'] : ['from', 'to']).forEach(function (k) {
+      var e = ends[k], row, wrap = el('div', 'endw');
       if (edit === k) {
         row = el('label', 'end ' + k); row.appendChild(el('i'));
         var inp = document.createElement('input'); inp.type = 'search'; inp.id = 'rtq'; inp.autocomplete = 'off'; inp.setAttribute('enterkeyhint', 'search');
-        inp.placeholder = k === 'from' ? '출발지 검색' : '도착지 검색'; inp.value = rtQ.q || '';
+        inp.placeholder = PH[k]; inp.value = rtQ.q || '';
         row.appendChild(inp);
       } else {
         row = btn('end ' + k, null, function () { onEnd(k); }); row.appendChild(el('i'));
-        row.appendChild(e ? el('span', 'n', rtName(e)) : el('span', 'phx', k === 'from' ? '출발지 검색' : '도착지 검색'));
-        row.setAttribute('aria-label', (k === 'from' ? '출발 ' : '도착 ') + (e ? rtName(e) : '고르기'));
+        row.appendChild(e ? el('span', 'n', rtName(e)) : el('span', 'phx', PH[k]));
+        row.setAttribute('aria-label', LB[k] + (e ? rtName(e) : '고르기'));
       }
-      col.appendChild(row);
+      wrap.appendChild(row);
+      if (k === 'via') { var vx = btn('ib vx', null, function () { onEnd('novia'); }); vx.setAttribute('aria-label', '경유지 빼기'); vx.appendChild(icon('x')); wrap.appendChild(vx); }
+      col.appendChild(wrap);
     });
     box.appendChild(col);
     var sw = btn('swap', null, onSwap); sw.setAttribute('aria-label', '출발과 도착 바꾸기'); sw.innerHTML = SWAP_SVG; box.appendChild(sw);
@@ -16726,10 +16755,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var pick = RT.pick;
     var h = head('길찾기', null, pick ? function () { RT.pick = ''; rtQ = { q: '', list: [] }; renderPanel(); } : null); h.appendChild(closeBtn()); panel.appendChild(h);
     var sc = el('div', 'scroll rtpage'); panel.appendChild(sc);
-    sc.appendChild(rtBox(RT, function (k) { RT.pick = k; rtQ = { q: '', list: [] }; renderPanel(); }, function () {
-      var a = RT.from; RT.from = RT.to; RT.to = a; RT.pick = '';
+    sc.appendChild(rtBox(RT, function (k) {
+      if (k === 'novia') { RT.via = null; RT.pick = ''; rtQ = { q: '', list: [] }; renderPanel(); return; }
+      RT.pick = k; rtQ = { q: '', list: [] }; renderPanel();
+    }, function () {
+      var a = RT.from; RT.from = RT.to; RT.to = a; RT.pick = '';   // 경유지는 그대로 둔다
       if (RT.from && RT.to) rtGo(); else renderPanel();
     }, pick));
+    if (!pick && !RT.via) {   // 경유지 추가(D4): 누르면 출발과 도착 사이에 경유지 칸
+      var av = btn('rtvia', null, function () { RT.pick = 'via'; rtQ = { q: '', list: [] }; renderPanel(); });
+      av.appendChild(icon('plus')); av.appendChild(document.createTextNode('경유지 추가')); sc.appendChild(av);
+    }
     var list = el('div', 'rtlist'); sc.appendChild(list);
     if (pick) {
       var inp = $('rtq');
@@ -16757,9 +16793,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       hd.appendChild(btn('ssmore', '모두 지우기', function () { save(RTR_KEY, []); renderPanel(); }));
       sc.appendChild(hd);
       rec.forEach(function (x) {
-        var nm = rtName(x.f) + ' → ' + rtName(x.t), key = rtKey(x.f) + '>' + rtKey(x.t);
-        var row = el('div', 'row grow'), go = btn('grgo', null, function () { RT.from = x.f; RT.to = x.t; rtGo(); });
-        var del = btn('ib grx', null, function () { save(RTR_KEY, rtRecent().filter(function (y) { return rtKey(y.f) + '>' + rtKey(y.t) !== key; })); renderPanel(); });
+        var nm = rtTrip(x), key = rtTripKey(x);
+        var row = el('div', 'row grow'), go = btn('grgo', null, function () { RT.from = x.f; RT.to = x.t; RT.via = x.v || null; rtGo(); });
+        var del = btn('ib grx', null, function () { save(RTR_KEY, rtRecent().filter(function (y) { return rtTripKey(y) !== key; })); renderPanel(); });
         go.appendChild(icon('route')); go.appendChild(el('span', 'name', nm));
         del.setAttribute('aria-label', nm + ' 지우기'); del.appendChild(icon('x'));
         row.appendChild(go); row.appendChild(del); sc.appendChild(row);
@@ -16770,7 +16806,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function rtFill(list) {
     if (!list.isConnected && list.parentNode) return;
     list.textContent = '';
-    var t = rtQ.q, other = RT.pick === 'from' ? RT.to : RT.from;
+    var t = rtQ.q, other = ['from', 'via', 'to'].some(function (k) { return k !== RT.pick && RT[k] && RT[k].me; }) ? { me: true } : null;   // 다른 칸이 이미 내 위치면 내 위치 줄은 뺀다
     var row = function (ic, name, meta, fn) {
       var r = btn('row'), pin = el('span', 'pin'), body = el('span', 'body');
       pin.style.setProperty('--c', 'var(--surface-2)'); pin.style.setProperty('--t', 'var(--ink-2)'); pin.appendChild(icon(ic));
@@ -16824,35 +16860,71 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // 두 칸으로 길 찾기. mode가 없으면 거리로 걸어서나 차로(pickMode).
   function rtGo(mode) {
-    var f = RT.from, t = RT.to;
+    var f = RT.from, t = RT.to, v = RT.via;
     if (!f || !t) { rtOpen(); return; }
-    if (f.me && t.me) { toast('출발과 도착이 같아요'); rtOpen(); return; }
+    if (f.me && t.me && !v) { toast('출발과 도착이 같아요'); rtOpen(); return; }
     var run = function (me, held) {   // held: 지도의 내 위치 점으로 대신 받은 자리(출발이 내 위치면 그 자리에서 바로 찾는다)
-      var to = t.me ? me : [t.lng, t.lat], from = f.me ? (held ? me : null) : [f.lng, f.lat];
-      if (distM((from || me)[1], (from || me)[0], to[1], to[0]) < 20) { toast('출발과 도착이 같아요'); rtOpen(); return; }
-      rtRemember(f, t);
-      var dest = { to: to, name: rtName(t), ic: 'pin', kind: 'x', from: from, fromName: f.me ? '' : rtName(f), meFrom: !!f.me, toMe: !!t.me, back: rtOpen };
+      var pt = function (e) { return e.me ? me : [e.lng, e.lat]; };
+      var to = pt(t), from = f.me ? (held ? me : null) : pt(f), via = v ? pt(v) : null, a = from || me;
+      var near = function (p, q) { return distM(p[1], p[0], q[1], q[0]) < 20; };
+      if (!via && near(a, to)) { toast('출발과 도착이 같아요'); rtOpen(); return; }
+      if (via && (near(a, via) || near(via, to))) { toast('경유지가 출발이나 도착과 같아요'); rtOpen(); return; }
+      rtRemember(f, t, v);
+      var dest = { to: to, name: rtName(t), ic: 'pin', kind: 'x', from: from, fromName: f.me ? '' : rtName(f), meFrom: !!f.me, toMe: !!t.me, back: rtOpen,
+        via: via, viaName: v ? rtName(v) : '', viaMe: !!(v && v.me) };
       var m = mode || pickMode(from || me, to);
       if (m === 'transit') transitTo(dest); else meRouteTo(dest, m);
     };
     RT.pick = '';
     // 새 위치를 못 받으면(터널, 시간 초과) 지도에 떠 있는 내 위치 점으로 찾는다. 그것도 없으면 위치 안내.
-    if (f.me || t.me) { startHeading('route'); myFix().then(run, function (er) { if (myLoc) { var q = myLonLat(); run([q.lng, q.lat], true); } else locFail(er, '길을 보려면'); }); }
+    if (f.me || t.me || (v && v.me)) { startHeading('route'); myFix().then(run, function (er) { if (myLoc) { var q = myLonLat(); run([q.lng, q.lat], true); } else locFail(er, '길을 보려면'); }); }
     else run(null);
   }
   // 길 판의 출발 도착(D4). 내 위치나 고른 출발지에서 가는 길, 카페까지 가는 길이면 두 칸, 아니면(카페에서 역까지 등) null.
   function rtEndsOf(r) {
     var d = r.to && r.to.dest;
-    if (r.to && r.to.fromMe && d) return { from: d.from && !d.meFrom ? { name: d.fromName, lat: d.from[1], lng: d.from[0] } : { me: true }, to: d.toMe ? { me: true } : { name: d.name, lat: d.to[1], lng: d.to[0] } };
+    if (r.to && r.to.fromMe && d) return { from: d.from && !d.meFrom ? { name: d.fromName, lat: d.from[1], lng: d.from[0] } : { me: true }, to: d.toMe ? { me: true } : { name: d.name, lat: d.to[1], lng: d.to[0] },
+      via: d.via ? (d.viaMe ? { me: true } : { name: d.viaName, lat: d.via[1], lng: d.via[0] }) : null };
     if (r.i >= 0 && (r.cafeMode && !r.to || r.to && (r.to.carOnly || r.to.car))) return { from: { me: true }, to: { name: D.name[r.i], lat: D.lat[r.i] / 1e5, lng: D.lng[r.i] / 1e5 } };
     return null;
   }
   function rtLeave() { routeHold = false; clearRoute(); routeInfo = null; P.prev = null; closePanel(); requestDraw(); }
-  function rtFromRoute(ends, k) { RT.from = ends.from; RT.to = ends.to; RT.pick = k; rtQ = { q: '', list: [] }; rtLeave(); rtOpen(); }
-  function rtSwapRoute(r, ends) {
-    var m = r.transit ? 'transit' : r.to && r.to.mode ? r.to.mode : r.cafeMode === 'walk' ? 'walk' : 'car';
-    RT.from = ends.to; RT.to = ends.from; rtLeave(); rtGo(m);
+  function rtModeOf(r) { return r.transit ? 'transit' : r.to && r.to.mode ? r.to.mode : r.cafeMode === 'walk' ? 'walk' : 'car'; }
+  // 길 판 윗줄의 칸을 누르면 길찾기 칸에서 그 칸을 고친다. 경유지의 x는 경유지를 빼고 같은 방법으로 다시 찾는다.
+  function rtFromRoute(r, ends, k) {
+    RT.from = ends.from; RT.to = ends.to; RT.via = ends.via || null; rtQ = { q: '', list: [] };
+    if (k === 'novia') { RT.via = null; RT.pick = ''; var m = rtModeOf(r); rtLeave(); rtGo(m); return; }
+    RT.pick = k; rtLeave(); rtOpen();
   }
+  function rtSwapRoute(r, ends) {
+    var m = rtModeOf(r);
+    RT.from = ends.to; RT.to = ends.from; RT.via = ends.via || null; rtLeave(); rtGo(m);
+  }
+  // 경유지가 있으면 출발에서 경유지, 경유지에서 도착을 따로 받아 잇는다(걷는 길, 차 길). 하나라도 못 받으면 못 찾은 것으로.
+  function rtLegs(fn, a, b, via) {
+    if (!via) return fn(a, b);
+    return Promise.all([fn(a, via), fn(via, b)]).then(function (z) {
+      var p = z[0], q = z[1];
+      return { coords: p.coords.concat([via], q.coords), dist: (p.dist || 0) + (q.dist || 0), sec: (p.sec || 0) + (q.sec || 0), toll: (p.toll || 0) + (q.toll || 0), src: p.src };
+    });
+  }
+  // 대중교통 두 구간을 잇는다. 구간마다 앞의 두 길을 짝지어 걸리는 시간이 짧은 셋. 경유지에 들르는 자리는 걷기 0m 구간(via: 1)으로 끼운다.
+  //  요금은 두 구간 요금을 더한다(범위면 범위끼리). 어느 구간에 요금이 없으면 요금도 없음.
+  function trJoin(a, b, via) {
+    if (!a.ok || !b.ok) return { ok: false, j: { q: (a.j && a.j.q) || (b.j && b.j.q) } };
+    var r1 = a.j.r || [], r2 = b.j.r || [];
+    if (!r1.length || !r2.length) return { ok: true, j: { r: [] }, near: !r1.length ? a.near : b.near };
+    var lo = function (f) { return Array.isArray(f) ? f[0] : f; }, hi = function (f) { return Array.isArray(f) ? f[1] : f; }, out = [];
+    r1.slice(0, 2).forEach(function (x) {
+      r2.slice(0, 2).forEach(function (y) {
+        var f = x.f == null || y.f == null ? null : typeof x.f === 'number' && typeof y.f === 'number' ? x.f + y.f : [lo(x.f) + lo(y.f), hi(x.f) + hi(y.f)];
+        out.push({ t: x.t + y.t, d: (x.d || 0) + (y.d || 0), x: (x.x || 0) + (y.x || 0), f: f, k: '', s: x.s.concat([{ m: 'W', sec: 0, d: 0, p: [via], via: 1 }], y.s) });
+      });
+    });
+    out.sort(function (p, q) { return p.t - q.t; });
+    return { ok: true, j: { r: out.slice(0, 3), src: a.j.src || 'kakao' } };
+  }
+
   // ----- 빠른 환승(D4): 국토교통부 철도역 빠른 환승 정보(fast.js, 데이터 만들기/fast_build.py) -----
   //  FAST["노선|역"] = [[종착역, 갈아탈 노선, 갈아탄 뒤 다음 역, 칸, 문]]. 이름 줄이는 법은 fast_build.py와 같다.
   //  같은 역, 같은 갈아탈 노선에 줄이 여럿이면 방향으로 고른다: 갈아탄 뒤 다음 역이 내릴 역 쪽이고, 지금 열차의 종착역이 탄 역보다 내린 역에서 가까운 줄.
@@ -16874,7 +16946,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function fastFor(segs, g) {
     var F = window.FAST; if (!F || g.m !== 'S') return '';
     var k = segs.indexOf(g), g2 = null;
-    for (var j = k + 1; j < segs.length; j++) if (segs[j].m !== 'W') { g2 = segs[j]; break; }
+    for (var j = k + 1; j < segs.length; j++) { if (segs[j].via) break; if (segs[j].m !== 'W') { g2 = segs[j]; break; } }   // 경유지(D4)에서 내리면 갈아타기가 아니다
     if (!g2 || g2.m !== 'S' || !(g.p || []).length || !(g2.p || []).length) return '';
     var rows = F[fastLine((g.n || [])[0]) + '|' + fastSta(g.b)];
     if (!rows) return '';
@@ -16896,7 +16968,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function exitFor(segs, g) {
     if (g.m !== 'S' || !(g.p || []).length) return '';
     var k = segs.indexOf(g);
-    for (var j = k + 1; j < segs.length; j++) if (segs[j].m !== 'W') { if (segs[j].m === 'S') return ''; break; }
+    for (var j = k + 1; j < segs.length; j++) { if (segs[j].via) break; if (segs[j].m !== 'W') { if (segs[j].m === 'S') return ''; break; } }   // 경유지(D4)에서 내리면 내릴 역
     var L = /([1-8])호선/.exec((g.n || [])[0] || ''); if (!L) return '';
     var key = L[1] + '호선|' + fastSta(g.b), m = exitMem[key];
     if (m === undefined) {
@@ -16939,7 +17011,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     });
     // 출발 도착 칸(D4, 2026-12-05 사용자 시안): 내 위치나 고른 출발지에서 가는 길은 제목 자리에 두 칸. 칸을 누르면 길찾기 칸에서 바꾸고, 가운데 단추는 맞바꿔 다시 찾는다.
     var ends = rtEndsOf(r);
-    if (ends) { var hb = el('div', 'hdbox'); hb.appendChild(rtBox(ends, function (k) { rtFromRoute(ends, k); }, function () { rtSwapRoute(r, ends); }, '')); h.replaceChild(hb, h.querySelector('h2')); }
+    if (ends) { var hb = el('div', 'hdbox'); hb.appendChild(rtBox(ends, function (k) { rtFromRoute(r, ends, k); }, function () { rtSwapRoute(r, ends); }, '')); h.replaceChild(hb, h.querySelector('h2')); }
     h.appendChild(closeBtn()); panel.appendChild(h);
     var sc = el('div', 'scroll rtbody');
     // 주차장 길(사용자 2026-11-28): 방향 고르는 칸은 꺾쇠만 바뀌어 뺐다. 내 위치를 알면 차로 오는 시간을 먼저, 그 아래 걸어서 카페까지.
