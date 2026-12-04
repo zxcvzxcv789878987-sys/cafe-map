@@ -12,7 +12,8 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || u.origin !== location.origin || /cafes\.local\.js$/.test(u.pathname)) return;
   // 배율별 그림 조각(rtiles, D14 시험판 2026-12-04): 같은 주소의 조각은 바뀌지 않는다. 넣어 둔 것이 있으면 서버에 묻지 않고 바로 준다.
   //  서버에 매번 물으면 확대, 축소하는 동안 조각이 늦게 와서 밑그림 구실을 못 한다.
-  if (/\/rtiles\//.test(u.pathname)) {
+  //  우리 서버에 둔 한국 지도 조각(vt, 2026-12-04)도 같다. 한 번 받은 조각은 폰에서 바로 꺼내 쓴다.
+  if (/\/(rtiles|vt)\//.test(u.pathname)) {
     e.respondWith(caches.open(V).then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => {
       if (r.ok) c.put(e.request, r.clone());
       return r;
