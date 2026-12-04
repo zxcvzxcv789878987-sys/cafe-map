@@ -378,6 +378,15 @@ body.pk-far .nearpin.alt.pk { display: none; }
 .mopt { display: flex; flex-direction: column; gap: 8px; font-weight: 650; font-size: 15px; }
 .mopt .sort { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; border-radius: 11px; }
 .mopt .sort button { height: 32px; font-size: 13px; border-radius: 8px; padding: 0 4px; white-space: nowrap; }
+/* 환경설정의 고르는 단추 묶음: 고른 칸 표시(흰 칸)가 탭 바처럼 새 칸으로 미끄러져 옮겨 간다(사용자 2026-12-04). 표시는 단추 뒤의 따로 된 조각 */
+.sort.slide { position: relative; }
+.sort.slide button { position: relative; z-index: 1; transition: color .2s ease; }
+.sort.slide button[aria-pressed=true] { background: none; box-shadow: none; }
+.segpill { position: absolute; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 8px; background: var(--surface); box-shadow: var(--sh-1); pointer-events: none; opacity: 0;
+  transition: transform .3s cubic-bezier(.3, .8, .25, 1), width .3s cubic-bezier(.3, .8, .25, 1); }
+:root[data-theme=dark] .segpill { background: #3a3f48; }
+:root[data-theme=dark] .sort.slide button[aria-pressed=true] { background: none; }
+@media (prefers-reduced-motion: reduce) { .segpill { transition: none; } }
 .mnick { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 .mnick span { font-size: 13px; color: var(--ink-2); }
 .mnick b { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4860,6 +4869,24 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     cell.classList.add('hasq'); cell.appendChild(q);
   }
   // 고르는 단추 묶음(화면 모드, 앱 시작 위치, 길찾기 앱)을 누르지 않고 끌어서 다른 단추에서 손을 떼면 에그, 설정도 그 단추로 바뀐다
+  // 고른 칸 표시를 미끄러지게(사용자 2026-12-04: 탭 바처럼). 단추를 누르면 판을 새로 그리므로, 줄마다 앞서 고른 칸(segLast)에서 출발해 새 칸으로 옮긴다.
+  var segLast = {};
+  function segSlide(tabs, key) {
+    var pill = el('span', 'segpill'), bs = [].slice.call(tabs.querySelectorAll('button')), cur = -1;
+    bs.forEach(function (b, k) { if (b.getAttribute('aria-pressed') === 'true') cur = k; });
+    pill.setAttribute('aria-hidden', 'true'); tabs.insertBefore(pill, tabs.firstChild); tabs.classList.add('slide');
+    var from = segLast[key]; segLast[key] = cur;
+    function put(k, anim) {
+      var b = bs[k]; if (!b || !b.offsetWidth) { pill.style.opacity = 0; return; }
+      pill.style.transition = anim ? '' : 'none';
+      pill.style.width = b.offsetWidth + 'px'; pill.style.transform = 'translateX(' + b.offsetLeft + 'px)'; pill.style.opacity = 1;
+    }
+    requestAnimationFrame(function () {
+      var go = from != null && from >= 0 && from !== cur;
+      put(go ? from : cur, false);
+      if (go) { void pill.offsetWidth; put(cur, true); }
+    });
+  }
   function dragPick(tabs) {
     var start = null, away = false;
     tabs.style.touchAction = 'pan-y';
@@ -10525,7 +10552,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       bt.setAttribute('aria-pressed', String(THEME === o[0]));
       tmTabs.appendChild(bt);
     });
-    tm.appendChild(tmTabs); conf.appendChild(tm); dragPick(tmTabs);
+    tm.appendChild(tmTabs); conf.appendChild(tm); dragPick(tmTabs); segSlide(tmTabs, 'theme');
     // 앱 시작 위치: 다음에 열 때부터 적용된다.
     var st = el('div', 'mopt'), stTabs = el('div', 'sort');
     st.appendChild(el('span', null, '앱 시작 위치'));
@@ -10534,7 +10561,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       bt.setAttribute('aria-pressed', String(S.start === o[0]));
       stTabs.appendChild(bt);
     });
-    st.appendChild(stTabs); conf.appendChild(st); dragPick(stTabs);
+    st.appendChild(stTabs); conf.appendChild(st); dragPick(stTabs); segSlide(stTabs, 'start');
     // 길찾기 앱: 카페 카드의 길찾기를 눌렀을 때 열 지도 앱.
     var nv = el('div', 'mopt'), nvTabs = el('div', 'sort');
     nv.appendChild(el('span', null, '길찾기 앱'));
@@ -10544,7 +10571,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       bt.setAttribute('aria-pressed', String(S.nav === o[0]));
       nvTabs.appendChild(bt);
     });
-    nv.appendChild(nvTabs); conf.appendChild(nv); dragPick(nvTabs);
+    nv.appendChild(nvTabs); conf.appendChild(nv); dragPick(nvTabs); segSlide(nvTabs, 'nav');
     if (XP_ON && favOn()) conf.appendChild(toggleRow('내 메모 단추', !S.favHide, function (v) { S.favHide = !v; persist(); favRender(); }));
     conf.appendChild(toggleRow('지역 경계', S.outline, function (v) { S.outline = v; refilter(); draw(); renderChips(); persist(); }));
     conf.appendChild(toggleRow('카페 크기 통일', S.same, function (v) { S.same = v; draw(); persist(); }));
