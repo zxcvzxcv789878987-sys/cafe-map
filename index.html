@@ -7783,12 +7783,47 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var s = JSON.parse(JSON.stringify(g)); s.id = 'boundary_3s'; s.filter = ['==', ['get', 'k'], 's']; delete s.minzoom;
     st.layers.splice(i + 1, 0, s);
   }
+  // D18(2026-12-04 사용자: 정류장 아이콘이 길에서 떨어져 보인다, 다른 지도처럼): 바탕 지도는 큰길도 3~4m 굵기로 그려서,
+  //  인도 가장자리에 있는 정류장(공식 좌표)이 길 밖에 뜬 것처럼 보였다. 15단계부터는 길을 실제 폭에 가깝게 굵게 그린다.
+  //  폭(m)은 [한 방향 길, 양방향 길]. 큰길은 오픈스트리트맵에 방향마다 따로(한 방향 길 두 줄) 그려져 있어서 한 방향 폭을 따로 둔다.
+  //  14단계까지는 원래 굵기 그대로. 15단계부터는 원래 굵기와 실제 폭 가운데 굵은 쪽. 테두리(_casing)는 실제 폭보다 3픽셀 굵게.
+  var ROAD_M = { motorway: [16, 28], trunk_primary: [18, 26], secondary_tertiary: [11, 16], minor: [8, 8], street: [8, 8], service_track: [4.5, 4.5], link: [8, 8], motorway_link: [8, 8] };
+  function zEval(e, zz) {   // 바탕 지도의 굵기 식(interpolate, zoom)을 그 배율에서 계산한다
+    if (typeof e === 'number') return e;
+    if (!Array.isArray(e) || e[0] !== 'interpolate') return null;
+    var base = e[1][0] === 'exponential' ? e[1][1] : 1, s = e.slice(3);
+    if (zz <= s[0]) return s[1];
+    for (var i = 2; i < s.length; i += 2) {
+      if (zz <= s[i]) { var z0 = s[i - 2], z1 = s[i], v0 = s[i - 1], v1 = s[i + 1], f = base === 1 ? (zz - z0) / (z1 - z0) : (Math.pow(base, zz - z0) - 1) / (Math.pow(base, z1 - z0) - 1); return v0 + (v1 - v0) * f; }
+    }
+    return s[s.length - 1];
+  }
+  function realRoads(st) {
+    st.layers.forEach(function (l) {
+      if (l['source-layer'] !== 'transportation' || l.type !== 'line') return;
+      var m = /^(?:road|bridge|tunnel)_(motorway_link|motorway|trunk_primary|secondary_tertiary|minor|street|service_track|link)(_casing)?$/.exec(l.id);
+      var w = l.paint && l.paint['line-width'];
+      if (!m || !ROAD_M[m[1]] || zEval(w, 15) === null) return;
+      // 원래 식의 단계 배율에 0.5단계마다 점을 더 찍어 곧은 선으로 잇는다(원래 곡선과 거의 같다).
+      var mm = ROAD_M[m[1]], edge = m[2] ? 3 : 0, out = ['interpolate', ['linear'], ['zoom']], zs = {};
+      for (var k = 3; k < w.length; k += 2) if (w[k] < 15) zs[w[k]] = 1;
+      for (var q = Math.floor(w[3] * 2) / 2; q <= 19.5; q += .5) zs[q] = 1;
+      Object.keys(zs).map(Number).sort(function (a, b) { return a - b; }).forEach(function (zz) {
+        var o = zEval(w, zz);
+        if (zz < 15) { out.push(zz, o); return; }
+        var px = Math.pow(2, zz) / 62900;   // 1m가 몇 픽셀인지(위도 36.5도 기준)
+        out.push(zz, ['max', o, ['match', ['get', 'oneway'], [1, -1], mm[0] * px + edge, mm[1] * px + edge]]);
+      });
+      l.paint['line-width'] = out;
+    });
+  }
   function baseStyle() {
     if (!baseStyleP) baseStyleP = Promise.all([fetch(styleUrl()).then(function (r) { return r.json(); }),
       fetch('bounds.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })]).then(function (a) {
       var st = a[0];
       st.layers = st.layers.filter(function (l) { return l.type !== 'symbol' && l.type !== 'fill-extrusion' && l.type !== 'raster'; });
       officialBounds(st, a[1]);
+      realRoads(st);
       return JSON.stringify(st);
     }).catch(function (e) { baseStyleP = null; throw e; });
     return baseStyleP.then(function (t) { var st = JSON.parse(t); st.layers.forEach(recolor); return st; });
