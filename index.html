@@ -14344,6 +14344,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   if (placeDay.d !== new Date().toDateString()) placeDay = { d: new Date().toDateString(), n: 0 };
   function placeCapped() { return placeDay.n >= PLACE_DAY_MAX; }
   function placeReady() { return !!liveKey && !placeCapped() && liveSdk !== 3; }
+  // 카카오 장소 검색이 못 알아듣는 줄임말(B36, 사용자 2026-12-05가 고름). 뜻이 둘이라 두 곳을 다 얹는다.
+  //  더 넣을 것은 사용자가 정한다(스스로 지어 넣지 않는다).
+  var PLACE_ALIAS = { '전대': ['전남대학교', '전북대학교'], '충대': ['충남대학교', '충북대학교'] };
   function placeAsk(text) {
     if (placeQ.q === text) return;
     clearTimeout(placeT);
@@ -14359,8 +14362,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         placeDay.n++; save('placeDay', placeDay);
         livePlaces.keywordSearch(text, function (data, st) {
           if (placeQ.q !== text) return;
-          // 이름이 검색어와 똑같은 곳, 검색어로 시작하는 곳을 먼저(같은 단계 안에서는 카카오가 준 차례 그대로)
-          var nq = text.replace(/\s+/g, ''), rank = function (x) { var n = String(x.place_name || '').replace(/\s+/g, ''); return n === nq ? 0 : n.indexOf(nq) === 0 ? 1 : 2; };
+          // 이름이 검색어와 똑같은 곳만 먼저, 나머지는 카카오가 준 차례 그대로(B36, 사용자 2026-12-05).
+          //  검색어로 시작하는 곳까지 먼저 두면 "성대"에 성균관대학교보다 성대역주유소가 위로 올라왔다.
+          var nq = text.replace(/\s+/g, ''), rank = function (x) { var n = String(x.place_name || '').replace(/\s+/g, ''); return n === nq ? 0 : 1; };
           data = st === S2.Status.OK ? data.map(function (x, k) { return [rank(x), k, x]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (a) { return a[2]; }) : data;
           // 교통 시설(2026-12-04 사용자): 지하철역과 버스 정류장은 우리 교통 묶음(공식 자료)에 다 있어서 장소에서 뺀다.
           //  택시 승강장은 장소에서 빼서 교통 묶음으로 옮긴다(placeQ.taxi, 칸 파일 한 줄 모양, 메모리에만). 공식 승강장과 같은 자리면 교통 묶음에서 뺀다.
@@ -14368,12 +14372,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           var last = function (x) { return String(x.category_name || '').split('>').pop().trim(); };
           var isStop = function (x) { return x.category_group_code === 'SW8' || last(x) === '버스정류장'; };
           var isTaxi = function (x) { var n = String(x.place_name || ''); return /교통/.test(x.category_name || '') && (/택시/.test(last(x)) || (/택시/.test(n) && /승강장|승차장|승차대|정류장|정류소/.test(n))); };
-          placeQ.list = ok.filter(function (x) { return !isStop(x) && !isTaxi(x); }).slice(0, 15).map(function (x) {
-            return { name: x.place_name, lat: +x.y, lng: +x.x, kind: last(x), dong: placeDong(x.address_name || x.road_address_name || '') };
-          });
+          var row = function (x) { return { name: x.place_name, lat: +x.y, lng: +x.x, kind: last(x), dong: placeDong(x.address_name || x.road_address_name || '') }; };
+          var list = ok.filter(function (x) { return !isStop(x) && !isTaxi(x); }).slice(0, 15).map(row);
+          var done = function () { placeQ.list = list; if (P.kind === 'search' && $('q').value.trim() === text) renderPanel(); };
           placeQ.taxi = ok.filter(isTaxi).map(function (x) { return [Math.round(+x.y * 1e5), Math.round(+x.x * 1e5), x.place_name, '', -1, { kk: 1, dong: placeDong(x.address_name || x.road_address_name || '') }]; });
-          if (P.kind === 'search' && $('q').value.trim() === text) renderPanel();
-        }, { location: new kakao.maps.LatLng(c.lat, c.lng), sort: myLoc || map.getZoom() >= 10 ? S2.SortBy.DISTANCE : S2.SortBy.ACCURACY });   // 전국을 볼 때는 정확도 순
+          // 카카오가 못 알아듣는 줄임말은 원래 이름으로 한 번 더 물어 그 첫 곳을 맨 위에 얹는다. 아래 카카오 결과는 그대로 둔다.
+          var ex = PLACE_ALIAS[nq] || [], got = [], left = ex.length;
+          if (!left) return done();
+          ex.forEach(function (w, k) {
+            placeDay.n++; save('placeDay', placeDay);
+            livePlaces.keywordSearch(w, function (d2, s2) {
+              if (s2 === S2.Status.OK && d2[0]) got[k] = row(d2[0]);
+              if (--left || placeQ.q !== text) return;
+              var top = got.filter(Boolean);
+              list = top.concat(list.filter(function (x) { return !top.some(function (t) { return t.name === x.name; }); })).slice(0, 15);
+              done();
+            }, { location: new kakao.maps.LatLng(c.lat, c.lng), sort: S2.SortBy.ACCURACY, size: 1 });
+          });
+        }, { location: new kakao.maps.LatLng(c.lat, c.lng), sort: S2.SortBy.ACCURACY });
+        // 차례는 카카오 기본(정확도) 순(B36, 사용자 2026-12-05). 위치는 그대로 넘겨서 약국처럼 흔한 곳은 가까운 곳이 위에 온다.
+        //  전에는 거리 순이라 "성대"에 근처 성대피앤지, "수원 약국"에 내 근처 수지약국이 먼저 나왔다.
       };
       // 카카오 SDK가 아직 받는 중이면 다 받은 뒤에 묻는다(전에는 이때 물음이 버려져 장소 묶음이 안 나왔다)
       if (liveSdk === 2) go();
