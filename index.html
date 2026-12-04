@@ -3417,6 +3417,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     outline: saved.outline !== false,   // 환경설정: 고른 지역의 경계선과 색칠을 보일지
     nav: saved.nav === 'naver' ? 'naver' : 'kakao',   // 환경설정: 길찾기에 쓸 지도 앱(티맵은 여는 주소를 확인할 수 없고 실제로 안 열려서 뺐다)
     noRecent: !!saved.noRecent,   // 환경설정: 검색 기록을 남기지 않음(사용자 2026-11-29)
+    same: !!saved.same,   // 환경설정: 카페 크기 통일(B29, 2026-12-04). 켜면 겹치는 점을 작게 줄이지 않고(B3 이전처럼) 모든 카페를 같은 크기로 그린다
     favHide: !!saved.favHide,   // 환경설정: 내 메모 단추 숨김(투명 단추 에그를 연 사람만 보임)
     start: saved.startSet && (saved.start === 'korea' || saved.start === 'last') ? saved.start : 'me',   // 환경설정: 시작할 때 보여 줄 곳. me 내 위치(기본), korea 전국, last 마지막에 보던 곳. 직접 고른 적이 없으면(startSet 없음) 내 위치
     startSet: !!saved.startSet,
@@ -6682,7 +6683,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     save(STORE, {
       cats: Object.keys(S.cats).map(Number), brands: Object.keys(S.brands).map(function (j) { return D.brands[j][0]; }),
       reg: S.reg >= 0 ? regPath(S.reg) : null,
-      big: S.big, bigPy: S.bigPy, outlet: S.outlet, chairs: Object.keys(S.chairs), sort: S.sort, hsort: S.hsort, pins: Object.keys(S.pins), tab: S.tab, seen: S.seen, bonus: S.bonus, outline: S.outline, start: S.start, startSet: S.startSet, nav: S.nav, favHide: S.favHide ? 1 : 0, noRecent: S.noRecent ? 1 : 0,
+      big: S.big, bigPy: S.bigPy, outlet: S.outlet, chairs: Object.keys(S.chairs), sort: S.sort, hsort: S.hsort, pins: Object.keys(S.pins), tab: S.tab, seen: S.seen, bonus: S.bonus, outline: S.outline, start: S.start, startSet: S.startSet, nav: S.nav, favHide: S.favHide ? 1 : 0, noRecent: S.noRecent ? 1 : 0, same: S.same ? 1 : 0,
       view: [c.lat, c.lng, +map.getZoom().toFixed(2)]
     });
   }
@@ -7780,7 +7781,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function thinKeep(lab, z, scale, ox, oy, r, x0, x1, y0, y1, focus) {
     var k, i, tk0 = performance.now();
     for (k = 0; k < vc; k++) { i = viewIdx[k]; thinOn[i] = 0; thinSpot[i] = -1; }
-    if (z >= THIN_ALL) { for (k = 0; k < vc; k++) thinOn[viewIdx[k]] = 1; return; }
+    if (z >= THIN_ALL || S.same) { for (k = 0; k < vc; k++) thinOn[viewIdx[k]] = 1; return; }   // 카페 크기 통일(B29)을 켜면 어느 배율이든 전부 같은 크기
     if (THIN_FULL && z >= THIN_FULL) { thinNoOverlap(z, r, focus); return; }
     var L = Math.floor(z), cs = THIN_CELL / (512 * Math.pow(2, L)), rt = focus && routing() ? routeInfo.i : -1;
     var X0 = x0 - cs, X1 = x1 + cs, Y0 = y0 - cs, Y1 = y1 + cs, win = [];
@@ -8114,7 +8115,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       //  남기는 차례: 찜한 곳, 그다음 넓은 카페(넓을수록 콘센트 자리가 있을 가능성도 높다). 이름은 남은 점에만 붙는다.
       //  필터나 보너스로 좁혔으면 좁혀진 카페끼리만 견준다(숨은 카페는 처음부터 후보가 아니다).
       thinDrawn = 0;
-      var thinLab = wantLabel && z < (THIN_FULL || THIN_ALL); dbgT0 = performance.now();
+      var thinLab = wantLabel && !S.same && z < (THIN_FULL || THIN_ALL); dbgT0 = performance.now();
       thinKeep(thinLab, z, scale, ox, oy, r, x0, x1, y0, y1, focus);
       // 숨긴 카페도 아예 지우지 않는다(사용자 2026-12-03: 카카오처럼 "가게가 있다" 정도는 보여야 한다).
       //  이름 없는 아주 작은 점으로 먼저 깔고, 남긴 점과 이름을 그 위에 그린다. 눌러도 열린다(남긴 점보다 뒤 차례로 잡힌다).
@@ -10421,6 +10422,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     nv.appendChild(nvTabs); conf.appendChild(nv); dragPick(nvTabs);
     if (XP_ON && favOn()) conf.appendChild(toggleRow('내 메모 단추', !S.favHide, function (v) { S.favHide = !v; persist(); favRender(); }));
     conf.appendChild(toggleRow('지역 경계', S.outline, function (v) { S.outline = v; refilter(); draw(); renderChips(); persist(); }));
+    conf.appendChild(toggleRow('카페 크기 통일', S.same, function (v) { S.same = v; draw(); persist(); }));
     conf.appendChild(toggleRow('검색 기록 남기기', !S.noRecent, function (v) { setNoRecent(!v); }));
     // 내 기록 공개(사용자 2026-11-28): 설정에는 줄 하나(지금 공개한 것)만 두고, 누르면 창에서 고른다(openPubSet).
     if (loginOn && signedIn() && XP_ON) {
