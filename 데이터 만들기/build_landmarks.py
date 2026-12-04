@@ -5,6 +5,8 @@ import sys, json, math, collections, os, re
 from shapely.geometry import LineString, MultiLineString, Point
 from shapely.ops import linemerge
 from shapely.strtree import STRtree
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from rail_one import one_track
 
 geom_path, st_path, apt_path, out_path = sys.argv[1:5]
 KX, KY = 111320 * math.cos(math.radians(36.5)), 110540   # 경위도를 미터로 어림하는 배율
@@ -61,6 +63,7 @@ lines = []
 for c, parts in by_color.items():
     merged = linemerge(MultiLineString(parts)).simplify(0.00006)
     segs = list(merged.geoms) if merged.geom_type == 'MultiLineString' else [merged]
+    segs = one_track(segs)   # 여러 가닥 선로를 한 줄로(rail_one.py, 2026-12-05)
     lines.append({'c': c, 'n': line_name.get(c, ''), 'g': [enc(s.coords) for s in segs if len(s.coords) >= 2]})
 print('노선 색', len(lines), '선로 조각', sum(len(l['g']) for l in lines))
 

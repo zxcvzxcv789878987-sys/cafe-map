@@ -212,6 +212,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .row:hover { background: var(--surface-2); }
 .pin { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 13px; font-weight: 750; background: var(--c); color: var(--t, #fff); }
 .pin svg.i { width: 16px; height: 16px; }
+.pin.stpin { border-radius: 8px; letter-spacing: -.02em; }   /* 역 줄: 노선 색 둥근 네모(지도 역 아이콘과 같은 모양) */
 .pin.logo { background: #fff; box-shadow: 0 0 0 2px var(--c); }
 .pin.logo img { width: 68%; height: 68%; object-fit: contain; border-radius: 3px; }
 .pin.logo.full img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
@@ -7681,7 +7682,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   function subFC() {
     var at = stSnapAll();
-    return { type: 'FeatureCollection', features: SUBWAY.map(function (a, k) { var f = subFavHas(a) ? 1 : 0; return { type: 'Feature', properties: { name: a[2], c: a[3].length === 1 ? a[3][0][1] : '#2f3a4a', n: a[3].length, i: k, f: f, b: stImgId(a, f) }, geometry: { type: 'Point', coordinates: [at[k][0], at[k][1]] } }; }) };
+    return { type: 'FeatureCollection', features: SUBWAY.map(function (a, k) { var f = subFavHas(a) ? 1 : 0; return { type: 'Feature', properties: { name: stName(a), c: a[3].length === 1 ? a[3][0][1] : '#2f3a4a', n: a[3].length, i: k, f: f, b: stImgId(a, f) }, geometry: { type: 'Point', coordinates: [at[k][0], at[k][1]] } }; }) };
   }
   // 종류별 아이콘. 동그란 바탕에 흰 그림을 직접 그린다. [바탕색, 그림]
   var ICONS = {
@@ -8796,7 +8797,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!stWs) stWs = SUBWAY.map(function (a) { return stParts(stImgId(a, 0).slice(3)).W; });
     for (var k = 0; k < at.length; k++) {
       if (!bd.contains([at[k][0], at[k][1]])) continue;
-      var p = map.project([at[k][0], at[k][1]]), w = Math.max(stWs[k] * s, SUBWAY[k][2].length * 13) + 4, h = (ST_H + ST_P * 2) * s;
+      var p = map.project([at[k][0], at[k][1]]), w = Math.max(stWs[k] * s, stName(SUBWAY[k]).length * 13) + 4, h = (ST_H + ST_P * 2) * s;
       out.push([p.x - w / 2, p.y - h / 2 - 2, w, h + 20]);
     }
     return out;
@@ -9848,9 +9849,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (P.kind === 'list' && S.seen === 'want') renderPanel();
   }
   // 찜 목록과 검색에 쓰는 역 한 줄: 지하철 그림, 역 이름, 노선들. 누르면 역으로 날아간 뒤 역 창.
+  // 역 이름은 화면에 "강남역"처럼 역을 붙여 쓴다(2026-12-05 사용자: 강남역을 검색했는데 역 줄이 "강남"이라 버스 정류장 "강남역"이 맨 위인 줄 알았다).
+  function stName(st) { return /역$/.test(st[2]) ? st[2] : st[2] + '역'; }
+  // 검색의 역 줄 그림: 지도 역 아이콘처럼 첫 노선 색 둥근 네모에 노선 번호(버스 그림과 헷갈리지 않게).
+  function subPin(st) {
+    var L = st[3][0], lab = stLab(L[0]), pin = el('span', 'pin stpin', lab);
+    pin.style.setProperty('--c', L[1]); pin.style.setProperty('--t', '#fff');
+    if (lab.length > 1) pin.style.fontSize = (lab.length > 3 ? 8 : 9.5) + 'px';
+    return pin;
+  }
   function subRow(st, onGo) {
-    var row = btn('row'), body = el('span', 'body'), pin = el('span', 'pin'); pin.style.setProperty('--c', 'var(--surface-2)'); pin.style.setProperty('--t', 'var(--ink-2)'); pin.appendChild(icon('subway'));
-    row.appendChild(pin); body.appendChild(el('span', 'name', st[2])); body.appendChild(el('span', 'meta', st[3].map(function (L) { return L[0]; }).join(', '))); row.appendChild(body);
+    var row = btn('row'), body = el('span', 'body'), pin = subPin(st);
+    row.appendChild(pin); body.appendChild(el('span', 'name', stName(st))); body.appendChild(el('span', 'meta', st[3].map(function (L) { return L[0]; }).join(', '))); row.appendChild(body);
     row.addEventListener('click', function () { if (onGo) onGo(); busFlyThen([st[0] / 1e5, st[1] / 1e5], function () { subSheet(st); }); });
     return row;
   }
@@ -9901,7 +9911,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var close = function () { o.classList.remove('on'); document.body.classList.remove('osh-on'); sh.style.transform = ''; setTimeout(function () { o.remove(); }, 230); };
     o.addEventListener('click', function (e) { if (e.target === o) close(); });
     sh.appendChild(el('span', 'oshgrab'));
-    var hd = el('div', 'nshhd'); hd.appendChild(icon('subway')); hd.appendChild(el('h2', null, st[2])); sh.appendChild(hd);
+    var hd = el('div', 'nshhd'); hd.appendChild(icon('subway')); hd.appendChild(el('h2', null, stName(st))); sh.appendChild(hd);
     // 역 찜: 이름 줄 끝의 하트(정류장, 주차장 창과 같은 자리). 찜 칩 목록에 모이고 지도 역 점에 하트가 붙는다.
     var fav = btn('oact ohw nfav', null, function () { subFavSet(st, !subFavHas(st)); fav.setAttribute('aria-pressed', String(subFavHas(st))); toast(subFavHas(st) ? '역을 찜했어요' : '역 찜을 풀었어요'); });
     fav.appendChild(icon('heart')); fav.setAttribute('aria-label', '역 찜'); fav.setAttribute('aria-pressed', String(subFavHas(st))); hd.appendChild(fav);
