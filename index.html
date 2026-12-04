@@ -1610,6 +1610,17 @@ button.xlink .xbadge.qna { --pri: #1c7ed6; --pri2: #74c0fc; }
 .rpopt { min-height: 44px; padding: 8px 14px; border-radius: 12px; background: var(--surface-2); color: var(--ink-2); font-size: 14px; font-weight: 600; text-align: left; border: 1.5px solid transparent; }
 .rpopt.on { border-color: var(--pri); color: var(--ink); background: var(--surface); }
 .xbox textarea.rpta { min-height: 74px; }
+/* 문의에 붙인 사진(B37): 작은 네모 칸, 오른쪽 위 x로 빼고, 끝 칸을 누르면 사진을 더 고른다 */
+.fbpics { display: flex; gap: 8px; margin-top: 8px; }
+.fbpic { position: relative; width: 64px; height: 64px; flex: none; border-radius: 12px; overflow: hidden; background: var(--surface-2); }
+.fbpic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fbpic .fbpx { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; padding: 0; border-radius: 50%; background: rgba(15, 20, 30, .6); color: #fff; display: grid; place-items: center; }
+.fbpic .fbpx svg.i { width: 13px; height: 13px; stroke-width: 2.4; }
+.fbpadd { width: 64px; height: 64px; flex: none; border-radius: 12px; border: 1.5px dashed var(--line-2); background: none; color: var(--ink-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 650; }
+.fbpadd svg.i { width: 20px; height: 20px; }
+.fbpadd.busy { opacity: .5; }
+.fbimgs { display: grid; gap: 8px; margin: 8px 0; }
+.fbimgs img { width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px; background: var(--surface-2); display: block; }
 /* 사용법의 접는 묶음(2026-11-28): 묶음 이름 줄을 누르면 아래로 펼쳐진다 */
 .gsecs { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .gsec { border-bottom: 1px solid var(--line); }
@@ -2928,6 +2939,7 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
   <symbol id="i-cup" viewBox="0 0 24 24"><path d="M5 8h11v5a5.500 5.500 0 0 1-11 0z"/><path d="M16 9.500h1.500a2.250 2.250 0 0 1 0 4.500H16M6 20h9"/></symbol>
   <symbol id="i-tack" viewBox="0 0 24 24"><path d="M9 3.500h6l-.800 5.300 3.300 3.400V14h-4.700v6l-.800 1.500-.800-1.500v-6H6.500v-1.800l3.300-3.400z"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="2.500"/><circle cx="9" cy="10" r="1.600"/><path d="m4 17.500 5-4.500 4 3.500 3-2.500 4.500 3.500"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.500-4.600-7.500-10.200A4.300 4.300 0 0 1 12 7.300a4.300 4.300 0 0 1 7.500 2.500C19.500 15.400 12 20 12 20z"/></symbol>
@@ -7063,7 +7075,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     gone: ['로그인하고 보내기', '한 사람이 한 번만 보낼 수 있게 확인해요.'],
     cafeadd: ['로그인하고 제보하기', '제보가 지도에 반영되면 원두를 드려요. 누구에게 드릴지 알려면 로그인이 필요해요.'],
     menu: ['로그인', '기록, 찜, 정보 수정 제안을 하려면 로그인이 필요해요.'],
-    ask: ['로그인하고 부탁하기', '원두는 내 계정에 쌓여서, 걸려면 로그인이 필요해요.']
+    ask: ['로그인하고 부탁하기', '원두는 내 계정에 쌓여서, 걸려면 로그인이 필요해요.'],
+    fbpic: ['로그인하고 사진 붙이기', '사진은 로그인한 계정으로 보낸 문의에만 붙일 수 있어요.']
   };
   function needLogin(fn, what) { if (!loginOn || signedIn()) fn(); else openLogin(fn, what); }
   function openLogin(fn, what) {
@@ -7168,7 +7181,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         .then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); })
         .then(function (fb) {
           return Promise.all(Object.keys(fb || {}).map(function (id) {
-            return del('fbreply/' + id).then(function (r) { if (!r.ok) throw new Error('db'); return del('feedback/' + id); });
+            // 붙인 사진(B37)이 있으면 그것부터 지운다
+            return (fb[id] && fb[id].p ? del('fbimg/' + id) : Promise.resolve({ ok: true })).then(function (r) { if (!r.ok) throw new Error('db'); return del('fbreply/' + id); })
+              .then(function (r) { if (!r.ok) throw new Error('db'); return del('feedback/' + id); });
           }));
         }).then(function (rs) { return { ok: (rs || []).every(function (r) { return r.ok; }) }; }));
       return Promise.all(jobs).then(function (rs) {
@@ -12027,6 +12042,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (all) {
       all = all || {};
       for (var id in all) if (!ids[id]) { var v = all[id]; ids[id] = 1; list.push({ id: id, k: v.k, m: v.m, t: v.t || 0, acc: who.u }); }
+      list.forEach(function (x) { if (all[x.id] && all[x.id].p) x.p = all[x.id].p; });   // 붙인 사진 수(B37)
       // 이 계정으로 보냈는데 서버에 없는 것(운영자가 지운 것)은 목록과 이 기기 기록에서 뺀다. 로그인 없이 보낸 것은 확인할 수 없어 둔다.
       var gone = list.filter(function (x) { return (x.acc === undefined || x.acc === who.u) && !all[x.id]; }).map(function (x) { return x.id; });
       if (gone.length) { list = list.filter(function (x) { return gone.indexOf(x.id) < 0; }); save('cafemap.myfb', fbMine().filter(function (x) { return gone.indexOf(x.id) < 0; })); }
@@ -12076,6 +12092,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         hd.querySelector('h2').textContent = FB_KIND_NAME[x.k] || '문의';
         ll.textContent = ''; ll.className = 'fbd';
         ll.appendChild(el('div', 'fbq', x.m || ''));
+        // 붙인 사진(B37)은 보낸 계정으로 로그인해 있을 때 받아 온다
+        if (x.p && signedIn() && x.acc === who.u) { var ph = el('div'); ll.appendChild(ph); token().then(function (t) { ph.replaceWith(fbPicsShow(x.id, x.p, encodeURIComponent(t))); }, function () {}); }
         ll.appendChild(el('div', 'fbt', fbWhen(x.t) + ' 보냄'));
         if (x.r && x.r.m) {
           var a = el('div', 'fba'); a.appendChild(el('b', null, x.r.ok === 1 ? '반영했어요' : '운영자 답변')); a.appendChild(el('div', null, x.r.m));
@@ -12155,7 +12173,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       return Promise.all([rs[0].json(), rs[1].ok ? rs[1].json() : null]);
     }).then(function (d) {
       var all = d[0] || {}, reps = d[1] || {}, list = [];
-      for (var id in all) if (isCafeFb(all[id]) === (kind === 'cafe')) list.push({ id: id, k: all[id].k, m: all[id].m, t: all[id].t || 0, d: all[id].d, u: all[id].u, to: all[id].to, r: reps[id] });
+      for (var id in all) if (isCafeFb(all[id]) === (kind === 'cafe')) list.push({ id: id, k: all[id].k, m: all[id].m, t: all[id].t || 0, d: all[id].d, u: all[id].u, to: all[id].to, p: all[id].p, r: reps[id] });
       list.sort(function (a, b) { return b.t - a.t; });
       ll.textContent = '';
       if (!list.length) { ll.appendChild(el('p', 'xnone', kind === 'cafe' ? '받은 제보가 없어요' : '받은 문의가 없어요')); return; }
@@ -12171,6 +12189,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       hd.querySelector('h2').textContent = FB_KIND_NAME[x.k] || '문의';
       ll.textContent = ''; ll.className = 'fbd';
       ll.appendChild(el('div', 'fbq', x.m || ''));
+      if (x.p) ll.appendChild(fbPicsShow(x.id, x.p, tk));
       ll.appendChild(el('div', 'fbt', fbWhen(x.t) + (x.u ? ', 로그인한 사용자' : ', 로그인 안 한 사용자')));
       if (x.d) ll.appendChild(el('div', 'fbt', x.d));
       if (x.k === 'report' && x.to) ll.appendChild(reportActs(x.to, tk));
@@ -12412,6 +12431,50 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 폐업 신고를 보낸 뒤: 문의 보냄과 같은 종이비행기 창에 글만 바꿔서(사용자 2026-11-26)
   function goneSent(w) { doneBox('plane', '정보 수정 제안을 보냈어요', '운영자가 확인하고 지도에서 지우면 ' + fmt(GONE_XP) + ' 원두를 드려요. 결과는 메뉴의 문의와 제보에서 볼 수 있어요.'); }
   function fbSent() { doneBox('plane', '문의를 보냈어요', (signedIn() ? '운영자가 확인하고 반영하면 ' + fmt(FB_XP) + ' 원두를 드려요. ' : '') + '답변이 오면 메뉴 단추에 빨간 점이 떠요. 메뉴의 문의와 제보에서 볼 수 있어요.'); }
+  // 문의 사진(B37, 사용자 2026-12-04). Firebase 사진 저장소는 결제 수단이 있어야 해서, 폰에서 긴 쪽 1280px JPEG로 줄여
+  //  데이터베이스의 따로 칸 v2/fbimg/<문의 번호> = { u: 계정, t: 때, 0, 1, 2: 사진 } 에 한 번에 넣는다.
+  //  운영자는 그 문의를 열 때만 받고, 보낸 사람은 계정을 지울 때 같이 지운다(firebase-rules.json).
+  var FB_PIC_MAX = 3, FB_PIC_LEN = 440000;   // 한 장의 글자 수(약 330KB). 서버는 450,000자까지 받는다
+  function fbShrink(file) {
+    return new Promise(function (res, rej) {
+      if (!/^image\//.test(file.type || 'image/')) { rej(new Error('type')); return; }
+      var url = URL.createObjectURL(file), im = new Image();
+      im.onload = function () {
+        URL.revokeObjectURL(url);
+        var W = im.naturalWidth, H = im.naturalHeight;
+        var draw = function (max, q) {
+          var k = Math.min(1, max / Math.max(W, H)), c = document.createElement('canvas'), x;
+          c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k));
+          x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+          return c.toDataURL('image/jpeg', q);
+        };
+        var d = draw(1280, .8);
+        if (d.length > FB_PIC_LEN) d = draw(1280, .6);
+        if (d.length > FB_PIC_LEN) d = draw(960, .6);
+        if (d.length > FB_PIC_LEN || d.indexOf('data:image/jpeg;base64,') !== 0) rej(new Error('big')); else res(d);
+      };
+      im.onerror = function () { URL.revokeObjectURL(url); rej(new Error('img')); };
+      im.src = url;
+    });
+  }
+  function fbPicsUp(id, list) {
+    var body = { u: who.u, t: { '.sv': 'timestamp' } };
+    list.forEach(function (d, n) { body[n] = d; });
+    return token().then(function (t) {
+      return fetch(SHARE.db + '/v2/fbimg/' + id + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    }).then(function (r) { return r.ok; }, function () { return false; });
+  }
+  // 받은 문의를 열 때 붙은 사진을 받아 그린다.
+  function fbPicsShow(id, n, tk) {
+    var w = el('div', 'fbimgs');
+    w.appendChild(el('div', 'fbt', '사진 ' + n + '장 받는 중'));
+    fetch(SHARE.db + '/v2/fbimg/' + id + '.json?auth=' + tk).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (v) {
+      w.textContent = '';
+      for (var q = 0; q < FB_PIC_MAX; q++) if (v && v[q]) { var im = document.createElement('img'); im.src = v[q]; im.alt = '붙인 사진 ' + (q + 1); w.appendChild(im); }
+      if (!w.children.length) w.appendChild(el('div', 'fbt', '사진이 없어요'));
+    }).catch(function () { w.textContent = ''; w.appendChild(el('div', 'fbt', '사진을 받지 못했어요')); });
+    return w;
+  }
   function openFeedback() {
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox'), hd = el('div', 'xhead'), bd = el('span', 'xbadge'), ta = document.createElement('textarea');
@@ -12435,12 +12498,43 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     });
     box.appendChild(kinds); box.appendChild(desc); box.appendChild(xpl);
     ta.maxLength = 1500; box.appendChild(ta);
+    // 사진 붙이기(B37, 사용자 2026-12-04): 3장까지, 폰에서 줄여 문의와 따로 둔다(fbPicsUp). 로그인해야 붙인다(서버가 계정으로 주인을 확인해서).
+    var pics = [], picRow = el('div', 'fbpics'), picIn = document.createElement('input'), picBusy = false;
+    picIn.type = 'file'; picIn.accept = 'image/*'; picIn.multiple = true; picIn.hidden = true;
+    var drawPics = function () {
+      picRow.textContent = '';
+      pics.forEach(function (d, n) {
+        var c = el('div', 'fbpic'), im = document.createElement('img'), x = btn('fbpx', null, function () { pics.splice(n, 1); drawPics(); });
+        im.src = d; im.alt = ''; x.setAttribute('aria-label', '사진 빼기'); x.appendChild(icon('x'));
+        c.appendChild(im); c.appendChild(x); picRow.appendChild(c);
+      });
+      if (pics.length < FB_PIC_MAX && loginOn) {
+        var add = btn('fbpadd' + (picBusy ? ' busy' : ''), null, function () {
+          if (picBusy) return;
+          if (!signedIn()) { needLogin(function () { pick(cur); toast('이제 사진을 붙일 수 있어요'); }, 'fbpic'); return; }
+          picIn.value = ''; picIn.click();
+        });
+        add.setAttribute('aria-label', '사진 붙이기'); add.appendChild(icon('photo')); add.appendChild(el('span', null, '사진'));
+        picRow.appendChild(add);
+      }
+    };
+    picIn.addEventListener('change', function () {
+      var files = [].slice.call(picIn.files || [], 0, FB_PIC_MAX - pics.length);
+      if (!files.length) return;
+      if ((picIn.files || []).length > files.length) toast('사진은 ' + FB_PIC_MAX + '장까지 붙일 수 있어요');
+      picBusy = true; drawPics();
+      files.reduce(function (pr, f) { return pr.then(function () { return fbShrink(f).then(function (d) { pics.push(d); }, function () { toast('붙일 수 없는 사진이 있어요'); }); }); }, Promise.resolve())
+        .then(function () { picBusy = false; drawPics(); });
+    });
+    box.appendChild(picRow); box.appendChild(picIn); drawPics();
     var two = el('div', 'two'), send = btn('btn pri', '보내기', function () {
       var text = ta.value.trim();
       if (sending) return;
       if (!text) { ta.focus(); toast('내용을 적어 주세요'); return; }
       if (!SHARE.db) { toast('지금은 문의를 받을 수 없어요'); return; }
-      var rec = { k: cur[0], m: text, t: { '.sv': 'timestamp' } };
+      if (picBusy) { toast('사진을 붙이는 중이에요'); return; }
+      var rec = { k: cur[0], m: text, t: { '.sv': 'timestamp' } }, up = signedIn() ? pics.slice() : [];
+      if (up.length) rec.p = up.length;
       if (cur[0] === 'bug') rec.d = (navigator.userAgent + ' | ' + innerWidth + 'x' + innerHeight + ' | ' + document.lastModified).slice(0, 600);
       sending = true; send.textContent = '보내는 중';
       var go = function (t) {
@@ -12449,7 +12543,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       };
       (signedIn() ? token().then(go, function () { return go(''); }) : go(''))
         .then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); })
-        .then(function (d) { fbRemember({ id: d.name, k: rec.k, m: rec.m, t: Date.now(), acc: signedIn() ? who.u : '' }); o.remove(); fbSent(); if (P.kind === 'menu') renderPanel(); })
+        .then(function (d) {
+          fbRemember({ id: d.name, k: rec.k, m: rec.m, t: Date.now(), acc: signedIn() ? who.u : '', p: rec.p });
+          // 글은 이미 보냈으니 사진을 못 보내도 문의는 남는다. 그때는 따로 알린다.
+          return (up.length ? fbPicsUp(d.name, up) : Promise.resolve(true)).then(function (okp) {
+            o.remove(); fbSent(); if (P.kind === 'menu') renderPanel();
+            if (!okp) toast('글은 보냈지만 사진은 보내지 못했어요');
+          });
+        })
         .catch(function () { sending = false; send.textContent = '보내기'; toast('보내지 못했어요. 잠시 뒤에 다시 해 주세요'); });
     });
     two.appendChild(btn('btn', '뒤로', function () { o.remove(); openAsk(); }));
@@ -12758,6 +12859,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         return o;
       }
       if (path === '/v2/fbreply.json') return testFb().replies;
+      var mi = path.match(/^\/v2\/fbimg\/([^/]+)\.json$/); if (mi) return (testFb().imgs || {})[mi[1]] || null;
       // 찜 수(B31): 이름표로 정한 0~40명. 1만 넘는 모양도 보게 한 곳은 12,345명.
       if (/^\/v2\/wantn\/[0-9a-z]+\.json$/.test(path)) {
         var wk = path.slice(10, -5), wn = parseInt(wk.slice(0, 2), 36) % 41, wo = {};
@@ -12822,6 +12924,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (/^\/v2\/want\//.test(path)) return {};
       return undefined;
     }
+    var mi2 = path.match(/^\/v2\/fbimg\/([^/]+)\.json$/);
+    if (mi2 && m === 'PUT') { var tfb = testFb(), ib = {}; try { ib = JSON.parse(testBody || '{}'); } catch (e) { /* 그냥 둔다 */ } (tfb.imgs = tfb.imgs || {})[mi2[1]] = ib; return {}; }
     if (m === 'POST' && path === '/v2/feedback.json') {
       // 보낸 문의와 제보를 가짜 서버에 남겨서, 받은 문의(운영자)에서 바로 보고 답할 수 있게 한다.
       var nid = '-TEST' + Date.now(), body = {};
