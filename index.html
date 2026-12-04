@@ -2892,6 +2892,9 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
 .mypi .c { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--pri); color: var(--on-pri); }
 .mypi .c svg.i { width: 21px; height: 21px; }
 .mypi.empty .c { background: var(--surface-2); color: var(--ink-2); }
+/* 내 장소 추가 창: 종류(집, 회사, 학교, 직접 입력)를 동그라미로 고른다 */
+.xbox.mypadd .myp { justify-content: center; padding: 6px 0 14px; overflow: visible; }
+.xbox.mypadd > .btn { width: 100%; }
 .mypi .n { max-width: 62px; font-size: 12.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mypi.empty .n { color: var(--ink-2); }
 .mypi .del { position: absolute; top: 1px; right: 7px; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--surface); }
@@ -11297,7 +11300,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 같은 건물의 카페에서 왔으면 그 카페 카드로 돌아간다. 그 카드의 뒤로(목록 등)도 처음처럼 둔다.
     if (P.prev === 'same' && P.sameBack && P.sameBack.length) { var sb = P.sameBack.pop(); selectCafe(sb.i, true, sb.prev); P.prevView = sb.view; return; }
     var k = P.prev, v = P.prevView; sel = -1; P.prev = null; P.prevView = null;
-    if (v && k === 'search') searchGuide = !!v.guide;   // 검색 안내 판의 최근 본 카페에서 열었으면 안내 판으로, 이 화면 N곳 목록에서 열었으면 목록으로
+    if (v && k === 'search') searchGuide = !!v.guide;   // 검색 안내 판에서 열었으면 안내 판으로, 이 화면 N곳 목록에서 열었으면 목록으로
     // 카드를 열 때 지도가 그 카페로 옮겨 갔으면 목록을 그리기 전에 보던 자리로 되돌린다(이 화면 N곳이 처음부터 같은 목록으로 나오게, 옮겨 간 거리는 짧다)
     if (v) map.jumpTo({ center: v.c, zoom: v.z });
     openPanel(k);
@@ -14231,19 +14234,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function recentQ() { var r = load(RECENT_KEY); return Array.isArray(r) ? r.filter(function (x) { return typeof x === 'string' && x; }).slice(0, 8) : []; }
   function recentAdd(t) { t = String(t || '').trim(); if (t.length < 1 || S.noRecent) return; var r = recentQ().filter(function (x) { return x !== t; }); r.unshift(t); save(RECENT_KEY, r.slice(0, 8)); }
   // 검색 기록 남기기 켜고 끄기(사용자 2026-11-29: 메뉴의 환경설정에서). 끄면 남아 있던 기록도 지운다.
-  function setNoRecent(off) { S.noRecent = !!off; if (off) { save(RECENT_KEY, []); save(SEEN_KEY, []); } persist(); }
-  // 최근 본 카페(B11, 2026-12-03 사용자): 카드를 연 카페를 이 기기에만 12곳까지 남긴다. 카페 이름표(cid)로 적어서 자료가 새로 바뀌어도 이어진다.
-  //  검색 기록 남기기를 끈 사람은 남기지 않는다. 처음 안내가 보여 주려고 연 카드는 치지 않는다. 지도에서 빠진 카페(문 닫음, 다방)는 보여 주지 않는다.
-  var SEEN_KEY = 'cafemap.recentC';
-  function seenList() { var r = load(SEEN_KEY), ix = cidIndex(); return Array.isArray(r) ? r.map(function (c) { return ix[c]; }).filter(function (i) { return i !== undefined && !removed[i] && !dabang[i]; }) : []; }
-  function seenAdd(i) { if (S.noRecent || $('coach')) return; var c = cidOf(i), r = load(SEEN_KEY); r = (Array.isArray(r) ? r : []).filter(function (x) { return x !== c; }); r.unshift(c); save(SEEN_KEY, r.slice(0, 12)); }
+  function setNoRecent(off) { S.noRecent = !!off; if (off) save(RECENT_KEY, []); persist(); }
+  // 최근 본 카페(B11)는 뺐다(사용자 2026-12-05: 검색 기록만 남긴다). 전에 이 기기에 남긴 목록도 지운다.
+  try { localStorage.removeItem('cafemap.recentC'); } catch (e) { /* 그대로 둔다 */ }
   function searchFor(t) { var q = $('q'); q.value = t; $('qClear').hidden = !t; q.dispatchEvent(new Event('input', { bubbles: true })); try { q.focus(); } catch (e) { /* 그대로 둔다 */ } }
   // ----- 내 장소(B32, 2026-12-05 사용자): 집, 회사, 그 밖에 내가 이름 붙인 곳(세 곳까지)을 저장해 두고 바로 쓴다(카카오맵 방식). -----
-  //  (집, 회사, 학교는 고정 칸)
+  //  (처음에는 추가만 있고, 추가를 누르면 집, 회사, 학교, 직접 입력 중에서 고른다)
   //  사용자가 정한 것: 누르면 그 자리로 날아가 근처 카페를 본다(장소 검색과 같은 placePick). 이 기기에만 남긴다(집 주소를 서버에 올리지 않는다).
   //  지도에는 늘 작은 아이콘으로 그린다(카페 점 아래에 깐다). 등록은 검색창으로 주소나 건물 이름을 찾아 고른다(카카오 주소 검색과 장소 검색).
   var MYP_KEY = 'cafemap.myPlaces', MYP_ETC = 3, mypSet = null, mypEdit = false, mypQ = { q: '', list: [] }, mypT = 0, mypMk = [];
-  //  학교는 집, 회사처럼 고정 칸(사용자 2026-12-05: 학교가 학교 마크가 아니다). 추가한 곳도 이름이 학교 같으면 학교 아이콘.
+  //  학교는 학사모 아이콘(사용자 2026-12-05: 학교가 학교 마크가 아니다). 직접 입력한 곳도 이름이 학교 같으면 학교 아이콘.
   var MYP_KIND = { home: ['집', 'home'], work: ['회사', 'bld'], school: ['학교', 'school'], etc: ['', 'flag'] };
   function mypIcon(x) { return x.k === 'etc' && /학교|대학|캠퍼스|학원|초등|중학|고등/.test(x.n || '') ? 'school' : MYP_KIND[x.k][1]; }
   function myPlaces() { var r = load(MYP_KEY); return Array.isArray(r) ? r.filter(function (x) { return x && MYP_KIND[x.k] && isFinite(x.lat) && isFinite(x.lng); }) : []; }
@@ -14256,21 +14256,42 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     hd.appendChild(el('b', null, '내 장소'));
     if (all.length) hd.appendChild(btn('ssmore', mypEdit ? '완료' : '편집', function () { mypEdit = !mypEdit; renderPanel(); }));
     sc.appendChild(hd);
-    ['home', 'work', 'school'].forEach(function (k) { var x = all.filter(function (y) { return y.k === k; })[0]; if (x) items.push(x); else if (!mypEdit) items.push({ k: k, empty: 1 }); });
-    all.forEach(function (x) { if (x.k === 'etc') items.push(x); });
-    if (!mypEdit && all.filter(function (x) { return x.k === 'etc'; }).length < MYP_ETC) items.push({ k: 'etc', empty: 1, add: 1 });
+    // 저장한 곳만 보여 주고 맨 끝에 추가(사용자 2026-12-05: 없는 회사, 학교 칸이 늘 떠 있으면 불편하다). 차례는 집, 회사, 학교, 직접 입력한 곳.
+    ['home', 'work', 'school', 'etc'].forEach(function (k) { all.forEach(function (x) { if (x.k === k) items.push(x); }); });
+    if (!mypEdit && mypKinds().length) items.push({ k: 'etc', empty: 1, add: 1 });
     items.forEach(function (x) {
       var b = btn('mypi' + (x.empty ? ' empty' : ''), null, function () {
-        if (x.empty) { mypStart(x.k); return; }
+        if (x.add) { mypAdd(); return; }
         if (mypEdit) { mypPut(myPlaces().filter(function (y) { return !(y.k === x.k && y.t === x.t); })); var nn = mypName(x), lc = nn.charCodeAt(nn.length - 1) - 0xAC00; toast(nn + (lc >= 0 && lc < 11172 && lc % 28 ? '을' : '를') + ' 지웠어요'); renderPanel(); return; }
         mypGo(x);
       }), c = el('span', 'c'), nm = x.add ? '추가' : mypName(x);
       c.appendChild(icon(x.add ? 'plus' : mypIcon(x))); b.appendChild(c); b.appendChild(el('span', 'n', nm));
       if (mypEdit) { var d = el('span', 'del'); d.appendChild(icon('x')); b.appendChild(d); b.setAttribute('aria-label', nm + ' 지우기'); }
-      else if (x.empty) b.setAttribute('aria-label', x.add ? '내 장소 추가' : nm + ' 등록');
+      else if (x.add) b.setAttribute('aria-label', '내 장소 추가');
       row.appendChild(b);
     });
     sc.appendChild(row);
+  }
+  // 아직 더할 수 있는 종류: 집, 회사, 학교는 하나씩(저장했으면 빠진다), 직접 입력은 세 곳까지
+  function mypKinds() {
+    var all = myPlaces(), has = function (k) { return all.some(function (x) { return x.k === k; }); };
+    return ['home', 'work', 'school'].filter(function (k) { return !has(k); }).concat(all.filter(function (x) { return x.k === 'etc'; }).length < MYP_ETC ? ['etc'] : []);
+  }
+  // 추가를 누르면 종류부터 고른다(사용자 2026-12-05). 고르면 그 종류의 주소 찾기로.
+  function mypAdd() {
+    var old = $('xinfo'); if (old) old.remove();
+    var o = el('div'), box = el('div', 'xbox mypadd'), row = el('div', 'myp');
+    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '내 장소 추가');
+    o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+    box.appendChild(el('h2', null, '어떤 곳을 추가할까요?'));
+    mypKinds().forEach(function (k) {
+      var b = btn('mypi', null, function () { o.remove(); mypStart(k); }), c = el('span', 'c'), nm = k === 'etc' ? '직접 입력' : MYP_KIND[k][0];
+      c.appendChild(icon(k === 'etc' ? 'pencil' : MYP_KIND[k][1])); b.appendChild(c); b.appendChild(el('span', 'n', nm));
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+    box.appendChild(btn('btn', '취소', function () { o.remove(); }));
+    o.appendChild(box); document.body.appendChild(o);
   }
   // 등록 시작: 검색창이 주소 찾기로 바뀐다(판 제목 "집 등록"). 뒤로나 닫기로 그만둔다.
   function mypStart(k) {
@@ -14386,14 +14407,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     mypRow(sc);
     // 검색 기록을 쓰는 사람은 최근 검색만, 안 쓰는 사람(또는 아직 기록이 없을 때)은 찾는 법 안내만 보여 준다(사용자 2026-11-29: 공간이 부족하다).
     //  검색 기록 남기기 켜고 끄기는 메뉴의 환경설정에만 둔다.
-    var rec = S.noRecent ? [] : recentQ(), seen = S.noRecent ? [] : seenList().slice(0, 3);
-    // 최근 본 카페 세 곳을 최근 검색 위에. 누르면 그 카드가 열리고, 카드의 뒤로를 누르면 이 판으로 돌아온다.
-    if (seen.length) {
-      var hs = el('div', 'ssec'); hs.appendChild(el('b', null, '최근 본 카페'));
-      hs.appendChild(btn('ssmore', '모두 지우기', function () { save(SEEN_KEY, []); renderPanel(); }));
-      sc.appendChild(hs);
-      seen.forEach(function (i) { sc.appendChild(cafeRow(i, false, 'search')); });
-    }
+    var rec = S.noRecent ? [] : recentQ();
     if (rec.length) {
       var hd = el('div', 'ssec'); hd.appendChild(el('b', null, '최근 검색'));
       hd.appendChild(btn('ssmore', '모두 지우기', function () { save(RECENT_KEY, []); renderPanel(); }));
@@ -14406,7 +14420,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       });
       return;
     }
-    if (seen.length) return;
     var hd2 = el('div', 'ssec'); hd2.appendChild(el('b', null, '이렇게 찾을 수 있어요')); sc.appendChild(hd2);
     [['cup', '카페', '스타벅스 강남'], ['pin', '동네', '연남동'], ['subway', '역과 정류장', '홍대입구역'], ['bus', '버스 노선', '7016'], ['park', '주차장', '공영주차장']].forEach(function (x) {
       var row = btn('row'), pin = el('span', 'pin'), body = el('span', 'body');
@@ -15560,7 +15573,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 주소의 시군구는 카페 자료(주소 기준, 행정동 쪽)를 쓴다. 카페 이름표(cidOf)도 이것으로 만들어서, 동 기준이 바뀌어도 기록과 찜이 그대로 붙는다.
   function fullAddr(i) { var d = (D.dongOfA || D.dongOf)[i], g = (D.dongA || D.dong)[d][1]; var sido = D.sido[sggSido[g]], sg = D.sgg[g][0]; return (sg === sido ? sido : sido + ' ' + sg) + ' ' + D.road[i]; }
   function selectCafe(i, pan, from) {
-    seenAdd(i);
     // 목록에서 열면 그 목록의 높이(반, 전체)와 스크롤 자리를 기억해 두고, 카드의 뒤로 화살표로 돌아갈 때 그대로 연다(사용자 2026-12-03)
     if (from && P.kind === from) { var sc0 = panel.querySelector('.scroll'); P.prevView = { snap: snap, top: sc0 ? sc0.scrollTop : 0, half: hereHalf, c: map.getCenter(), z: map.getZoom(), guide: from === 'search' && searchGuide && !$('q').value.trim() }; } else P.prevView = null;
     sel = i; P.cafe = i; P.prev = from; P.ktab = -1;
