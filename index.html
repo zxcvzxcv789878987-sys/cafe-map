@@ -10835,6 +10835,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var hereHalf = false;
   // 메뉴도 두 단계(사용자 2026-12-03): 지금처럼 화면의 62%로 열리고, 윗줄을 끌어 올리면 카페 카드를 끝까지 올린 높이까지 올라간다.
   function twoStage() { return mobile.matches && ((P.kind === 'detail' && panel.hasAttribute('data-embed')) || (P.kind === 'search' && hereHalf)); }
+  // 검색창 바로 아래로 내려온 검색 결과 판(반만 올라온 지금 화면 판은 빼고). 위에 붙어 있으니 아래로 끌어도 닫히지 않고,
+  //  위로 끌면 검색창 쪽으로 말려 올라가며 닫힌다(사용자 2026-12-04: 아래로 끌어 없어지면 안 되고, 위로 말려 없어지게).
+  function topDrop() { return mobile.matches && P.kind === 'search' && !hereHalf; }
+  function rollUp() {
+    panel.style.transition = 'transform .2s ease-out, opacity .2s ease-out'; panel.style.transform = 'translateY(-60%)'; panel.style.opacity = '0';
+    setTimeout(function () { panel.style.opacity = ''; closePanel(true); }, 190);
+  }
   var closeTimer = 0, lastSwap = '';
   function openPanel(kind, anchor) {
     var was = P.kind;
@@ -14220,7 +14227,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     $('qClear').hidden = !this.value;
     if (place && this.value !== place.name) placeClear();   // 글자를 고치면 고른 장소는 풀린다
     clearTimeout(qTimer);
-    // 반만 열린 지금 화면에서 글자를 치면 검색 결과는 전체로 펼친다(끌기도 내리면 닫히는 보통 카드로).
+    // 반만 열린 지금 화면에서 글자를 치면 검색 결과는 전체로 펼친다(끌기도 검색창 아래 판처럼 위로 말아 닫는다).
     if (v && hereHalf && P.kind === 'search') { hereHalf = false; panel.removeAttribute('data-snap'); panel.style.removeProperty('--snapoff'); panel.style.transition = 'transform .3s cubic-bezier(.2, .8, .2, 1)'; panel.style.transform = ''; }
     // 글자를 지우면 닫지 않고 지금 화면으로(사용자 2026-11-28, 가안)
     qTimer = setTimeout(function () { if (P.kind === 'search') renderPanel(); else openPanel('search'); }, v ? 140 : 60);
@@ -16820,6 +16827,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (!on) return;
       dy = e.clientY - y0;
       if (soft && !moved) { if (Math.abs(dy) < 8) return; moved = true; grab(e); }
+      if (topDrop()) { if (dy > 0) dy = 0; panel.style.transform = 'translateY(' + dy + 'px)'; return; }
       if (!two && dy < 0) dy = 0;
       panel.style.transform = 'translateY(' + Math.max(0, base + dy) + 'px)';
     });
@@ -16833,6 +16841,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (soft && !moved) return;      // 탭을 톡 누름: 탭이 바뀐다
       if (soft) { var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); }; h.addEventListener('click', stop, { capture: true, once: true }); setTimeout(function () { h.removeEventListener('click', stop, true); }, 400); }
       var v = dy / Math.max(1, e.timeStamp - t0), down = dy > 110 || (v > .6 && dy > 30), up = dy < -70 || (v < -.6 && dy < -30);
+      if (topDrop()) {
+        if (up) return rollUp();
+        panel.style.transition = 'transform .2s ease-out'; panel.style.transform = '';
+        setTimeout(function () { panel.style.transition = ''; }, 210);
+        return;
+      }
       if (!two) {
         if (down) return shut();
         panel.style.transition = 'transform .2s ease-out'; panel.style.transform = '';
@@ -16852,7 +16866,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var sc = null, y0 = 0, x0 = 0, t0 = 0, dy = 0, base = 0, two = false, st = 0;   // st: 0 아직 모름, 2 잡아 둠(아직 안 움직임), 1 카드를 끄는 중, -1 스크롤에 맡김
     panel.addEventListener('touchstart', function (e) {
       sc = null; st = 0;
-      if (!mobile.matches || e.touches.length !== 1 || !P.kind) return;
+      if (!mobile.matches || e.touches.length !== 1 || !P.kind || topDrop()) return;
       var t = e.target, box = t.closest && t.closest('.dours, .scroll');
       if (!box || !panel.contains(box) || t.closest('[data-sdrag], .orv, .ophbox .obscroll, input, textarea, select')) return;
       if (twoStage() && snap === 'half' && P.kind === 'detail') return;
