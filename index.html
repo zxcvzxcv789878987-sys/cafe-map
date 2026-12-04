@@ -8311,7 +8311,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (labels.length) {
         // 겹치는 점 숨기기가 이름 자리까지 잡아 둔 배율에서는 그 자리에 그대로 쓴다(보이는 점에는 늘 이름이 붙는다).
         if (thinLab) {
-          // 이름표 그림 조각을 만들지 않고 바로 쓴다(이름이 30개 안팎이라 매번 써도 가볍고, 줌을 바꾼 첫 번에 조각 수십 개를 만드느라 멈칫하지 않는다).
+          // 미리 그려 둔 이름표 조각(labelSprite)을 찍는다(D14, 2026-12-04: 확대 한 장면 6ms 가운데 5ms가 이름 글자를 매번 새로 쓰는 일이었다).
+          //  조각을 한 번에 너무 많이 만들면 멈칫하므로 이번 그리기 몫(spriteOver)을 넘긴 이름은 예전처럼 바로 쓴다.
           ctx.font = '600 12px ' + FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3.5; ctx.lineJoin = 'round'; ctx.strokeStyle = C.surface; ctx.fillStyle = C.ink;
           for (k = 0; k < labels.length; k++) {
             var tl = labels[k], ts = thinSpot[tl[0]]; if (ts < 0 || focusSet[tl[0]]) continue;
@@ -8319,10 +8320,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
             if (pinBox && tp[0] < pinBox[0] + pinBox[2] && tp[0] + ttw > pinBox[0] && tp[1] - 8 < pinBox[1] + pinBox[3] && tp[1] + 8 > pinBox[1]) continue;   // 장소 핀에 가리는 이름은 쓰지 않는다(A35)
             if (focusBoxes.length && focusHit(tp[0], tp[1], ttw)) continue;   // 목록에 보이는 카페 자리는 비워 둔다
             ctx.globalAlpha = tl[5] === undefined ? 1 : tl[5];   // 원이 자라는 동안 이름도 서서히 나온다
-            ctx.strokeText(ttx, tp[0], tp[1] + .5); ctx.fillText(ttx, tp[0], tp[1] + .5);
+            var tsp = labelSprite(tl[0], tl[4]);
+            if (tsp) ctx.drawImage(tsp.cv, tp[0] - 4, tp[1] - 10, tsp.tw + 8, 20);
+            else { ctx.strokeText(ttx, tp[0], tp[1] + .5); ctx.fillText(ttx, tp[0], tp[1] + .5); }
           }
           ctx.globalAlpha = 1;
           labels.length = 0;
+          if (spriteMore) requestDraw();   // 못 만든 이름표 조각은 다음 그리기에서
         }
       }
       if (labels.length) {
@@ -10691,13 +10695,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var NICK_GAP = 180 * 86400000;
   // 날짜가 줄 끝에서 끊기지 않게 칸 대신 붙는 빈칸을 쓴다.
   function ymd(t) { var d = new Date(t); return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일'; }
-  // 6개월 안에 또 바꾸는 값(D1, 사용자 2026-12-04): 50,000 원두. 지난 6개월 안에 원두로 바꾼 적이 있으면 그 수만큼 두 배씩.
+  // 6개월 안에 또 바꾸는 값(D1, 사용자 2026-12-04): 늘 50,000 원두(몇 번을 바꿔도 오르지 않음). 원두로 바꿔도 그때부터 6개월 뒤에 다시 무료.
   //  쓴 원두는 이스터 에그처럼 XP.sp와 XP.spl('닉네임 바꾸기')에 적어서 레벨, 총 원두, 랭킹은 줄지 않는다.
   var NICK_PAY = 50000;
-  function nickPrice() {
-    var since = Date.now() - NICK_GAP;
-    return NICK_PAY * Math.pow(2, (XP.spl || []).filter(function (e) { return e.r === '닉네임 바꾸기' && e.t > since; }).length);
-  }
+  function nickPrice() { return NICK_PAY; }
   // paid: 잠긴 동안 원두를 내고 바꾸는 창
   function openNick(paid) {
     var old = $('xinfo'); if (old) old.remove();
