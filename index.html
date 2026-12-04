@@ -6972,7 +6972,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   };
   // 지도 출처는 지도 구석의 i 단추 대신 메뉴(줄 세 개 단추)의 "지도 자료"에 적는다.
   window.cafeMap = map;
-  map.once('idle', function () { setTimeout(warmKorea, 1500); setTimeout(makeKoreaPic, 4000); });   // 전국 지도 조각 미리 받기(warmKorea), 전국 밑그림 사진(makeKoreaPic)
+  map.once('idle', function () { setTimeout(warmKorea, 1500); });   // 전국 지도 조각 미리 받기(warmKorea)
   // 날아가는 동안 흰 화면 막기(사용자 2026-11-28 화면 녹화 두 번: 처음부터를 누르면 날아가는 중간 1초쯤 지도가 하얗고 지하철 선과 이름표만 보였고,
   //  전국에 다 와서도 위쪽 절반 조각이 늦게 찼다). 조각을 미리 받아 둬도 폰이 중간 배율 조각을 그릴 틈이 없다.
   //  그래서 아주 거친 밑그림을 깔아 둔다. 자세한 지도가 오면 그 위를 덮는다.
@@ -6983,50 +6983,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var UNDER = [['under5-water', 'fill-opacity', 1], ['under5-wood', 'fill-opacity', .4], ['under5-road', 'line-opacity', 1], ['under5-bound', 'line-opacity', 1]];
   var underHi = false;
   function underOp(base) { return ['interpolate', ['linear'], ['zoom'], 7, base, 7.6, underHi ? base : 0, 10.5, underHi ? base : 0, 11, 0]; }
-  function underPaint() {
-    UNDER.forEach(function (u) { if (map.getLayer(u[0])) map.setPaintProperty(u[0], u[1], underOp(u[2])); });
-    if (map.getLayer('kpic')) map.setPaintProperty('kpic', 'raster-opacity', underHi ? 1 : 0);
-  }
-  // 전국 밑그림 사진(D14, 2026-12-04 사용자: 처음부터를 누르면 줌아웃하는 동안 지도가 안 그려진다, 미리 그려 둘 수 없나).
-  //  밑그림 조각(under5)은 받아 두어도 지도가 배율 단계마다 같은 조각을 새로 풀어서(겹쳐 쓰는 조각은 배율마다 따로 만든다),
-  //  날아가는 동안에는 늘 늦었다. 그래서 앱이 쉴 때 화면 밖에 작은 지도를 하나 띄워 전국 지도를 한 장의 사진으로 찍어 두고,
-  //  크게 날아가는 동안 그 사진을 지도 맨 아래에 깐다. 사진은 풀 일이 없어 어느 배율에서나 바로 보인다. 밝은 화면과 어두운 화면 따로.
-  var koreaPic = {}, picBusy = false, PIC_B = [[122.6, 32.2], [132.4, 39.4]];
-  function makeKoreaPic() {
-    var key = isDark() ? 'dark' : 'light';
-    if (koreaPic[key]) { putKoreaPic(); return; }
-    if (picBusy || !window.maplibregl) return;
-    picBusy = true;
-    var box = document.createElement('div');
-    box.style.cssText = 'position:fixed;left:-12000px;top:0;width:640px;height:760px;pointer-events:none';
-    box.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(box);
-    var m = null, done = function (url) {
-      var bb = null;
-      try { if (m) { var g = m.getBounds(); bb = [[g.getWest(), g.getNorth()], [g.getEast(), g.getNorth()], [g.getEast(), g.getSouth()], [g.getWest(), g.getSouth()]]; m.remove(); } } catch (e) { /* 지우다 막혀도 넘어간다 */ }
-      box.remove(); picBusy = false; m = null;
-      if (url && bb) { koreaPic[key] = { url: url, c: bb }; putKoreaPic(); }
-    };
-    baseStyle().then(function (st) {
-      try {
-        m = new maplibregl.Map({ container: box, style: st, bounds: PIC_B, fitBoundsOptions: { padding: 0 }, interactive: false, attributionControl: false,
-          preserveDrawingBuffer: true, pixelRatio: 2, fadeDuration: 0, renderWorldCopies: false });
-      } catch (e) { done(null); return; }
-      var t = setTimeout(function () { done(null); }, 20000);
-      m.once('idle', function () { clearTimeout(t); var u = null; try { u = m.getCanvas().toDataURL('image/jpeg', .86); } catch (e) { /* 못 찍으면 없이 */ } done(u); });
-    }, function () { done(null); });
-  }
-  function putKoreaPic() {
-    var pic = koreaPic[isDark() ? 'dark' : 'light'];
-    if (!pic || !map.getStyle()) return;
-    try {
-      var s0 = map.getSource('kpic');
-      if (s0) { s0.updateImage({ url: pic.url, coordinates: pic.c }); return; }
-      map.addSource('kpic', { type: 'image', url: pic.url, coordinates: pic.c });
-      var ls = map.getStyle().layers, after = ls.length > 1 ? ls[1].id : undefined;   // 바탕색 바로 위, 다른 모든 것 아래
-      map.addLayer({ id: 'kpic', type: 'raster', source: 'kpic', paint: { 'raster-opacity': underHi ? 1 : 0, 'raster-fade-duration': 0 } }, after);
-    } catch (e) { /* 못 넣으면 사진 없이 */ }
-  }
+  function underPaint() { UNDER.forEach(function (u) { if (map.getLayer(u[0])) map.setPaintProperty(u[0], u[1], underOp(u[2])); }); }
   // 밑그림 색(어두운 화면이면 어두운 지도 색과 같게). 처음 넣을 때와 화면 모드가 바뀔 때 쓴다.
   function underColors() {
     var wat = dkc('#b3d9ee', '#2b4b68'), wood = dkc('#cde3c0', '#2f4638'), mw = dkc('#f3c98a', '#93794d'), tr = dkc('#ece0a6', '#6e6a50'), bd = dkc('#c9c6be', '#646a74');
@@ -7052,7 +7009,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (!map.getLayer('under-water')) map.addLayer({ id: 'under-water', type: 'fill', source: 'under', 'source-layer': 'water', minzoom: 8, maxzoom: 9.5, filter: ['!=', ['get', 'brunnel'], 'tunnel'], paint: { 'fill-color': '#b3d9ee' } }, before);
       underColors();
     } catch (er) { /* 못 넣으면 그대로 */ }
-    putKoreaPic();
   }
   // 크게 날아가는 이동이면 밑그림을 켜고, 자세한 지도를 다 그리면 끈다.
   ['flyTo', 'easeTo', 'fitBounds'].forEach(function (k) {
@@ -7412,9 +7368,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var lm = {};
     landmarkLayers().forEach(function (l) { lm[l.id] = l; });
     (map.listImages ? map.listImages() : []).forEach(function (id) { var im = id !== 'ic-heart-sm' && icImg(id); if (im) try { map.updateImage(id, im); } catch (e) { /* 크기가 다르면 그대로 둔다 */ } });
-    underColors(); makeKoreaPic();
+    underColors();
     st.layers.forEach(function (l) {
-      if (/^under|^kpic$/.test(l.id)) return;   // 밑그림 색은 underColors가 정한다, 사진은 그대로
+      if (/^under/.test(l.id)) return;   // 밑그림 색은 underColors가 정한다
       var c = lm[l.id];
       if (!c) { c = { id: l.id, type: l.type, 'source-layer': l['source-layer'] }; recolor(c); }
       Object.keys(c.paint || {}).forEach(function (k) { try { map.setPaintProperty(l.id, k, c.paint[k]); } catch (e) { /* 없는 속성은 넘어간다 */ } });
