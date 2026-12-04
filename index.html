@@ -2138,6 +2138,24 @@ body:has(.cmdim) #toast { z-index: 97; }
 .cmrvmore { color: var(--ink-2); }
 .cmrvmore svg.i { width: 15px; height: 15px; }
 .cmsheet .cmta { word-break: keep-all; }
+/* 댓글(B52) */
+.cmcmt { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); }
+.cmcmt svg.i { width: 16px; height: 16px; }
+.cmtsheet { display: flex; flex-direction: column; padding-bottom: 0; }
+.cmtsheet .cmmine { flex: none; max-height: 96px; }
+.cmtlist { flex: 1; min-height: 0; }
+.cmtrow { padding: 12px 0 10px; border-bottom: 1px solid var(--line); }
+.cmtrow:last-child { border-bottom: 0; }
+.cmtrow .cmact { margin-top: 2px; }
+.cmtx { margin: 5px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.cmtown { padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--pri) 12%, var(--surface)); color: var(--pri); font-size: 11px; font-weight: 700; }
+.cmtnone { margin: 22px 0; font-size: 14px; color: var(--ink-2); text-align: center; }
+.cmtfoot { position: sticky; bottom: 0; display: flex; align-items: flex-end; gap: 8px; margin: 0 -20px; padding: 10px 20px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--surface); }
+.cmtfoot .cmgo { margin-top: 0; }
+.cmtta { flex: 1; min-width: 0; height: 44px; max-height: 108px; box-sizing: border-box; padding: 10px 14px; border: 1px solid var(--line-2); border-radius: 22px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 15px; line-height: 1.5; resize: none; word-break: keep-all; }
+.cmtta:focus { outline: none; border-color: var(--pri); background: var(--surface); }
+.cmtgo { flex: none; height: 44px; padding: 0 16px; border-radius: 22px; background: var(--pri); color: var(--on-pri); font-size: 15px; font-weight: 800; }
+.cmtgo:disabled { opacity: .45; }
 #count { bottom: calc(22px + var(--tabOff)); }
 #ctrl, #nav { bottom: calc(44px + var(--tabOff)); }
 #testbar { bottom: calc(86px + var(--tabOff)); }
@@ -14582,10 +14600,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   function commDelSrv(p) {
     return token().then(function (t) {
-      return fetch(SHARE.db + '/v2/comm/' + p.id + '.json?auth=' + encodeURIComponent(t), { method: 'DELETE' }).then(function (r) {
+      return cmtDelOf(t, p).then(function () { return fetch(SHARE.db + '/v2/comm/' + p.id + '.json?auth=' + encodeURIComponent(t), { method: 'DELETE' }).then(function (r) {
         if (!r.ok) throw new Error('db');
         return Promise.all((p.pid || []).map(function (id) { return commPicDel(t, id); }));
-      });
+      }); });
     });
   }
   // 계정을 지울 때(deleteAccountNow): 내 글과 올린 사진을 모두 지운다
@@ -14595,6 +14613,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       return Promise.all(Object.keys(o || {}).map(function (id) { return fetch(SHARE.db + '/v2/comm/' + id + '.json?auth=' + a, { method: 'DELETE' }); }));
     }).then(function (rs) { return rs.every(function (r) { return r.ok; }); });
     var pics = fetch(commPicBase() + '/delall', { method: 'POST', body: fd }).then(function (r) { return r.ok; }, function () { return false; });
+    var cmts = fetch(SHARE.db + '/v2/cmt.json?orderBy=' + encodeURIComponent('"a"') + '&equalTo=' + encodeURIComponent(JSON.stringify(aid))).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (o) {
+      return Promise.all(Object.keys(o || {}).map(function (id) { return cmtDelSrv(t, id); }));
+    }).then(function (x) { return x.every(Boolean); });   // 내 댓글(B52)
+    posts = Promise.all([posts, cmts]).then(function (x) { return x[0] && x[1]; });
     return Promise.all([posts, pics]).then(function (x) { return { ok: x[0] && x[1] }; }, function () { return { ok: false }; });
   }
   // 글이 바뀌면 그 카페 카드 사진 줄도 새로 받게 한다
@@ -14657,8 +14679,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       p.p.forEach(function (u, n) { var b = btn('', null, function () { openPhotoView(commImgs(p), n, D.name[i]); }); b.style.backgroundImage = 'url("' + u + '")'; b.setAttribute('aria-label', '사진 ' + (n + 1)); ps.appendChild(b); });
       w.appendChild(ps);
     }
+    var ac = el('div', 'cmact'); ac.appendChild(cmtBtn(p)); w.appendChild(ac);   // 댓글(B52)
     if (mine) {
-      var ac = el('div', 'cmact'), sure = false;
+      var sure = false;
       var del = btn('cmlink', '지우기', function () {
         if (!sure) { sure = true; del.textContent = '한 번 더 누르면 지워져요'; setTimeout(function () { sure = false; del.textContent = '지우기'; }, 3000); return; }
         var gone = function () {
@@ -14671,7 +14694,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         del.disabled = true;
         commDelSrv(p).then(gone, function () { del.disabled = false; toast('지우지 못했어요. 잠시 뒤 다시 해 주세요'); });
       });
-      ac.appendChild(del); w.appendChild(ac);
+      ac.appendChild(del);
     }
     return w;
   }
@@ -14761,6 +14784,131 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     ta.addEventListener('input', sync); sync(); showPics();
     setTimeout(function () { try { ta.focus(); } catch (e) { /* 그대로 둔다 */ } }, 60);
   }
+  // ----- 댓글(B52, 2026-12-05 사용자: 넣자) -----
+  //  커뮤니티 이야기와 카드 방문 후기는 같은 글이라 댓글도 같다. 글 아래 댓글 단추를 누르면 댓글 시트가 올라온다.
+  //  댓글은 300자까지, 사진과 원두는 없다. 내 댓글은 지우기, 남의 댓글은 케밥 안에 신고하기(이 기기에서 바로 숨김), 운영자는 숨기기(지운다).
+  //  저장: Firebase v2/cmt/<댓글 번호> = { p: 글 번호, d: 글의 동 이름표, a, n, lv, t, x, pp }. 한 동의 댓글을 d로 한 번에 받는다.
+  //  글을 지우면 그 글의 댓글도 지우고(글쓴이는 남의 댓글도 지울 수 있다), 계정을 지우면 내 댓글도 지운다. 시험 모드는 이 기기에만 둔다.
+  var CMT_MAX = 300, CMT_KEY = 'cafemap.cmt', commCmt = {};
+  LOGIN_TEXT.cmt = ['로그인하고 댓글 쓰기', '댓글에 내 닉네임과 레벨이 같이 보여요.'];
+  function cmtLoad() { var a = load(CMT_KEY); return Array.isArray(a) ? a : []; }
+  function cmtSave(a) { try { localStorage.setItem(LSP + CMT_KEY, JSON.stringify(a)); return true; } catch (e) { return false; } }
+  // 한 동의 댓글 전부(받지 못하면 null). 1분 안에 다시 부르면 받아 둔 것을 쓴다.
+  function cmtGet(dk, again) {
+    if (TEST) return Promise.resolve(cmtLoad().filter(function (m) { return m.d === dk; }));
+    var c = commCmt[dk];
+    if (c && c.wait) return c.wait;
+    if (c && c.list && !again && Date.now() - c.at < 60000) return Promise.resolve(c.list);
+    var w = fetch(SHARE.db + '/v2/cmt.json?orderBy=' + encodeURIComponent('"d"') + '&equalTo=' + encodeURIComponent(JSON.stringify(dk)))
+      .then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); })
+      .then(function (o) {
+        var l = Object.keys(o || {}).map(function (id) { var m = o[id] || {}; m.id = id; return m; }).filter(function (m) { return m.x; });
+        commCmt[dk] = { list: l, at: Date.now() }; return l;
+      }, function () { delete commCmt[dk]; return null; });
+    commCmt[dk] = { wait: w, list: c && c.list, at: c && c.at };
+    return w;
+  }
+  // 한 글의 댓글: 오래된 것부터, 이 기기에서 신고한 댓글은 뺀다
+  function cmtOf(l, pid) { return (l || []).filter(function (m) { return m.p === pid && !commHide[m.id]; }).sort(function (a, b) { return (a.t || 0) - (b.t || 0); }); }
+  function cmtDrop(dk, id) {
+    if (TEST) { cmtSave(cmtLoad().filter(function (m) { return m.id !== id; })); return; }
+    var c = commCmt[dk]; if (c && c.list) c.list = c.list.filter(function (m) { return m.id !== id; });
+  }
+  function cmtSend(m) {
+    return token().then(function (t) {
+      return ensureAnon(t).then(function (aid) {
+        m.a = aid;
+        var body = { p: m.p, d: m.d, a: aid, n: m.n, lv: m.lv, t: { '.sv': 'timestamp' }, x: m.x };
+        if (m.pp) body.pp = m.pp;
+        return fetch(SHARE.db + '/v2/cmt/' + m.id + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+          .then(function (r) { if (!r.ok) throw new Error('db'); });
+      });
+    });
+  }
+  function cmtDelSrv(t, id) { return fetch(SHARE.db + '/v2/cmt/' + id + '.json?auth=' + encodeURIComponent(t), { method: 'DELETE' }).then(function (r) { return r.ok; }, function () { return false; }); }
+  // 글을 지우기 전에 그 글의 댓글을 지운다(댓글을 받지 못하면 글만 지운다)
+  function cmtDelOf(t, p) {
+    if (!p.d) return Promise.resolve();
+    return cmtGet(p.d, true).then(function (l) { return Promise.all((l || []).filter(function (m) { return m.p === p.id; }).map(function (m) { return cmtDelSrv(t, m.id); })); });
+  }
+  // 글 아래 댓글 단추. 수는 그 동의 댓글을 받은 뒤 채운다.
+  function cmtBtn(p) {
+    var n = el('span', null, '댓글'), b = btn('cmlink cmcmt', null, function () { cmtOpen(p, set); });
+    b.appendChild(icon('chat')); b.appendChild(n);
+    var set = function (l) { var k = cmtOf(l, p.id).length; n.textContent = k ? '댓글 ' + k : '댓글'; };
+    if (p.d) { if (commCmt[p.d] && commCmt[p.d].list) set(commCmt[p.d].list); cmtGet(p.d).then(function (l) { if (l) set(l); }); }
+    return b;
+  }
+  // 댓글 시트: 위에 원글, 가운데 댓글들, 아래 쓰기 줄
+  function cmtOpen(p, onChange) {
+    var dk = p.d, s = commSheet('댓글'), list = el('div', 'cmtlist'), foot = el('div', 'cmtfoot'), busy = false;
+    s.box.classList.add('cmtsheet');
+    s.box.appendChild(el('div', 'cmmine', p.x)); s.box.appendChild(list); s.box.appendChild(foot);
+    var draw = function (l) {
+      list.textContent = '';
+      if (l === null) { list.appendChild(el('p', 'cmtnone', '댓글을 불러오지 못했어요')); return; }
+      if (onChange) onChange(l);
+      var ms = cmtOf(l, p.id);
+      if (!ms.length) { list.appendChild(el('p', 'cmtnone', '아직 댓글이 없어요. 첫 댓글을 남겨 보세요')); return; }
+      ms.forEach(function (m) { list.appendChild(cmtRow(m, p, refresh)); });
+    };
+    var refresh = function (again) { return cmtGet(dk, again).then(function (l) { if (s.o.isConnected) draw(l); }); };
+    list.appendChild(el('p', 'cmtnone', '불러오는 중이에요'));
+    refresh(true);
+    if (!TEST && loginOn && !signedIn()) {
+      foot.appendChild(btn('cmgo', '로그인하고 댓글 쓰기', function () { s.close(); needLogin(function () { cmtOpen(p, onChange); }, 'cmt'); }));
+      return;
+    }
+    var ta = el('textarea', 'cmtta'); ta.maxLength = CMT_MAX; ta.rows = 1; ta.placeholder = '댓글을 남겨 주세요'; ta.setAttribute('aria-label', '댓글');
+    var go = btn('cmtgo', '올리기', function () {
+      var x = ta.value.trim(); if (!x || busy) return;
+      var m = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), p: p.id, d: dk, a: commMe(), n: (XP_ON && XP.nick) || (who && who.n) || '나', lv: Math.floor(XP.xp / 1000), t: Date.now(), x: x };
+      commPpSet(m);
+      var done = function () {
+        ta.value = ''; fit(); sync();
+        refresh().then(function () { var b = s.box; b.scrollTop = b.scrollHeight; });
+      };
+      if (TEST) { var a = cmtLoad(); a.push(m); if (!cmtSave(a)) { toast('이 기기에 자리가 모자라요'); return; } done(); return; }
+      busy = true; sync();
+      cmtSend(m).then(function () { busy = false; var c = commCmt[dk]; if (c && c.list) c.list.push(m); else commCmt[dk] = { list: [m], at: Date.now() }; done(); },
+        function () { busy = false; sync(); toast('올리지 못했어요. 잠시 뒤 다시 해 주세요'); });
+    });
+    // 쓰는 칸은 한 줄로 시작해 글이 길어지면 네 줄까지 늘어난다
+    var fit = function () { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 108) + 'px'; };
+    var sync = function () { go.disabled = busy || !ta.value.trim(); };
+    ta.addEventListener('input', function () { fit(); sync(); });
+    foot.appendChild(ta); foot.appendChild(go); sync();
+    fitVisible(s.o);   // 자판이 쓰기 줄을 가리지 않게
+  }
+  // 댓글 한 줄: 프로필, 닉네임, 레벨, 글쓴이 표시, 언제, 내 댓글이면 지우기, 남의 댓글이면 케밥 안에 신고
+  function cmtRow(m, p, refresh) {
+    var w = el('div', 'cmtrow'), pa = el('div', 'cmpa'), mine = m.a === commMe();
+    pa.appendChild(commPpEl(m)); pa.appendChild(el('b', null, m.n || '이름 없음')); pa.appendChild(el('span', 'cmlv', 'Lv.' + (m.lv || 0)));
+    if (m.a && m.a === p.a) pa.appendChild(el('span', 'cmtown', '글쓴이'));
+    pa.appendChild(el('time', null, commAgo(m.t)));
+    if (!mine) {
+      pa.appendChild(postMore({ cm: 1, cmt: 1, id: m.id }, p.c || '', function () { refresh(); }));
+      if (isAdmin() && !TEST) {
+        var hb = btn('cmlink cmrvadm', '숨기기', function () {
+          hb.disabled = true;
+          token().then(function (t) { return cmtDelSrv(t, m.id); }).then(function (ok) { if (!ok) throw new Error('db'); cmtDrop(p.d, m.id); refresh(); toast('숨겼어요'); }, function () { hb.disabled = false; toast('숨기지 못했어요'); });
+        });
+        pa.appendChild(hb);
+      }
+    }
+    w.appendChild(pa); w.appendChild(el('p', 'cmtx', m.x));
+    if (mine) {
+      var sure = false, del = btn('cmlink', '지우기', function () {
+        if (!sure) { sure = true; del.textContent = '한 번 더 누르면 지워져요'; setTimeout(function () { sure = false; del.textContent = '지우기'; }, 3000); return; }
+        var gone = function () { cmtDrop(p.d, m.id); refresh(); toast('지웠어요'); };
+        if (TEST) { gone(); return; }
+        del.disabled = true;
+        token().then(function (t) { return cmtDelSrv(t, m.id); }).then(function (ok) { if (!ok) throw new Error('db'); gone(); }, function () { del.disabled = false; toast('지우지 못했어요. 잠시 뒤 다시 해 주세요'); });
+      });
+      var ac = el('div', 'cmact'); ac.appendChild(del); w.appendChild(ac);
+    }
+    return w;
+  }
   function renderComm() {
     var lock = commLocked(), ref = commRef(), near = commNear(15, ref), j0 = near.length ? near[0].j : -1;
     var dong = j0 >= 0 ? D.dong[D.dongOf[j0]][0] : '', dk = j0 >= 0 ? commDk(j0) : '';
@@ -14832,8 +14980,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
     var j = p.c ? cidIndex()[p.c] : undefined;
     if (j !== undefined) { var cb = btn('cmcafe', null, function () { selectCafe(j, true, 'menu'); }); cb.appendChild(pinEl(j)); cb.appendChild(el('span', null, D.name[j])); cb.appendChild(icon('right')); w.appendChild(cb); }
+    if (!lock && p.a !== commMe()) { var ac0 = el('div', 'cmact'); ac0.appendChild(cmtBtn(p)); w.appendChild(ac0); }   // 댓글(B52)
     if (!lock && p.a === commMe()) {
       var ac = el('div', 'cmact'), us = commUpState(p, Date.now()), sure = false;
+      ac.appendChild(cmtBtn(p));
       // 끌어올리기(B58): 하루 5번을 다 쓰면 내일, 1시간이 안 됐으면 남은 분
       var ub = btn('cmlink', us.full ? '오늘은 다 올렸어요' : us.wait ? Math.ceil(us.wait / 60000) + '분 뒤 끌어올리기' : '끌어올리기', function () { commBump(p, dk); });
       ub.disabled = us.full || us.wait > 0; ac.appendChild(ub);
@@ -19091,8 +19241,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var o = el('div'), box = el('div', 'xbox nick report'), two = el('div', 'two'), sending = false;
     o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '글 신고');
     o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
-    box.appendChild(el('h2', null, '글 신고'));
-    var ta = document.createElement('textarea'); ta.className = 'rpta'; ta.maxLength = 300; ta.placeholder = '이 글의 무엇이 문제인지 적어 주세요'; ta.setAttribute('aria-label', '신고 내용');
+    box.appendChild(el('h2', null, x.cmt ? '댓글 신고' : '글 신고'));
+    var ta = document.createElement('textarea'); ta.className = 'rpta'; ta.maxLength = 300; ta.placeholder = x.cmt ? '이 댓글의 무엇이 문제인지 적어 주세요' : '이 글의 무엇이 문제인지 적어 주세요'; ta.setAttribute('aria-label', '신고 내용');
     box.appendChild(ta);
     var send = btn('btn pri', '보내기', function () {
       var tx = ta.value.trim();
@@ -19100,12 +19250,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (sending) return;
       sending = true; send.textContent = '보내는 중';
       var srv = x.cm ? Promise.resolve() : fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ rep: 1, c: c, u: x.u }) }).then(function (r) { if (!r.ok) throw new Error('srv'); });   // 카드 방문 후기(D20, x.cm)는 문의함에만
-      var rec = { k: 'etc', m: ((x.cm ? (x.rv ? '[후기 신고] ' : '[커뮤니티 글 신고] ') : '[글 신고] ') + tx + '\n카페: ' + c + '\n글: ' + (x.cm ? 'v2/comm/' + x.id : x.u)).slice(0, 1500), t: { '.sv': 'timestamp' } };
+      var rec = { k: 'etc', m: ((x.cm ? (x.cmt ? '[댓글 신고] ' : x.rv ? '[후기 신고] ' : '[커뮤니티 글 신고] ') : '[글 신고] ') + tx + '\n카페: ' + c + '\n글: ' + (x.cm ? (x.cmt ? 'v2/cmt/' : 'v2/comm/') + x.id : x.u)).slice(0, 1500), t: { '.sv': 'timestamp' } };
       var post = function (t) { if (t) rec.u = who.u; return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }); };
       var fb = SHARE.db ? (signedIn() ? token().then(post, function () { return post(''); }) : post('')).catch(function () {}) : Promise.resolve();
       Promise.all([srv, fb]).then(function () {
         if (x.cm) { commHide[x.id] = 1; save('cafemap.hidecomm', commHide); } else { hidePosts[x.u] = 1; save('cafemap.hideposts', hidePosts); } o.remove(); done();
-        toast(x.rv ? '신고했어요. 이 후기는 이제 안 보여요' : '신고했어요. 이 글은 이제 안 보여요');
+        toast(x.cmt ? '신고했어요. 이 댓글은 이제 안 보여요' : x.rv ? '신고했어요. 이 후기는 이제 안 보여요' : '신고했어요. 이 글은 이제 안 보여요');
       }, function () { sending = false; send.textContent = '보내기'; toast('보내지 못했어요. 잠시 뒤에 다시 해 주세요'); });
     });
     two.appendChild(btn('btn', '닫기', function () { o.remove(); })); two.appendChild(send);
