@@ -7703,8 +7703,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         paint: { 'icon-opacity': .95, 'text-color': dkc('#b36b00', '#f5d48c'), 'text-halo-color': dkc('#ffffff', '#2b2f36'), 'text-halo-width': 2 } },
       // 버스 정류장은 이름 없이 아이콘만 찍는다. 지도 자료(OpenStreetMap)에는 빠진 정류장이 많아서(수원 정자동 26%) 공공데이터 정류장으로 그린다(2026-11-28).
       { id: 'lm-bus', type: 'symbol', source: 'lm-busstops', minzoom: 15,
-        // 찜한 정류장(f: 1)은 하트 붙은 아이콘, 겹치면 찜한 정류장이 남는다.
-        layout: { 'icon-image': ['case', ['==', ['get', 'f'], 1], 'ic-bus-fav', 'ic-bus'], 'icon-size': z(15, .85, 18, 1.2), 'icon-padding': 1, 'symbol-sort-key': ['-', 1, ['get', 'f']] }, paint: { 'icon-opacity': .95 } },
+        // 찜한 정류장(f: 1)은 하트 붙은 아이콘, 겹치면 찜한 정류장이 남는다. 그다음은 정류장마다 정해진 차례(r)로, 배율이 바뀌어도 같은 정류장이 남는다.
+        layout: { 'icon-image': ['case', ['==', ['get', 'f'], 1], 'ic-bus-fav', 'ic-bus'], 'icon-size': z(15, .85, 18, 1.2), 'icon-padding': 1, 'symbol-sort-key': ['+', ['*', 2, ['-', 1, ['get', 'f']]], ['coalesce', ['get', 'r'], 0]] }, paint: { 'icon-opacity': .95 } },
       // 지금 창을 연 주차장(s: 1)은 정류장이나 다른 P와 겹쳐도 늘 보이게 맨 위에 한 번 더 그린다(2026-11-29 사용자: 검색으로 날아가면 P가 사라지고 다른 자리에 생김).
       { id: 'lm-parking-sel', type: 'symbol', source: 'lm-parks', minzoom: 13, filter: ['==', ['get', 's'], 1],
         layout: { 'icon-image': ['case', ['==', ['get', 'f'], 1], 'ic-parking-fav', 'ic-parking'], 'icon-size': z(13, 1, 18, 1.3), 'icon-allow-overlap': true, 'icon-ignore-placement': true } },
@@ -9428,19 +9428,42 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 이미 받아 둔 칸은 다른 칸을 기다리지 않고 바로 그린다(사용자 2026-11-29: 검색으로 날아가면 정류장 표시가 늦게 떴다).
     busPaint(keys);
     busLoad(keys, function () {
-      var f = [];
-      var fav = {}; (busFavs || []).forEach(function (b) { fav[b[3] + '|' + b[4]] = 1; });
-      keys.forEach(function (k) { (busTiles[k] || []).forEach(function (s, j) { f.push({ type: 'Feature', properties: { k: k, j: j, f: fav[s[3] + '|' + s[4]] ? 1 : 0 }, geometry: { type: 'Point', coordinates: [s[1] / 1e5, s[0] / 1e5] } }); }); });
+      var f = busFeatures(keys);
       busFC = { type: 'FeatureCollection', features: f }; busKeyStr = ks;
       var s2 = map.getSource('lm-busstops'); if (s2) { s2.setData(busFC); busSrc = s2; }
     });
   }
   map.on('moveend', busRefresh);
+  // 지도에 찍을 정류장(2026-12-05 사용자: 확대, 축소하면 정류장 위치가 순간이동한다).
+  //  1) 같은 정류장이 서울, 경기, 인천 자료에 따로 들어 있어(이름과 자리가 같고 아이디만 다름, 3~5m 차이) 한 자리에 아이콘이 둘 겹쳤다.
+  //     지도는 겹친 것 중 하나만 그리는데 배율마다 고르는 것이 달라서 아이콘이 옮겨 다니는 것처럼 보였다.
+  //     이름이 같고 12m 안이면 하나만 찍는다. 서울 자료(도시 코드 11)를 먼저, 그다음 서울 아이디(SEB)를 남긴다. 찜은 둘 중 하나만 찜해도 하트.
+  //  2) 서로 다른 정류장이 겹칠 때도 늘 같은 정류장이 남게 정류장마다 정해진 차례(r, 아이디로 정한 값)를 준다.
+  function busFeatures(keys) {
+    var f = [], fav = {}; (busFavs || []).forEach(function (b) { fav[b[3] + '|' + b[4]] = 1; });
+    var better = function (a, b) { return (a[4] === '11' ? 0 : 2) + (/^SEB/.test(a[3]) ? 0 : 1) < (b[4] === '11' ? 0 : 2) + (/^SEB/.test(b[3]) ? 0 : 1); };
+    var rank = function (id) { var h = 0; id = String(id || ''); for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 9973; return h / 9973; };
+    keys.forEach(function (k) {
+      var L = busTiles[k] || [], keep = [];
+      L.forEach(function (s, j) {
+        var fv = fav[s[3] + '|' + s[4]] ? 1 : 0;
+        for (var n = 0; n < keep.length; n++) {
+          var o = L[keep[n].j];
+          if (o[2] === s[2] && Math.abs(o[0] - s[0]) < 11 && Math.abs(o[1] - s[1]) < 14) {
+            if (better(s, o)) { keep[n].j = j; }
+            keep[n].f = keep[n].f || fv; return;
+          }
+        }
+        keep.push({ j: j, f: fv });
+      });
+      keep.forEach(function (q) { var s = L[q.j]; f.push({ type: 'Feature', properties: { k: k, j: q.j, f: q.f, r: rank(s[3]) }, geometry: { type: 'Point', coordinates: [s[1] / 1e5, s[0] / 1e5] } }); });
+    });
+    return f;
+  }
   // 받아 둔 칸의 정류장만 지도에 그린다(받는 중인 칸은 다 받은 뒤 busRefresh가 다시 그린다).
   function busPaint(keys) {
     var s2 = map.getSource && map.getSource('lm-busstops'); if (!s2) return;
-    var f = [], fav = {}; (busFavs || []).forEach(function (b) { fav[b[3] + '|' + b[4]] = 1; });
-    keys.forEach(function (k) { (busTiles[k] || []).forEach(function (s, j) { f.push({ type: 'Feature', properties: { k: k, j: j, f: fav[s[3] + '|' + s[4]] ? 1 : 0 }, geometry: { type: 'Point', coordinates: [s[1] / 1e5, s[0] / 1e5] } }); }); });
+    var f = busFeatures(keys);
     if (!f.length) return;
     busFC = { type: 'FeatureCollection', features: f }; s2.setData(busFC); busSrc = s2;
   }
