@@ -16477,6 +16477,41 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var a = rows[0][3] + '-' + rows[0][4];
     return rows.every(function (x) { return x[3] + '-' + x[4] === a; }) ? a : '';
   }
+  // ----- 빠른 하차(D19, 2026-12-05 사용자: 시안 C) -----
+  //  길찾기 결과의 지하철 구간에서 내릴 역의 계단, 승강기, 에스컬레이터와 가까운 칸-문. 서울교통공사 1~8호선만(서버 /fastexit).
+  //  다음에 지하철로 갈아타면 빠른 환승(D4) 줄만 두고 이 줄은 넣지 않는다(같은 역에서 두 가지를 말하지 않게).
+  //  역마다 한 번 받아 앱이 열려 있는 동안 기억하고, 받으면 길 판을 다시 그린다.
+  //  방면은 D4처럼 고른다: 방면 역이 탄 역보다 내린 역에 가까운 줄. 설비마다 칸-문이 하나로 모이지 않으면 그 설비는 뺀다.
+  //  돌려주는 것: '계단 8-1, 승강기 5-4' 같은 글 또는 ''. 부르는 줄은 3번 방 D4 작업이 끝난 뒤 넣는다(남은 일).
+  var exitMem = {};
+  function exitFor(segs, g) {
+    if (g.m !== 'S' || !(g.p || []).length) return '';
+    var k = segs.indexOf(g);
+    for (var j = k + 1; j < segs.length; j++) if (segs[j].m !== 'W') { if (segs[j].m === 'S') return ''; break; }
+    var L = /([1-8])호선/.exec((g.n || [])[0] || ''); if (!L) return '';
+    var key = L[1] + '호선|' + fastSta(g.b), m = exitMem[key];
+    if (m === undefined) {
+      exitMem[key] = null;
+      fetch(BLOG_API.replace(/\/blog$/, '/fastexit') + '?s=' + encodeURIComponent(fastSta(g.b)) + '&l=' + L[1] + '호선')
+        .then(function (r) { return r.json(); })
+        .then(function (d) { exitMem[key] = d && d.ok ? d.r || [] : []; if (exitMem[key].length && P.kind === 'route' && routeInfo && routeInfo.transit) renderPanel(); })
+        .catch(function () { exitMem[key] = []; });
+      return '';
+    }
+    if (!m || !m.length) return '';
+    var tp = g.p[g.p.length - 1], bp = g.p[0];
+    var rows = m.filter(function (x) {
+      var nm = fastSta(String(x.d || '').replace(/(방면|방향|행)$/, '')), c = nm && fastPt(nm, tp);
+      return !c || distM(c[1], c[0], tp[1], tp[0]) < distM(c[1], c[0], bp[1], bp[0]);
+    });
+    var out = [];
+    ['계단', '승강기', '에스컬레이터'].forEach(function (f) {
+      var ns = {}, c = 0, one = '';
+      rows.forEach(function (x) { if (x.f === f && !ns[x.n]) { ns[x.n] = 1; c++; one = x.n; } });
+      if (c === 1) out.push(f + ' ' + one);
+    });
+    return out.join(', ');
+  }
   // 걷는 길 판이 열려 있는가. 이 동안은 환경설정과 상관없이 지역 경계를 그리지 않는다.
   function routing() { return P.kind === 'route' && !!routeInfo; }
   // 카페를 대중교통 길의 목적지로: 지도에 찍힌 카페 점 자리, 뒤로는 카페 카드.
