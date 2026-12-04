@@ -2121,6 +2121,9 @@ body:has(.cmdim) #toast { z-index: 97; }
 .cmrv { padding: 13px 0 12px; border-bottom: 1px solid var(--line); }
 .cmrv:last-child { border-bottom: 0; padding-bottom: 2px; }
 .cmrv .psmore.obmw, .cmpa .psmore.obmw { margin-left: 2px; }
+.cmpp { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; margin-right: 1px; }
+.cmpp .fxs { width: 26px; height: 26px; vertical-align: 0; }
+.cmpp.hasp { border-radius: 50%; overflow: hidden; }
 .cmrvadm { margin-left: 8px; padding: 0; font-size: 12.5px; }
 .cmrvx { margin: 6px 0 0; font-size: 15px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .cmrvx.open { display: block; }
@@ -14563,8 +14566,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         return pics.reduce(function (pr, d) { return pr.then(function (ids) { return commPicUp(t, d).then(function (id) { return ids.concat(id); }); }); }, Promise.resolve([])).then(function (ids) {
           var body = { a: aid, n: p.n, lv: p.lv, t: { '.sv': 'timestamp' }, x: p.x, d: p.d, dn: p.dn };
           if (p.c) { body.c = p.c; body.cn = p.cn; }
+          if (p.pp) body.pp = p.pp;   // 프로필 사진 번호(D21)
           if (ids.length) body.p = ids;
-          return fetch(SHARE.db + '/v2/comm/' + p.id + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+          var put = function () { return fetch(SHARE.db + '/v2/comm/' + p.id + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); };
+          // 서버 규칙에 pp 칸이 아직 없으면(게시 전) 사진 번호를 빼고 한 번 더 적는다
+          return put().then(function (r) { if (r.ok || !body.pp) return r; delete body.pp; delete p.pp; return put(); })
             .then(function (r) { if (r.ok) return ids; return Promise.all(ids.map(function (id) { return commPicDel(t, id); })).then(function () { throw new Error('db'); }); });
         });
       });
@@ -14598,6 +14604,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  원두는 링크 올리기(B49)와 같은 규칙: 한 건 5,000, 그 카페 첫 후기면 10,000, 로그인했을 때만, 하루 3건까지.
   //  운영자가 숨긴 후기(신고)는 받은 원두를 다시 빼고(commRvBack), 내가 지운 후기도 받은 원두를 뺀다(지웠다 다시 올려 원두를 또 받지 않게).
   var RV_XP = 5000, RV_XP1 = 10000, RV_DAY = 3, RV_WHY = ['후기 올리기', '첫 후기 올리기'], RV_BACK = '내려간 후기', RV_DEL = '지운 후기';
+  // 글쓴이 프로필 사진(D21, 1번 방 2026-12-05): 글에 사진 번호 pp를 같이 적고, 닉네임 앞 동그라미에 보인다. 사진이 없거나 못 받으면 레벨 캐릭터.
+  function commPpSet(p) { if (XP.pp && (PP_RE.test(XP.pp) || (TEST && XP.pp === 'test'))) p.pp = XP.pp; }
+  function commPpEl(p) { var b = el('span', 'cmpp'); ppFill(b, p.pp, tierOf(p.lv || 0), false); return b; }
   var commHide = load('cafemap.hidecomm') || {};   // 이 기기에서 신고한 후기는 바로 안 보이게
   function commRvToday() { var t0 = new Date(); t0.setHours(0, 0, 0, 0); return (XP.log || []).filter(function (e) { return e.t >= t0.getTime() && RV_WHY.indexOf(e.r) >= 0; }).length; }
   function commRvGot(id) { var u = 'comm/' + id, got = 0; (XP.log || []).forEach(function (e) { if (e.u === u) got += e.a; }); return got; }   // 그 후기로 받고 남은 원두
@@ -14632,7 +14641,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 후기 한 줄: 닉네임, 레벨, 언제, 본문(네 줄까지, 누르면 다 보기), 사진, 내 후기면 지우기, 남의 후기면 케밥(⋮) 안에 신고
   function commRvRow(p, i, redraw) {
     var w = el('div', 'cmrv'), pa = el('div', 'cmpa'), c = cidOf(i);
-    pa.appendChild(el('b', null, p.n || '이름 없음')); pa.appendChild(el('span', 'cmlv', 'Lv.' + (p.lv || 0))); pa.appendChild(el('time', null, commAgo(p.t)));
+    pa.appendChild(commPpEl(p)); pa.appendChild(el('b', null, p.n || '이름 없음')); pa.appendChild(el('span', 'cmlv', 'Lv.' + (p.lv || 0))); pa.appendChild(el('time', null, commAgo(p.t)));
     var mine = p.a === commMe();
     if (!mine && !/^ex/.test(p.id || '')) {
       pa.appendChild(postMore({ cm: 1, rv: 1, id: p.id }, c, function () { redraw(); }));
@@ -14715,6 +14724,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var go = btn('cmgo', '올리기', function () {
       var x = ta.value.trim(); if (x.length < 2 || busy) return;
       var p = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), a: commMe(), n: (XP_ON && XP.nick) || (who && who.n) || '나', lv: Math.floor(XP.xp / 1000), t: Date.now(), x: x, d: commDk(i), dn: D.dong[D.dongOf[i]][0], c: c, cn: D.name[i] };
+      commPpSet(p);
       var done = function () {
         commCafeDirty(c); s.close();   // 후기 칸과 사진 줄을 새로 받는다
         if (redrawPics) redrawPics();
@@ -14804,7 +14814,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   function commPost(p, lock, dong, dk) {
     var w = el('div', 'cmpost'), pa = el('div', 'cmpa'), up = p.up && p.up > p.t;
-    pa.appendChild(el('b', null, p.n || '이름 없음')); pa.appendChild(el('span', 'cmlv', 'Lv.' + (p.lv || 0)));
+    pa.appendChild(commPpEl(p)); pa.appendChild(el('b', null, p.n || '이름 없음')); pa.appendChild(el('span', 'cmlv', 'Lv.' + (p.lv || 0)));
     pa.appendChild(el('time', up ? 'up' : null, (up ? '끌올 ' : '') + commAgo(up ? p.up : p.t)));
     // 남의 글은 케밥(⋮) 안에 신고하기(카드 방문 후기와 같이 문의함으로, 이 기기에서는 바로 숨김). 운영자에게는 숨기기(2026-12-05 사용자: B52 진행)
     if (!lock && p.a !== commMe() && !/^ex/.test(p.id || '')) {
@@ -14885,6 +14895,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var x = ta.value.trim(); if (x.length < 2 || busy) return;
       var p = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), a: commMe(), n: (XP_ON && XP.nick) || (who && who.n) || '나', lv: Math.floor(XP.xp / 1000), t: Date.now(), x: x, d: dk, dn: dong };
       if (cafe >= 0) { p.c = cidOf(cafe); p.cn = D.name[cafe]; }
+      commPpSet(p);
       var done = function () {
         commCafeDirty(p.c);   // 그 카페 카드를 다시 열면 이 사진이 사진 줄에 들어간다
         s.close(); commSeg = 0; renderPanel(); var sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = 0;
