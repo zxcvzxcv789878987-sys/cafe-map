@@ -10031,6 +10031,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // 이름에 승강장, 승차대라는 말이 없으면 뒤에 "택시 승강장"을 붙여 보여 준다(주차장 이름처럼, 자료 자체는 그대로).
   function taxiName(n) { n = String(n || '').trim(); return /승강장|승차대|승차장/.test(n) ? n : (n ? n + ' 택시 승강장' : '택시 승강장'); }
+  // 택시 승강장 검색(A36, 2026-12-04 사용자: 승강장도 검색되게). 검색용 목록(taxi/idx.json, 칸 파일 줄을 모은 것)을 처음 찾을 때 한 번 받는다.
+  //  이름(뒤에 붙인 "택시 승강장"까지)과 자료를 올린 시군구 이름으로 찾는다. 차례: 이름이 똑같은 곳, 이름이 검색어로 시작하는 곳, 나머지. 같은 차례 안에서는 지도 가운데에서 가까운 순.
+  var taxiIdx = null, taxiIdxWait = null;
+  function taxiFind(words, alts) {
+    if (!taxiIdx) {
+      if (!taxiIdxWait) taxiIdxWait = fetch('taxi/idx.json').then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; })
+        .then(function (v) { taxiIdx = (v || []).concat(TAXI_AIR); taxiIdxWait = null; if (P.kind === 'search') renderPanel(); });
+      return null;
+    }
+    alts = alts || words.map(function (w) { return [w]; });
+    var q = words.join(''), ct = map.getCenter(), out = [];
+    taxiIdx.forEach(function (s) {
+      var nm = taxiName(s[2]).toLowerCase(), hay = nm + ' ' + nm.replace(/\s/g, '') + ' ' + ((TAXI_SRC[s[4]] || [''])[0]).toLowerCase();
+      for (var w = 0; w < alts.length; w++) if (!hayHas(hay, alts[w])) return;
+      var fl = String(s[2] || '').toLowerCase().replace(/\s/g, ''), rank = fl === q ? 0 : fl.indexOf(q) === 0 ? 1 : 2;
+      out.push([rank * 1e6 + Math.pow(s[0] / 1e5 - ct.lat, 2) + Math.pow((s[1] / 1e5 - ct.lng) * .8, 2), s]);
+    });
+    out.sort(function (a, b) { return a[0] - b[0]; });
+    return out.map(function (x) { return x[1]; });
+  }
+  // 검색 결과, 이 화면 N곳의 택시 승강장 줄. 누르면 그 자리로 날아가 승강장 창을 연다.
+  function taxiSearchRow(s, meta) {
+    var row = btn('row'), body = el('span', 'body'), pin = el('span', 'pin'); pin.style.setProperty('--c', 'var(--surface-2)'); pin.style.setProperty('--t', 'var(--ink-2)'); pin.appendChild(icon('taxi'));
+    row.appendChild(pin); body.appendChild(el('span', 'name', taxiName(s[2])));
+    if (meta) body.appendChild(meta); else body.appendChild(el('span', 'meta', (TAXI_SRC[s[4]] || [''])[0] || '택시 승강장'));
+    row.appendChild(body);
+    row.addEventListener('click', function () { $('q').value = ''; $('qClear').hidden = true; closePanel(); busFlyThen([s[1] / 1e5, s[0] / 1e5], function () { taxiTap(s); }); });
+    return row;
+  }
   // ----- 카카오 주차장(2026-11-29 사용자: 민간 주차장도 넣기) -----
   // 주차장 앱들처럼 카카오 로컬 API의 주차장 분류(PK6)를 중계 서버 /kpark로 화면 범위만큼 부른다. 카카오 규칙상 결과는 저장하지 않고
   //  지금 화면에 찍는 동안만 쓴다(움직이면 다시 부른다). 공식 주차장(park/)과 같은 곳은 뺀다: 30m 안이거나, 150m 안이면서 이름 줄기가 같으면.
@@ -13572,7 +13601,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
 
   // ----- 지금 화면(2026-11-28 사용자, 가안: 검색과 이 화면 N곳을 하나로) -----
   // 검색창에 아무것도 없을 때 검색 판은 '지금 화면'이 된다. 탭은 검색과 같은 다섯 개이고, 탭마다 지도 화면 안의 것을 보여 준다.
-  //  카페: 화면 안 카페(가까운 순, 넓은 순), 지역: 화면 안 카페가 있는 동네와 카페 수, 정류장과 역: 화면 안(가운데에서 가까운 순),
+  //  카페: 화면 안 카페(가까운 순, 넓은 순), 지역: 화면 안 카페가 있는 동네와 카페 수, 교통: 화면 안(가운데에서 가까운 순),
   //  노선: 화면 가운데 가까운 정류장 세 곳을 지나는 노선, 주차장: 화면 안. 지도를 움직이면 다시 그린다.
   // 이 화면 N곳(2026-11-28 사용자와 정한 시안): 어디 갈지 고르는 목록. 지금 지도에 그려진 카페만(필터와 보너스를 따른다).
   //  한 줄: 블로그 사진 작은 칸, 이름, 콘센트 결과, 대형과 새로 연 카페 표시, 내 위치에서 거리. 정렬은 단추 하나(가까운 순, 콘센트 기록 많은 순, 넓은 순).
@@ -13626,11 +13655,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return r;
   }
   var HSORT = [['near', '가까운 순'], ['outlet', '콘센트 기록 많은 순'], ['size', '넓은 순']];
-  // 이 화면 N곳의 종류(B7, 사용자 2026-12-02): 카페, 정류장과 역, 주차장. 처음은 카페.
+  // 이 화면 N곳의 종류(B7, 사용자 2026-12-02): 카페, 교통(역, 버스 정류장, 택시 승강장. A36 2026-12-04), 주차장. 처음은 카페.
   //  드롭다운 둘(사용자: 세그먼트는 자리를 차지하고, 한 드롭다운에 다 넣으니 위로 열려 보기 안 좋다):
   //  제목 자리의 종류 드롭다운("카페 ▾ 145곳")과 오른쪽 위 정렬 드롭다운. 둘 다 늘 단추 아래로 연다(모자라면 그만큼만 열고 안에서 스크롤).
   //  정렬 항목은 종류와 상관없이 늘 같은 셋을 보인다. 정류장과 주차장은 가까운 순만 되고, 나머지 둘은 흐리게 "카페만".
-  var hereKind = 'cafe', HKIND = [['cafe', '카페'], ['stop', '정류장과 역'], ['park', '주차장']];
+  var hereKind = 'cafe', HKIND = [['cafe', '카페'], ['stop', '교통'], ['park', '주차장']];
   function hereDrop(anchor, alignLeft, fill) {
     var old = $('omenu'); if (old) { var same = old._from === anchor; old._close(); if (same) return; }
     var m = el('div', 'omenu'); m.id = 'omenu'; m.setAttribute('role', 'menu'); m._from = anchor;
@@ -13680,7 +13709,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     sb.appendChild(el('span', null, cafe ? HSORT.filter(function (o) { return o[0] === sortNow; })[0][1] : '가까운 순')); sb.appendChild(icon('down'));
     return sb;
   }
-  // 정류장과 역, 주차장: 지도 화면 안의 것을 내 위치(모르면 화면 가운데)에서 가까운 순으로. 정류장과 주차장은 지도에 점이 찍히는 배율(14.8)부터.
+  // 교통, 주차장: 지도 화면 안의 것을 내 위치(모르면 화면 가운데)에서 가까운 순으로. 정류장, 승강장, 주차장은 지도에 점이 찍히는 배율(14.8)부터.
   function renderHereOther() {
     var bb = map.getBounds(), W = bb.getWest(), E = bb.getEast(), S0 = bb.getSouth(), N0 = bb.getNorth(), ct = map.getCenter();
     var oy = myLoc ? null : ct.lat, ox = myLoc ? null : ct.lng;
@@ -13695,6 +13724,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (canTile) {
         if (keys.some(function (k) { return !busTiles[k]; })) { wait = true; busLoad(keys, function () { if (P.kind === 'search' && !$('q').value.trim() && hereKind === 'stop') renderPanel(); }); }
         keys.forEach(function (k) { (busTiles[k] || []).forEach(function (st, j) { var la = st[0] / 1e5, ln = st[1] / 1e5; if (inView(la, ln)) items.push({ t: 'b', st: st, k: k, j: j, d: dist(la, ln) }); }); });
+        // 택시 승강장(A36): 지도 칸 파일과 공항 승강장
+        if (keys.some(function (k) { return !taxiTiles[k]; })) { wait = true; taxiLoad(keys, function () { if (P.kind === 'search' && !$('q').value.trim() && hereKind === 'stop') renderPanel(); }); }
+        keys.forEach(function (k) { (taxiTiles[k] || []).forEach(function (st) { var la = st[0] / 1e5, ln = st[1] / 1e5; if (inView(la, ln)) items.push({ t: 't', st: st, d: dist(la, ln) }); }); });
+        TAXI_AIR.forEach(function (st) { var la = st[0] / 1e5, ln = st[1] / 1e5; if (inView(la, ln)) items.push({ t: 't', st: st, d: dist(la, ln) }); });
       }
     } else if (canTile) {
       if (keys.some(function (k) { return !parkTiles[k]; })) { wait = true; parkLoad(keys, function () { if (P.kind === 'search' && !$('q').value.trim() && hereKind === 'park') renderPanel(); }); }
@@ -13711,6 +13744,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     items.slice(0, 60).forEach(function (x) {
       var st = x.st;
       if (x.t === 's') { sc.appendChild(subRow(st, goClose)); return; }
+      if (x.t === 't') { var dt = parkDistText(st[0], st[1]); sc.appendChild(taxiSearchRow(st, dt ? parkMeta([dt]) : null)); return; }   // 거리를 모르면 지역 이름
       if (x.t === 'b') {
         var row = btn('row'), body = el('span', 'body'), pin = el('span', 'pin'); pin.style.setProperty('--c', 'var(--surface-2)'); pin.style.setProperty('--t', 'var(--ink-2)'); pin.appendChild(icon('bus'));
         row.appendChild(pin); body.appendChild(el('span', 'name', st[2]));
@@ -13724,10 +13758,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 멀리서 볼 때: 정류장과 주차장은 지도에 점이 찍히는 배율부터 목록에도 나온다
     if (!canTile) {
       var e2 = el('div', 'empty');
-      e2.appendChild(el('b', null, (hereKind === 'stop' ? '버스 정류장' : '주차장') + '은 지도를 더 확대하면 보여요'));
+      e2.appendChild(el('b', null, (hereKind === 'stop' ? '버스 정류장과 택시 승강장' : '주차장') + '은 지도를 더 확대하면 보여요'));
       sc.appendChild(e2);
     } else if (!items.length) {
-      var e3 = el('div', 'empty'); e3.appendChild(el('b', null, wait ? '불러오는 중이에요' : '이 화면에는 ' + (hereKind === 'stop' ? '정류장과 역이' : '주차장이') + ' 없어요')); sc.appendChild(e3);
+      var e3 = el('div', 'empty'); e3.appendChild(el('b', null, wait ? '불러오는 중이에요' : '이 화면에는 ' + (hereKind === 'stop' ? '역, 정류장, 승강장이' : '주차장이') + ' 없어요')); sc.appendChild(e3);
     }
   }
   // 장소 근처 목록에서 지금 보이는 줄의 카페(지도에서 크게 그린다, B10 점검 33)
@@ -13837,7 +13871,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     });
   }
   // ----- 검색 -----
-  // 결과는 탭 없이 묶음(카페, 지역, 정류장과 역, 노선, 주차장)으로 한 목록에 보여 준다(renderSearch).
+  // 결과는 탭 없이 묶음(카페, 장소, 지역, 교통, 노선, 주차장)으로 한 목록에 보여 준다(renderSearch).
   var flat = null, flatCho = null, qTimer = 0;
   // ----- 검색어 넓히기(2026-11-29 사용자: "성대 1호선"처럼 줄여 써도 잡히게, 예를 하나하나 말할 수 없으니 포털 방식으로) -----
   //  다음(카카오)은 줄임말, 영어와 한글을 섞어 쓴 낱말에 동의어 사전을 쓰고, 초성 검색과 한영 자판 오타 고침도 쓴다. 우리 자료에 맞게 다섯 가지를 넣었다.
@@ -14051,12 +14085,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     lg.sort(function (p, q) { return (lgText[p] === joined ? 0 : 1) - (lgText[q] === joined ? 0 : 1); });
     // 버스정류장: 이름이나 번호로. 숫자만 쳤으면 정류장 번호로 찾는다.
     var stops = joined.length >= 2 ? busFind(words, alts) : [];
-    // 지하철역(2026-11-28): 정류장 탭에 함께(탭 이름 정류장과 역). 정류장처럼 두 글자부터.
+    // 지하철역(2026-11-28): 교통 묶음에 함께(2026-12-04 정류장과 역에서 교통으로). 정류장처럼 두 글자부터.
     var subs = joined.length >= 2 ? subFind(words, alts) : [];
     // 노선: 숫자가 든 한 낱말(예: 13, 2-5, M5107)이면 한 글자여도 찾는다.
     var routes = words.length === 1 ? routeFind(words[0]) : [];
     // 주차장: 이름이나 지역으로(2026-11-28).
     var parks = joined.length >= 2 ? parkFind(words) : [];
+    // 택시 승강장(A36, 2026-12-04 사용자): 교통 묶음에 정류장, 역과 함께.
+    var taxis = joined.length >= 2 ? taxiFind(words, alts) : [];
     if (routes) routes = routeSortLocal(routes, joined);
     // 카페: 이름에 찾은 글자가 다 든 곳(이름으로 찾은 카페)을 먼저, 동네나 도로명 주소까지 합쳐야 맞는 곳(주소로 찾은 카페)을 그 아래 따로.
     //  찾은 글자는 이름과 주소에서 굵게 칠한다(사용자 2026-11-28: "하슬"로 찾았는데 왜 트라디시옹이 나왔는지 몰랐다. 주소가 하슬라로).
@@ -14091,7 +14127,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       // 줄임말로 찾은 카페는 이름으로 찾은 카페 바로 뒤에(이름에 그대로 든 것이 먼저).
       byAbbr.sort(function (p, q) { return p[0] - q[0]; }); byName = byName.concat(byAbbr); found = found.concat(byAbbr);
     }
-    // 탭 없이 한 목록(2026-11-28 사용자와 정한 시안): 카페, 지역, 정류장과 역, 노선, 주차장을 묶음으로 위에서 세 개씩.
+    // 탭 없이 한 목록(2026-11-28 사용자와 정한 시안): 카페, 장소, 지역, 교통, 노선, 주차장을 묶음으로 위에서 세 개씩.
     //  묶음 오른쪽 더 보기를 누르면 그 묶음을 그 자리에서 펼친다(검색어가 바뀌면 다시 접힌다).
     panel.appendChild(h);
     var sc = el('div', 'scroll'); panel.appendChild(sc);
@@ -14125,29 +14161,49 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       shown++;
     };
     var near40 = true;   // 카페, 주차장 묶음은 전체 수를 제목에 적고 끝까지 이어 보기
-    // 장소 묶음(A35): 이름이 검색어로 시작하는 장소가 있고, 이름이 검색어로 시작하는 카페는 없으면 장소를 카페보다 위에 둔다
-    //  (사용자 2026-12-03: "궐리사"가 "오산대궐리사로점" 같은 카페 15곳 아래로 밀렸다. "스타벅스"처럼 카페 이름이면 카페가 위).
     if (joined.length >= 2) placeAsk($('q').value.trim());
-    var placeSec = function () { if (placeQ.q === $('q').value.trim() && placeQ.list) sec('place', '장소', placeQ.list, function (x) { return placeRow(x, hlw); }, near40); };
-    var qn = $('q').value.trim().replace(/\s+/g, ''), startsQ = function (t) { return String(t || '').replace(/\s+/g, '').indexOf(qn) === 0; };
-    var placeFirst = placeQ.q === $('q').value.trim() && placeQ.list && placeQ.list.some(function (x) { return startsQ(x.name); }) && !byName.some(function (f) { return startsQ(D.name[f[1]]); });
-    if (placeFirst) placeSec();
-    sec('cafe', '카페', byName.map(function (f) { return [f[1], 0]; }).concat(byAddr.map(function (f) { return [f[1], 1]; })), function (x) { return cafeRow(x[0], true, 'search', hlw, !!x[1]); }, near40);
-    if (!placeFirst) placeSec();
-    sec('reg', '지역', regs.map(function (r) { return ['r', r]; }).concat(lg.map(function (i) { return ['l', i]; })), function (x) {
-      if (x[0] === 'l') return legalRow(x[1]);
-      var r = x[1], row = btn('row'), body = el('span', 'body'), pin = el('span', 'pin'); pin.style.setProperty('--c', 'var(--surface-2)'); pin.style.setProperty('--t', 'var(--ink-2)'); pin.appendChild(icon('pin'));
-      row.appendChild(pin); body.appendChild(el('span', 'name', regPath(r))); body.appendChild(el('span', 'meta', '이 지역만 보기')); row.appendChild(body);
-      row.addEventListener('click', function () { $('q').value = ''; $('qClear').hidden = true; closePanel(); setRegion(r, true); });
-      return row;
-    });
-    sec('stop', '정류장과 역', subs.map(function (st) { return ['s', st]; }).concat((stops || []).map(function (o) { return ['b', o]; })), function (x) {
-      return x[0] === 's' ? subRow(x[1], function () { $('q').value = ''; $('qClear').hidden = true; closePanel(); }) : busRow(x[1]);
-    });
-    sec('route', '노선', routes || [], function (x) { return routeRow(x); });
-    sec('park', '주차장', parks || [], function (o) { return parkSearchRow(o); }, near40);
+    var placeOk = placeQ.q === $('q').value.trim() && placeQ.list;
+    // 묶음 차례(2026-12-04 사용자: 검색어에 가까운 것이 카페면 카페가 맨 위, 다른 것(예: 서울역)이 가까우면 그것이 맨 위).
+    //  묶음마다 가장 잘 맞는 이름을 본다: 이름이 검색어와 똑같으면 0, 검색어로 시작하면 1, 그 밖은 2. 낮은 묶음이 위,
+    //  같으면 카페, 장소, 지역, 교통, 노선, 주차장 차례. ("궐리사"처럼 장소만 검색어로 시작하면 장소가 카페 위로, A35와 같다.)
+    var nq = function (t) { return String(t || '').toLowerCase().replace(/\s+/g, ''); };
+    var rk = function (t) { var n = nq(t); return !n ? 2 : n === joined ? 0 : n.indexOf(joined) === 0 ? 1 : 2; };
+    var best = function (arr, f) { var b = 3; for (var i = 0; i < arr.length && b > 0; i++) b = Math.min(b, f(arr[i])); return b; };
+    // 교통(A36, 2026-12-04 사용자: 정류장과 역, 승강장을 따로 나누지 말고 교통 하나로): 역, 버스 정류장, 택시 승강장을 한 묶음에.
+    //  잘 맞는 이름부터, 같으면 역, 정류장, 승강장 차례. "택시", "승강장"을 치면 승강장을 맨 위로.
+    var taxiWord = /택시|승강장|승차대|승차장/.test(joined), tr = [];
+    subs.forEach(function (st, n) { tr.push([Math.min(rk(st[2]), rk(st[2] + '역')), 0, n, ['s', st]]); });
+    (stops || []).forEach(function (o, n) { tr.push([rk(o[0]), 1, n, ['b', o]]); });
+    (taxis || []).forEach(function (t, n) { tr.push([taxiWord ? -1 : rk(t[2]), 2, n, ['t', t]]); });
+    tr.sort(function (p, q) { return p[0] - q[0] || p[1] - q[1] || p[2] - q[2]; });
+    var secs = [
+      [byName.length ? best(byName, function (f) { return rk(D.name[f[1]]); }) : byAddr.length ? 2 : 3, function () {
+        sec('cafe', '카페', byName.map(function (f) { return [f[1], 0]; }).concat(byAddr.map(function (f) { return [f[1], 1]; })), function (x) { return cafeRow(x[0], true, 'search', hlw, !!x[1]); }, near40);
+      }],
+      [placeOk ? best(placeQ.list, function (x) { return rk(x.name); }) : 3, function () {
+        if (placeOk) sec('place', '장소', placeQ.list, function (x) { return placeRow(x, hlw); }, near40);
+      }],
+      [Math.min(best(regs, function (r) { return rk(rName[r]); }), best(lg, function (i) { return rk(lgText[i]); })), function () {
+        sec('reg', '지역', regs.map(function (r) { return ['r', r]; }).concat(lg.map(function (i) { return ['l', i]; })), function (x) {
+          if (x[0] === 'l') return legalRow(x[1]);
+          var r = x[1], row = btn('row'), body = el('span', 'body'), pin = el('span', 'pin'); pin.style.setProperty('--c', 'var(--surface-2)'); pin.style.setProperty('--t', 'var(--ink-2)'); pin.appendChild(icon('pin'));
+          row.appendChild(pin); body.appendChild(el('span', 'name', regPath(r))); body.appendChild(el('span', 'meta', '이 지역만 보기')); row.appendChild(body);
+          row.addEventListener('click', function () { $('q').value = ''; $('qClear').hidden = true; closePanel(); setRegion(r, true); });
+          return row;
+        });
+      }],
+      [tr.length ? Math.max(0, tr[0][0]) : 3, function () {
+        sec('stop', '교통', tr.map(function (x) { return x[3]; }), function (x) {
+          return x[0] === 's' ? subRow(x[1], function () { $('q').value = ''; $('qClear').hidden = true; closePanel(); }) : x[0] === 't' ? taxiSearchRow(x[1]) : busRow(x[1]);
+        });
+      }],
+      [best(routes || [], function (x) { return rk(x[0]); }), function () { sec('route', '노선', routes || [], function (x) { return routeRow(x); }); }],
+      [best(parks || [], function (o) { return rk(parkName(o[0], o[7])); }),   // 화면에 보이는 이름(예: 스타벅스 공영주차장)으로 견준다
+       function () { sec('park', '주차장', parks || [], function (o) { return parkSearchRow(o); }, near40); }]
+    ];
+    secs.map(function (x, n) { return [x[0], n, x[1]]; }).sort(function (p, q) { return p[0] - q[0] || p[1] - q[1]; }).forEach(function (x) { x[2](); });
     if (!shown) {
-      var busy = stops === null || routes === null || parks === null || (placeQ.q === $('q').value.trim() && placeQ.list === null) || (joined.length >= 2 && placeQ.q !== $('q').value.trim() && placeReady());
+      var busy = stops === null || routes === null || parks === null || taxis === null || (placeQ.q === $('q').value.trim() && placeQ.list === null) || (joined.length >= 2 && placeQ.q !== $('q').value.trim() && placeReady());
       var e = el('div', 'empty');
       e.appendChild(el('b', null, joined.length < 2 ? '두 글자 이상 입력해 주세요' : busy ? '찾는 중이에요' : '맞는 카페나 장소가 없어요'));
       if (joined.length >= 2 && !eggWord && !busy) eggNoSearch(e);

@@ -179,6 +179,11 @@ def main():
         v.sort(key=lambda a: (a[0], a[1]))
         with open(os.path.join(OUT, k + '.json'), 'w', encoding='utf-8', newline='') as f:
             json.dump(v, f, ensure_ascii=False, separators=(',', ':'))
+    # 검색용 목록 하나(taxi/idx.json): 칸 파일 줄을 모두 모은 것. 앱의 검색이 한 번만 받는다(600곳 남짓이라 작다).
+    allrows = [r for v in tiles.values() for r in v]
+    allrows.sort(key=lambda a: (a[0], a[1]))
+    with open(os.path.join(OUT, 'idx.json'), 'w', encoding='utf-8', newline='') as f:
+        json.dump(allrows, f, ensure_ascii=False, separators=(',', ':'))
     for ag, n in per.items():
         print(ag, n)
     print('칸', len(tiles), '승강장', sum(per.values()), '자리 못 찾음', len(miss))
