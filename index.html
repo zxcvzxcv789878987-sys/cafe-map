@@ -839,6 +839,17 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 .plpin.mini .pltag { padding: 3px; }
 .plpin.mini .pltag b { display: none; }
 .pldot { width: 9px; height: 9px; margin-top: 8px; border-radius: 50%; background: #14171c; border: 2px solid #fff; box-sizing: content-box; }
+.plpin .pltag { pointer-events: auto; cursor: pointer; }   /* 이름표를 누르면 그 장소로 길찾기(B41) */
+/* 고른 장소 줄(B41): 근처 목록 맨 위에 장소 이름과 길찾기 */
+.plrow { display: flex; align-items: center; gap: 12px; padding: 8px 16px 12px; border-bottom: 1px solid var(--line); }
+.plrow .ic { flex: none; width: 32px; height: 32px; border-radius: 50%; background: #14171c; display: grid; place-items: center; }
+.plrow .ic svg.i { width: 17px; height: 17px; color: #fff; }
+.plrow .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.plrow .body b { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plrow .meta { font-size: 12.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plrow .meta > span + span { margin-left: 9px; }
+.plrow .go { flex: none; background: none; font-family: inherit; cursor: pointer; color: var(--ink); display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-2); font-size: 13px; font-weight: 650; }
+.plrow .go svg.i { width: 15px; height: 15px; }
 .nearpin b { background: #14171c; color: #fff; font-size: 12.5px; font-weight: 700; padding: 4px 8px; border-radius: 8px; white-space: nowrap; max-width: 56vw; overflow: hidden; text-overflow: ellipsis; }
 .oln .sdot { width: 8px; height: 8px; margin-left: 5px; vertical-align: 1px; }
 .oln .snext { display: block; font-size: 12.5px; color: var(--ink-2); }
@@ -14324,6 +14335,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var h = hereHead(items.length);
     h.appendChild(hereMenuBtn('near')); h.appendChild(closeBtn()); panel.appendChild(h);
     var sc = el('div', 'scroll'); panel.appendChild(sc);
+    placeHead(sc);   // 고른 장소 줄(B41)
     var goClose = function () { $('q').value = ''; $('qClear').hidden = true; closePanel(); };
     items.slice(0, 60).forEach(function (x) {
       var st = x.st;
@@ -14382,6 +14394,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     h.appendChild(closeBtn());
     panel.appendChild(h);
     var sc = el('div', 'scroll'); panel.appendChild(sc);
+    placeHead(sc);   // 고른 장소 줄(B41)
     // 사진은 목록 판을 기준으로 아래 열 줄쯤(1000px)까지 미리 찾는다. 화면 기준으로 보면 판 안에 가려진 줄은 스크롤해야 보이는 줄이라 그제야 불러왔다(사용자 2026-11-28).
     if (thumbIO) thumbIO.disconnect();
     thumbQ = [];
@@ -14791,12 +14804,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 장소를 고르면: 검색창에 그 이름, 지도는 그 장소로 날아가 검은 핀 이름표, 아래는 이 화면 N곳을 그 장소에서 가까운 순으로 반만.
   function placePick(x) {
     closePanel();
-    place = { name: x.name, lat: x.lat, lng: x.lng };
+    place = { name: x.name, lat: x.lat, lng: x.lng, kind: x.kind, dong: x.dong, ic: x.ic, x: x };
     $('q').value = x.name; $('qClear').hidden = false; $('q').blur();
     if (placeMk) placeMk.remove();
     // 말풍선 핀: 장소 위에 검은 이름표, 꼬리 아래 작은 점이 그 장소(시안 그대로). 지도 카페 이름표를 옆으로 덮지 않게 위로 띄운다.
     var pin = document.createElement('span'), tag = el('span', 'pltag'), pic = el('span', 'ic');
     pin.className = 'plpin'; pic.appendChild(icon(x.ic || 'pin')); tag.appendChild(pic); tag.appendChild(el('b', null, x.name)); pin.appendChild(tag); pin.appendChild(el('span', 'pldot'));   // x.ic: 내 장소(B32)는 집, 회사, 학교 아이콘
+    tag.setAttribute('role', 'button'); tag.setAttribute('aria-label', x.name + '으로 길찾기');
+    tag.addEventListener('click', function (e) { e.stopPropagation(); placeRoute(); });   // 이름표를 눌러도 길찾기(B41)
     placeMk = new maplibregl.Marker({ element: pin, anchor: 'bottom', offset: [0, 7] }).setLngLat([x.lng, x.lat]).addTo(map);
     placeMk.w = pin.offsetWidth; placeMk.h = pin.offsetHeight;
     mypHide();   // 같은 자리의 내 장소 아이콘은 이름표 핀이 떠 있는 동안 숨긴다
@@ -14827,6 +14842,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       map.flyTo({ center: ll, zoom: z2, offset: mobile.matches ? [0, -H * .2] : [180, 0], duration: flyMsTo(ll, z2), curve: 1.2, essential: true });
     };
     map.once('moveend', openNear); setTimeout(openNear, dur + 3000);
+  }
+  // 고른 장소 줄(B41, 2026-12-05 사용자): 근처 목록 맨 위에 장소 이름과 길찾기 단추. 목록은 그 아래 그대로.
+  function placeHead(sc) {
+    if (!placeOn()) return;
+    var row = el('div', 'plrow'), ic = el('span', 'ic'), body = el('span', 'body'), meta = el('span', 'meta');
+    ic.appendChild(icon(place.ic || 'pin')); row.appendChild(ic);
+    body.appendChild(el('b', null, place.name));
+    [place.kind, place.dong].filter(Boolean).forEach(function (t) { meta.appendChild(el('span', null, t)); });
+    if (meta.firstChild) body.appendChild(meta);
+    row.appendChild(body);
+    var go = btn('go', null, placeRoute); go.appendChild(icon('route')); go.appendChild(document.createTextNode('길찾기'));
+    row.appendChild(go); sc.appendChild(row);
+  }
+  // 고른 장소로 길찾기(B41): 정류장, 역 창과 같은 내 위치에서 가는 길(걸어서, 대중교통, 차로 탭). 1.5km까지 걸어서, 넘으면 차로 먼저.
+  //  길 판의 뒤로는 그 장소 근처 카페로 돌아간다(판을 닫으면 고른 장소가 풀리므로 다시 고른다).
+  function placeRoute() {
+    if (!place) return;
+    var x = place.x, dest = { to: [place.lng, place.lat], name: place.name, ic: 'pin', kind: 'x', back: function () { placePick(x); } };
+    startHeading('route');   // 아이폰은 누른 순간에만 방향 허용을 물을 수 있다
+    myFix().then(function (me) { meRouteTo(dest, pickMode(me, dest.to)); }, function () { meRouteTo(dest, 'walk'); });
   }
   function placeClear() {
     var was = !!place;
@@ -15411,7 +15446,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  mode: 'walk' 걷는 길(보라), 'car' 차 길(파랑). 길 판 위의 걸어서, 차로 탭이 mode만 바꿔 다시 부른다.
   //  to.fromMe: 카페 없는 길(걷는 길 이스터 에그 조건에서도 빠진다, routeInfo.to가 있으면 건너뛴다)
   var meTok = 0;
-  var ME_COL = { bus: '#2f9e44', subway: '#3d5bf5', park: '#2f6fdf', taxi: '#e8a00c' };
+  var ME_COL = { bus: '#2f9e44', subway: '#3d5bf5', park: '#2f6fdf', taxi: '#e8a00c', pin: '#14171c' };
   function meRouteTo(dest, mode) {
     startHeading('route');   // 길찾기 동안 보는 방향(아이폰은 누른 순간에만 허용을 물을 수 있다)
     if (!navigator.geolocation) { toast('이 기기에서는 위치를 확인할 수 없어요'); return; }
@@ -15451,9 +15486,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (nearMk) { nearMk.remove(); nearMk = null; }
     if (nearMk2) { nearMk2.remove(); nearMk2 = null; }
     if (dest.cafe >= 0) return;
+    if (dest.kind === 'x' && placeMk) return;   // 고른 장소(B41)는 검은 이름표 핀이 그 자리에 있다
     var pin = document.createElement('button'), pic = el('span', 'ic'); pin.type = 'button'; pin.className = 'nearpin'; pic.style.background = ME_COL[dest.ic] || ME_COL.bus;
     pic.appendChild(icon(dest.ic || 'bus')); pin.appendChild(pic); pin.appendChild(el('b', null, dest.name)); pin.style.pointerEvents = 'auto';
-    pin.setAttribute('aria-label', dest.name + (dest.ic === 'subway' ? ' 곧 도착하는 열차 보기' : dest.ic === 'park' ? ' 주차장 정보 보기' : dest.ic === 'taxi' ? ' 택시 승강장 정보 보기' : ' 곧 도착하는 버스 보기'));
+    pin.setAttribute('aria-label', dest.name + (dest.ic === 'subway' ? ' 곧 도착하는 열차 보기' : dest.ic === 'park' ? ' 주차장 정보 보기' : dest.ic === 'taxi' ? ' 택시 승강장 정보 보기' : dest.ic === 'pin' ? ' 근처 카페 보기' : ' 곧 도착하는 버스 보기'));
     pin.addEventListener('click', function (e) { e.stopPropagation(); (dest.open || dest.back)(); });
     nearMk = new maplibregl.Marker({ element: pin, anchor: 'left', offset: [-19, 0] }).setLngLat(dest.to).addTo(map);
   }
