@@ -16415,22 +16415,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var f = RT.from, t = RT.to;
     if (!f || !t) { rtOpen(); return; }
     if (f.me && t.me) { toast('출발과 도착이 같아요'); rtOpen(); return; }
-    var run = function (me) {
-      var to = t.me ? me : [t.lng, t.lat], from = f.me ? null : [f.lng, f.lat];
+    var run = function (me, held) {   // held: 지도의 내 위치 점으로 대신 받은 자리(출발이 내 위치면 그 자리에서 바로 찾는다)
+      var to = t.me ? me : [t.lng, t.lat], from = f.me ? (held ? me : null) : [f.lng, f.lat];
       if (distM((from || me)[1], (from || me)[0], to[1], to[0]) < 20) { toast('출발과 도착이 같아요'); rtOpen(); return; }
       rtRemember(f, t);
-      var dest = { to: to, name: rtName(t), ic: 'pin', kind: 'x', from: from, fromName: f.me ? '' : rtName(f), toMe: !!t.me, back: rtOpen };
+      var dest = { to: to, name: rtName(t), ic: 'pin', kind: 'x', from: from, fromName: f.me ? '' : rtName(f), meFrom: !!f.me, toMe: !!t.me, back: rtOpen };
       var m = mode || pickMode(from || me, to);
       if (m === 'transit') transitTo(dest); else meRouteTo(dest, m);
     };
     RT.pick = '';
-    if (f.me || t.me) { startHeading('route'); myFix().then(run, function (er) { locFail(er, '길을 보려면'); }); }
+    // 새 위치를 못 받으면(터널, 시간 초과) 지도에 떠 있는 내 위치 점으로 찾는다. 그것도 없으면 위치 안내.
+    if (f.me || t.me) { startHeading('route'); myFix().then(run, function (er) { if (myLoc) { var q = myLonLat(); run([q.lng, q.lat], true); } else locFail(er, '길을 보려면'); }); }
     else run(null);
   }
   // 길 판의 출발 도착(D4). 내 위치나 고른 출발지에서 가는 길, 카페까지 가는 길이면 두 칸, 아니면(카페에서 역까지 등) null.
   function rtEndsOf(r) {
     var d = r.to && r.to.dest;
-    if (r.to && r.to.fromMe && d) return { from: d.from ? { name: d.fromName, lat: d.from[1], lng: d.from[0] } : { me: true }, to: d.toMe ? { me: true } : { name: d.name, lat: d.to[1], lng: d.to[0] } };
+    if (r.to && r.to.fromMe && d) return { from: d.from && !d.meFrom ? { name: d.fromName, lat: d.from[1], lng: d.from[0] } : { me: true }, to: d.toMe ? { me: true } : { name: d.name, lat: d.to[1], lng: d.to[0] } };
     if (r.i >= 0 && (r.cafeMode && !r.to || r.to && (r.to.carOnly || r.to.car))) return { from: { me: true }, to: { name: D.name[r.i], lat: D.lat[r.i] / 1e5, lng: D.lng[r.i] / 1e5 } };
     return null;
   }
