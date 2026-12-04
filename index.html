@@ -17087,8 +17087,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  방향 허용은 이 앱을 연 동안 한 번만 묻는다(전에는 한 번 묻고 다시는 안 물어서, 창을 닫으면 끝내 못 켰다).
   //  2026-12-02(A3, 사용자: 한 번 물으면 다시 묻지 않게):
   //   1) 앱을 열자마자 방향을 듣기 시작한다(묻지 않음). 아이폰이 허용을 기억하고 있으면 누르기 전에 방향이 들어와서 묻지 않는다.
-  //   2) 거절하면 이 기기에서는 내 위치 단추로는 다시 묻지 않는다(headPerm에 기억). 길찾기는 다시 묻는다(B26).
-  //   3) 허용했는데 아이폰이 잊어 방향이 안 들어오면(홈 화면 앱을 새로 켰을 때 등) 그때만 다시 묻는다. 이건 아이폰이 막는 부분이라 피할 수 없다.
+  //   2) 거절하면 이 기기에서는 다시 묻지 않는다(headPerm에 기억). 길찾기만 거절한 기기에 딱 한 번 더 묻는다(B26, headRouteAsked).
+  //   3) (2026-12-04 사용자: 또 묻지 않게) 허용했는데 아이폰이 잊어도 다시 묻지 않는다. 그때는 방향 없이 위치만 보인다.
   var headListen = false, headAsked = false, headPerm = load('headPerm');
   function startHeading(gesture) {
     if (!headListen) {
@@ -17097,9 +17097,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       else window.addEventListener('deviceorientation', onHeading);
     }
     var ask = window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function';
-    // 2026-12-04(B26): 거절 기억(2)은 내 위치 단추에만 쓴다. 길찾기(gesture가 'route')는 방향이 아직 안 들어오면 앱을 열 때마다 한 번 다시 묻는다.
-    //  아이폰에서 한 번 거절하면 길찾기의 보는 방향이 영영 안 나왔다(사용자: 길찾기 중에 방향이 안 나온다).
-    if (!ask || !gesture || headAsked || headDeg !== null || (headPerm === 'denied' && gesture !== 'route')) return;
+    // 2026-12-04(B26): 아이폰에서 한 번 거절하면 길찾기의 보는 방향이 영영 안 나왔다(사용자: 길찾기 중에 방향이 안 나온다). 그래서 길찾기는 거절한 기기에도 한 번 더 묻는다.
+    // 2026-12-04(사용자: 길찾기 할 때마다 또 허용을 묻는다, 안 묻게): 이 기기에서 한 번 답했으면(허용이든 거절이든) 다시 묻지 않는다.
+    //  예외는 위의 B26 한 번뿐(거절했던 기기에서 길찾기를 처음 누를 때, headRouteAsked에 기억). 아이폰이 허용을 잊어 방향이 안 들어오면 그때는 방향 없이 간다.
+    if (!ask || !gesture || headAsked || headDeg !== null) return;
+    if (headPerm && !(headPerm === 'denied' && gesture === 'route' && !load('headRouteAsked'))) return;
+    if (gesture === 'route') save('headRouteAsked', 1);
     headAsked = true;
     DeviceOrientationEvent.requestPermission().then(function (st) {
       if (st === 'granted' || st === 'denied') { headPerm = st; save('headPerm', st); }
