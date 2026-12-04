@@ -2084,7 +2084,7 @@ body.tab-hide #tabbar { transform: translate(-50%, calc(100% + 24px)); opacity: 
 .cmempty b { font-size: 16px; color: var(--ink); }
 .cmempty span { font-size: 14px; color: var(--ink-2); }
 #panel > .scroll.cmlockon { overflow: hidden; }
-.cmblur, .cmblurx { filter: blur(5px); pointer-events: none; user-select: none; -webkit-user-select: none; }
+.cmblur, .cmblurx { filter: blur(1.6px);   /* 글씨가 조금은 읽히게 아주 약하게(사용자 2026-12-05) */ pointer-events: none; user-select: none; -webkit-user-select: none; }
 .cmsoon { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 30px calc(40px + var(--tabOff, 0px)); text-align: center; background: color-mix(in srgb, var(--surface) 45%, transparent); }
 .cmsoon .ic { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--pri) 12%, var(--surface)); box-shadow: var(--sh-1); }
 .cmsoon .ic svg.i { width: 46px; height: 46px; color: var(--pri); }
@@ -7619,6 +7619,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       // 찜 수의 내 칸: 무작위 번호라 남아도 누구 것인지 모르므로, 못 지워도 계정 지우기를 막지 않는다
       if (aid) for (k in asks) if (asks[k] && asks[k][aid]) jobs.push(del('asks/' + k + '/' + aid).then(function () { return { ok: true }; }, function () { return { ok: true }; }));   // 걸어 둔 기록 부탁
       if (aid) for (k in pasks) if (pasks[k] && pasks[k][aid]) jobs.push(del('pasks/' + k + '/' + aid).then(function () { return { ok: true }; }, function () { return { ok: true }; }));   // 걸어 둔 링크 부탁(B51)
+      if (aid) jobs.push(commDelAll(t, aid));   // 커뮤니티 글과 올린 사진(B52)
       if (aid) for (k in wanted) jobs.push(del('wantn/' + k + '/' + aid).then(function () { return { ok: true }; }, function () { return { ok: true }; }));
       ['want', 'xp', 'pub', 'rank', 'nickreset'].forEach(function (p) { jobs.push(del(p + '/' + who.u)); });
       // 보낸 문의와 그 답: 답을 먼저 지운다(답을 지울 수 있는지는 문의의 주인으로 본다).
@@ -14305,19 +14306,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // ----- 커뮤니티 칸(B52, 2026-12-05 사용자) -----
   // 세 탭: 이야기(내 동네, 법정동의 카페 이야기), 기록 부탁, 링크 부탁(B51, B54에서 글 부탁을 링크 부탁으로). 부탁 두 탭은 지금 걸린 부탁을 가까운 순으로, 누르면 그 카페 카드.
-  // 이야기 글: 글, 카페 붙이기(고르기), 사진 4장까지. 카페를 붙인 글의 사진은 그 카페 카드 사진 줄에도 들어간다(commPics, 사용자 2026-12-05).
+  // 이야기 글: 글, 카페 붙이기(고르기), 사진 4장까지. 카페를 붙인 글의 사진은 그 카페 카드 사진 줄에도 들어간다(commCafePics, 사용자 2026-12-05).
   // 내 글은 원두 1,000개를 내고 맨 위로 끌어올린다(하루 한 번).
   // 출시 전에는 잠근다(COMM_OPEN): 이야기 탭을 흐리게 깔고 그 위에 곧 열려요(사용자 2026-12-05). 시험 모드에서는 열려 있고, 시험 메뉴로 잠금 화면을 본다.
-  //  글과 사진을 둘 서버 칸은 아직 정하지 않았다(서버 방, B49 글 모양과 맞춤). 그때까지 글은 이 기기에만(시험 모드) 둔다.
+  //  운영자는 주소 끝에 ?comm 을 붙이면 잠금 없이 실제 서버로 써 본다(출시 전 확인용).
+  // 저장: 글은 Firebase v2/comm/<글 번호> = { a: 무작위 번호, n: 닉네임, lv, t, up: 끌어올린 때, x: 글, d: 동 이름표, dn: 동 이름, c, cn: 붙인 카페, p: [사진 번호] }.
+  //  사진은 중계 서버 /pic(1번 방, KV)에 올리고 번호만 적는다. 시험 모드는 서버에 쓰지 않고 이 기기에만 둔다.
   var COMM_OPEN = false, COMM_UP = 1000, COMM_PICS = 4, COMM_MAX = 500, COMM_KEY = 'cafemap.comm';
-  var commSeg = 0, commLockView = false, commPosts = null;
+  var commSeg = 0, commLockView = false, commPosts = null, commSrv = {}, commByC = {};
   LOGIN_TEXT.comm = ['로그인하고 글쓰기', '글에 내 닉네임과 레벨이 같이 보여요.'];
-  function commLocked() { return !COMM_OPEN && (!TEST || commLockView); }
+  function commDev() { return !TEST && isAdmin() && /[?&]comm(&|$)/.test(location.search); }
+  function commLocked() { return !COMM_OPEN && !commDev() && (!TEST || commLockView); }
+  function commLive() { return !TEST && (COMM_OPEN || commDev()); }   // 실제 서버를 읽고 쓰는지
   function commOpen() { if (P.kind === 'list') closePanel(true); menuTab = 'comm'; P.prev = null; if (P.kind === 'menu') renderPanel(); else openPanel('menu'); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; }
   function commMe() { return myA() || 'me'; }
   function commRef() { if (myLoc) return myLoc; var c = map.getCenter(); return { x: (c.lng + 180) / 360, y: mercY(c.lat) }; }
   function commFar(j, ref) { return Math.hypot(mx[j] - ref.x, my[j] - ref.y) * 40075016 * Math.cos(D.lat[j] / 1e5 * Math.PI / 180); }
   function commDist(m) { return m < 950 ? Math.round(m / 10) * 10 + 'm' : (m / 1000).toFixed(1) + 'km'; }
+  // 동 이름표: 같은 이름의 동이 여러 도시에 있어서 시도, 시군구까지 붙인 이름으로 만든다
+  function commDk(j) { return hash36('dong|' + regPath(dongReg[D.dongOf[j]])); }
+  function commPicBase() { return BLOG_API.replace(/\/blog$/, '/pic'); }
   // 가까운 카페 n곳. 가장 가까운 카페의 법정동을 내 동네로 본다.
   function commNear(n, ref) {
     var best = [];
@@ -14335,8 +14343,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (m < 1) return '방금'; if (m < 60) return m + '분 전'; if (m < 1440) return Math.floor(m / 60) + '시간 전'; if (m < 2880) return '어제';
     var d = new Date(t); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
   }
+  // 시험 모드의 글(이 기기에만)
   function commLoad() { if (!commPosts && TEST) { var a = load(COMM_KEY); if (Array.isArray(a)) commPosts = a; } return commPosts || []; }
   function commSave() { if (!TEST) return true; try { localStorage.setItem(LSP + COMM_KEY, JSON.stringify(commPosts)); return true; } catch (e) { return false; } }
+  // 서버 글을 앱 모양으로: 사진 번호를 주소로, 숨긴 글(운영자)은 뺀다
+  function commFromSrv(o) {
+    return Object.keys(o || {}).map(function (id) {
+      var p = o[id] || {}, ids = Array.isArray(p.p) ? p.p : Object.keys(p.p || {}).sort().map(function (k) { return p.p[k]; });
+      p.id = id; p.pid = ids.filter(Boolean); p.p = p.pid.map(function (x) { return commPicBase() + '/' + x + '.jpg'; });
+      return p;
+    }).filter(function (p) { return !p.h && p.x; });
+  }
+  function commQuery(key, val) { return fetch(SHARE.db + '/v2/comm.json?orderBy=' + encodeURIComponent('"' + key + '"') + '&equalTo=' + encodeURIComponent(JSON.stringify(val))).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }); }
+  // 한 동의 글을 받는다. 받으면 커뮤니티 판이 열려 있을 때 다시 그린다.
+  function commFetch(dk) {
+    if (commSrv[dk] && commSrv[dk].wait) return;
+    commSrv[dk] = { wait: 1, list: commSrv[dk] && commSrv[dk].list };
+    commQuery('d', dk).then(function (o) { commSrv[dk] = { list: commFromSrv(o), at: Date.now() }; }, function () { commSrv[dk] = { list: null, err: 1 }; })
+      .then(function () { if (P.kind === 'menu' && menuTab === 'comm') renderPanel(); });
+  }
   // 예시 글: 잠금 화면 뒤에 흐리게 까는 이야기, 시험 모드의 처음 글. 붙인 카페는 내 동네의 가까운 카페.
   var COMM_EX = [
     ['조용한 부엉이', 23, 10, '콘센트 넉넉하고 오래 있어도 눈치 안 보이는 곳 찾았어요. 2층 창가 자리가 전부 콘센트예요.', 0, 1],
@@ -14344,40 +14369,102 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     ['졸린 고양이', 8, 120, '오늘 2층 공사 중이라 1층만 열었어요. 자리 거의 없어요.', 1],
     ['씩씩한 수달', 17, 1500, '새로 연 곳 다녀왔어요. 큰 테이블에 콘센트가 줄줄이 있어요.', 2]
   ];
-  function commSample(near, dong) {
+  function commSample(near, dong, dk) {
     var now = Date.now();
     return COMM_EX.map(function (e, k) {
-      var p = { id: 'ex' + k, a: 'ex', n: e[0], lv: e[1], t: now - e[2] * 60000 - (e[5] ? 3 * 3600000 : 0), x: e[3], d: dong }, j = e[4] >= 0 && near[e[4]] ? near[e[4]].j : -1;
+      var p = { id: 'ex' + k + dk, a: 'ex', n: e[0], lv: e[1], t: now - e[2] * 60000 - (e[5] ? 3 * 3600000 : 0), x: e[3], d: dk, dn: dong }, j = e[4] >= 0 && near[e[4]] ? near[e[4]].j : -1;
       if (e[5]) p.up = now - e[2] * 60000;
       if (j >= 0) { p.c = cidOf(j); p.cn = D.name[j]; }
       return p;
     });
   }
-  // 카페 카드 사진 줄에 넣을 커뮤니티 사진(공공 사진 다음, 올라온 글 사진 앞)
-  function commPics(i) {
-    var c = cidOf(i), out = [];
-    commLoad().forEach(function (p) { if (p.c === c && p.p) p.p.forEach(function (u) { out.push({ s: u, i: u, u: '', t: p.x.slice(0, 40), b: '커뮤니티', w: 1000, h: 750, cm: 1 }); }); });
-    return out;
-  }
+  // 카페 카드 사진 줄에 넣을 커뮤니티 사진(공공 사진 다음, 올라온 링크 사진 앞). 카드가 사진을 받을 때(cafeBlog) 같이 받는다.
   function commImgs(p) { return (p.p || []).map(function (u) { return { s: u, i: u, u: '', t: p.x.slice(0, 40), b: '커뮤니티', w: 1000, h: 750, cm: 1 }; }); }
-  // 사진은 긴 쪽 1024px JPEG로 줄인다
+  function commCafePics(i) {
+    var c = cidOf(i), of = function (list) { var out = []; list.forEach(function (p) { if (p.c === c) out = out.concat(commImgs(p)); }); return out; };
+    if (TEST) return Promise.resolve(of(commLoad()));
+    if (!commLive()) return Promise.resolve([]);
+    if (commByC[c]) return Promise.resolve(of(commByC[c]));
+    return commQuery('c', c).then(function (o) { commByC[c] = commFromSrv(o); return of(commByC[c]); }, function () { return []; });
+  }
+  // 사진은 긴 쪽 1024px JPEG로 줄인다(서버는 600KB까지 받는다)
   function commShrink(file) {
     return new Promise(function (res, rej) {
       if (!/^image\//.test(file.type || 'image/')) { rej(new Error('type')); return; }
       var url = URL.createObjectURL(file), im = new Image();
       im.onload = function () {
         URL.revokeObjectURL(url);
-        var k = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'), x;
-        c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
-        x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
-        res(c.toDataURL('image/jpeg', .72));
+        var draw = function (max, q) {
+          var k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'), x;
+          c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+          x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+          return c.toDataURL('image/jpeg', q);
+        };
+        var d = draw(1024, .72);
+        if (d.length > 760000) d = draw(900, .6);   // base64 760,000자가 약 570KB
+        if (d.length > 760000) { rej(new Error('big')); return; }
+        res(d);
       };
       im.onerror = function () { URL.revokeObjectURL(url); rej(new Error('img')); };
       im.src = url;
     });
   }
+  var COMM_WHY = {
+    login: '로그인이 풀렸어요. 다시 로그인해 주세요',
+    type: '사진 파일만 올릴 수 있어요',
+    big: '사진이 너무 커요. 다른 사진으로 해 주세요',
+    many: '사진은 하루 20장까지 올릴 수 있어요. 내일 다시 올려 주세요',
+    full: '사진 칸이 가득 차서 지금은 사진을 올릴 수 없어요. 사진을 빼고 올려 주세요'
+  };
+  function commPicUp(t, d) {
+    var bin = atob(d.split(',')[1]), arr = new Uint8Array(bin.length), fd = new FormData();
+    for (var k = 0; k < bin.length; k++) arr[k] = bin.charCodeAt(k);
+    fd.append('t', t); fd.append('f', new Blob([arr], { type: 'image/jpeg' }), 'p.jpg');
+    return fetch(commPicBase(), { method: 'POST', body: fd }).then(function (r) { return r.json(); }, function () { return { ok: 0, why: 'net' }; })
+      .then(function (o) { if (o && o.ok && o.id) return o.id; var e = new Error('pic'); e.why = (o && o.why) || 'net'; throw e; });
+  }
+  function commPicDel(t, id) { var fd = new FormData(); fd.append('t', t); fd.append('id', id); return fetch(commPicBase() + '/del', { method: 'POST', body: fd }).then(function (r) { return r.ok; }, function () { return false; }); }
+  // 실제 서버에 글 올리기: 사진을 하나씩 올리고, 다 되면 글을 적는다. 글을 못 적으면 올린 사진을 지운다.
+  function commSend(p, pics) {
+    return token().then(function (t) {
+      return ensureAnon(t).then(function (aid) {
+        p.a = aid;
+        return pics.reduce(function (pr, d) { return pr.then(function (ids) { return commPicUp(t, d).then(function (id) { return ids.concat(id); }); }); }, Promise.resolve([])).then(function (ids) {
+          var body = { a: aid, n: p.n, lv: p.lv, t: { '.sv': 'timestamp' }, x: p.x, d: p.d, dn: p.dn };
+          if (p.c) { body.c = p.c; body.cn = p.cn; }
+          if (ids.length) body.p = ids;
+          return fetch(SHARE.db + '/v2/comm/' + p.id + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+            .then(function (r) { if (r.ok) return ids; return Promise.all(ids.map(function (id) { return commPicDel(t, id); })).then(function () { throw new Error('db'); }); });
+        });
+      });
+    });
+  }
+  function commPatch(p, body) {
+    return token().then(function (t) { return fetch(SHARE.db + '/v2/comm/' + p.id + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); })
+      .then(function (r) { if (!r.ok) throw new Error('db'); return true; });
+  }
+  function commDelSrv(p) {
+    return token().then(function (t) {
+      return fetch(SHARE.db + '/v2/comm/' + p.id + '.json?auth=' + encodeURIComponent(t), { method: 'DELETE' }).then(function (r) {
+        if (!r.ok) throw new Error('db');
+        return Promise.all((p.pid || []).map(function (id) { return commPicDel(t, id); }));
+      });
+    });
+  }
+  // 계정을 지울 때(deleteAccountNow): 내 글과 올린 사진을 모두 지운다
+  function commDelAll(t, aid) {
+    var a = encodeURIComponent(t), fd = new FormData(); fd.append('t', t);
+    var posts = commQuery('a', aid).then(function (o) {
+      return Promise.all(Object.keys(o || {}).map(function (id) { return fetch(SHARE.db + '/v2/comm/' + id + '.json?auth=' + a, { method: 'DELETE' }); }));
+    }).then(function (rs) { return rs.every(function (r) { return r.ok; }); });
+    var pics = fetch(commPicBase() + '/delall', { method: 'POST', body: fd }).then(function (r) { return r.ok; }, function () { return false; });
+    return Promise.all([posts, pics]).then(function (x) { return { ok: x[0] && x[1] }; }, function () { return { ok: false }; });
+  }
+  // 글이 바뀌면 그 카페 카드 사진 줄도 새로 받게 한다
+  function commCafeDirty(c) { if (!c) return; delete blogMem[c]; delete commByC[c]; }
   function renderComm() {
-    var lock = commLocked(), ref = commRef(), near = commNear(15, ref), dong = near.length ? D.dong[D.dongOf[near[0].j]][0] : '';
+    var lock = commLocked(), ref = commRef(), near = commNear(15, ref), j0 = near.length ? near[0].j : -1;
+    var dong = j0 >= 0 ? D.dong[D.dongOf[j0]][0] : '', dk = j0 >= 0 ? commDk(j0) : '';
     var h = head('커뮤니티'); h.classList.add('cmph');
     if (dong) { var dg = el('span', 'cmdong'); dg.appendChild(icon('pin')); dg.appendChild(el('span', null, dong)); dg.title = '내 위치의 동네'; h.appendChild(dg); }
     h.appendChild(closeBtn()); panel.appendChild(h);
@@ -14391,14 +14478,31 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     });
     body.appendChild(seg);
     if (k === 0) {
-      // 시험 모드: 처음 보는 동네면 예시 글을 한 번 깔아 둔다(지우면 다시 깔지 않는다)
-      var exd = load(COMM_KEY + 'ex') || [];
-      if (TEST && !lock && dong && exd.indexOf(dong) < 0) { commPosts = commLoad().concat(commSample(near, dong).map(function (p) { p.id += dong; return p; })); commSave(); exd.push(dong); save(COMM_KEY + 'ex', exd); }
-      var list = (lock ? commSample(near, dong) : commLoad().filter(function (p) { return p.d === dong; })).slice();
-      list.sort(function (a, b) { return Math.max(b.t, b.up || 0) - Math.max(a.t, a.up || 0); });
-      if (!list.length) { var e = el('div', 'cmempty'); e.appendChild(el('b', null, '아직 ' + (dong || '이 동네') + ' 이야기가 없어요')); e.appendChild(el('span', null, '처음 이야기를 남겨 보세요')); body.appendChild(e); }
-      list.forEach(function (p) { body.appendChild(commPost(p, lock, dong)); });
-      var wb = btn('cmwrite' + (lock ? ' cmblurx' : ''), null, lock ? null : function () { needLogin(function () { commWrite(dong, near); }, 'comm'); });
+      var list = null;
+      if (lock) list = commSample(near, dong, dk);
+      else if (TEST) {
+        // 시험 모드: 처음 보는 동네면 예시 글을 한 번 깔아 둔다(지우면 다시 깔지 않는다)
+        var exd = load(COMM_KEY + 'ex') || [];
+        if (dk && exd.indexOf(dk) < 0) { commPosts = commLoad().concat(commSample(near, dong, dk)); commSave(); exd.push(dk); save(COMM_KEY + 'ex', exd); }
+        list = commLoad().filter(function (p) { return p.d === dk; });
+      } else if (dk) {
+        var cc = commSrv[dk];
+        if (!cc || (!cc.wait && Date.now() - (cc.at || 0) > 60000 && !cc.err)) commFetch(dk);
+        cc = commSrv[dk];
+        list = cc.list || null;
+        if (!list) {
+          var lw = el('div', 'cmempty');
+          if (cc.err) { lw.appendChild(el('b', null, '이야기를 불러오지 못했어요')); lw.appendChild(btn('cmlink', '다시 불러오기', function () { delete commSrv[dk]; renderPanel(); })); }
+          else lw.appendChild(el('span', null, '불러오는 중이에요'));
+          body.appendChild(lw);
+        }
+      } else list = [];
+      if (list) {
+        list = list.slice().sort(function (a, b) { return Math.max(b.t, b.up || 0) - Math.max(a.t, a.up || 0); });
+        if (!list.length) { var e = el('div', 'cmempty'); e.appendChild(el('b', null, '아직 ' + (dong || '이 동네') + ' 이야기가 없어요')); e.appendChild(el('span', null, '처음 이야기를 남겨 보세요')); body.appendChild(e); }
+        list.forEach(function (p) { body.appendChild(commPost(p, lock, dong, dk)); });
+      }
+      var wb = btn('cmwrite' + (lock ? ' cmblurx' : ''), null, lock || !dk ? null : function () { needLogin(function () { commWrite(dong, dk, near); }, 'comm'); });
       wb.appendChild(icon('pencil')); wb.appendChild(el('span', null, '글쓰기'));
       if (lock) { wb.tabIndex = -1; wb.setAttribute('aria-hidden', 'true'); }
       panel.appendChild(wb);
@@ -14409,7 +14513,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       sc.appendChild(so);
     }
   }
-  function commPost(p, lock, dong) {
+  function commPost(p, lock, dong, dk) {
     var w = el('div', 'cmpost'), pa = el('div', 'cmpa'), up = p.up && p.up > p.t;
     pa.appendChild(el('b', null, p.n || '이름 없음')); pa.appendChild(el('span', 'cmlv', 'Lv.' + (p.lv || 0)));
     pa.appendChild(el('time', up ? 'up' : null, (up ? '끌올 ' : '') + commAgo(up ? p.up : p.t)));
@@ -14423,10 +14527,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (j !== undefined) { var cb = btn('cmcafe', null, function () { selectCafe(j, true, 'menu'); }); cb.appendChild(pinEl(j)); cb.appendChild(el('span', null, D.name[j])); cb.appendChild(icon('right')); w.appendChild(cb); }
     if (!lock && p.a === commMe()) {
       var ac = el('div', 'cmact'), today = p.up && new Date(p.up).toDateString() === new Date().toDateString(), sure = false;
-      var ub = btn('cmlink', today ? '오늘 끌어올렸어요' : '끌어올리기', function () { commBump(p); }); ub.disabled = !!today; ac.appendChild(ub);
+      var ub = btn('cmlink', today ? '오늘 끌어올렸어요' : '끌어올리기', function () { commBump(p, dk); }); ub.disabled = !!today; ac.appendChild(ub);
       var del = btn('cmlink', '지우기', function () {
         if (!sure) { sure = true; del.textContent = '한 번 더 누르면 지워져요'; setTimeout(function () { sure = false; del.textContent = '지우기'; }, 3000); return; }
-        commPosts = commLoad().filter(function (q) { return q !== p; }); commSave(); if (p.c) delete blogMem[p.c]; renderPanel(); toast('지웠어요');
+        var gone = function () {
+          if (TEST) { commPosts = commLoad().filter(function (q) { return q !== p; }); commSave(); }
+          else if (commSrv[dk] && commSrv[dk].list) commSrv[dk].list = commSrv[dk].list.filter(function (q) { return q.id !== p.id; });
+          commCafeDirty(p.c); renderPanel(); toast('지웠어요');
+        };
+        if (TEST) { gone(); return; }
+        del.disabled = true;
+        commDelSrv(p).then(gone, function () { del.disabled = false; toast('지우지 못했어요. 잠시 뒤 다시 해 주세요'); });
       });
       ac.appendChild(del); w.appendChild(ac);
     }
@@ -14458,8 +14569,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     o._close = close;
     return { o: o, box: box, close: close };
   }
-  function commWrite(dong, near) {
-    var s = commSheet('글쓰기'), pics = [], cafe = -1;
+  function commWrite(dong, dk, near) {
+    var s = commSheet('글쓰기'), pics = [], cafe = -1, busy = false;
     var ta = el('textarea', 'cmta'); ta.maxLength = COMM_MAX; ta.placeholder = (dong || '우리 동네') + ' 카페 이야기를 남겨 주세요'; s.box.appendChild(ta);
     var cRow = btn('cmopt', null, function () { pick(); }), cVal = el('span', 'v', '고르기');
     cRow.appendChild(icon('cup')); cRow.appendChild(el('b', null, '카페 붙이기')); cRow.appendChild(cVal);
@@ -14469,29 +14580,43 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     fi.type = 'file'; fi.accept = 'image/*'; fi.multiple = true; fi.hidden = true;
     fi.addEventListener('change', function () {
       var files = Array.prototype.slice.call(fi.files || [], 0, COMM_PICS - pics.length); fi.value = '';
-      files.reduce(function (pr, f) { return pr.then(function () { return commShrink(f).then(function (d) { pics.push(d); }, function () { toast('붙일 수 없는 사진이에요'); }); }); }, Promise.resolve()).then(showPics);
+      files.reduce(function (pr, f) { return pr.then(function () { return commShrink(f).then(function (d) { pics.push(d); }, function (e) { toast(e && e.message === 'big' ? COMM_WHY.big : '붙일 수 없는 사진이에요'); }); }); }, Promise.resolve()).then(showPics);
     });
     var go = btn('cmgo', '올리기', function () {
-      var x = ta.value.trim(); if (x.length < 2) return;
-      var p = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), a: commMe(), n: (XP_ON && XP.nick) || (who && who.n) || '나', lv: Math.floor(XP.xp / 1000), t: Date.now(), x: x, d: dong };
+      var x = ta.value.trim(); if (x.length < 2 || busy) return;
+      var p = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), a: commMe(), n: (XP_ON && XP.nick) || (who && who.n) || '나', lv: Math.floor(XP.xp / 1000), t: Date.now(), x: x, d: dk, dn: dong };
       if (cafe >= 0) { p.c = cidOf(cafe); p.cn = D.name[cafe]; }
-      if (pics.length) p.p = pics.slice();
-      if (!commPosts) commPosts = [];
-      commPosts.push(p);
-      if (!commSave()) { commPosts.pop(); toast('이 기기에 자리가 모자라요. 사진을 줄여 주세요'); return; }
-      if (p.c) delete blogMem[p.c];   // 그 카페 카드를 다시 열면 이 사진이 사진 줄에 들어간다
-      s.close(); commSeg = 0; renderPanel(); var sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = 0;
-      toast(p.c && p.p ? '올렸어요. 사진은 ' + p.cn + ' 카드에도 보여요' : '올렸어요');
+      var done = function () {
+        commCafeDirty(p.c);   // 그 카페 카드를 다시 열면 이 사진이 사진 줄에 들어간다
+        s.close(); commSeg = 0; renderPanel(); var sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = 0;
+        toast(p.c && p.p && p.p.length ? '올렸어요. 사진은 ' + p.cn + ' 카드에도 보여요' : '올렸어요');
+      };
+      if (TEST) {
+        if (pics.length) p.p = pics.slice();
+        if (!commPosts) commPosts = [];
+        commPosts.push(p);
+        if (!commSave()) { commPosts.pop(); toast('이 기기에 자리가 모자라요. 사진을 줄여 주세요'); return; }
+        done(); return;
+      }
+      busy = true; go.disabled = true; go.textContent = pics.length ? '사진 올리는 중이에요' : '올리는 중이에요';
+      commSend(p, pics).then(function (ids) {
+        p.pid = ids; p.p = ids.map(function (id) { return commPicBase() + '/' + id + '.jpg'; });
+        if (commSrv[dk] && commSrv[dk].list) commSrv[dk].list.push(p);
+        done();
+      }, function (e) {
+        busy = false; go.textContent = '올리기'; sync();
+        toast(e && e.why ? (COMM_WHY[e.why] || '사진을 올리지 못했어요. 잠시 뒤 다시 해 주세요') : '올리지 못했어요. 잠시 뒤 다시 해 주세요');
+      });
     });
     s.box.appendChild(cRow); s.box.appendChild(pRow); s.box.appendChild(thumbs); s.box.appendChild(fi); s.box.appendChild(go);
     function showPics() {
       thumbs.textContent = ''; thumbs.hidden = !pics.length; pVal.textContent = pics.length ? pics.length + '/' + COMM_PICS : COMM_PICS + '장까지';
       pics.forEach(function (u, n) {
-        var t = el('span', 'cmth'), x = btn('cmthx', null, function () { pics.splice(n, 1); showPics(); });
+        var t = el('span', 'cmth'), x = btn('cmthx', null, function () { if (busy) return; pics.splice(n, 1); showPics(); });
         t.style.backgroundImage = 'url("' + u + '")'; x.setAttribute('aria-label', '사진 빼기'); x.appendChild(icon('x')); t.appendChild(x); thumbs.appendChild(t);
       });
     }
-    function sync() { go.disabled = ta.value.trim().length < 2; }
+    function sync() { go.disabled = busy || ta.value.trim().length < 2; }
     function pick() {
       var ps = commSheet('카페 고르기', 'cmpick'), ref = commRef(), l = el('div', 'cmplist');
       if (cafe >= 0) l.appendChild(btn('cmlink cmoff', '붙인 카페 빼기', function () { cafe = -1; cVal.textContent = '고르기'; cVal.classList.remove('on'); ps.close(); }));
@@ -14506,16 +14631,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     ta.addEventListener('input', sync); sync(); showPics();
     setTimeout(function () { try { ta.focus(); } catch (e) { /* 그대로 둔다 */ } }, 60);
   }
-  function commBump(p) {
+  function commBump(p, dk) {
     var s = commSheet('글 끌어올리기'), have = eggSpendable(), bal = el('div', 'cmbal');
     s.box.appendChild(el('div', 'cmmine', p.x));
     bal.appendChild(el('span', null, '내 원두')); bal.appendChild(bean(el('b', null, fmt(have) + ' 원두'))); s.box.appendChild(bal);
     var go = btn('cmgo', null, function () {
-      if (eggSpendable() < COMM_UP) return;
-      XP.sp = (XP.sp || 0) + COMM_UP; XP.spl = XP.spl || []; XP.spl.push({ t: Date.now(), a: COMM_UP, r: '글 끌어올리기', c: p.cn || '' }); xpSave();
-      p.up = Date.now(); commSave();
-      s.close(); commSeg = 0; renderPanel(); var sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = 0;
-      toast('맨 위로 올렸어요');
+      if (eggSpendable() < COMM_UP || go.disabled) return;
+      var paid = function (when) {
+        // 원두 기록 이름 규칙(5번 방): { t, a, r, c, k }, 이름은 한 가지
+        var e = { t: Date.now(), a: COMM_UP, r: '글 끌어올리기', c: p.cn || '' }; if (p.c) e.k = p.c;
+        XP.sp = (XP.sp || 0) + COMM_UP; XP.spl = XP.spl || []; XP.spl.push(e); xpSave();
+        p.up = when; if (TEST) commSave();
+        s.close(); commSeg = 0; renderPanel(); var sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = 0;
+        toast('맨 위로 올렸어요');
+      };
+      if (TEST) { paid(Date.now()); return; }
+      go.disabled = true;
+      commPatch(p, { up: { '.sv': 'timestamp' } }).then(function () { paid(Date.now()); }, function () { go.disabled = false; toast('끌어올리지 못했어요. 잠시 뒤 다시 해 주세요'); });
     });
     if (have < COMM_UP) { go.textContent = '원두가 모자라요'; go.disabled = true; }
     else { go.appendChild(bean(el('span', null, fmt(COMM_UP) + ' 원두'))); go.appendChild(document.createTextNode(' 내고 맨 위로')); }
@@ -18161,10 +18293,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var fin = function (v) { var w = blogWait[c] || []; delete blogWait[c]; w.forEach(function (f) { f(v); }); };
     // 사용자가 올린 글(B13-3)도 같이 받아 맨 앞에 둔다. 다음 검색이 끝나도(2027-04-02) 이것은 남는다.
     var sh = fetch(SHARE_API + '?c=' + c).then(function (r) { return r.ok ? r.json() : { p: [] }; }).then(function (d) { return d.p || []; }, function () { return []; });
+    var cm = commCafePics(i);   // 커뮤니티 사진(B52)
     var bl = fetch(BLOG_API + blogQuery(i)).then(function (r) { if (!r.ok) throw new Error('blog'); return r.json(); }).then(function (d) { return d; }, function () { return null; });
-    Promise.all([bl, sh]).then(function (a) {
+    Promise.all([bl, sh, cm]).then(function (a) {
       var d = a[0], v = d ? (Array.isArray(d) ? { p: d, i: [] } : { p: d.p || [], i: d.i || [] }) : { p: [], i: [] };
-      v.p = shareMerge(a[1], v.p); v.i = pubPics(i).concat(commPics(i), sharePics(a[1]), v.i);   // 커뮤니티 사진(B52)은 공공 사진 다음
+      v.p = shareMerge(a[1], v.p); v.i = pubPics(i).concat(a[2], sharePics(a[1]), v.i);   // 커뮤니티 사진(B52)은 공공 사진 다음
       if (!d && !v.p.length && !v.i.length) { fin(null); return; }
       if (d) blogMem[c] = v;
       fin(v);
