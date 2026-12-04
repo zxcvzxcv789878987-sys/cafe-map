@@ -7836,7 +7836,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       { id: 'lm-subway-line', type: 'line', source: 'lm-subway', minzoom: 9.5, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': z(10, 1.4, 16, 4.6) } },
       // 카카오 주차장(2026-11-29 사용자: 민간 주차장도): 공식 주차장보다 옅은 P, 그 아래 층이라 겹치면 공식 주차장이 남는다.
       { id: 'lm-kparking', type: 'symbol', source: 'lm-kparks', minzoom: 13,   // B42: 고른 카페 둘레 세 곳만 들어 있다
-        layout: { 'icon-image': 'ic-kparking', 'icon-size': z(16, .78, 18, 1.05), 'icon-padding': 1, 'icon-allow-overlap': true }, paint: { 'icon-opacity': .92 } },   // 세 곳뿐이라 겹쳐도 다 그린다
+        layout: { 'icon-image': 'ic-kparking', 'icon-size': z(16, .78, 18, 1.05), 'icon-padding': 1, 'icon-allow-overlap': true }, paint: { 'icon-opacity': .92, 'icon-opacity-transition': { duration: 0 } } },   // 세 곳뿐이라 겹쳐도 다 그린다
       // 주차장(2026-11-28)도 정류장처럼 이름 없이 아이콘만. 정류장보다 아래 층이라 겹치면 정류장이 남는다.
       { id: 'lm-parking', type: 'symbol', source: 'lm-parks', minzoom: 13, filter: ['==', ['get', 'n'], 1],   // B42: 고른 카페 근처 주차장(n)만
         // 찜한 주차장(f: 1)은 하트 붙은 아이콘, 겹치면 찜한 주차장이 남는다.
@@ -7846,7 +7846,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           //  청계2(돈화문로), (북1), (북2)가 공식 자료에 같은 자리로 등록돼 있어 다시 그릴 때마다 남는 P가 바뀌었다)
           'symbol-sort-key': ['-', 2, ['+', ['coalesce', ['get', 'f'], 0], ['*', 2, ['coalesce', ['get', 's'], 0]]]],
           'text-field': ['case', ['has', 'a'], ['to-string', ['get', 'a']], ''], 'text-font': ['Noto Sans Bold'], 'text-size': 12.5, 'text-anchor': 'left', 'text-offset': [1.05, 0], 'text-optional': true },
-        paint: { 'icon-opacity': .95, 'text-color': ['case', ['>=', ['coalesce', ['get', 'r'], 0], .3], dkc('#2f9e44', '#8ce99a'), ['>=', ['coalesce', ['get', 'r'], 0], .1], dkc('#f08c00', '#ffc078'), dkc('#e03131', '#ffa8a8')], 'text-halo-color': dkc('#ffffff', '#2b2f36'), 'text-halo-width': 2 } },
+        paint: { 'icon-opacity': .95, 'icon-opacity-transition': { duration: 0 }, 'text-opacity-transition': { duration: 0 }, 'text-color': ['case', ['>=', ['coalesce', ['get', 'r'], 0], .3], dkc('#2f9e44', '#8ce99a'), ['>=', ['coalesce', ['get', 'r'], 0], .1], dkc('#f08c00', '#ffc078'), dkc('#e03131', '#ffa8a8')], 'text-halo-color': dkc('#ffffff', '#2b2f36'), 'text-halo-width': 2 } },
       // 택시 승강장(D5, 2026-12-04)도 이름 없이 아이콘만. 주차장 위, 정류장 아래 층이라 겹치면 정류장이 남는다. 찜한 곳(f: 1)은 하트 붙은 아이콘.
       //  택시가 지금 몇 대 기다리는지(a, 인천공항과 제주공항만 공식 실시간 자료가 있다)를 알면 아이콘 오른쪽에 숫자.
       { id: 'lm-taxi', type: 'symbol', source: 'lm-taxis', minzoom: 15, filter: ['!=', ['get', 'k'], 'air'],
@@ -10341,16 +10341,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // B42(사용자 2026-12-05: 강남처럼 주차장이 많은 곳은 P가 카페 점을 덮어 카페 점을 둔 까닭이 없어진다): 평소 지도에는 주차장 P를 그리지 않고,
   //  카페를 고르면 카드 근처 칸과 같은 주차장(500m 안 가까운 세 곳)만 n: 1을 달아 그린다(lm-parking 거름). 창을 연 주차장(s)은 lm-parking-sel이 따로 그린다.
-  var parkNearI = -1, parkNearKey = {}, parkNearOk = false;
+  //  parkNearI: 지금 고른 카페, parkNearCur: 지도에 주차장을 올려 둔 카페(사라지는 움직임이 끝난 뒤에 바뀐다).
+  var parkNearI = -1, parkNearCur = -1, parkNearKey = {}, parkNearOk = false;
   function parkNearSync() {
     if (!parkNearOk || sel === parkNearI) return;   // 주차장 칸 변수가 다 준비되기 전(처음 그릴 때)에는 건너뛴다
-    var i = parkNearI = sel; parkNearKey = {};
+    var had = parkNearCur >= 0, i = parkNearI = sel;
+    // B46(사용자 2026-12-05: 뚝뚝 말고 카페 점이 로고로 커지듯 스윽): 있던 P는 작아지며 사라진 뒤에 바꾼다
+    if (had) { parkAnim('lm-parking', -1); parkAnim('lm-kparking', -1, function () { if (parkNearI === i) parkNearGo(i); }); }
+    else parkNearGo(i);
+  }
+  function parkNearGo(i) {
+    parkNearCur = i; parkNearKey = {};
     kparkRefresh();
-    var redo = function () { parkKeyStr = ''; parkRefresh(); };
+    var redo = function () { parkKeyStr = ''; parkRefresh(); if (i >= 0) parkAnim('lm-parking', 1); };
     if (i < 0) { redo(); return; }
     var clat = D.lat[i] / 1e5, clng = D.lng[i] / 1e5, pd = .006;
     parkLoad(busKeys(clng - pd, clat - pd, clng + pd, clat + pd), function () {
-      if (parkNearI !== i) return;
+      if (parkNearCur !== i) return;
       var got = [];
       Object.keys(parkTiles).forEach(function (k) { (parkTiles[k] || []).forEach(function (st) {
         if (Math.abs(st[0] / 1e5 - clat) > pd || Math.abs(st[1] / 1e5 - clng) > pd) return;
@@ -10362,10 +10369,29 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     });
   }
   // 지도에 올릴 주차장 칸: 확대했을 때 화면 칸(창을 연 주차장을 위해), 그리고 고른 카페 둘레 칸
+  // B46: 근처 주차장 P가 나올 때는 작은 점에서 커지며 짙어지고(260ms), 사라질 때는 작아지며 옅어진다(200ms). 카페 점이 로고로 자라는 곡선(easeOut)과 같다.
+  //  층마다 세 곳뿐이라 층 전체의 크기와 투명도를 한 장면씩 바꾼다. 새 동작이 오면 하던 움직임은 멈춘다.
+  var PARK_LOOK = { 'lm-parking': [15, .85, 18, 1.2, .95], 'lm-kparking': [16, .78, 18, 1.05, .92] }, parkAnimTok = {};
+  function parkLook(id, k) {
+    var a = PARK_LOOK[id], sz = .2 + .8 * k; if (!map.getLayer(id)) return;
+    map.setLayoutProperty(id, 'icon-size', ['interpolate', ['linear'], ['zoom'], a[0], a[1] * sz, a[2], a[3] * sz]);
+    map.setPaintProperty(id, 'icon-opacity', a[4] * k);
+    if (id === 'lm-parking') map.setPaintProperty(id, 'text-opacity', k);
+  }
+  function parkAnim(id, dir, done) {
+    var tok = parkAnimTok[id] = (parkAnimTok[id] || 0) + 1, t0 = performance.now(), ms = dir > 0 ? 260 : 200;
+    if (REDUCE) { parkLook(id, dir > 0 ? 1 : 0); if (done) done(); return; }
+    (function step(now) {
+      if (parkAnimTok[id] !== tok) return;
+      var t = Math.max(0, Math.min(1, (now - t0) / ms)), e = easeOut(t);
+      parkLook(id, dir > 0 ? e : 1 - e);
+      if (t < 1) requestAnimationFrame(step); else if (done) done();
+    })(t0);
+  }
   function parkKeys() {
     var keys = [];
     if (map.getZoom() >= 14.8) { var bb = map.getBounds(); keys = busKeys(bb.getWest(), bb.getSouth(), bb.getEast(), bb.getNorth()); if (keys.length > 16) keys = []; }
-    if (parkNearI >= 0) { var clat = D.lat[parkNearI] / 1e5, clng = D.lng[parkNearI] / 1e5; busKeys(clng - .006, clat - .006, clng + .006, clat + .006).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); }
+    if (parkNearCur >= 0) { var clat = D.lat[parkNearCur] / 1e5, clng = D.lng[parkNearCur] / 1e5; busKeys(clng - .006, clat - .006, clng + .006, clat + .006).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); }
     return keys;
   }
   function parkRefresh() {
@@ -10589,7 +10615,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     clearTimeout(kparkTimer);
     kparkTimer = setTimeout(function () {
       var src = map.getSource && map.getSource('lm-kparks'); if (!src) return;
-      var ci = parkNearI;
+      var ci = parkNearCur;
       if (ci < 0) { kparkFor = -1; kparkTok++; if (kparkL.length) { kparkL = []; src.setData({ type: 'FeatureCollection', features: [] }); } return; }
       if (kparkFor === ci) return;
       kparkFor = ci; if (kparkL.length) { kparkL = []; src.setData({ type: 'FeatureCollection', features: [] }); }
@@ -10615,7 +10641,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
             }).map(function (x) { return [x, distM(clat, clng, x[0] / 1e5, x[1] / 1e5)]; }).filter(function (v) { return v[1] <= 500; })
               .sort(function (u, v) { return u[1] - v[1]; }).slice(0, 3).map(function (v) { return v[0]; });   // B42: 카페 500m 안 가까운 세 곳
             var s2 = map.getSource('lm-kparks');
-            if (s2) s2.setData({ type: 'FeatureCollection', features: kparkL.map(function (x, j) { return { type: 'Feature', properties: { j: j }, geometry: { type: 'Point', coordinates: [x[1] / 1e5, x[0] / 1e5] } }; }) });
+            if (s2) { parkLook('lm-kparking', 0); s2.setData({ type: 'FeatureCollection', features: kparkL.map(function (x, j) { return { type: 'Feature', properties: { j: j }, geometry: { type: 'Point', coordinates: [x[1] / 1e5, x[0] / 1e5] } }; }) }); parkAnim('lm-kparking', 1); }   // B46: 스윽 커지며
           });
         });
     }, 350);
