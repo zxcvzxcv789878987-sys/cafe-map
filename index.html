@@ -7260,6 +7260,51 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     };
   });
   map.on('idle', ensureUnder);
+  // 배율별 그림 조각 밑그림 시험판(D14, 2026-12-04 사용자: 카카오처럼 확대, 축소 내내 지도가 다 그려져야 한다). 주소 끝에 ?pre를 붙이면 켜진다.
+  //  전국에서 시 정도까지(배율 5~10)의 지도를 미리 그림 조각으로 찍어 rtiles에 두었다. 글자 없이 땅, 물, 길, 경계만.
+  //  지도 자료 조각은 배율마다 풀어서 새로 그려야 해서 빠른 확대, 축소를 못 따라가지만, 그림 조각은 받자마자 보인다.
+  //  확대, 축소가 시작되면 지도 맨 아래(바탕색 바로 위)에 깔고, 다 그려지고 멈추면 걷는다. 밝은 화면과 어두운 화면 조각이 따로 있다.
+  var PRE = /[?&]pre\b/.test(location.search), preOn = false, preTheme = '';
+  function prePut() {
+    if (!PRE || !map.getStyle()) return;
+    var th = isDark() ? 'dark' : 'light';
+    if (map.getSource('rpre') && preTheme === th) return;
+    try {
+      if (map.getLayer('rpre')) map.removeLayer('rpre');
+      if (map.getSource('rpre')) map.removeSource('rpre');
+      map.addSource('rpre', { type: 'raster', tiles: [new URL('rtiles/' + th + '/{z}/{x}/{y}.webp', location.href).href.replace(/%7B/g, '{').replace(/%7D/g, '}')],
+        tileSize: 512, minzoom: 5, maxzoom: 10, bounds: [124, 32.8, 131.9, 38.9] });
+      var ls = map.getStyle().layers;
+      map.addLayer({ id: 'rpre', type: 'raster', source: 'rpre', paint: { 'raster-opacity': preOn ? 1 : 0, 'raster-fade-duration': 0 } }, ls.length > 1 ? ls[1].id : undefined);
+      preTheme = th;
+    } catch (e) { /* 못 넣으면 없이 */ }
+  }
+  function preShow(on) { if (!PRE || preOn === on) return; preOn = on; if (map.getLayer('rpre')) map.setPaintProperty('rpre', 'raster-opacity', on ? 1 : 0); }
+  // 조각 미리 받기: 확대, 축소가 시작된 뒤에 받으면 늦는다. 쉴 때 배율 5~8 조각은 전부(70장쯤), 배율 9, 10은 지금 화면 둘레만 받아 둔다.
+  //  지도가 같은 주소를 찾으면 브라우저가 받아 둔 것을 바로 쓴다.
+  var preGot = {}, PRE_B = [124, 32.8, 131.9, 38.9];
+  function preTile(z, x, y) {
+    var u = new URL('rtiles/' + preTheme + '/' + z + '/' + x + '/' + y + '.webp', location.href).href;
+    if (preGot[u]) return; preGot[u] = 1;
+    fetch(u).catch(function () { delete preGot[u]; });
+  }
+  function preWarm() {
+    if (!preTheme) return;
+    for (var z = 5; z <= 10; z++) {
+      var n = Math.pow(2, z), a = mercXY([PRE_B[0], PRE_B[3]]), b = mercXY([PRE_B[2], PRE_B[1]]);
+      var x0 = Math.floor(a[0] * n), y0 = Math.floor(a[1] * n), x1 = Math.floor(b[0] * n), y1 = Math.floor(b[1] * n);
+      if (z >= 9) {
+        var c = map.getCenter(), m = mercXY([c.lng, c.lat]), cx = Math.floor(m[0] * n), cy = Math.floor(m[1] * n);
+        x0 = Math.max(x0, cx - 3); x1 = Math.min(x1, cx + 3); y0 = Math.max(y0, cy - 3); y1 = Math.min(y1, cy + 3);
+      }
+      for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) preTile(z, x, y);
+    }
+  }
+  if (PRE) {
+    map.on('idle', function () { prePut(); if (!map.isMoving()) { preShow(false); preWarm(); } });
+    map.on('zoomstart', function () { preShow(true); });
+    themeHooks.push(prePut);
+  }
   map.on('moveend', eggDokdo); eggCorner(); setTimeout(eggOpenCheck, 2000);
   var ldEl = document.getElementById('loading'); if (ldEl) ldEl.hidden = true;   // 자료를 다 읽었으니 로딩 표시를 내린다.
   if (window.cafeSplashDone) window.cafeSplashDone();   // 시작 화면도 내린다
