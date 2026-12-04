@@ -2120,7 +2120,7 @@ body:has(.cmdim) #toast { z-index: 97; }
 /* 카페 카드의 방문 후기(D20): 커뮤니티 이야기와 같은 글 */
 .cmrv { padding: 13px 0 12px; border-bottom: 1px solid var(--line); }
 .cmrv:last-child { border-bottom: 0; padding-bottom: 2px; }
-.cmrv .psmore.obmw { margin-left: 2px; }
+.cmrv .psmore.obmw, .cmpa .psmore.obmw { margin-left: 2px; }
 .cmrvadm { margin-left: 8px; padding: 0; font-size: 12.5px; }
 .cmrvx { margin: 6px 0 0; font-size: 15px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .cmrvx.open { display: block; }
@@ -14635,7 +14635,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     pa.appendChild(el('b', null, p.n || '이름 없음')); pa.appendChild(el('span', 'cmlv', 'Lv.' + (p.lv || 0))); pa.appendChild(el('time', null, commAgo(p.t)));
     var mine = p.a === commMe();
     if (!mine && !/^ex/.test(p.id || '')) {
-      pa.appendChild(postMore({ cm: 1, id: p.id }, c, function () { redraw(); }));
+      pa.appendChild(postMore({ cm: 1, rv: 1, id: p.id }, c, function () { redraw(); }));
       if (isAdmin() && !TEST) {
         var hb = btn('cmlink', '숨기기', function () { hb.disabled = true; commHideSrv(p).then(function () { commCafeDirty(c); redraw(true); toast('숨겼어요'); }, function () { hb.disabled = false; toast('숨기지 못했어요'); }); });
         hb.classList.add('cmrvadm'); pa.appendChild(hb);
@@ -14787,7 +14787,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         }
       } else list = [];
       if (list) {
-        list = list.slice().sort(function (a, b) { return Math.max(b.t, b.up || 0) - Math.max(a.t, a.up || 0); });
+        list = list.filter(function (p) { return lock || !commHide[p.id]; }).sort(function (a, b) { return Math.max(b.t, b.up || 0) - Math.max(a.t, a.up || 0); });   // 이 기기에서 신고한 글은 뺀다
         if (!list.length) { var e = el('div', 'cmempty'); e.appendChild(el('b', null, '아직 ' + (dong || '이 동네') + ' 이야기가 없어요')); e.appendChild(el('span', null, '처음 이야기를 남겨 보세요')); body.appendChild(e); }
         list.forEach(function (p) { body.appendChild(commPost(p, lock, dong, dk)); });
       }
@@ -14806,6 +14806,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var w = el('div', 'cmpost'), pa = el('div', 'cmpa'), up = p.up && p.up > p.t;
     pa.appendChild(el('b', null, p.n || '이름 없음')); pa.appendChild(el('span', 'cmlv', 'Lv.' + (p.lv || 0)));
     pa.appendChild(el('time', up ? 'up' : null, (up ? '끌올 ' : '') + commAgo(up ? p.up : p.t)));
+    // 남의 글은 케밥(⋮) 안에 신고하기(카드 방문 후기와 같이 문의함으로, 이 기기에서는 바로 숨김). 운영자에게는 숨기기(2026-12-05 사용자: B52 진행)
+    if (!lock && p.a !== commMe() && !/^ex/.test(p.id || '')) {
+      pa.appendChild(postMore({ cm: 1, id: p.id }, p.c || '', function () { renderPanel(); }));
+      if (isAdmin() && !TEST) {
+        var hb = btn('cmlink cmrvadm', '숨기기', function () { hb.disabled = true; commHideSrv(p).then(function () { if (commSrv[dk] && commSrv[dk].list) commSrv[dk].list = commSrv[dk].list.filter(function (q) { return q.id !== p.id; }); commCafeDirty(p.c); renderPanel(); toast('숨겼어요'); }, function () { hb.disabled = false; toast('숨기지 못했어요'); }); });
+        pa.appendChild(hb);
+      }
+    }
     w.appendChild(pa); w.appendChild(el('p', null, p.x));
     if (p.p && p.p.length) {
       var ps = el('div', 'cmpics n' + p.p.length);
@@ -19081,12 +19089,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (sending) return;
       sending = true; send.textContent = '보내는 중';
       var srv = x.cm ? Promise.resolve() : fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ rep: 1, c: c, u: x.u }) }).then(function (r) { if (!r.ok) throw new Error('srv'); });   // 카드 방문 후기(D20, x.cm)는 문의함에만
-      var rec = { k: 'etc', m: ((x.cm ? '[후기 신고] ' : '[글 신고] ') + tx + '\n카페: ' + c + '\n글: ' + (x.cm ? 'v2/comm/' + x.id : x.u)).slice(0, 1500), t: { '.sv': 'timestamp' } };
+      var rec = { k: 'etc', m: ((x.cm ? (x.rv ? '[후기 신고] ' : '[커뮤니티 글 신고] ') : '[글 신고] ') + tx + '\n카페: ' + c + '\n글: ' + (x.cm ? 'v2/comm/' + x.id : x.u)).slice(0, 1500), t: { '.sv': 'timestamp' } };
       var post = function (t) { if (t) rec.u = who.u; return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }); };
       var fb = SHARE.db ? (signedIn() ? token().then(post, function () { return post(''); }) : post('')).catch(function () {}) : Promise.resolve();
       Promise.all([srv, fb]).then(function () {
         if (x.cm) { commHide[x.id] = 1; save('cafemap.hidecomm', commHide); } else { hidePosts[x.u] = 1; save('cafemap.hideposts', hidePosts); } o.remove(); done();
-        toast(x.cm ? '신고했어요. 이 후기는 이제 안 보여요' : '신고했어요. 이 글은 이제 안 보여요');
+        toast(x.rv ? '신고했어요. 이 후기는 이제 안 보여요' : '신고했어요. 이 글은 이제 안 보여요');
       }, function () { sending = false; send.textContent = '보내기'; toast('보내지 못했어요. 잠시 뒤에 다시 해 주세요'); });
     });
     two.appendChild(btn('btn', '닫기', function () { o.remove(); })); two.appendChild(send);
