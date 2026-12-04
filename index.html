@@ -7521,6 +7521,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (id === 'ic-bus-fav') return drawIconFav(ICONS.bus[0], ICONS.bus[1], true);
     if (id === 'ic-bus') return drawIcon(ICONS.bus[0], ICONS.bus[1], true);
     if (id === 'ic-heart-sm') return drawHeartSm();
+    if (/^st:/.test(id)) return drawStation(id);
     if (id === 'ic-parking-fav') return drawIconFav(ICONS.parking[0], ICONS.parking[1]);
     if (id === 'ic-taxi-fav') return drawIconFav(ICONS.taxi[0], ICONS.taxi[1]);
     var ic = /^ic-/.test(id) && ICONS[id.replace('ic-', '')];
@@ -7586,8 +7587,99 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function subSame(a, b) { return a[2] === b[2] && Math.abs(a[0] - b[0]) < 600 && Math.abs(a[1] - b[1]) < 450; }
   function subFavHas(st) { return subFavs.some(function (f) { return subSame(f, st); }); }
   function subOf(f) { return SUBWAY.filter(function (a) { return subSame(a, f); })[0] || null; }
+  // 지하철역 아이콘 자리(2026-12-05 사용자: 역도 버스 정류장처럼 딱 잡히게). 공식 역 좌표(subway.js)는 역 건물 가운데라
+  //  지도에 그린 노선에서 조금씩 떨어져 있다. 그 역의 노선(색이 비슷한 선)에서 가장 가까운 점으로 옮긴다.
+  //  갈아타는 역은 두 노선이 만나는 점(50m 안)에, 없으면 가장 가까운 노선 위에(홍대입구처럼 만나는 점이 멀면 역에서 벗어난다). 120m보다 멀면 그림 선이 모자란 곳이라 그대로 둔다.
+  //  지도 아이콘 자리만 바꾼다. 역 창, 길찾기, 거리는 공식 좌표 그대로.
+  var stSnapAt = null;
+  function stHex(h) { return [parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)]; }
+  function stSnapAll() {
+    if (stSnapAt) return stSnapAt;
+    var C = .01, grid = {}, kx = 88200, ky = 111000;   // 칸은 약 1km. 경도 1도 약 88km(위도 37도 쯤), 위도 1도 111km
+    LM.lines.forEach(function (l) {
+      var col = stHex(l.c);
+      l.g.forEach(function (fl) {
+        var p = dec(fl);
+        for (var i = 1; i < p.length; i++) {
+          var a = p[i - 1], b = p[i], s = [a[0], a[1], b[0], b[1], col];
+          var x0 = Math.floor(Math.min(a[0], b[0]) / C), x1 = Math.floor(Math.max(a[0], b[0]) / C), y0 = Math.floor(Math.min(a[1], b[1]) / C), y1 = Math.floor(Math.max(a[1], b[1]) / C);
+          if ((x1 - x0 + 1) * (y1 - y0 + 1) > 64) continue;
+          for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) (grid[x + ',' + y] = grid[x + ',' + y] || []).push(s);
+        }
+      });
+    });
+    stSnapAt = SUBWAY.map(function (a) {
+      var lng = a[0] / 1e5, lat = a[1] / 1e5, cx = Math.floor(lng / C), cy = Math.floor(lat / C), segs = [];
+      for (var x = cx - 1; x <= cx + 1; x++) for (var y = cy - 1; y <= cy + 1; y++) if (grid[x + ',' + y]) segs = segs.concat(grid[x + ',' + y]);
+      // 역 자리를 0으로 둔 미터 좌표
+      segs = segs.map(function (s) { return [(s[0] - lng) * kx, (s[1] - lat) * ky, (s[2] - lng) * kx, (s[3] - lat) * ky, s[4]]; });
+      var per = [];
+      a[3].forEach(function (ln) {
+        var want = stHex(ln[1]), best = null, near = [];
+        segs.forEach(function (s) {
+          var same = Math.hypot(s[4][0] - want[0], s[4][1] - want[1], s[4][2] - want[2]) < 90;
+          var dx = s[2] - s[0], dy = s[3] - s[1], L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, -(s[0] * dx + s[1] * dy) / L)) : 0;
+          var px = s[0] + dx * t, py = s[1] + dy * t, d = Math.hypot(px, py);
+          if (d > (same ? 400 : 120)) return;
+          var sc = d + (same ? 0 : 1000);
+          if (!best || sc < best.sc) best = { sc: sc, px: px, py: py, d: d };
+          if (same && d <= 120) near.push(s);
+        });
+        if (best) per.push({ b: best, near: near });
+      });
+      var at = null;
+      // 갈아타는 역: 두 노선이 만나는 점
+      for (var i = 0; i < per.length; i++) for (var j = i + 1; j < per.length; j++) per[i].near.forEach(function (s) {
+        per[j].near.forEach(function (u) {
+          var rx = s[2] - s[0], ry = s[3] - s[1], qx = u[2] - u[0], qy = u[3] - u[1], den = rx * qy - ry * qx;
+          if (!den) return;
+          var t = ((u[0] - s[0]) * qy - (u[1] - s[1]) * qx) / den, v = ((u[0] - s[0]) * ry - (u[1] - s[1]) * rx) / den;
+          if (t < 0 || t > 1 || v < 0 || v > 1) return;
+          var px = s[0] + rx * t, py = s[1] + ry * t, d = Math.hypot(px, py);
+          if (d <= 50 && (!at || d < at.d)) at = { px: px, py: py, d: d };
+        });
+      });
+      if (!at) per.forEach(function (p) { if (p.b.d <= 120 && (!at || p.b.d < at.d)) at = p.b; });
+      return at ? [lng + at.px / kx, lat + at.py / ky, at.d] : [lng, lat, -1];
+    });
+    return stSnapAt;
+  }
+  // 역 아이콘(2026-12-05 사용자: 흰 동그라미라 역인 줄 몰랐다, 아이콘 넣자). 카카오맵처럼 노선 색 둥근 네모에 노선 번호나 짧은 이름.
+  //  갈아타는 역은 노선마다 한 칸씩 옆으로 붙인다. 찜한 역은 오른쪽 아래에 작은 하트. 그림 이름: st:번호.색|번호.색(:f)
+  var ST_SHORT = { '신분당선': '신분당', '수인분당선': '수인분당', '경의중앙선': '경의중앙', '공항철도': '공항', '경강선': '경강', '서해선': '서해', '동해선': '동해',
+    '경춘선': '경춘', '신림선': '신림', '우이신설선': '우이신설', '김포골드라인': '김포골드', '의정부경전철': '의정부', '부산김해경전철': '김해', '인천자기부상': '자기부상', '대경선': '대경' };
+  function stLab(n) { var m = /^(인천)?(?:부산|대구|광주|대전)?(\d)호선$/.exec(n); return m ? (m[1] || '') + m[2] : ST_SHORT[n] || n.replace(/선$/, ''); }
+  function stImgId(a, fav) { return 'st:' + a[3].map(function (L) { return stLab(L[0]) + '.' + L[1].slice(1); }).join('|') + (fav ? ':f' : ''); }
+  var ST_H = 17, ST_P = 1.5, ST_GAP = 1.5, stMeasure = null;
+  function stParts(spec) {   // spec: 번호.색|번호.색 → 칸마다 글자, 색, 글꼴, 너비. W: 흰 테두리까지 전체 너비
+    var parts = spec.split('|').map(function (s) { var k = s.lastIndexOf('.'); return { t: s.slice(0, k), c: '#' + s.slice(k + 1) }; });
+    var font = getComputedStyle(document.body).fontFamily || 'sans-serif', g = (stMeasure = stMeasure || document.createElement('canvas').getContext('2d'));
+    parts.forEach(function (q) { var num = /^\d$/.test(q.t); q.f = '800 ' + (num ? 11.5 : q.t.length > 3 ? 8.6 : 9.6) + 'px ' + font; g.font = q.f; q.w = num ? ST_H : Math.ceil(g.measureText(q.t).width) + 8; });
+    parts.W = parts.reduce(function (s, q) { return s + q.w; }, 0) + ST_GAP * (parts.length - 1) + ST_P * 2;
+    return parts;
+  }
+  function drawStation(id) {
+    var m = /^st:(.*?)(:f)?$/.exec(id), parts = stParts(m[1]);
+    var R = 2, H = ST_H, P = ST_P, GAP = ST_GAP, HP = m[2] ? 8 : 0, dk = isDark();
+    var c = document.createElement('canvas'), g;
+    var W = parts.W, TH = H + P * 2;
+    c.width = Math.ceil((W + HP * 2) * R); c.height = Math.ceil((TH + HP * 2) * R);
+    g = c.getContext('2d'); g.scale(R, R); g.translate(HP, HP);
+    var rr = function (x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    rr(0, 0, W, TH, 6); g.fillStyle = dk ? '#2b2f36' : '#ffffff'; g.fill();
+    var x = P;
+    parts.forEach(function (q) {
+      rr(x, P, q.w, H, 4.6); g.fillStyle = q.c; g.fill();
+      g.font = q.f; g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(q.t, x + q.w / 2, P + H / 2 + .6);
+      x += q.w + GAP;
+    });
+    if (m[2] && HEART_P) { g.save(); g.translate(W, TH); g.scale(.5, .5); g.translate(-16, -15.8); g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = '#FFFFFF'; g.stroke(HEART_P); g.fillStyle = '#F8312F'; g.fill(HEART_P); g.restore(); }
+    var d = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    return { width: c.width, height: c.height, data: d.data };
+  }
   function subFC() {
-    return { type: 'FeatureCollection', features: SUBWAY.map(function (a, k) { return { type: 'Feature', properties: { name: a[2], c: a[3].length === 1 ? a[3][0][1] : '#2f3a4a', n: a[3].length, i: k, f: subFavHas(a) ? 1 : 0 }, geometry: { type: 'Point', coordinates: [a[0] / 1e5, a[1] / 1e5] } }; }) };
+    var at = stSnapAll();
+    return { type: 'FeatureCollection', features: SUBWAY.map(function (a, k) { var f = subFavHas(a) ? 1 : 0; return { type: 'Feature', properties: { name: a[2], c: a[3].length === 1 ? a[3][0][1] : '#2f3a4a', n: a[3].length, i: k, f: f, b: stImgId(a, f) }, geometry: { type: 'Point', coordinates: [at[k][0], at[k][1]] } }; }) };
   }
   // 종류별 아이콘. 동그란 바탕에 흰 그림을 직접 그린다. [바탕색, 그림]
   var ICONS = {
@@ -7758,13 +7850,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       mark('lm-terminal', 13.5, ['==', SUB, 'bus_station'], 'terminal', dkc('#4a5d80', '#93a6cc')),
       mark('lm-univ', 13.5, ['all', ['==', CLS, 'college'], ['==', SUB, 'university'], ['<=', RANK, 3]], 'univ', dkc('#3f6fd1', '#7e9de2')),
       text('lm-dong', 'place', 12.4, ['match', CLS, ['quarter', 'suburb'], true, false], { 'text-size': 13, 'text-letter-spacing': .04, 'text-padding': 10 }, { 'text-color': dkc('#8a919d', '#9aa1ad') }),
-      { id: 'lm-station-dot', type: 'circle', source: 'lm-stations', minzoom: 11,
+      // 13.5단계 아래는 작은 점, 그 위는 노선 아이콘(lm-station-ic). 아이콘은 겹쳐도 숨기지 않는다.
+      { id: 'lm-station-dot', type: 'circle', source: 'lm-stations', minzoom: 11, maxzoom: 13.5,
         paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, ['case', ['>', ['get', 'n'], 1], 2.5, 2], 16, ['case', ['>', ['get', 'n'], 1], 6.2, 5]], 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'c'], 'circle-stroke-width': z(11, 1.5, 16, 2.8) } },
       // 찜한 역(f: 1)은 점 오른쪽 아래에 작은 하트(2026-11-28, 정류장과 주차장 찜처럼).
-      { id: 'lm-station-fav', type: 'symbol', source: 'lm-stations', minzoom: 11, filter: ['==', ['get', 'f'], 1],
+      { id: 'lm-station-fav', type: 'symbol', source: 'lm-stations', minzoom: 11, maxzoom: 13.5, filter: ['==', ['get', 'f'], 1],
         layout: { 'icon-image': 'ic-heart-sm', 'icon-size': z(11, .7, 16, 1.1), 'icon-offset': [11, 8], 'icon-allow-overlap': true, 'icon-ignore-placement': true } },
+      { id: 'lm-station-ic', type: 'symbol', source: 'lm-stations', minzoom: 13.5,
+        layout: { 'icon-image': ['get', 'b'], 'icon-size': z(13.5, .9, 17, 1.1), 'icon-allow-overlap': true, 'symbol-sort-key': ['-', 0, ['get', 'n']] } },
       { id: 'lm-station', type: 'symbol', source: 'lm-stations', minzoom: 12.2,
-        layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 12.5, 'text-anchor': 'top', 'text-offset': [0, .6], 'text-padding': 3, 'symbol-sort-key': ['-', 0, ['get', 'n']] },
+        layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 12.5, 'text-anchor': 'top', 'text-offset': ['interpolate', ['linear'], ['zoom'], 13.45, ['literal', [0, .6]], 13.5, ['literal', [0, .95]], 17, ['literal', [0, 1.15]]], 'text-padding': 3, 'symbol-sort-key': ['-', 0, ['get', 'n']] },
         paint: Object.assign({ 'text-color': dkc('#2f3a4a', '#dfe3e9') }, HALO, { 'text-halo-width': 1.8 }) }
     ];
   }
@@ -8690,6 +8785,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
     focusBoxes = ob;
   }
+  // 화면에 보이는 역 아이콘과 그 아래 역 이름 자리(2026-12-05: 카페 이름이 역 아이콘을 덮어 역이 안 보였다). 카페 이름은 이 자리를 비켜 쓴다.
+  var stWs = null;
+  function stBoxes() {
+    var z = map.getZoom(); if (z < 13.5 || !SUBWAY.length) return [];
+    var at = stSnapAll(), bd = map.getBounds(), s = z >= 17 ? 1.1 : .9 + (z - 13.5) / 3.5 * .2, out = [];
+    if (!stWs) stWs = SUBWAY.map(function (a) { return stParts(stImgId(a, 0).slice(3)).W; });
+    for (var k = 0; k < at.length; k++) {
+      if (!bd.contains([at[k][0], at[k][1]])) continue;
+      var p = map.project([at[k][0], at[k][1]]), w = Math.max(stWs[k] * s, SUBWAY[k][2].length * 13) + 4, h = (ST_H + ST_P * 2) * s;
+      out.push([p.x - w / 2, p.y - h / 2 - 2, w, h + 20]);
+    }
+    return out;
+  }
+  function boxHit(bs, x, y, w) { for (var m = 0; m < bs.length; m++) { var b = bs[m]; if (x < b[0] + b[2] && x + w > b[0] && y - 8 < b[1] + b[3] && y + 8 > b[1]) return true; } return false; }
   function focusHit(x, y, w) { for (var m = 0; m < focusBoxes.length; m++) { var b = focusBoxes[m]; if (x < b[0] + b[2] && x + w > b[0] && y - 8 < b[1] + b[3] && y + 8 > b[1]) return true; } return false; }
   function focusDraw(big) {
     var k, f;
@@ -8955,11 +9064,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           // 미리 그려 둔 이름표 조각(labelSprite)을 찍는다(D14, 2026-12-04: 확대 한 장면 6ms 가운데 5ms가 이름 글자를 매번 새로 쓰는 일이었다).
           //  조각을 한 번에 너무 많이 만들면 멈칫하므로 이번 그리기 몫(spriteOver)을 넘긴 이름은 예전처럼 바로 쓴다.
           ctx.font = '600 12px ' + FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3.5; ctx.lineJoin = 'round'; ctx.strokeStyle = C.surface; ctx.fillStyle = C.ink;
+          var stB = stBoxes();
           for (k = 0; k < labels.length; k++) {
             var tl = labels[k], ts = thinSpot[tl[0]]; if (ts < 0 || focusSet[tl[0]]) continue;
             var ttx = tl[4] > 1 ? clip(D.name[tl[0]], 12) + ' 외 ' + (tl[4] - 1) : clip(D.name[tl[0]], 16), ttw = thinW(tl[0], tl[4]), tp = labelSpot(ts, tl[1], tl[2], tl[3], ttw);
             if (pinBox && tp[0] < pinBox[0] + pinBox[2] && tp[0] + ttw > pinBox[0] && tp[1] - 8 < pinBox[1] + pinBox[3] && tp[1] + 8 > pinBox[1]) continue;   // 장소 핀에 가리는 이름은 쓰지 않는다(A35)
             if (focusBoxes.length && focusHit(tp[0], tp[1], ttw)) continue;   // 목록에 보이는 카페 자리는 비워 둔다
+            if (stB.length && boxHit(stB, tp[0], tp[1], ttw)) continue;   // 역 아이콘과 역 이름 자리도
             ctx.globalAlpha = tl[5] === undefined ? 1 : tl[5];   // 원이 자라는 동안 이름도 서서히 나온다
             var tsp = labelSprite(tl[0], tl[4]);
             if (tsp) ctx.drawImage(tsp.cv, tp[0] - 4, tp[1] - 10, tsp.tw + 8, 20);
@@ -8983,6 +9094,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           lastLayout = now; layoutGen++;
           for (k = 0; k < labels.length; k++) { var dq = labels[k]; labAdd([dq[1] - dq[3], dq[2] - dq[3], dq[3] * 2, dq[3] * 2]); }
           if (pinBox) labAdd(pinBox);   // 장소 핀 자리(A35)
+          stBoxes().forEach(labAdd);   // 역 아이콘과 역 이름 자리
           mypBoxes().forEach(labAdd);   // 내 장소 아이콘 자리(B32). 카페 이름이 덮지 않게 비켜 쓴다
           for (j = 0; j < focusBoxes.length; j++) labAdd(focusBoxes[j]);   // 목록에 보이는 카페 점과 이름 자리
           if (!all) { labels.sort(function (p, q) { return D.area[q[0]] - D.area[p[0]] || p[0] - q[0]; }); var cap = Math.round(24 + Math.max(0, z - LABEL_SOME) * 70); if (inDong || S.seen === 'want') cap = 400; if (labels.length > cap) labels.length = cap; }
@@ -9699,7 +9811,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var SUB_API = 'https://cafemap-blog.rdh0811.workers.dev/sub', subPre = {};
   function subAt(pt) {
     if (!SUBWAY.length || !map.getLayer('lm-station-dot')) return null;
-    var f = map.queryRenderedFeatures([[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]], { layers: ['lm-station-dot', 'lm-station'] });
+    var f = map.queryRenderedFeatures([[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]], { layers: ['lm-station-dot', 'lm-station-ic', 'lm-station'] });
     for (var k = 0; k < f.length; k++) { var j = f[k].properties && f[k].properties.i; if (j != null && SUBWAY[j]) return SUBWAY[j]; }
     return null;
   }
