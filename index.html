@@ -13341,24 +13341,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     //  찜한 주차장은 정류장 아래(2026-11-28).
     var favStops = function () {
       if (!wantOnly) return;
-      if (busFavs.length) {
-        sc.appendChild(el('div', 'sec', '찜한 정류장 ' + fmt(busFavs.length) + '곳'));
-        busFavs.forEach(function (f) { sc.appendChild(busFavRow(f)); });
+      // B34(2026-12-04 사용자): 찜한 역, 정류장, 택시 승강장을 검색처럼 교통 한 묶음으로. 역 자료에서 사라진 역은 뺀다.
+      //  가까운 순을 골랐고 내 위치를 알면 섞어서 가까운 순, 아니면 역, 정류장, 승강장 차례(저마다 최근에 찜한 것이 위).
+      //  한 줄: [위도*1e5, 경도*1e5, 줄 만들기]
+      var tr = [];
+      subFavs.map(subOf).filter(Boolean).forEach(function (st) { tr.push([st[1], st[0], function () { return subRow(st); }]); });
+      busFavs.forEach(function (f) { tr.push([f[0], f[1], function () { return busFavRow(f); }]); });
+      taxiFavs.forEach(function (f) { tr.push([f[0], f[1], function () { return taxiFavRow(f); }]); });
+      if (S.sort === 'near' && myLoc) {
+        var trD = function (a) { var dx = (a[1] / 1e5 + 180) / 360 - myLoc.x, dy = mercY(a[0] / 1e5) - myLoc.y; return dx * dx + dy * dy; };
+        tr.forEach(function (a, n) { a.push(trD(a), n); });
+        tr.sort(function (p, q) { return p[3] - q[3] || p[4] - q[4]; });
       }
-      // 찜한 역은 정류장 아래(2026-11-28). 역 자료에서 사라진 역은 뺀다.
-      var subs = subFavs.map(subOf).filter(Boolean);
-      if (subs.length) {
-        sc.appendChild(el('div', 'sec', '찜한 역 ' + fmt(subs.length) + '곳'));
-        subs.forEach(function (st) { sc.appendChild(subRow(st)); });
+      if (tr.length) {
+        sc.appendChild(el('div', 'sec', '찜한 교통 ' + fmt(tr.length) + '곳'));
+        tr.forEach(function (a) { sc.appendChild(a[2]()); });
       }
       if (parkFavs.length) {
         sc.appendChild(el('div', 'sec', '찜한 주차장 ' + fmt(parkFavs.length) + '곳'));
         parkFavs.forEach(function (f) { sc.appendChild(parkFavRow(f)); });
-      }
-      // 찜한 택시 승강장은 주차장 아래(D5, 2026-12-04).
-      if (taxiFavs.length) {
-        sc.appendChild(el('div', 'sec', '찜한 택시 승강장 ' + fmt(taxiFavs.length) + '곳'));
-        taxiFavs.forEach(function (f) { sc.appendChild(taxiFavRow(f)); });
       }
     };
     // 문을 닫은 찜 카페는 열린 카페 아래, 정류장 위에 둔다.
