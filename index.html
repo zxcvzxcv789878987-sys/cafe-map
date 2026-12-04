@@ -7309,7 +7309,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   };
   // 지도 출처는 지도 구석의 i 단추 대신 메뉴(줄 세 개 단추)의 "지도 자료"에 적는다.
   window.cafeMap = map;
-  map.once('idle', function () { setTimeout(warmKorea, 1500); });   // 전국 지도 조각 미리 받기(warmKorea)
+  map.once('idle', function () { setTimeout(warmKorea, 1500); setTimeout(warmTags, 2500); });   // 전국 지도 조각 미리 받기(warmKorea), 전국 이름표 자리 미리 만들기(warmTags)
+  // 첫 홈 버튼 멈춤 막기(D14, 사용자 2026-12-04: 앱을 열고 처음 누른 홈 버튼에서만 한 번 멈춘다, 출시 앱도 그러면 고쳐야 한다).
+  //  전국 화면의 시도 이름표 자리(tagLayout)를 처음 만들 때 시도마다 경계선을 훑느라 컴퓨터에서도 0.43초를 한 번에 썼다(폰은 몇 배).
+  //  앱을 열고 쉬는 틈에 시도 하나씩 미리 만들어 둔다. 한 번 만든 자리는 기억해 두므로 홈 버튼을 누를 때는 꺼내 쓰기만 한다.
+  function warmTags() {
+    var ks = regChildren(-1).filter(function (k) { return rAll[k]; }), i = 0;
+    (function step() {
+      if (i < ks.length) { tagAnchor(ks[i++]); thinIdle(step); }
+      else tagLayout(-1);
+    })();
+  }
   // 날아가는 동안 흰 화면 막기(사용자 2026-11-28 화면 녹화 두 번: 처음부터를 누르면 날아가는 중간 1초쯤 지도가 하얗고 지하철 선과 이름표만 보였고,
   //  전국에 다 와서도 위쪽 절반 조각이 늦게 찼다). 조각을 미리 받아 둬도 폰이 중간 배율 조각을 그릴 틈이 없다.
   //  그래서 아주 거친 밑그림을 깔아 둔다. 자세한 지도가 오면 그 위를 덮는다.
@@ -7875,14 +7885,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // 어떤 점이 그 지역 안에 있는가. inBox는 카페가 있는 네모 범위로, inShape는 실제 경계로 본다.
   function inBox(r, x, y) { var o = r * 4; return x >= rBox[o] && x <= rBox[o + 2] && y >= rBox[o + 1] && y <= rBox[o + 3]; }
+  // 경계선을 점 32개씩 토막 내고 토막마다 둘레 네모를 적어 둔다(D14, 2026-12-04). 안에 있는지, 경계까지 얼마인지 볼 때
+  //  닿을 수 없는 토막은 통째로 건너뛴다. 답은 전과 같고 훑는 양만 준다(전국 이름표 자리를 처음 만들 때 시도 하나에 0.2초가 걸렸다).
+  //  토막: [시작, 끝, 왼쪽, 위, 오른쪽, 아래]. 선분 하나는 점 i와 그 앞 점 j(i가 0이면 마지막 점)를 잇는다.
+  function shapeBlocks(sh) {
+    if (sh.bk) return sh.bk;
+    return (sh.bk = sh.rings.map(function (a) {
+      var out = [];
+      for (var s = 0; s < a.length; s += 64) {
+        var e = Math.min(a.length, s + 64), x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (var i = s; i < e; i += 2) {
+          var j = i === 0 ? a.length - 2 : i - 2;
+          x0 = Math.min(x0, a[i], a[j]); x1 = Math.max(x1, a[i], a[j]); y0 = Math.min(y0, a[i + 1], a[j + 1]); y1 = Math.max(y1, a[i + 1], a[j + 1]);
+        }
+        out.push(s, e, x0, y0, x1, y1);
+      }
+      return out;
+    }));
+  }
   function inShape(r, x, y) {
     var sh = shapeOf(r);
     if (!sh) return inBox(r, x, y);
-    var inside = false;
+    var inside = false, bl = shapeBlocks(sh);
     for (var k = 0; k < sh.rings.length; k++) {
-      var a = sh.rings[k];
-      for (var i = 0, j = a.length - 2; i < a.length; j = i, i += 2)
-        if ((a[i + 1] > y) !== (a[j + 1] > y) && x < (a[j] - a[i]) * (y - a[i + 1]) / (a[j + 1] - a[i + 1]) + a[i]) inside = !inside;
+      var a = sh.rings[k], B = bl[k];
+      for (var b = 0; b < B.length; b += 6) {
+        if (B[b + 5] <= y || B[b + 3] > y || B[b + 4] < x) continue;   // 이 토막의 선분은 x 오른쪽에서 y 가로줄을 지나지 않는다
+        for (var i = B[b], j = i === 0 ? a.length - 2 : i - 2; i < B[b + 1]; j = i, i += 2)
+          if ((a[i + 1] > y) !== (a[j + 1] > y) && x < (a[j] - a[i]) * (y - a[i + 1]) / (a[j + 1] - a[i + 1]) + a[i]) inside = !inside;
+      }
     }
     return inside;
   }
@@ -7925,14 +7956,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     else {
       var cx = rAll[r] ? rCx[r] : sh.lx, cy = rAll[r] ? rCy[r] : sh.ly, bb = sh.bb, best = null;
       var edge = function (x, y) {   // 경계선까지의 거리
-        var m = Infinity;
+        var m = Infinity, bl = shapeBlocks(sh);
         for (var k = 0; k < sh.rings.length; k++) {
-          var a = sh.rings[k];
-          for (var i = 0, j = a.length - 2; i < a.length; j = i, i += 2) {
-            var ex = a[i] - a[j], ey = a[i + 1] - a[j + 1], L = ex * ex + ey * ey, t = L ? ((x - a[j]) * ex + (y - a[j + 1]) * ey) / L : 0;
-            t = t < 0 ? 0 : t > 1 ? 1 : t;
-            var dx = x - a[j] - t * ex, dy = y - a[j + 1] - t * ey, d = dx * dx + dy * dy;
-            if (d < m) m = d;
+          var a = sh.rings[k], B = bl[k];
+          for (var b = 0; b < B.length; b += 6) {
+            var gx = x < B[b + 2] ? B[b + 2] - x : x > B[b + 4] ? x - B[b + 4] : 0, gy = y < B[b + 3] ? B[b + 3] - y : y > B[b + 5] ? y - B[b + 5] : 0;
+            if (gx * gx + gy * gy >= m) continue;   // 토막 둘레 네모까지도 지금 가장 가까운 거리보다 멀다
+            for (var i = B[b], j = i === 0 ? a.length - 2 : i - 2; i < B[b + 1]; j = i, i += 2) {
+              var ex = a[i] - a[j], ey = a[i + 1] - a[j + 1], L = ex * ex + ey * ey, t = L ? ((x - a[j]) * ex + (y - a[j + 1]) * ey) / L : 0;
+              t = t < 0 ? 0 : t > 1 ? 1 : t;
+              var dx = x - a[j] - t * ex, dy = y - a[j + 1] - t * ey, d = dx * dx + dy * dy;
+              if (d < m) m = d;
+            }
           }
         }
         return Math.sqrt(m);
