@@ -637,6 +637,10 @@ button.oli { width: 100%; padding: 11px 0; margin: 0; background: none; color: v
 .oact { width: 40px; height: 40px; padding: 0; background: none; border: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--ink); font-size: 11px; font-weight: 600; }
 .oact svg.i { width: 22px; height: 22px; }
 .oact.ohw[aria-pressed=true] svg.i { color: #F8312F; fill: #F8312F; }
+/* 찜 수는 하트 아래에 따로 매달아, 하트가 옆의 점 세 개, 닫기와 같은 높이에 오게 한다(사용자 2026-12-04) */
+.oact.ohw { position: relative; }
+.oact.ohw .ohn { position: absolute; top: calc(100% - 6px); left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11.5px; line-height: 1; font-variant-numeric: tabular-nums; }
+.oact.ohw .ohn:empty { display: none; }
 /* 메모 아이콘은 안쪽을 회색으로 칠하지 않고 흰색으로(사용자 2026-11-28: 메모만 회색이라 튄다) */
 .oact.omemo svg path:first-child, .omemol svg path:first-child { fill: #fff; opacity: 1; }
 .obasic { display: flex; flex-direction: column; gap: 2px; margin-top: -4px; }
@@ -2751,7 +2755,6 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
 .otag.new { color: #2b9a41; }
 .otag.prep { color: #d6336c; }
 .oact.omore svg.i { width: 24px; height: 24px; stroke-width: 3.4; }
-.otl h1 .owh { width: 17px; height: 17px; margin-left: 5px; vertical-align: -2px; color: #F8312F; fill: #F8312F; }
 /* 더보기 목록: 단추 바로 아래 작은 흰 판, 한 줄에 하나 */
 @keyframes omIn { from { opacity: 0; transform: translateY(-4px) scale(.96); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) { .omenu { animation: omIn .16s cubic-bezier(.2, .8, .2, 1); transform-origin: top right; } }
@@ -6625,12 +6628,34 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!loginOn || !who) return;
     var pk = who.u + '/' + k, v = on ? 1 : 0;
     wantPend[pk] = v; save('cafemap.wantPend', wantPend);
+    pushWantN(k, on);
     token().then(function (t) {
       return fetch(SHARE.db + '/v2/want/' + who.u + '/' + k + '.json?auth=' + encodeURIComponent(t), on ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: 'true' } : { method: 'DELETE' });
     }).then(function (r) {
       if (!r.ok) throw new Error('db');
       if (wantPend[pk] === v) { delete wantPend[pk]; save('cafemap.wantPend', wantPend); }   // 그사이 다시 누른 것은 남긴다
     }).catch(function () { /* 적어 둔 것을 다음에 올린다 */ });
+  }
+  // 카페마다 찜한 사람 수(B31, 사용자 2026-12-04: 별점 대신 찜 수만 보인다. 찜과 좋아요를 하나로 합침).
+  //  v2/wantn/<카페>/<무작위 번호>: true. 수는 누구나 읽고, 내 칸만 쓴다. 계정 번호가 아니라 기록과 같은 무작위 번호로 적어서
+  //  누가 찜했는지는 이어 볼 수 없다. 원두와는 섞지 않는다(누른다고 원두를 주지 않음).
+  var wantN = {};   // 이름표 -> { n: 서버의 수, me: 서버에 내 칸이 있는지 }
+  function pushWantN(k, on) {
+    if (!loginOn || !who) return Promise.resolve(false);
+    return token().then(function (t) {
+      return ensureAnon(t).then(function (a) {
+        return fetch(SHARE.db + '/v2/wantn/' + k + '/' + a + '.json?auth=' + encodeURIComponent(t), on ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: 'true' } : { method: 'DELETE' });
+      });
+    }).then(function (r) { return r.ok; }, function () { return false; });
+  }
+  // 카드에 보일 수: 서버의 수에서 내 것을 빼고 지금 내 찜을 더한다(누르자마자 숫자가 바로 바뀌게).
+  function wantCount(i) { var w = wantN[cidOf(i)]; return w ? Math.max(0, w.n - (w.me ? 1 : 0) + (want[i] === 1 ? 1 : 0)) : 0; }
+  function pullWantN(i, done) {
+    if (!loginOn) return;
+    var k = cidOf(i);
+    fetch(SHARE.db + '/v2/wantn/' + k + '.json?shallow=true').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); })
+      .then(function (o) { o = o || {}; var a = myA(); wantN[k] = { n: Object.keys(o).length, me: !!(a && o[a]) }; done(); })
+      .catch(function () { /* 수를 못 받으면 하트만 보인다 */ });
   }
   function pullWant() {
     if (!loginOn || !signedIn()) return Promise.resolve();
@@ -6650,6 +6675,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         wanted = {}; want.fill(0); thinVer++;
         for (k in srv) { wanted[k] = 1; j = ix[k]; if (j !== undefined) want[j] = 1; }
         save('cafemap.want', wanted); wantInfoSync();
+        // 찜 수가 생기기 전에 해 둔 찜도 수에 넣는다(계정마다 한 번, 다 올라가야 끝난 것으로 친다)
+        if (load('cafemap.wantnSynced') !== who.u) {
+          var u0 = who.u, ks = Object.keys(srv);
+          token().then(ensureAnon).then(function () { return Promise.all(ks.map(function (k2) { return pushWantN(k2, true); })); })
+            .then(function (oks) { if (oks.every(Boolean) && who && who.u === u0) save('cafemap.wantnSynced', u0); }, function () { /* 다음에 다시 */ });
+        }
         if (S.seen === 'want') refilter();
         requestDraw();
       }).catch(function () { /* 서버에 닿지 못하면 이 기기에 적어 둔 찜으로 보여 준다 */ });
@@ -6761,6 +6792,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       for (k in goneMine) gones[k] = 1;
       var aid = myA();   // 무작위 번호가 없으면 서버에 적은 기록도 없다
       if (aid) { for (k in seats) jobs.push(del('seats/' + k + '/' + aid)); for (k in gones) jobs.push(del('gone/' + k + '/' + aid)); }
+      // 찜 수의 내 칸: 무작위 번호라 남아도 누구 것인지 모르므로, 못 지워도 계정 지우기를 막지 않는다
+      if (aid) for (k in wanted) jobs.push(del('wantn/' + k + '/' + aid).then(function () { return { ok: true }; }, function () { return { ok: true }; }));
       ['want', 'xp', 'pub', 'rank', 'nickreset'].forEach(function (p) { jobs.push(del(p + '/' + who.u)); });
       // 보낸 문의와 그 답: 답을 먼저 지운다(답을 지울 수 있는지는 문의의 주인으로 본다).
       jobs.push(fetch(base + 'feedback.json?orderBy=%22u%22&equalTo=' + encodeURIComponent(JSON.stringify(who.u)) + '&auth=' + a)
@@ -11954,6 +11987,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         return o;
       }
       if (path === '/v2/fbreply.json') return testFb().replies;
+      // 찜 수(B31): 이름표로 정한 0~40명. 1만 넘는 모양도 보게 한 곳은 12,345명.
+      if (/^\/v2\/wantn\/[0-9a-z]+\.json$/.test(path)) {
+        var wk = path.slice(10, -5), wn = parseInt(wk.slice(0, 2), 36) % 41, wo = {};
+        var wf = testFullCafe(); if (wf >= 0 && wk === cidOf(wf)) wn = 12345;
+        for (var q = 0; q < wn; q++) wo['t' + q] = true;
+        return wo;
+      }
       // 콘센트 기록: 자료가 다 있는 카페(스타벅스 용산전자랜드)에 여러 사람의 기록을 넣어 화면을 다듬어 본다(사용자 2026-11-28).
       if (path === '/v2/seats.json') {
         var sv = {}, si = testFullCafe();
@@ -14546,7 +14586,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       xs();
       // 카페지도 정보 탭: 콘센트 칸을 새로 그리고 찜 단추를 맞춘다.
       if (omEl && omEl.isConnected) fillOutlet(omEl);
-      var owh = ours && ours.querySelector('.otl .owh'); if (owh) owh.style.display = want[i] === 1 ? '' : 'none';
+      var hw = ours && ours.querySelector('.oact.ohw'); if (hw && hw._sync) hw._sync();
     }
     function store() {
       if (myO[i] !== 1) myC[i] = 0;
@@ -15823,7 +15863,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return g;
   }
   // 카페지도 정보 탭의 내용(2026-11-28 시안, 카카오맵과 비교해 정함). 자료가 없는 줄은 숨긴다.
-  //  이름 줄(로고, 평수와 표시, 찜 메모 공유) → 주소와 길찾기 → 영업시간, 메뉴, 후기(앱 안의 카카오맵 탭으로) → 콘센트 → 블로그 후기 →
+  //  이름 줄(로고, 평수와 표시, 찜과 찜 수, 메모 공유) → 주소와 길찾기 → 영업시간, 메뉴, 후기(앱 안의 카카오맵 탭으로) → 콘센트 → 블로그 후기 →
   //  근처(버스정류장, 주차장) → 편의(지역화폐, 승강기, 건물 주차장) → 같은 건물의 카페 → 정보 수정 제안.
   //  act: outlet 콘센트 칸(없으면 rec), want 찜, memo 메모(이스터 에그를 연 사람만), share 공유, kakao 카카오맵 탭으로, fix 정보 수정 제안.
   // 정류장, 주차장 이름처럼 띄어쓰기 없이 긴 이름은 점, 쉼표, 괄호 뒤에서만 줄을 바꾼다(사용자 2026-11-28: 글자 중간에서 끊기면 안 된다).
@@ -15838,9 +15878,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var lg = pinEl(i); lg.classList.add('opin');
     if (D.brand[i] >= 0 && XP_ON) { var lgb = btn('opinb', null, function () { openDex(D.brand[i]); }); lgb.setAttribute('aria-label', D.brands[D.brand[i]][0] + ' 브랜드 도감 보기'); lgb.appendChild(lg); top.appendChild(lgb); }
     else top.appendChild(lg);
-    // 찜한 카페는 이름 끝에 작은 빨간 하트(찜 단추가 더보기 안으로 들어가서, 찜했는지 바로 보이게)
-    var h1 = el('h1', null, D.name[i]), owh = icon('heart'); owh.classList.add('owh'); owh.style.display = want[i] === 1 ? '' : 'none'; h1.appendChild(owh);
-    tl.appendChild(h1);
+    tl.appendChild(el('h1', null, D.name[i]));
     // 평수는 작게, 대형이면 그 옆에 대형 카페 표시. 누르면 대형 기준을 정하는 창(사용자 2026-11-28).
     var tags = el('div', 'otags'), ar = D.area[i], ago = monthsAgo(i);
     if (ar > 0) {
@@ -15859,7 +15897,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var acts = el('div', 'oacts');
     var actBtn = function (cls, pic, label, fn) { var b = btn('oact ' + cls, null, fn); b.appendChild(pic); b.setAttribute('aria-label', label); b.title = label; acts.appendChild(b); return b; };
     var memoPic = function () { var t = document.createElement('span'); t.innerHTML = MEMO_SVG; return t.firstChild; };
-    // 찜, 메모, 공유는 더보기 단추 하나로 합친다(사용자 2026-11-28: 단추가 많아 카페 이름이 두 줄로 밀린다). 누르면 단추 아래에 작은 목록.
+    // 메모, 공유는 더보기 단추 하나로 합친다(사용자 2026-11-28: 단추가 많아 카페 이름이 두 줄로 밀린다). 누르면 단추 아래에 작은 목록.
+    //  찜은 하트와 찜한 사람 수로 이름 줄에 꺼내 둔다(B31, 사용자 2026-12-04 시안 1안).
     var cardMenu = function () {
       var old = $('omenu'); if (old) { old.remove(); return; }
       var m = el('div', 'omenu'); m.id = 'omenu'; m.setAttribute('role', 'menu');
@@ -15870,7 +15909,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var b = btn('omi' + (on ? ' on' : ''), null, function () { close(); fn(); });
         b.setAttribute('role', 'menuitem'); b.appendChild(pic); b.appendChild(el('span', null, label)); m.appendChild(b);
       };
-      item(icon('heart'), want[i] === 1 ? '찜 해제' : '찜', act.want, want[i] === 1);
       if (act.memo) item(memoPic(), '메모', act.memo);
       item(icon('share'), '공유', act.share);
       var r = more.getBoundingClientRect();
@@ -15879,7 +15917,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       // 반만 열린 카드처럼 아래 자리가 모자라면 단추 위로 연다
       if (m.getBoundingClientRect().bottom > window.innerHeight - 8) m.style.top = Math.round(Math.max(8, r.top - m.offsetHeight - 4)) + 'px';
     };
-    var more = actBtn('omore', icon('more'), '찜, 메모, 공유', cardMenu);
+    if (act.want) {
+      var hw = actBtn('ohw', icon('heart'), '찜', act.want), hn = el('span', 'ohn');
+      hw.appendChild(hn);
+      hw._sync = function () {
+        var on = want[i] === 1, n = wantCount(i);
+        hw.setAttribute('aria-pressed', String(on));
+        hw.setAttribute('aria-label', (on ? '찜 해제' : '찜') + (n ? ', ' + fmt(n) + '명이 찜했어요' : '')); hw.title = hw.getAttribute('aria-label');
+        hn.textContent = !n ? '' : n < 10000 ? fmt(n) : (Math.floor(n / 1000) / 10) + '만';
+      };
+      hw._sync(); pullWantN(i, hw._sync);
+    }
+    var more = actBtn('omore', icon('more'), act.memo ? '메모, 공유' : '공유', cardMenu);
     // 닫기는 이름 줄 맨 끝(따로 한 줄을 쓰지 않게, 사용자 2026-11-28)
     if (act.close) actBtn('oclose', icon('x'), '닫기', act.close);
     top.appendChild(acts); w.appendChild(top);
