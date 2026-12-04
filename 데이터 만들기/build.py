@@ -359,9 +359,34 @@ kcat = [None] * len(names)     # 카카오가 그 장소를 어떤 종류로 분
 pub_lats, pub_lngs = lats[:], lngs[:]
 kid = [0] * len(names)        # 카카오 장소 번호. 카페 카드에서 카카오맵의 그 가게 화면을 바로 띄우는 데 쓴다.
 drop = set()
+extra_path = os.path.join(here, 'kakao_extra.json')       # 손으로 적은 카카오 장소(아래 설명)
+extra = {k: v for k, v in json.load(open(extra_path, encoding='utf-8')).items() if k.isdigit()} if os.path.exists(extra_path) else {}
 if os.path.exists(places_path):
     import kakao_match
     places = json.load(open(places_path, encoding='utf-8'))['places']
+    # 카카오가 카페(CE7)가 아니라 제과, 베이커리 같은 분류에 둔 카페형 매장은 위의 전국 카페 목록에 없어서 짝을 못 짓고 빠진다.
+    # 손으로 적은 목록(kakao_extra.json, {카카오 장소 번호: 카카오 이름})의 장소를 더한다(사용자 2026-12-04 B25: 랩오브 파리바게뜨 판교테크원타워).
+    # 카카오 좌표는 저장소에 올리지 않으므로 목록에는 번호와 이름만 두고, 자세한 정보는 카카오에 이름으로 물어 작업/kakao_extra_places.json에 둔다.
+    if extra:
+        ecache_path = os.path.join(workdir, 'kakao_extra_places.json')
+        ecache = json.load(open(ecache_path, encoding='utf-8')) if os.path.exists(ecache_path) else {}
+        key_path = os.path.join(here, 'kakao_key.txt')
+        for pid, pn in extra.items():
+            if pid not in ecache and os.path.exists(key_path):
+                import urllib.request, urllib.parse
+                try:
+                    q = urllib.parse.urlencode({'query': pn, 'size': 15})
+                    req = urllib.request.Request('https://dapi.kakao.com/v2/local/search/keyword.json?' + q,
+                                                 headers={'Authorization': 'KakaoAK ' + open(key_path).read().strip()})
+                    for x in json.load(urllib.request.urlopen(req, timeout=20))['documents']:
+                        if x['id'] == pid:
+                            ecache[pid] = [x['place_name'], x['road_address_name'], x['address_name'], float(x['x']), float(x['y']), x['category_name']]
+                except Exception as e:
+                    print('손 목록 카카오 장소 받기 실패', pid, pn, e)
+            if pid in ecache and pid not in places:
+                places[pid] = ecache[pid]
+        json.dump(ecache, open(ecache_path, 'w', encoding='utf-8'), ensure_ascii=False)
+        print('손 목록 카카오 장소', len(extra), '그중 받아서 더함', sum(1 for p in extra if p in ecache))
     # 카페 줄이 먼저 카카오 장소와 짝을 짓는다. 빵/도넛 줄은 그다음, 아무 카페 줄과도 짝지어지지 않은 카카오 장소하고만 짝을 짓는다.
     # (빵/도넛 줄이 카페 줄의 짝을 빼앗아 멀쩡한 카페가 빠지거나 이름이 바뀌던 것을 막는다. 같은 가게가 두 업종으로 올라 있으면 빵/도넛 줄은 짝이 없어 빠진다.)
     cafe_ix = [i for i in range(len(names)) if i not in bread]
@@ -1499,6 +1524,13 @@ data = {
     'since': since,             # 문 연 달(YYYYMM, 인허가일자 기준). 모르면 0
     'kakao': in_kakao,          # 1: 카카오 지도에서 확인된 카페(좌표도 카카오 것), 0: 카카오에 없어서 공공데이터 좌표 그대로
 }
+# 손 목록(kakao_extra.json)의 매장은 카카오 이름을 보인다(공공 상가정보 이름이 '파리크라상LABOFPARISBAGUETTE랩오브파리바게뜨'처럼 읽기 어렵다).
+#  공공 이름은 cname에 남겨 이름표(찜, 기록, 카드 정보 파일)가 매달 같게 한다.
+data['cname'] = {}
+for i in range(len(names)):
+    if str(kid[i]) in extra:
+        data['cname'][str(i)] = names[i]
+        names[i] = extra[str(kid[i])]
 # 브랜드 매장 이름 띄어쓰기(던킨동 수원점 → 던킨 동수원점). 원래 이름은 cname에 남겨 이름표(찜, 기록)를 그대로 잇는다(name_fix.py).
 import name_fix
 print('브랜드 매장 이름 고침', name_fix.apply(data))
