@@ -1603,6 +1603,10 @@ button.xlink .xbadge.adm { --pri: #495057; --pri2: #adb5bd; }
 .tgrid button.hard { border-color: color-mix(in srgb, var(--pri) 20%, var(--line)); background: color-mix(in srgb, var(--pri) 7%, var(--surface)); }
 .tgrid button.hard b { color: #4f41c9; }
 .tgrid button.hard:active { background: color-mix(in srgb, var(--pri) 13%, var(--surface)); }
+.tgrid button.on { border-color: var(--pri); background: color-mix(in srgb, var(--pri) 12%, var(--surface)); box-shadow: inset 0 0 0 1px var(--pri); }
+.tgrid button.on b { color: var(--pri); }
+#testbtn .tsn { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e03131; color: #fff; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
+#testbtn .tsn[hidden] { display: none; }
 .xbox p.tmnone { padding: 48px 0 20px; text-align: center; font-size: 14px; color: var(--ink-2); }
 button.xlink .xbadge.qna { --pri: #1c7ed6; --pri2: #74c0fc; }
 /* 문의 창: 종류마다 색이 다르다. 앱 오류 빨강, 개선 제안 노랑, 기타 문의 파랑. */
@@ -3102,7 +3106,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   if (TEST) (function () {
     var real = window.fetch.bind(window);
     var ok = function (v) { return Promise.resolve(new Response(JSON.stringify(v), { status: 200, headers: { 'Content-Type': 'application/json' } })); };
-    window.fetch = function (u, o) {
+    var go = function (u, o) {
       var url = String(u && u.url || u), m = ((o && o.method) || 'GET').toUpperCase();
       if (/firebaseio\.com|googleapis\.com/.test(url)) {
         testBody = o && typeof o.body === 'string' ? o.body : '';
@@ -3111,6 +3115,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (m !== 'GET') return ok({});
       }
       return real(u, o);
+    };
+    // 상황 만들기(D12): 켠 상황이 있으면 그 답을 먼저 준다(끊김, 늦음, 지어낸 버스와 지하철 답 등).
+    window.fetch = function (u, o) {
+      var s = window.testSitFetch ? window.testSitFetch(String(u && u.url || u), ((o && o.method) || 'GET').toUpperCase()) : null;
+      if (s && s.then) return s;
+      if (s && s.wait) return new Promise(function (w) { setTimeout(w, s.wait); }).then(function () { return go(u, o); });
+      return go(u, o);
     };
   })();
   var D = window.CAFES;
@@ -5306,7 +5317,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     o.appendChild(box); document.body.appendChild(o);
   }
   function checkNear(i, ok, done) {
-    if (TEST || (XP_DEV && load('cafemap.nofar') === 1)) { ok(); return; }
+    if ((TEST && !testSit.geo) || (XP_DEV && load('cafemap.nofar') === 1)) { ok(); return; }   // 시험 모드는 위치 상황(D12)을 켰을 때만 거리를 잰다
     if (!navigator.geolocation) { toast('이 기기에서는 위치를 확인할 수 없어요'); return; }
     if (visitBusy) return;
     visitBusy = true; if (done) done(true);
@@ -13334,6 +13345,126 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     XP.mb = 10;
     save(DEX_SEEN, now - 3600000);
   }
+  // ----- 상황 만들기(D12, 사용자 2026-12-05: 그 상황일 때가 아니면 눈으로 못 보는 화면을 재현해서 빠짐없이 보게) -----
+  //  켠 상황은 메모리에만 둔다(새로고침하면 다 꺼진다). 서버 답은 fetch를 가로채 지어낸 답으로 바꾸고, 위치는 navigator.geolocation을 바꿔 흉내 낸다.
+  //  testSit: { net: 'off'|'slow', bus, sub, park, taxi, route, geo: 'deny'|'off'|'late'|'none'|'here'|'far', geoAt: [경도, 위도] }
+  var testSit = {}, testSitBadge = null;
+  var TS_LINES = { '1호선': ['소요산', '인천'], '2호선': ['성수', '신도림'], '3호선': ['대화', '오금'], '4호선': ['진접', '오이도'], '5호선': ['방화', '마천'], '6호선': ['응암', '신내'],
+    '7호선': ['장암', '석남'], '8호선': ['별내', '모란'], '9호선': ['개화', '중앙보훈병원'], '신분당선': ['신사', '광교'] };
+  function testSitReset() {
+    busPre = {}; subPre = {}; subPosPre = {}; parkLiveMem = {}; parkLiveL = null; parkLiveP = null; parkLiveT = 0; taxiAirL = null; taxiAirP = null; lastFix = null;
+    parkKeyStr = ''; parkRefresh();
+    var n = Object.keys(testSit).filter(function (k) { return testSit[k] && k !== 'geoAt'; }).length + (placeN0 !== null) + (sdk0 !== null);
+    if (testSitBadge) { testSitBadge.textContent = n ? String(n) : ''; testSitBadge.hidden = !n; }
+  }
+  // 장소 검색 상황: 하루 한도(placeN0에 원래 수), 카카오 검색 꺼짐(sdk0에 원래 상태). 메뉴를 다시 열어도 남게 밖에 둔다.
+  var placeN0 = null, sdk0 = null;
+  function placeCut(on) { if (on) { if (placeN0 === null) placeN0 = placeDay.n; placeDay.n = PLACE_DAY_MAX; } else if (placeN0 !== null) { placeDay.n = placeN0; placeN0 = null; } }
+  function testSitOn(k, v) { testSit[k] = v; testSitReset(); }
+  if (TEST) window.testSitFetch = function (url, m) {
+    var base = BUS_API.replace(/\/bus$/, ''), relay = url.indexOf(base) === 0, path = relay ? url.slice(base.length).split('?')[0] : '';
+    var fb = /firebaseio\.com|googleapis\.com/.test(url), kakao = /dapi\.kakao\.com/.test(url);
+    var road = /api\.odsay\.com|api\.geoapify\.com|openrouteservice\.org|routing\.openstreetmap\.de|apis\.openapi\.sk\.com/.test(url) || /^\/(walk|drive|transit)$/.test(path);
+    var J = function (v, st) { return Promise.resolve(new Response(JSON.stringify(v), { status: st || 200, headers: { 'Content-Type': 'application/json' } })); };
+    var cut = function () { return Promise.reject(new TypeError('시험: 인터넷 끊김')); };
+    if (testSit.net === 'off' && (relay || fb || kakao || road)) return cut();
+    var q = {}; (url.split('?')[1] || '').split('&').forEach(function (p) { var w = p.split('='); if (w[0]) q[w[0]] = decodeURIComponent((w[1] || '').replace(/\+/g, ' ')); });
+    var hm = function (s) { var d = new Date(Date.now() + s * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+    // 길찾기
+    if (road && testSit.route === 'fail') return cut();
+    if (road && testSit.route === 'quota') return path === '/transit' ? J({ q: 1 }, 429) : /odsay/.test(url) ? J({ error: [{ code: '-8', message: 'quota' }] }) : null;
+    if (road && testSit.route === 'near' && path === '/transit') return J({ r: [], st: 'NO_RESULTS' });
+    // 버스 정류장 도착 정보. 한 줄: [번호, 남은 초, 남은 정거장, 종류, 다음 차 초, 가는 곳, 혼잡도, 알림, 앞차가 지난 정거장, 노선 아이디]
+    if (path === '/bus' && testSit.bus) {
+      if (testSit.bus === 'err') return J({ err: 1 });
+      if (testSit.bus === 'none') return J({ a: [] });
+      return J({ age: testSit.bus === 'old' ? 75 : 0, a: [
+        ['146', 25, 1, '간선', 0, '상계주공7단지', '여유'], ['360', 190, 2, '간선', 0, '송파공영차고지', '보통'],
+        ['4412', 420, 4, '지선', 1260, '', '혼잡'], ['9404', 610, 6, '광역', 0, '분당구미동', '매우혼잡'],
+        ['M4403', 905, 8, '광역', 1800, '', '31석'], ['G8110', 300, 3, '직행좌석', 2400, '', '0석'], ['강남01', 140, 2, '마을', 600, '', ''],
+        ['N13', -1, 0, '간선', 0, '', '', '운행 종료'], ['7411', -1, 0, '지선', 0, '', '', '회차지 대기', 2], ['3412', -1, 0, '지선', 0, '', '', '', 0]] });
+    }
+    // 지하철역 도착 정보. 열차 한 줄: [남은 초, 가는 곳, 몇 정거장 전, 막차, 급행]. 그다음 열차: [남은 초, 가는 곳, 급행, 막차]
+    if (url.indexOf(SUB_API + '?') === 0 && testSit.sub) {
+      if (testSit.sub === 'err') return J({}, 500);
+      if (testSit.sub === 'none') return J({ L: [] });
+      var ss = testSit.sub, rt = ss === 'rt' || ss === 'old';
+      return J({ L: (q.l || '').split('|').map(function (w) {
+        var ln = w.split('~')[0], tn = TS_LINES[ln] || ['상행 종점', '하행 종점'];
+        var gd = function (k, e) {
+          var g = { k: k, f: '05:30', e: '00:48', et: e };
+          if (ss === 'end') { g.t = []; g.end = 1; }
+          else if (ss === 'nt') { g.t = []; g.nt = 1; delete g.f; }
+          else if (ss === 'dawn') { g.t = []; g.m = [[1500, e, 0, 0], [2100, e, 0, 0], [2700, e, 1, 0]]; }
+          else if (ss === 'last') { g.t = [[k === 'U' ? 70 : 380, e + '행', rt ? '2정거장 전' : '', 1, 0]]; }
+          else g.t = rt ? [[k === 'U' ? 0 : 95, e + '행', k === 'U' ? '전역 도착' : '1정거장 전', 0, 0], [k === 'U' ? 260 : 540, e + '행', k === 'U' ? '3정거장 전' : '5정거장 전', 0, 1]]
+            : [[k === 'U' ? 180 : 420, e + '행', '', 0, 0], [k === 'U' ? 600 : 960, e + '행', '', 0, 1]];
+          if (ss === 'rt' || ss === 'tt' || ss === 'old') g.m = [[1200, e, 0, 0], [1680, e, 1, 0], [2400, e, 0, 1]];
+          return g;
+        };
+        return { l: ln, rt: rt ? 1 : 0, ag: ss === 'old' ? 80 : 5, g: [gd('U', tn[0]), gd('D', tn[1])] };
+      }) });
+    }
+    // 주차장 남은 자리: 넉넉(초록), 조금(주황), 거의 없음(빨강)을 돌아가며
+    if (testSit.park === 'live' && path === '/parks') {
+      var pl = [], pn = 0;
+      Object.keys(parkTiles).forEach(function (k) { (parkTiles[k] || []).forEach(function (s) { var tot = 40 + (pn % 5) * 30, r = [.6, .2, .04][pn++ % 3]; pl.push([s[0], s[1], s[2], Math.round(tot * r), tot, hm(-60), pn % 2 ? 'seoul' : 'kotsa']); }); });
+      return J({ l: pl });
+    }
+    if (testSit.park === 'live' && path === '/park') { var ph = (+q.y + +q.x) % 3, pt = 120; return J({ a: Math.round(pt * [.6, .2, .04][ph]), tot: pt, t: hm(-60), src: ph ? 'kotsa' : 'seoul' }); }
+    // 공항 택시: 기다리는 택시와 종류별 대수, 제주는 기다리는 사람과 예상 기다림
+    if (path === '/taxis' && testSit.taxi) {
+      if (testSit.taxi === 'none') return J({ l: [] });
+      return J({ l: TAXI_AIR.map(function (a, n) {
+        return [a[0], a[1], a[2], [37, 18, 9][n], hm(-60), n < 2 ? { r: [['중형', [21, 11][n], n ? '1C, 2C' : '5C,6C'], ['모범', [9, 4][n], n ? '3C' : '7C'], ['대형', [7, 3][n], n ? '5C' : '8C']] } : { p: 12, w: 4 }];
+      }) });
+    }
+    if (testSit.net === 'slow' && (relay || fb || road)) return { wait: 3000 };
+    return null;
+  };
+  // 위치: 상황을 켜면 가짜 위치 객체를 돌려준다. 'none'은 위치 기능이 없는 기기.
+  if (TEST) (function () {
+    var real = navigator.geolocation, wid = 0;
+    var pos = function () { var a = testSit.geoAt || [map.getCenter().lng, map.getCenter().lat]; return { coords: { latitude: a[1], longitude: a[0], accuracy: 12, heading: null, speed: null }, timestamp: Date.now() }; };
+    var err = function () { var c = { deny: 1, off: 2, late: 3 }[testSit.geo]; return { code: c, message: '시험', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }; };
+    var fake = {
+      getCurrentPosition: function (ok, no) { setTimeout(function () { if (testSit.geo === 'here' || testSit.geo === 'far') ok(pos()); else if (no) no(err()); }, testSit.geo === 'late' ? 1500 : 300); },
+      watchPosition: function (ok, no) { fake.getCurrentPosition(ok, no); return ++wid; },
+      clearWatch: function () {}
+    };
+    try { Object.defineProperty(navigator, 'geolocation', { configurable: true, get: function () { return testSit.geo === 'none' ? undefined : testSit.geo ? fake : real; } }); } catch (e) { /* 바꿀 수 없는 브라우저 */ }
+  })();
+  // 상황을 켠 뒤 그 화면을 연다
+  function testAt(ll, z, then) { closePanel(true); var o = $('nsheet'); if (o) o.remove(); document.body.classList.remove('osh-on'); map.jumpTo({ center: ll, zoom: z }); if (!then) return; var did = false, go = function () { if (!did) { did = true; then(); } }; map.once('idle', go); setTimeout(go, 1500); }   // 지도 바탕이 늦게 그려져도 1.5초면 연다
+  var TS_GANGNAM = [127.0276, 37.4979];
+  function testBusOpen() { testAt(TS_GANGNAM, 16.5, function () { busNearest(TS_GANGNAM, function (s) { if (s) nearSheet(-1, 'b', busTuple(s)); else toast('근처 정류장을 못 찾았어요'); }); }); }
+  function testSubOpen() { var s = SUBWAY.filter(function (a) { return a[2] === '강남'; })[0] || SUBWAY[0]; testAt([s[0] / 1e5, s[1] / 1e5], 16, function () { subSheet(s); }); }
+  function testTaxiOpen(n) { var a = TAXI_AIR[n]; testAt([a[1] / 1e5, a[0] / 1e5], 15.5, function () { nearSheet(-1, 't', taxiTuple(a)); }); }
+  function testParkOpen() {
+    var j = -1; for (var q = 0; q < N; q++) if (D.name[q] === '스타벅스 강남R') { j = q; break; }
+    if (j < 0) j = testFullCafe();
+    var ll = mercToLngLat(mx[j], my[j]);
+    testAt(ll, 15.2, function () {
+      selectCafe(j, true);
+      // 카페와 둘레 공영 주차장 세 곳이 다 보이게 맞춘다(바텀 시트 위로)
+      var tries = 0, fit = function () {
+        var near = parkFC.features.filter(function (f) { return f.properties.n; });
+        if (!near.length && ++tries < 12) { setTimeout(fit, 500); return; }   // 둘레 주차장을 다 받을 때까지 기다린다
+        var x0 = ll[0], x1 = ll[0], y0 = ll[1], y1 = ll[1];
+        near.forEach(function (f) { var c = f.geometry.coordinates; x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); y0 = Math.min(y0, c[1]); y1 = Math.max(y1, c[1]); });
+        map.fitBounds([[x0, y0], [x1, y1]], { padding: { top: 150, bottom: Math.round(window.innerHeight * .5), left: 50, right: 70 }, maxZoom: 16.5, duration: 400 });
+        toast('P 옆 숫자의 색을 보고, P를 눌러 남은 자리 줄도 보세요');
+      };
+      setTimeout(fit, 1800);
+    });
+  }
+  // 장소 검색 상황: 알림 문구는 내 장소 등록 검색에 나온다(일반 검색은 장소 묶음만 빠진다). 등록 검색을 열고 '서울역'을 쳐 둔다.
+  function testPlaceOpen() {
+    closePanel(true); $('q').focus();
+    setTimeout(function () { mypStart('etc'); var q = $('q'); q.value = '서울역'; q.dispatchEvent(new Event('input', { bubbles: true })); }, 300);
+  }
+  // 길찾기 목적지: 지도 가운데에서 동쪽으로 m미터. 내 위치는 지도 가운데.
+  function testRouteDest(m) { var c = map.getCenter(), to = [c.lng + m / 88000, c.lat]; testSit.geo = 'here'; testSit.geoAt = [c.lng, c.lat]; testSitReset(); return { to: to, name: '시험 목적지', ic: 'bus', kind: 'b', back: function () {} }; }
   // 버튼 모음: [묶음 이름, [[버튼 이름, 할 일], ...]]
   function testMenu() {
     var onKey = function (e) { if (e.key === 'Escape') close(); };
@@ -13346,7 +13477,63 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       XP.spl = []; eggSpendSync();
       favRender();
     }
+    // 상황 단추: 다섯째 칸은 켜져 있는지(켜진 단추는 색이 들어간다)
+    var sit = function (k, v, open) { return function () { testSitOn(k, v); if (open) open(); }; };
+    var isOn = function (k, v) { return function () { return testSit[k] === v; }; };
+    var cafeFar = function () { var fi = testFullCafe(); if (fi < 0) return; var ll = mercToLngLat(mx[fi], my[fi]); testSit.geoAt = [ll[0], ll[1] + 300 / 111000]; testSitOn('geo', 'far'); testAt(ll, 17, function () { selectCafe(fi, true); checkNear(fi, function () { toast('가까워요 (시험)'); }); }); };
+    var recordTap = function () { var fi = testFullCafe(); if (fi >= 0) checkNear(fi, function () { toast('가까워요 (시험)'); }); };
     var groups = [
+      ['지금 켠 상황', [
+        ['켠 상황 모두 끄기 (새로고침해도 꺼져요)', function () { testSit = {}; placeCut(false); if (sdk0 !== null) { liveSdk = sdk0; sdk0 = null; } testSitReset(); toast('상황을 모두 껐어요'); }]
+      ]],
+      ['인터넷 상황', [
+        ['인터넷 끊김 (서버 답이 안 와요)', sit('net', 'off', function () { toast('끊긴 셈이에요. 정류장, 역, 랭킹, 문의 보내기를 해 보세요'); }), '', null, isOn('net', 'off')],
+        ['서버가 느림 (답이 3초 늦게 와요)', sit('net', 'slow', function () { toast('느린 셈이에요. 정류장이나 역을 열어 불러오는 중 모양을 보세요'); }), '', null, isOn('net', 'slow')]
+      ]],
+      ['버스 정류장 상황', [
+        ['여러 모양 한꺼번에 (곧 도착, 혼잡도, 남은 좌석, 운행 종료, 회차지 대기, 앞차)', sit('bus', 'many', testBusOpen), '', null, isOn('bus', 'many')],
+        ['받은 지 1분 넘음 (흐려짐)', sit('bus', 'old', testBusOpen), '', null, isOn('bus', 'old')],
+        ['지나는 버스 정보 없음', sit('bus', 'none', testBusOpen), '', null, isOn('bus', 'none')],
+        ['도착 정보를 못 불러옴', sit('bus', 'err', testBusOpen), '', null, isOn('bus', 'err')]
+      ]],
+      ['지하철역 상황', [
+        ['실시간 (곧 도착, 급행, 그다음 열차)', sit('sub', 'rt', testSubOpen), '', null, isOn('sub', 'rt')],
+        ['받은 지 1분 넘음 (흐려짐)', sit('sub', 'old', testSubOpen), '', null, isOn('sub', 'old')],
+        ['시간표만 (실시간이 안 올 때)', sit('sub', 'tt', testSubOpen), '', null, isOn('sub', 'tt')],
+        ['막차만 남음', sit('sub', 'last', testSubOpen), '', null, isOn('sub', 'last')],
+        ['새벽 첫차 전', sit('sub', 'dawn', testSubOpen), '', null, isOn('sub', 'dawn')],
+        ['오늘 운행 끝', sit('sub', 'end', testSubOpen), '', null, isOn('sub', 'end')],
+        ['오늘 시간표 정보 없음', sit('sub', 'nt', testSubOpen), '', null, isOn('sub', 'nt')],
+        ['이 노선 정보 없음', sit('sub', 'none', testSubOpen), '', null, isOn('sub', 'none')],
+        ['도착 정보를 못 불러옴', sit('sub', 'err', testSubOpen), '', null, isOn('sub', 'err')]
+      ]],
+      ['주차장, 공항 택시 상황', [
+        ['주차장 남은 자리 (넉넉, 조금, 거의 없음)', sit('park', 'live', testParkOpen), '', null, isOn('park', 'live')],
+        ['인천공항 택시 (대기 택시, 종류별 대수)', sit('taxi', 'live', function () { testTaxiOpen(0); }), '', null, isOn('taxi', 'live')],
+        ['제주공항 택시 (대기 승객, 예상 대기)', sit('taxi', 'live', function () { testTaxiOpen(2); })],
+        ['공항 택시 정보 멈춤', sit('taxi', 'none', function () { testTaxiOpen(2); }), '', null, isOn('taxi', 'none')]
+      ]],
+      ['길찾기 상황', [
+        ['대중교통 길을 오늘 다 씀', sit('route', 'quota', function () { transitTo(testRouteDest(3000)); }), '', null, isOn('route', 'quota')],
+        ['가까워서 대중교통 길 없음', sit('route', 'near', function () { transitTo(testRouteDest(500)); }), '', null, isOn('route', 'near')],
+        ['대중교통 길 못 찾음', sit('route', 'fail', function () { transitTo(testRouteDest(3000)); }), '', null, isOn('route', 'fail')],
+        ['걷는 길 못 찾음', sit('route', 'fail', function () { meRouteTo(testRouteDest(800), 'walk'); })],
+        ['차 길 못 찾음', sit('route', 'fail', function () { meRouteTo(testRouteDest(4000), 'car'); })]
+      ]],
+      ['내 위치 상황', [
+        ['내 위치를 지도 가운데로 (길찾기, 내 위치 단추 시험용)', function () { var c = map.getCenter(); testSit.geoAt = [c.lng, c.lat]; testSitOn('geo', 'here'); locateMe(); }, '', null, isOn('geo', 'here')],
+        ['위치가 막힘 (권한 거부, 켜는 법 창)', sit('geo', 'deny', function () { locateMe(); }), '', null, isOn('geo', 'deny')],
+        ['위치를 못 찾음 (GPS 꺼짐, 기록 단추를 누른 셈)', sit('geo', 'off', recordTap), '', null, isOn('geo', 'off')],
+        ['위치가 늦음 (시간 초과, 기록 단추를 누른 셈)', sit('geo', 'late', recordTap), '', null, isOn('geo', 'late')],
+        ['위치 기능이 없는 기기', sit('geo', 'none', function () { locateMe(); }), '', null, isOn('geo', 'none')],
+        ['카페에서 멀리 (기록하면 몇 m 더 가까이)', cafeFar, '', null, isOn('geo', 'far')],
+        ['위치 상황 끄기 (진짜 위치로)', function () { testSit.geoAt = null; testSitOn('geo', null); toast('진짜 위치로 돌아왔어요'); }]
+      ]],
+      ['장소 검색 상황', [
+        ['오늘 장소 검색 한도를 다 씀 (내 장소 등록 검색에 알림, 일반 검색은 장소 묶음이 빠짐)', function () { placeCut(true); testSitReset(); testPlaceOpen(); }, '', null, function () { return placeN0 !== null; }],
+        ['카카오 장소 검색이 안 됨 (내 장소 등록 검색에 알림, 일반 검색은 장소 묶음이 빠짐)', function () { if (sdk0 === null) sdk0 = liveSdk; liveSdk = 3; testSitReset(); testPlaceOpen(); }, '', null, function () { return sdk0 !== null; }],
+        ['장소 검색 상황 끄기', function () { placeCut(false); if (sdk0 !== null) { liveSdk = sdk0; sdk0 = null; } toast('장소 검색을 되돌렸어요'); }]
+      ]],
       ['축하와 알림', [
         ['첫 기록 한 번의 흐름', function () { XP.xp = 1000; XP.fo = 0; xpGive([[2000, '첫 콘센트 기록', '시험 카페'], [500, '새 동네', '성수1가1동'], [1000, '생애 첫 기록']]); }],
         ['생애 첫 기록', function () { xpCelebrate([1000, '생애 첫 기록'], function () {}); }],
@@ -13475,8 +13662,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         ['그림 모음 페이지 (앱의 그림 전부)', function () { location.href = 'test/fx.html'; }]
       ]]
     ];
+    // 켠 상황이 없으면 끄기 묶음은 숨긴다
+    if (!Object.keys(testSit).some(function (k) { return testSit[k] && k !== 'geoAt'; }) && placeN0 === null && sdk0 === null) groups.shift();
     // 칩에 보일 짧은 이름
-    var CHIP = { '축하와 알림': '축하', '묻는 창, 확인 창': '창', '닉네임': '닉네임', '지도': '지도', '내 기록': '내 기록', '사람': '사람', '문의, 정보 수정 제안': '문의',
+    var CHIP = { '지금 켠 상황': '끄기', '인터넷 상황': '인터넷', '버스 정류장 상황': '버스', '지하철역 상황': '지하철', '주차장, 공항 택시 상황': '주차, 택시', '길찾기 상황': '길찾기',
+      '내 위치 상황': '위치', '장소 검색 상황': '장소 검색', '축하와 알림': '축하', '묻는 창, 확인 창': '창', '닉네임': '닉네임', '지도': '지도', '내 기록': '내 기록', '사람': '사람', '문의, 정보 수정 제안': '문의',
       '로그인 창': '로그인', '이스터 에그': '에그', '에그 하나씩 찾기': '에그 찾기', '그 밖': '그 밖' };
     // 최근에 쓴 시험(이 기기, 시험 모드에만): 맨 위에 여섯 개까지
     var RKEY = 'cafemap.testrecent', all = {};
@@ -13513,6 +13703,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         // 괄호 안의 말은 작은 둘째 줄로
         var shown = b[3] || b[0], m = /^(.*?)\s*\(([^()]*)\)$/.exec(shown), bt = btn(b[2] === 'hard' ? 'hard' : null, null, function () { run(b); });
         bt.appendChild(el('b', null, m ? m[1] : shown)); if (m) bt.appendChild(el('small', null, m[2]));
+        if (b[4] && b[4]()) { bt.classList.add('on'); bt.setAttribute('aria-pressed', 'true'); }   // 켜 둔 상황(D12)
         bt.dataset.q = (g[0] + b[0]).replace(/\s+/g, '').toLowerCase();
         grid.appendChild(bt);
       });
@@ -13573,6 +13764,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var tbar = el('div'), tb = btn('', null, testMenu), te = btn('', '끝내기'), sure = false, sureT = 0;
     tbar.id = 'testbar'; tb.id = 'testbtn'; te.id = 'testend';
     tb.setAttribute('aria-label', '시험 메뉴 열기'); tb.appendChild(fxIcon('mi_test')); tb.appendChild(document.createTextNode('시험'));
+    testSitBadge = el('span', 'tsn'); testSitBadge.hidden = true; testSitBadge.setAttribute('aria-label', '켠 상황 수'); tb.appendChild(testSitBadge);   // 켠 상황 수(D12)
     te.setAttribute('aria-label', '시험 끝내기');
     te.addEventListener('click', function () {
       if (sure) { location.href = location.pathname; return; }
