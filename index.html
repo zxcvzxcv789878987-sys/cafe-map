@@ -1463,6 +1463,16 @@ button.xlink .xbadge.rank, .xbox.rank { --pri: #6a5ae0; --pri2: #8b7bf2; }
 .rkinfo svg.i { width: 15px; height: 15px; }
 .rkmed { flex: none; width: 24px; height: 28px; }
 .rkmed.sm { width: 13px; height: 15px; }
+/* 랭킹 보상 단추와 펼친 보상표(B48) */
+.rkinfo .rkpzb { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--pri) 10%, var(--surface)); color: var(--pri); font: inherit; font-size: 12.5px; font-weight: 700; }
+.rkinfo .rkpzb svg { width: 14px; height: 14px; }
+.rkprz { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.rkprz[hidden] { display: none; }
+.rkprz .rkpzl { display: flex; align-items: center; justify-content: space-between; min-height: 26px; }
+.rkprz .rkpzl > span { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
+.rkprz .rkpzl > span.nomed { padding-left: 24px; }
+.rkprz .rkmed { width: 18px; height: 21px; }
+.rkprz .rkpzn { margin: 4px 0 0; color: var(--ink); font-size: 12.5px; line-height: 1.45; }
 .rkmine { border-top: 1.5px solid var(--line-2); padding-top: 6px; }
 .rkmine[hidden] { display: none; }
 .rkmine .xli { border-bottom: 0; }
@@ -4214,7 +4224,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         for (var vk in XP.vis) devClaim(vk);
         xpReady = true; if (fbLast) cafeReward(fbLast); goneReward();   // 반영된 제보의 원두
         if (P.kind === 'menu' || P.kind === 'detail') renderPanel();
-        eggPull(); setTimeout(eggAnnounce, 1500); setTimeout(nickResetCheck, 2500); setTimeout(weekBest, 3500);
+        eggPull(); setTimeout(eggAnnounce, 1500); setTimeout(nickResetCheck, 2500); setTimeout(weekReward, 3500);
         // 앱을 열 때(로그인 단추가 아닐 때) 닉네임을 아직 안 정했으면 정하기 창. 로그인 단추로 들어오면 로그인 확인 창 뒤에 띄운다.
         if (!fromLogin && XP_ON && !XP.nickOk) setTimeout(openNickFirst, 400);
       }).catch(function () { /* 서버에 닿지 못하면 이 기기에 적어 둔 것으로 보여 준다 */ });
@@ -12142,18 +12152,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // ----- 랭킹(B22, 사용자 2026-12-03, 타이니팜 방식) -----
   //  위에 종류 탭(원두, 브랜드 도감, 새 동네 지도), 왼쪽에 기간 탭(이번 주, 지난주, 누적). 1~3등은 금은동 메달, 내 줄은 몇 등이든 맨 아래에 붙는다.
   //  주는 월요일 0시(한국 시각)에 바뀐다. 주마다 /v2/week/주 번호/계정 에 그 주에 모은 원두(x), 새 브랜드(b), 새 동네(d)를 올린다.
-  //  등수에 따른 보상(지난주 1~3등 원두와 이름표 메달)은 빼고 C로 넘김(사용자 2026-12-03). 랭킹만 보여 준다.
+  //  등수에 따른 보상은 B48(아래 RK_MIN, rkPrize). 예전 안(1~3등 원두와 이름표 메달)은 쓰지 않는다.
   //  주마다 받은 가장 좋은 등수는 최고 기록으로 남긴다(XP.hb, 랭킹 칸의 hx, hb, hd).
   var WEEK_MS = 604800000, WEEK_0 = 313200000;   // 1970-01-05(월) 0시 한국 시각부터 센다
   function wkNo(t) { return Math.floor((t - WEEK_0) / WEEK_MS); }
   function wkStart(n) { return n * WEEK_MS + WEEK_0; }
   var RK_TYPES = [['x', '원두'], ['b', '브랜드 도감'], ['d', '새 동네 지도']];
+  // 랭킹 보상(B48, 사용자 2026-12-05 D1에서 정함): 지난주 순위로 원두 총, 새 브랜드, 새 동네 세 칸 모두 준다.
+  //  1등 2,500, 2등 2,000, 3등 1,500, 4~10등 1,000, 11~50등 500. 그 주에 하나도 못 모은 사람은 받지 않는다.
+  //  그 주 그 칸에 오른 사람이 50명 이상일 때만 준다(출시 초 먼저 온 사람이 너무 앞서 나가지 않게, 50명 밑인 주는 순위만).
+  //  다음 주에 앱을 열면 받고, 한 주 넘게 안 열었으면 못 받은 주(최근 12주)도 같이 받는다. 운영자는 받지 않는다. 랭킹은 100등까지 보인다.
+  var RK_SHOW = 100, RK_MIN = 50;
+  var RK_TIERS = [[1, 1, 2500], [2, 2, 2000], [3, 3, 1500], [4, 10, 1000], [11, 50, 500]];
+  function rkPrize(no) { for (var k = 0; k < RK_TIERS.length; k++) if (no >= RK_TIERS[k][0] && no <= RK_TIERS[k][1]) return RK_TIERS[k][2]; return 0; }
+  // 받은 원두 기록의 까닭: "지난주 원두 3등", "3주 전 새 동네 지도 12등"
+  function rkPrizeText(t, no, ago) { return (ago > 1 ? ago + '주 전 ' : '지난주 ') + rkLabel(t) + ' ' + no + '등'; }
+  var RK_PRIZE_RE = /^(지난주|\d+주 전) (원두|브랜드 도감|새 동네 지도) \d+등$/;
+  // 그 주 그 칸에 하나라도 모은 사람 수(RK_MIN까지만 센다)
+  function rkPeople(base, t, wk) {
+    return fetch(base + '.json?orderBy=%22' + t + '%22&startAt=1&limitToFirst=' + RK_MIN).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (all) {
+      var c = 0, k; for (k in all || {}) if (all[k] && all[k][t] > 0 && all[k].k === wk) c++;
+      return Math.min(c, RK_MIN);
+    });
+  }
   var RK = { t: 'x', p: 'w' };   // 마지막으로 본 탭(사람 창에서 돌아오면 그대로 연다)
   function rkLabel(t) { for (var k = 0; k < RK_TYPES.length; k++) if (RK_TYPES[k][0] === t) return RK_TYPES[k][1]; return ''; }
-  // 그 주에 모은 것
+  // 그 주에 모은 것. 랭킹 보상 원두는 빼고 센다(상을 받은 사람이 다음 주를 앞서 시작하지 않게).
   function weekMine(n) {
     var a = wkStart(n), z = wkStart(n + 1), x = 0, b = 0, d = 0, k;
-    (XP.log || []).forEach(function (e) { if (e.t >= a && e.t < z) x += e.a || 0; });
+    (XP.log || []).forEach(function (e) { if (e.t >= a && e.t < z && !RK_PRIZE_RE.test(e.r || '')) x += e.a || 0; });
     for (k in XP.dong) if (XP.dong[k] >= a && XP.dong[k] < z) d++;
     for (k in XP.br || {}) if (brandIx[k] !== undefined && XP.br[k] >= a && XP.br[k] < z) b++;
     return { x: Math.max(0, x), b: b, d: d };
@@ -12182,7 +12209,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     list.forEach(function (q, k) { if (q.val !== prev) { no = k + 1; prev = q.val; } q.no = no; });
     return list;
   }
-  // 나보다 많은 사람 수로 내 등수를 센다(50등 밖일 때).
+  // 나보다 많은 사람 수로 내 등수를 센다(100등 밖일 때, 랭킹 보상).
   function rkCountAbove(base, t, val, wk) {
     return fetch(base + '.json?orderBy=%22' + t + '%22&startAt=' + (val + 1)).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (above) {
       var c = 0, k; for (k in above || {}) if (k !== who.u && above[k] && above[k][t] > val && (wk === undefined || above[k].k === wk)) c++;
@@ -12217,23 +12244,42 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var hb = XP.hb || {};
     return { n: XP.nick, x: XP.xp, s: XP.sp || 0, v: xpCount(XP.vote), d: xpCount(XP.dong), o: xpLogCount('새로 연 카페'), r: xpLogCount('오랜만의 기록'), b: dexHave(), hx: hb.x || 0, hb: hb.b || 0, hd: hb.d || 0, t: 0 };
   }
-  // 주간 최고 기록. 주가 바뀐 뒤 처음 앱을 열 때 지난주 내 등수를 세어 가장 좋은 등수를 남긴다(XP.wkr에 본 주를 적는다).
-  function weekBest() {
-    if (!loginOn || !signedIn() || !XP.nickOk || !SHARE.db) return;
-    var cur = wkNo(Date.now()), prev = cur - 1, base = SHARE.db + '/v2/week/' + prev;
+  // 지난 주 랭킹 보상과 최고 기록. 주가 바뀐 뒤 처음 앱을 열 때 한 번(XP.wkr에 본 주를 적는다).
+  //  마지막으로 본 주(XP.wkr)부터 지난주까지 주마다 칸마다 등수와 그 칸에 오른 사람 수를 센다. 너무 오래 쉬었으면 최근 12주만, 처음 보는 사람은 지난주만.
+  //  주마다 받은 가장 좋은 등수는 최고 기록으로 남긴다(XP.hb).
+  var rkBusy = false, testRkMany = 0;   // testRkMany: 시험 모드에서 지난 주들을 60명 넘는 주로 만든다
+  function weekReward() {
+    if (rkBusy || !loginOn || !signedIn() || !XP.nickOk || !SHARE.db) return;
+    var cur = wkNo(Date.now());
     if (XP.wkr === cur) return;
-    fetch(base + '/' + who.u + '.json').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (mine) {
-      if (!mine || mine.k !== prev) return [];
-      return Promise.all(RK_TYPES.map(function (ty) {
-        var v = mine[ty[0]] || 0;
-        return v > 0 ? rkCountAbove(base, ty[0], v, prev).then(function (no) { return [ty[0], no]; }) : null;
-      }));
-    }).then(function (got) {
+    var from = typeof XP.wkr === 'number' && XP.wkr < cur ? Math.max(XP.wkr, cur - 12) : cur - 1, wks = [];
+    for (var w = from; w < cur; w++) wks.push(w);
+    rkBusy = true;
+    Promise.all(wks.map(function (wk) {
+      var base = SHARE.db + '/v2/week/' + wk;
+      return fetch(base + '/' + who.u + '.json').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (mine) {
+        if (!mine || mine.k !== wk) return [];
+        return Promise.all(RK_TYPES.map(function (ty) {
+          var v = mine[ty[0]] || 0;
+          if (!(v > 0)) return null;
+          return Promise.all([rkCountAbove(base, ty[0], v, wk), rkPeople(base, ty[0], wk)]).then(function (a) { return [ty[0], a[0], wk, a[1]]; });
+        }));
+      });
+    })).then(function (all) {
+      rkBusy = false;
       if (XP.wkr === cur) return;
       XP.wkr = cur; XP.hb = XP.hb || {};
-      (got || []).forEach(function (g) { if (g && (!XP.hb[g[0]] || g[1] < XP.hb[g[0]])) XP.hb[g[0]] = g[1]; });
-      xpSave();
-    }).catch(function () { /* 다음에 열 때 다시 본다 */ });
+      var items = [];
+      all.forEach(function (got) {
+        (got || []).forEach(function (g) {
+          if (!g) return;
+          if (!XP.hb[g[0]] || g[1] < XP.hb[g[0]]) XP.hb[g[0]] = g[1];
+          var p = g[3] >= RK_MIN && !isAdmin() ? rkPrize(g[1]) : 0;
+          if (p) items.push([p, rkPrizeText(g[0], g[1], cur - g[2])]);
+        });
+      });
+      if (items.length) xpGive(items); else xpSave();
+    }).catch(function () { rkBusy = false; /* 하나라도 못 받으면 다음에 열 때 다시 본다(XP.wkr를 그대로 둔다) */ });
   }
   function openRank() {
     var old = $('xinfo'); if (old) old.remove();
@@ -12248,7 +12294,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var tb = {}, pb = {};
     RK_TYPES.forEach(function (ty) { var b2 = btn(null, ty[1], function () { RK.t = ty[0]; draw(); }); b2.setAttribute('role', 'tab'); tb[ty[0]] = b2; tabs.appendChild(b2); });
     [['w', '이번 주'], ['l', '지난주'], ['a', '누적']].forEach(function (q) { var b2 = btn(null, q[1], function () { RK.p = q[0]; draw(); }); b2.setAttribute('role', 'tab'); pb[q[0]] = b2; per.appendChild(b2); });
-    main.appendChild(info); main.appendChild(ll); body.appendChild(per); body.appendChild(main);
+    // 보상표(B48): 이번 주와 지난주 칸의 보상 단추를 누르면 랭킹 위에 펼친다. 그 칸에 오른 사람 수도 같이.
+    var prz = el('div', 'rkprz'); prz.hidden = true;
+    main.appendChild(info); main.appendChild(prz); main.appendChild(ll); body.appendChild(per); body.appendChild(main);
     box.appendChild(tabs); box.appendChild(body); box.appendChild(mineBox);
     box.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
     o.appendChild(box); document.body.appendChild(o);
@@ -12275,9 +12323,30 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         openPerson(lab, rkPerson(q.u, v || { n: q.n }));
       }).catch(function () { toast('불러오지 못했어요. 인터넷을 확인해 주세요'); });
     };
+    var fillPrz = function () {
+      var t = RK.t, p = RK.p, cur = wkNo(Date.now()), wk = p === 'w' ? cur : cur - 1, my = seq;
+      prz.textContent = '';
+      RK_TIERS.forEach(function (q) {
+        var r = el('div', 'rkpzl'), l = el('span', q[0] <= 3 ? null : 'nomed');
+        if (q[0] <= 3) l.appendChild(rkMedal(q[0], false));
+        l.appendChild(document.createTextNode(q[0] === q[1] ? q[0] + '등' : q[0] + '~' + q[1] + '등'));
+        r.appendChild(l); r.appendChild(bean(el('b', null, '+' + fmt(q[2]) + ' 원두'))); prz.appendChild(r);
+      });
+      var n1 = el('p', 'rkpzn', '한 칸에 ' + RK_MIN + '명 이상 오른 주에만 받아요. 다음 주에 앱을 열면 들어와요.'), n2 = el('p', 'rkpzn');
+      prz.appendChild(n1); prz.appendChild(n2);
+      if (!SHARE.db) return;
+      rkPeople(SHARE.db + '/v2/week/' + wk, t, wk).then(function (n) {
+        if (my !== seq) return;
+        var w2 = (p === 'w' ? '이번 주 ' : '지난주 ') + rkLabel(t) + ' 칸은 ';
+        n2.textContent = n >= RK_MIN ? w2 + RK_MIN + '명을 넘어 보상이 있어요.' : w2 + (p === 'w' ? '지금 ' : '') + n + '명이라 ' + (p === 'w' ? '아직 ' : '') + '보상이 없어요.';
+      }).catch(function () { /* 사람 수만 못 보인다 */ });
+    };
     var showInfo = function (p) {
       clearInterval(tick); info.textContent = ''; info.hidden = p === 'a';
+      if (p === 'a') prz.hidden = true;
       var cur = wkNo(Date.now());
+      var pzb = btn('rkpzb', null, function () { prz.hidden = !prz.hidden; pzb.setAttribute('aria-expanded', prz.hidden ? 'false' : 'true'); if (!prz.hidden) fillPrz(); });
+      pzb.appendChild(bean(el('span', null, '보상 원두'))); pzb.setAttribute('aria-expanded', prz.hidden ? 'false' : 'true');
       if (p === 'w') {
         var lf = el('span', 'rkleft');
         var upd = function () { lf.textContent = ''; lf.appendChild(icon('clock')); lf.appendChild(document.createTextNode('남은 시간 ')); lf.appendChild(el('b', null, rkLeft(wkStart(cur + 1) - Date.now()))); if (!$('xinfo') || !$('xinfo').contains(info)) clearInterval(tick); };
@@ -12286,6 +12355,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       } else if (p === 'l') {
         info.appendChild(el('span', 'rkleft', rkDay(wkStart(cur - 1)) + '부터 ' + rkDay(wkStart(cur) - 1) + '까지'));
       }
+      if (p !== 'a') { info.appendChild(pzb); if (!prz.hidden) fillPrz(); }
     };
     var draw = function () {
       var my = ++seq, t = RK.t, p = RK.p, cur = wkNo(Date.now()), wk = p === 'w' ? cur : p === 'l' ? cur - 1 : undefined;
@@ -12297,8 +12367,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (!SHARE.db) { ll.textContent = ''; ll.appendChild(el('p', 'xnone', '랭킹을 불러오지 못했어요')); return; }
       var base = SHARE.db + (wk === undefined ? '/v2/rank' : '/v2/week/' + wk);
       Promise.all([
-        fetch(base + '.json?orderBy=%22' + t + '%22&limitToLast=50').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }),
-        // 지난주 내 줄은 서버 것을 쓴다(50등 밖이어도 값을 알아야 해서)
+        fetch(base + '.json?orderBy=%22' + t + '%22&limitToLast=' + RK_SHOW).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }),
+        // 지난주 내 줄은 서버 것을 쓴다(100등 밖이어도 값을 알아야 해서)
         p === 'l' && me ? fetch(base + '/' + me + '.json').then(function (r) { return r.ok ? r.json() : null; }, function () { return null; }) : null
       ]).then(function (res) {
         if (my !== seq) return;
@@ -12311,7 +12381,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           if (all[me] && myRow) myRow.t = all[me].t || myRow.t;
           if (myRow) all[me] = myRow; else delete all[me];
         }
-        var list = rkRanked(all, t, wk).slice(0, 50), mine = null;
+        var list = rkRanked(all, t, wk).slice(0, RK_SHOW), mine = null;
         ll.textContent = '';
         if (!list.length) ll.appendChild(el('p', 'xnone', p === 'w' ? '이번 주에는 아직 아무도 없어요' : '아직 없어요'));
         list.forEach(function (q) { var r = line(q, t, p, function () { openAt(q, t, p); }); if (q.u === me) mine = q; ll.appendChild(r); });
@@ -13260,11 +13330,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var mw = path.match(/^\/v2\/week\/(\d+)(?:\/([^/]+))?\.json$/);
       if (mw) {
         var wkk = +mw[1], cw = wkNo(Date.now()), wo = {};
-        if (wkk !== cw && wkk !== cw - 1) return null;
+        if (wkk !== cw && wkk !== cw - 1 && !(testRkMany && wkk === cw - 3)) return null;   // 3주 전: 한 주 넘게 쉰 사람의 못 받은 보상(B48)
         ['느긋한 판다', '다정한 나무늘보', '졸린 고양이', '씩씩한 수달', '수줍은 오리', '포근한 알파카', '재빠른 다람쥐', '조용한 부엉이'].forEach(function (n, k) {
           var s3 = wkk === cw ? k : k * 5 % 8; wo['p' + k] = { n: n, k: wkk, x: 9000 - s3 * 1100, b: Math.max(0, 5 - s3), d: Math.max(0, 7 - s3), t: k };
         });
         if (wkk === cw - 1) wo['test-user'] = { n: XP.nick || '시험 쿼카', k: wkk, x: 8000, b: 0, d: 6, t: 3 };
+        // B48 랭킹 보상 시험: 지난 주들에 시험 사람 60명을 더해 보상이 생기는 주로 만든다. 3주 전에는 내가 원두 1등.
+        if (testRkMany && wkk !== cw) for (var qk = 0; qk < 60; qk++) wo['q' + qk] = { n: '시험 사람 ' + (qk + 1), k: wkk, x: 300 + qk * 10, b: 1, d: 1, t: 100 + qk };
+        if (testRkMany && wkk === cw - 3) wo['test-user'] = { n: XP.nick || '시험 쿼카', k: wkk, x: 9500, b: 0, d: 0, t: 3 };
         return mw[2] ? wo[mw[2]] || null : wo;
       }
       var mr2 = path.match(/^\/v2\/rank\/([^/]+)\.json$/);
@@ -13610,7 +13683,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         ['받은 곳 목록 (새로 연 카페)', function () { openGotList('새로 연 카페'); }]
       ]],
       ['사람', [
-        ['전체 랭킹', function () { openRank(); }],
+        ['전체 랭킹', function () { testRkMany = 0; openRank(); }],
+        ['전체 랭킹 (지난주 60명 넘음, 보상 있음)', function () { testRkMany = 1; RK.p = 'l'; openRank(); }],
+        ['지난주 랭킹 보상 받기 (60명 넘음)', function () { testRkMany = 1; XP.wkr = wkNo(Date.now()) - 1; weekReward(); }],
+        ['한 주 넘게 쉰 뒤 랭킹 보상 받기 (3주 전과 지난주)', function () { testRkMany = 1; XP.wkr = wkNo(Date.now()) - 4; weekReward(); }],
         ['기록한 사람', function () { var now = Date.now(); voters[0] = [{ u: SHARE.admin, o: 1, c: 'wn', t: now - 3600000, admin: true }, { u: 'p0', o: 1, c: 's', t: now - 86400000 }, { u: 'p5', o: -1, c: '', t: now - 2 * 86400000 }, { u: 'test-user', o: 1, c: 'w', t: now - 600000, me: true }]; openVoters(0); }]
       ]],
       ['문의, 정보 수정 제안', [
