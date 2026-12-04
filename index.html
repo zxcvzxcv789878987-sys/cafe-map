@@ -3389,11 +3389,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 한 점으로 묶어 개수를 적고, 누르면 그 건물의 카페 이름을 보여 준다(네이버 지도가 하는 방식).
   //   pileOf[i]: 같은 좌표에 있는 카페들 가운데 맨 앞 번호. 혼자 있는 카페는 -1.
   // 좌표가 조금만 다른 이웃(14m 안쪽)은 지금처럼 서로 밀어서 14m로 벌린다. 아이콘 지름을 14m보다 크지 않게 그리므로 아이콘끼리 겹치지 않는다.
+  // 같은 건물은 좌표가 똑같지 않아도 묶는다(B38, 사용자 2026-12-04: 같은 건물은 위치를 지어내 떼어 그릴 수 없다).
+  //  금곡동 커피에반하다와 엣피스커피는 주소(성남대로171번길 17)가 같은데 공공 자료 좌표가 1m 달라서 묶음에서 빠졌다.
+  //  도로명 주소가 같고 50m 안이면 같은 건물로 보고, 그 건물에서 먼저 나온 카페의 좌표로 묶는다(다른 도시의 같은 도로명은 거리로 거른다).
   var GAP = 14, pileOf = new Int32Array(N).fill(-1);
   (function () {
     var at = new Map(), u = new Int32Array(N), ux = [], uy = [], ulat = [], i, j, it, moved, f;
+    var bld = new Int32Array(N), byRoad = new Map();
     for (i = 0; i < N; i++) {
-      var key = D.lat[i] * 16777216 + D.lng[i], first = at.get(key);
+      bld[i] = i;
+      var rd = D.road && D.road[i]; if (!rd) continue;
+      var same = byRoad.get(rd); if (!same) { byRoad.set(rd, [i]); continue; }
+      for (j = 0; j < same.length; j++) {
+        var c0 = same[j], ddy = (D.lat[i] - D.lat[c0]) * 1.11, ddx = (D.lng[i] - D.lng[c0]) * .885;
+        if (ddx * ddx + ddy * ddy < 2500) { bld[i] = c0; break; }
+      }
+      if (bld[i] === i) same.push(i);
+    }
+    for (i = 0; i < N; i++) {
+      var key = D.lat[bld[i]] * 16777216 + D.lng[bld[i]], first = at.get(key);
       if (first === undefined) { at.set(key, i); u[i] = ux.length; ux.push(mx[i]); uy.push(my[i]); ulat.push(D.lat[i]); }
       else { u[i] = u[first]; pileOf[i] = first; pileOf[first] = first; }
     }
@@ -7458,6 +7472,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 경계 점검용: 지역마다 경계가 있는지, 그 지역 카페 가운데 몇 곳이 그 경계 안에 찍히는지 센다.
     moved: dongMoved,
     live: function (key) { liveKey = key; liveOn = !D.kakao && !!D.kid; liveFetch(); return liveOn; },
+    liveSim: function (list) { var got = []; list.forEach(function (a) { if (!live[a[0]]) liveApply(a[0], a[1], a[2], got); }); if (got.length) liveSpread(got); requestDraw(); return got.map(function (i) { return [i, mx[i], my[i]]; }); },   // 시험: 카카오 자리를 받은 것처럼 [번호, 경도, 위도]
     liveStat: function () { var n = 0; for (var i = 0; i < N; i++) n += live[i]; return { on: liveOn, sdk: liveSdk, calls: liveCalls, moved: n, queue: liveQueue.length }; },
     audit: function () {
       var tot = new Int32Array(NR), ins = new Int32Array(NR), out = [];
@@ -8803,7 +8818,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       };
       for (k = 0; k < vc; k++) {
         i = viewIdx[k];
-        if (pileOf[i] >= 0 && !(live && live[i]) && !liveWait(i)) (piles[pileOf[i]] = piles[pileOf[i]] || []).push(i);
+        if (pileOf[i] >= 0 && !unPiled(i) && !liveWait(i)) (piles[pileOf[i]] = piles[pileOf[i]] || []).push(i);
       }
       // 겹치는 점 숨기기(B3, 사용자 2026-12-03 확정): 점끼리 겹치면 하나만 남기고, 확대할수록 숨은 점이 나온다. THIN_ALL(17.6)부터는 전부 보인다.
       //  남기는 차례: 찜한 곳, 그다음 넓은 카페(넓을수록 콘센트 자리가 있을 가능성도 높다). 이름은 남은 점에만 붙는다.
@@ -8818,7 +8833,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       for (k = 0; k < vc; k++) {
         i = viewIdx[k];
         if (thinOn[i] || i === big || liveWait(i)) continue;
-        var tp0 = pileOf[i] >= 0 && !(live && live[i]) ? piles[pileOf[i]] : null;
+        var tp0 = pileOf[i] >= 0 && !unPiled(i) ? piles[pileOf[i]] : null;
         if (tp0 && (tp0[0] !== i || thinOn[i])) continue;
         px = mx[i] * scale - ox; py = my[i] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
         if (px < -M - 24 || px > W + M + 24 || py < -M - 24 || py > H + M + 24) continue;   // 캔버스 밖
@@ -8837,7 +8852,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       for (pass2 = 0; pass2 < 2; pass2++) for (k = 0; k < vc; k++) {
         i = viewIdx[k];
         if (liveWait(i)) continue;   // 카카오의 실제 자리를 받는 중: 건물 자리에 그렸다가 미끄러뜨리지 않고, 받으면 제자리에 그린다
-        if (pileOf[i] >= 0 && !(live && live[i])) continue;
+        if (pileOf[i] >= 0 && !unPiled(i)) continue;
         if ((grp[i] !== 2) !== (pass2 === 1) || i === big || !thinOn[i]) continue;
         one(i);
       }
@@ -9092,26 +9107,61 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       for (var k = 0; k < data.length; k++) {
         var i = kidIndex.get(+data[k].id);
         if (i === undefined || live[i]) continue;
-        liveFrom.set(i, [mx[i], my[i]]);
-        mx[i] = (+data[k].x + 180) / 360; my[i] = mercY(+data[k].y); live[i] = 1; got.push(i);
+        liveApply(i, +data[k].x, +data[k].y, got);
       }
       if (pg.hasNextPage && pg.current < 3 && !liveCapped()) { liveSpent(); pg.nextPage(); } else done();
     }, { rect: a[0] + ',' + a[1] + ',' + b[0] + ',' + b[1], size: 15 });
   }
-  // 방금 옮긴 카페들끼리 14m보다 가까우면 서로 밀어서 아이콘이 겹치지 않게 한다.
-  function liveSpread(got) {
-    for (var it = 0; it < 30; it++) {
-      var moved = false;
-      for (var a = 0; a < got.length; a++) for (var b = a + 1; b < got.length; b++) {
-        var i = got[a], j = got[b], g = GAP / (40075016 * Math.cos(D.lat[i] / 1e5 * Math.PI / 180));
-        var dx = mx[j] - mx[i], dy = my[j] - my[i], d = Math.sqrt(dx * dx + dy * dy);
-        if (d >= g * .98) continue;
-        var f;
-        if (d < g * 1e-4) { dx = Math.cos(i * 2.399963); dy = Math.sin(i * 2.399963); f = g / 2; } else f = (g - d) / 2 / d;
-        mx[i] -= dx * f; my[i] -= dy * f; mx[j] += dx * f; my[j] += dy * f; moved = true;
-      }
-      if (!moved) break;
+  // 카카오가 준 자리(경도 x, 위도 y)로 카페 하나를 옮긴다.
+  //  같은 건물 묶음의 카페가 받은 자리가 건물 자리와 14m 안이면 묶음에 그대로 둔다(B38: 묶음에서 빠져나와 옆 카페 위에 포개졌다).
+  function liveApply(i, x, y, got) {
+    var lx = (x + 180) / 360, ly = mercY(y);
+    if (pileOf[i] >= 0) {
+      var gg = GAP / (40075016 * Math.cos(D.lat[i] / 1e5 * Math.PI / 180)), pdx = lx - bx[i], pdy = ly - by[i];
+      if (pdx * pdx + pdy * pdy < gg * gg) { live[i] = 1; pileStay[i] = 1; return; }
     }
+    liveFrom.set(i, [mx[i], my[i]]);
+    mx[i] = lx; my[i] = ly; live[i] = 1; got.push(i);
+  }
+  // 카카오 자리로 옮긴 카페가 다른 카페와 14m 안으로 붙으면 떼어 놓는다(B38, 사용자 2026-12-04 정함).
+  //  카카오 자리를 받은 카페는 그대로 두고, 못 받은 쪽(건물 자리에 그린 카페나 같은 건물 묶음)이 비킨다. 둘 다 받았으면 찜, 넓이 순으로 뒤인 쪽이 비킨다.
+  //  조금이라도 떨어져 있으면 둘을 잇는 방향으로 14m까지 벌린다. 완전히 같은 자리면 둘레 여덟 자리(위, 아래, 왼쪽, 오른쪽, 대각선) 가운데
+  //  가장 가까운 다른 카페가 가장 먼 자리, 곧 다른 카페가 없는 빈 쪽으로 옮긴다. 한 번 옮긴 자리는 그대로 둔다(확대하거나 밀어도 다시 옮기지 않는다).
+  var pileStay = new Uint8Array(N), liveSlid = new Uint8Array(N);
+  function unPiled(i) { return !!(live && live[i] && !(pileStay && pileStay[i])); }   // 카카오 자리로 따로 그리는 카페(같은 건물 묶음에서 빠짐)
+  function liveSpread(got) {
+    var g = GAP / (40075016 * Math.cos(D.lat[got[0]] / 1e5 * Math.PI / 180)), R = g * 4, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, i, j, k;
+    got.forEach(function (q) { x0 = Math.min(x0, mx[q]); x1 = Math.max(x1, mx[q]); y0 = Math.min(y0, my[q]); y1 = Math.max(y1, my[q]); });
+    var near = [];
+    for (i = 0; i < N; i++) if (mx[i] > x0 - R && mx[i] < x1 + R && my[i] > y0 - R && my[i] < y1 + R) near.push(i);
+    // 한 덩이: 같은 건물 묶음에 남은 카페들은 같이 움직인다. 그 밖의 카페는 혼자.
+    var unit = function (q) { if (pileOf[q] < 0 || unPiled(q)) return [q]; return near.filter(function (z) { return pileOf[z] === pileOf[q] && !unPiled(z); }); };
+    var DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0], [.7071, .7071], [-.7071, .7071], [.7071, -.7071], [-.7071, -.7071]];   // 아래, 오른쪽, 위, 왼쪽, 대각선(같으면 앞쪽)
+    var put = function (mem, nx, ny) { mem.forEach(function (z) { mx[z] = nx; my[z] = ny; liveSlid[z] = 1; }); };
+    got.forEach(function (a) {
+      if (!unPiled(a)) return;
+      for (k = 0; k < near.length; k++) {
+        j = near[k]; if (j === a) continue;
+        var dx = mx[j] - mx[a], dy = my[j] - my[a], d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= g * .98) continue;
+        // 누가 비키나: 카카오 자리를 받은 쪽은 그대로. 둘 다 받았으면 찜, 넓이가 뒤인 쪽.
+        var anc = a, mov = j;
+        if (unPiled(j) && (want[j] > want[a] || (want[j] === want[a] && D.area[j] > D.area[a]))) { anc = j; mov = a; dx = -dx; dy = -dy; }
+        var mem = unit(mov);
+        if (mem.some(function (z) { return liveSlid[z]; })) continue;   // 이미 한 번 옮긴 카페는 그대로
+        if (d > g * .05) { put(mem, mx[anc] + dx / d * g, my[anc] + dy / d * g); continue; }   // 잇는 방향으로 벌리기
+        var best = -1, bx0 = 0, by0 = 0;
+        DIRS.forEach(function (v) {
+          var cx = mx[anc] + v[0] * g, cy = my[anc] + v[1] * g, m = Infinity;
+          for (var t = 0; t < near.length; t++) {
+            var z = near[t]; if (z === anc || mem.indexOf(z) >= 0) continue;
+            var ex = mx[z] - cx, ey = my[z] - cy, e = ex * ex + ey * ey; if (e < m) m = e;
+          }
+          if (m > best) { best = m; bx0 = cx; by0 = cy; }
+        });
+        put(mem, bx0, by0);
+      }
+    });
   }
   // 할 일 2번(사용자 2026-11-27: 앱을 열 때와 확대할 때 점들이 미끄러져 난리다): 예전에는 건물 자리에 찍어 두었다가 받은 자리로 0.35초 미끄러뜨렸다.
   // 그다음 카카오 장소 번호가 있는 카페는 그 칸(약 600m)을 받는 동안 그리지 않고 받으면 서서히 나타나게 했는데, 손을 뗄 때마다 깜박여서(2026-12-03) 지금은 liveHold 때만 숨긴다.
