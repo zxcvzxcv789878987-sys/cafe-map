@@ -1252,17 +1252,24 @@ button.xlvbtn > svg.i { width: 16px; height: 16px; opacity: .45; flex: none; }
 .xlsum b { font-size: 22px; font-weight: 800; }
 .xlsum span { font-size: 15px; font-weight: 700; color: var(--pri); }
 .xll { display: flex; flex-direction: column; overflow-y: auto; max-height: 52vh; margin-top: 4px; }
-/* 누적 접속일 창(B50): 위에 쌓인 날을 크게, 아래 보상표. 받은 줄은 흐리게, 다음 줄은 보라 테두리. */
+/* 누적 접속일 창(B50): 위에 쌓인 날을 크게, 아래는 컵이 걷는 길(B67, 표를 바꿈). */
 .xbox.att .attnow { display: flex; align-items: baseline; gap: 10px; margin: 10px 0 6px; }
 .xbox.att .attnow b { font-size: 28px; font-weight: 800; color: var(--ink); }
 .xbox.att .attnow span { font-size: 14px; color: var(--ink-2); }
-.xbox.att .attr { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid transparent; }
-.xbox.att .attr + .attr { margin-top: 4px; }
-.xbox.att .attr .ad { width: 48px; font-weight: 700; color: var(--ink); }
-.xbox.att .attr b { flex: 1; font-weight: 700; color: var(--ink); }
-.xbox.att .attr .st { font-size: 13px; color: var(--ink-2); }
-.xbox.att .attr.got { opacity: .5; }
-.xbox.att .attr.next { border-color: #7c6cf0; }
+/* B67 컵이 걷는 길 */
+.xbox.att .attsc { max-height: min(48vh, 420px); overflow-y: auto; overscroll-behavior: contain; margin: 6px -18px 0; padding: 4px 18px 0; }
+.xbox.att .attway { position: relative; }
+.xbox.att .attway svg { display: block; width: 100%; height: auto; overflow: visible; }
+.xbox.att .atbg { stroke: #EBDDCB; }
+:root[data-theme=dark] .xbox.att .atbg { stroke: #3d362f; }
+.xbox.att .atst circle { fill: var(--surface); stroke: var(--line-2); stroke-width: 2; }
+.xbox.att .atst.got circle { fill: var(--pri); stroke: var(--pri); }
+.xbox.att .atst.next circle { stroke: var(--pri); stroke-dasharray: 3.5 2.5; }
+.xbox.att .atst .d { font-size: 15px; font-weight: 700; fill: var(--ink); }
+.xbox.att .atst .v { font-size: 12.5px; font-weight: 600; fill: var(--ink-2); }
+.xbox.att .atst.yet .d, .xbox.att .atst.yet .v { fill: var(--ink-3); }
+.xbox.att .attcup { position: absolute; width: 42px; height: 42px; transform: translate(-50%, -86%); pointer-events: none; }
+.xbox.att .attcup svg { display: block; width: 100%; height: 100%; }
 .xbox.att > .btn { width: 100%; margin-top: 12px; }
 .xli { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
 .xli > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -12929,7 +12936,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // 앱을 켜 둔 채 날이 바뀐 뒤 다시 보면 그날도 센다.
   document.addEventListener('visibilitychange', function () { if (!document.hidden) attendTick(); });
-  // 누적 접속일 창: 쌓인 날과 보상표(받은 것은 받음, 다음 것은 남은 날).
+  // 누적 접속일 창: 쌓인 날과 컵이 걷는 길(B67, 받은 것은 보라 점, 다음 것은 점선).
   function openAttend() {
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox att'), hd = el('div', 'xhead'), bd = el('span', 'xbadge pic'), n = XP.ad || 0, nx = attendNext(n);
@@ -12939,18 +12946,52 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     box.appendChild(el('p', 'xexp', '로그인하고 앱을 연 날을 쌓아요. 하루에 여러 번 열어도 하루, 며칠 쉬어도 쌓인 날은 그대로예요.'));
     var now = el('div', 'attnow'); now.appendChild(el('b', null, n + '일')); now.appendChild(el('span', null, nx ? '다음 보상까지 ' + (nx[0] - n) + '일' : '모든 보상을 받았어요'));
     box.appendChild(now);
-    var tb = el('div', 'xll atttb');
-    ATT_GOALS.forEach(function (g) {
-      var r = el('div', 'attr' + (n >= g[0] ? ' got' : nx && nx[0] === g[0] ? ' next' : ''));
-      r.appendChild(el('span', 'ad', g[0] + '일'));
-      r.appendChild(bean(el('b', null, '+' + fmt(g[1]) + ' 원두')));
-      r.appendChild(el('span', 'st', n >= g[0] ? '받음' : (g[0] - n) + '일 남음'));
-      tb.appendChild(r);
-    });
-    box.appendChild(tb);
+    // B67 보상 표 대신 컵이 걷는 길(사용자 2026-12-05): 왼쪽 위에서 오른쪽 아래로 길게 구불구불 내려간다. 창 안에서 끌어 내려 본다.
+    //  길 전체가 365일이고 목표 점은 그 날 수만큼 간 자리에 있다(10일은 길의 10/365). 컵도 하루에 1/365씩 나아가고 365일이 넘으면 길 끝에 선다.
+    //  받은 점은 보라, 다음 점은 보라 점선, 남은 점은 회색(표와 같은 기준: XP.ad가 목표 날 이상이면 받음). 창을 열면 컵이 있는 곳으로 내려가 있다.
+    var AW = 300, RH = 128, DY = 18, Y0 = 40, LX = 60, RX = 240, KT = 72, NR = 6, AH = Y0 + NR * RH + DY + 52, AD = 'M30 ' + Y0, ay = Y0;
+    for (var r = 0; r <= NR; r++) {   // 줄은 곧게 조금씩 내려가고, 끝에서 같은 기울기로 둥글게 돌아 다음 줄로(꺾이는 데 없이).
+      var gr = r % 2 === 0, xa = r === 0 ? 30 : gr ? LX : RX, xb = r === NR ? 270 : gr ? RX : LX, yb = ay + DY;
+      AD += ' L' + xb + ' ' + yb;
+      if (r < NR) {
+        var yn = ay + RH, ux = xb - xa, ul = Math.sqrt(ux * ux + DY * DY), wx = (gr ? LX : RX) - xb, wl = Math.sqrt(wx * wx + DY * DY);
+        AD += ' C' + (xb + KT * ux / ul) + ' ' + (yb + KT * DY / ul) + ' ' + (xb - KT * wx / wl) + ' ' + (yn - KT * DY / wl) + ' ' + xb + ' ' + yn;
+        ay = yn;
+      }
+    }
+    var sc = el('div', 'attsc'), way = el('div', 'attway');
+    way.innerHTML = '<svg viewBox="0 0 ' + AW + ' ' + AH + '" aria-hidden="true">'
+      + '<path class="atbg" d="' + AD + '" fill="none" stroke-width="14" stroke-linecap="round"/>'
+      + '<path class="atwk" d="' + AD + '" fill="none" stroke="#C9A27A" stroke-width="14" stroke-linecap="round"/>'
+      + '<circle cx="30" cy="' + Y0 + '" r="8" fill="#C9A27A"/><g class="atsts"></g></svg>';
+    way.setAttribute('role', 'img');
+    way.setAttribute('aria-label', ATT_GOALS.map(function (g) { return g[0] + '일 ' + fmt(g[1]) + ' 원두 ' + (n >= g[0] ? '받음' : (g[0] - n) + '일 남음'); }).join(', '));
+    var cup = el('span', 'attcup'); cup.appendChild(fxStill('charb')); way.appendChild(cup);
+    sc.appendChild(way); box.appendChild(sc);
     box.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
     o.appendChild(box); document.body.appendChild(o);
+    // 길이는 창이 화면에 붙은 뒤에 잰다. 점이 줄 위면 글씨는 점 아래, 굽이 위면 길 안쪽 옆에.
+    var pa = way.querySelector('.atwk'), L = pa.getTotalLength(), dmax = ATT_GOALS[ATT_GOALS.length - 1][0], sg = '';
+    ATT_GOALS.forEach(function (g) {
+      var q = pa.getPointAtLength(L * g[0] / dmax), x = q.x, y = q.y, st = n >= g[0] ? 'got' : nx && nx[0] === g[0] ? 'next' : 'yet';
+      var tx = x, ty = y + 32, an = 'middle', tm = Y0 + Math.floor((y - Y0) / RH) * RH + (DY + RH) / 2 - 4;   // tm: 그 굽이의 가운데 높이
+      if (g[0] === dmax) { tx = x + 12; an = 'end'; }   // 길 끝은 점 아래에 오른쪽 끝을 맞춤
+      else if (x > RX + 4) { tx = RX + 6; ty = tm; an = 'end'; }   // 오른쪽 굽이: 글씨는 굽이 안쪽 가운데
+      else if (x < LX - 4) { tx = LX - 6; ty = tm; an = 'start'; }   // 왼쪽 굽이
+      else if (x > AW - 46) { tx = x + 12; an = 'end'; } else if (x < 46) { tx = x - 12; an = 'start'; }
+      sg += '<g class="atst ' + st + '"><circle cx="' + x + '" cy="' + y + '" r="12"/>'
+        + (st === 'got' ? '<path d="M' + (x - 5) + ' ' + y + 'l3.5 3.5 6.5-7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' : '')
+        + '<text class="d" x="' + tx + '" y="' + ty + '" text-anchor="' + an + '">' + g[0] + '일</text>'
+        + '<text class="v" x="' + tx + '" y="' + (ty + 17) + '" text-anchor="' + an + '">+' + fmt(g[1]) + ' 원두</text></g>';
+    });
+    way.querySelector('.atsts').innerHTML = sg;
+    var len = L * Math.min(n, dmax) / dmax;
+    pa.setAttribute('stroke-dasharray', len + ' ' + L);
+    var cp = pa.getPointAtLength(len);
+    cup.style.left = (cp.x / AW * 100) + '%'; cup.style.top = (cp.y / AH * 100) + '%';
+    sc.scrollTop = Math.max(0, cp.y / AH * way.offsetHeight - sc.clientHeight * .45);
   }
+  if (TEST) window.testAttend = function (d) { XP.ad = d; openAttend(); };   // 시험: 쌓인 날을 바꿔 길을 본다(B67)
   function openRank() {
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox rank'), hd = el('div', 'xhead'), bd = el('span', 'xbadge pic');
