@@ -3029,6 +3029,16 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
 .asklh { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px 4px; }
 .asklh b { font-size: 15px; font-weight: 800; }
 .asklh small { font-size: 12.5px; color: var(--ink-2); }
+/* B64 내 부탁 줄과 창 */
+.xbadge.askbd { background: none; }
+.xbadge.askbd svg { width: 30px; height: 30px; }
+.askrw .askrc { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.askrw > span:not(.xbadge) { flex: none; }
+.xbox.askpg { gap: 10px; }
+.askseg { margin: 0; }
+.askpgl { height: 46vh; max-height: none; margin-top: 0; }
+.askpgl .askl { margin: 0; }
+.askpe { margin: 40px 16px; text-align: center; font-size: 14px; line-height: 1.5; color: var(--ink-2); word-break: keep-all; }
 .askrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 6px 14px; text-align: left; color: var(--ink); }
 .asknm { display: flex; flex-direction: column; min-width: 0; }
 .asknm b { font-size: 14.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -7375,23 +7385,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 부탁 취소(사용자 2026-12-04: 카드에서는 하나, 활동의 내가 건 부탁에서는 골라서 한꺼번에). 한 번 묻고, 건 원두를 그대로 돌려준다.
   // list: [{k, i, a}]
   function askCancel(k, i, a, done) { askCancelMany([{ k: k, i: i, a: a }], done); }
-  function askCancelMany(list, done) {
+  function askCancelMany(list, done, back) {   // back: 닫기를 누르거나 바깥을 누르면 부를 일(B64 내 부탁 창 다시 열기)
     if (!list.length) return;
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox nick'), two = el('div', 'two'), sum = 0;
     list.forEach(function (x) { sum += x.a; });
     o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '부탁 취소');
-    o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+    o.addEventListener('click', function (e) { if (e.target === o) { o.remove(); if (back) back(); } });
     box.appendChild(el('h2', null, list.length > 1 ? '부탁 ' + list.length + '곳을 취소할까요?' : '부탁을 취소할까요?'));
     box.appendChild(el('div', 'nkcur', D.name[list[0].i] + (list.length > 1 ? ' 외 ' + (list.length - 1) + '곳' : '')));
     var cost = el('div', 'nkcost'), hv = el('p'); hv.appendChild(el('span', null, '돌아오는 원두')); hv.appendChild(bean(el('b', null, fmt(sum) + ' 원두'))); cost.appendChild(hv); box.appendChild(cost);
-    two.appendChild(btn('btn', '닫기', function () { o.remove(); }));
+    two.appendChild(btn('btn', '닫기', function () { o.remove(); if (back) back(); }));
     var go = btn('btn pri', '취소하기', function () {
-      go.disabled = true; var back = 0;
+      go.disabled = true; var got = 0;
       // 한 곳씩 차례로(원두 기록이 섞이지 않게)
-      list.reduce(function (pr, x) { return pr.then(function () { return (x.p ? askKind(x.p).refund : askRefund)(x.k, x.a, D.name[x.i]).then(function () { back += x.a; }); }); }, Promise.resolve()).then(function () {
-        o.remove(); toast((list.length > 1 ? '부탁 ' + list.length + '곳을' : '부탁을') + ' 취소했어요. ' + fmt(back) + ' 원두가 돌아왔어요'); if (done) done();
-      }, function () { o.remove(); toast(back ? '일부만 취소했어요. 잠시 뒤 다시 해 주세요' : '취소하지 못했어요. 잠시 뒤 다시 해 주세요'); if (done) done(); });
+      list.reduce(function (pr, x) { return pr.then(function () { return (x.p ? askKind(x.p).refund : askRefund)(x.k, x.a, D.name[x.i]).then(function () { got += x.a; }); }); }, Promise.resolve()).then(function () {
+        o.remove(); toast((list.length > 1 ? '부탁 ' + list.length + '곳을' : '부탁을') + ' 취소했어요. ' + fmt(got) + ' 원두가 돌아왔어요'); if (done) done();
+      }, function () { o.remove(); toast(got ? '일부만 취소했어요. 잠시 뒤 다시 해 주세요' : '취소하지 못했어요. 잠시 뒤 다시 해 주세요'); if (done) done(); });
     });
     two.appendChild(go);
     box.appendChild(two); o.appendChild(box); document.body.appendChild(o);
@@ -7400,9 +7410,54 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 다시 그릴 때(취소, 더 보기)는 같은 자리에 바꿔 끼운다.
   var askSel = null, askOpen = {};   // askSel: 골라서 취소하는 중이면 {카페 이름표: true}, 아니면 null. askOpen: 더 보기로 펼친 칸
   function askBoxes(sec) {
+    if (sec._draw) { sec._draw(); return; }   // B64 내 부탁 창 안이면 창이 다시 그린다
     var old = [].slice.call(sec.querySelectorAll('.askl')), at = old.length ? old[0] : sec.lastChild;
     askListBoxes(sec).forEach(function (b) { sec.insertBefore(b, at); });
     old.forEach(function (x) { x.remove(); });
+  }
+  // B64 마이에는 "내 부탁" 한 줄만(사용자 2026-12-05: 여러 개면 줄이 다 떠서 화면을 통째로 차지하는 게 과하다, 가까운 부탁은 커뮤니티에 있다).
+  //  걸어 둔 곳이나 해준 부탁이 있을 때만 보인다. 오른쪽 작은 글씨는 걸어 둔 곳 수(없으면 해준 수). 누르면 내 부탁 창.
+  function askCounts() {
+    var n = 0;
+    Object.keys(askIdx).forEach(function (j) { if (askMine(+j)) n++; });
+    [PASK, RASK].forEach(function (K) { Object.keys(K.idx).forEach(function (j) { if (K.mine(+j)) n++; }); });
+    var d = (XP.log || []).filter(function (e) { return e.r === '기록 부탁' || e.r === '링크 부탁' || e.r === '후기 부탁'; }).length;
+    return { mine: n, did: d };
+  }
+  function askRow(sec) {
+    var r = btn('xrow xlink askrw', null, function () { var c = askCounts(); askPage(c.mine || !c.did ? 'mine' : 'did', set); }), bd = el('span', 'xbadge askbd'), sm = el('small', 'askrc');
+    bd.innerHTML = BEAN_SVG; r.appendChild(bd); r.appendChild(el('span', null, '내 부탁')); r.appendChild(sm); r.appendChild(icon('right'));
+    function set() { var c = askCounts(); r.hidden = !c.mine && !c.did; sm.textContent = c.mine ? '걸어 둔 곳 ' + c.mine : '해준 부탁 ' + c.did; }
+    set(); sec.insertBefore(r, sec.lastChild);
+  }
+  // B64 내 부탁 창: 위에 탭 둘(내가 건, 해준), 아래 목록. 줄은 다 보이고 창 안에서 내린다. 내가 건 탭의 취소(골라서 한꺼번에)는 그대로.
+  //  취소 확인 창이 이 창 자리(xinfo)를 쓰므로, 확인 창을 닫거나 취소가 끝나면 이 창을 다시 연다(keep: 고르던 것 그대로).
+  var askTab = 'mine';
+  function askPage(tab, upd, keep) {
+    var old = $('xinfo'); if (old) old.remove();
+    askTab = tab; if (!keep) askSel = null; askOpen = { mine: 1, did: 1 };
+    var o = el('div'), box = el('div', 'xbox askpg'), hd = el('div', 'xhead'), bd = el('span', 'xbadge askbd');
+    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '내 부탁');
+    var shut = function () { o.remove(); askSel = null; if (upd) upd(); };
+    o.addEventListener('click', function (e) { if (e.target === o) shut(); });
+    bd.innerHTML = BEAN_SVG; hd.appendChild(bd); hd.appendChild(el('h2', null, '내 부탁')); box.appendChild(hd);
+    var seg = el('div', 'otseg askseg'), list = el('div', 'xll askpgl'), tb = {};
+    seg.setAttribute('role', 'tablist');
+    [['mine', '내가 건'], ['did', '해준']].forEach(function (q) { var b = btn(null, q[1], function () { askTab = q[0]; askSel = null; draw(); }); b.setAttribute('role', 'tab'); tb[q[0]] = b; seg.appendChild(b); });
+    box.appendChild(seg); box.appendChild(list); box.appendChild(btn('btn pri', '닫기', shut));
+    o.appendChild(box); document.body.appendChild(o);
+    list._draw = draw; list._reopen = function (k) { askPage(askTab, upd, k); }; list._shut = function () { o.remove(); askSel = null; };
+    function draw() {
+      var c = askCounts(), st = list.scrollTop;
+      tb.mine.textContent = '내가 건 ' + c.mine; tb.did.textContent = '해준 ' + c.did;
+      ['mine', 'did'].forEach(function (k) { tb[k].classList.toggle('on', askTab === k); tb[k].setAttribute('aria-selected', String(askTab === k)); });
+      list.textContent = '';
+      var bx = askListBoxes(list);
+      if (bx.length) bx.forEach(function (b) { list.appendChild(b); });
+      else list.appendChild(el('p', 'askpe', askTab === 'mine' ? '걸어 둔 부탁이 없어요. 카페 카드에서 원두를 걸 수 있어요.' : '아직 해준 부탁이 없어요.'));
+      list.scrollTop = st;
+    }
+    draw();
   }
   // 원두 걸기 창: -, + 로 500씩. 쓸 수 있는 원두보다 많이는 못 건다.
   //  pk: 링크 부탁(B51)이면 1(참), 후기 부탁(B60)이면 2. 문구와 거는 곳만 다르다.
@@ -7433,14 +7488,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // 내가 건 부탁: 내가 건 원두(+ 없이). 오른쪽 위 취소를 누르면 줄마다 체크 상자가 생기고 골라서 한꺼번에 취소한다.
   // 내가 해준 부탁: 내가 기록해서 받은 원두(+). 원두 기록에서 '기록 부탁'으로 받은 것.
-  // 가까운 부탁: 남이 건 곳 다섯 곳까지(+는 기록하면 받는 원두). 내가 건 곳은 빼고, 내 위치(없으면 지도 가운데)에서 가까운 순.
-  // 내가 건 것과 해준 것은 세 줄까지 보이고 나머지는 N곳 더 보기로 펼친다.
+  // B64: 내 부탁 창에서 고른 탭(askTab) 하나만 그린다. 가까운 부탁은 커뮤니티의 부탁 탭에 있어서 뺐다.
   function askListBoxes(sec) {
     var out = [], redo = function () { askBoxes(sec); };
     var c = map.getCenter(), ref = myLoc || { x: (c.lng + 180) / 360, y: mercY(c.lat) };
     var far = function (j) { return Math.hypot(mx[j] - ref.x, my[j] - ref.y) * 40075016 * Math.cos(D.lat[j] / 1e5 * Math.PI / 180); };
     var dist = function (j) { var m = far(j); return m < 950 ? Math.round(m / 10) * 10 + 'm' : (m / 1000).toFixed(1) + 'km'; };
-    var go = function (j) { return function () { closePanel(); selectCafe(j, true); }; };
+    var go = function (j) { return function () { if (sec._shut) sec._shut(); closePanel(); selectCafe(j, true); }; };
     function askHead(w, title, right) { var hd = el('div', 'asklh'); hd.appendChild(el('b', null, title)); if (right) hd.appendChild(right); w.appendChild(hd); }
     function row(name, sub, pill, onTap, tag) {
       var r = el('div', 'askrow'), l = onTap ? btn('asknm', null, onTap) : el('div', 'asknm'), nb = el('b');
@@ -7464,14 +7518,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 내가 건 부탁
     var mine = ents.filter(emine);
     if (!mine.length) askSel = null;
-    if (mine.length) {
+    if (mine.length && askTab === 'mine') {
       var w = el('div', 'askl'), rt = el('span', 'asklr');
       if (askSel) {
         var all = mine.every(function (x) { return askSel[ekey(x)]; });
         rt.appendChild(btn('asklink', all ? '모두 풀기' : '모두 고르기', function () { mine.forEach(function (x) { if (all) delete askSel[ekey(x)]; else askSel[ekey(x)] = true; }); redo(); }));
-        rt.appendChild(btn('asklink', '닫기', function () { askSel = null; redo(); }));
+        rt.appendChild(btn('asklink', '그만 고르기', function () { askSel = null; redo(); }));   // B64: 창 아래 닫기 단추와 헷갈리지 않게
       } else rt.appendChild(btn('asklink', '취소', function () { askSel = {}; redo(); }));
-      askHead(w, '내가 건 부탁', rt);
+      askHead(w, '', rt);   // B64: 제목은 탭이 대신한다
       (askSel || askOpen.mine ? mine : mine.slice(0, 3)).forEach(function (x) {
         var j = x.j, am = emine(x), k = ekey(x);
         if (!askSel) { w.appendChild(row(D.name[j], dist(j), fmt(am.a), go(j), etag(x.p))); return; }
@@ -7488,7 +7542,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var pick = mine.filter(function (x) { return askSel[ekey(x)]; });
         // 취소 단추는 작고 조용하게 오른쪽 아래(사용자 2026-12-04: 크고 부추기는 느낌이 나지 않게)
         var gf = el('div', 'asklf'), gb = btn('omaskbtn asklgo', pick.length ? pick.length + '곳 취소' : '고른 곳 취소', function () {
-          askCancelMany(pick.map(function (x) { return { k: cidOf(x.j), i: x.j, a: emine(x).a, p: x.p }; }), function () { askSel = null; redo(); });
+          askCancelMany(pick.map(function (x) { return { k: cidOf(x.j), i: x.j, a: emine(x).a, p: x.p }; }), function () { askSel = null; if (sec._reopen) sec._reopen(false); else redo(); }, sec._reopen ? function () { sec._reopen(true); } : null);
         });
         gb.disabled = !pick.length; gf.appendChild(gb); w.appendChild(gf);
       } else more(w, 'mine', mine.length);
@@ -7496,23 +7550,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
     // 내가 해준 부탁
     var did = (XP.log || []).filter(function (e) { return e.r === '기록 부탁' || e.r === '링크 부탁' || e.r === '후기 부탁'; }).sort(function (p, q) { return (q.t || 0) - (p.t || 0); });
-    if (did.length) {
-      var w2 = el('div', 'askl'), ix = cidIndex();
-      askHead(w2, '내가 해준 부탁', null);
+    if (did.length && askTab === 'did') {
+      var w2 = el('div', 'askl'), ix = cidIndex();   // B64: 제목은 탭이 대신한다
       (askOpen.did ? did : did.slice(0, 3)).forEach(function (e) {
         var j = e.k != null ? ix[e.k] : undefined, d = e.t ? new Date(e.t) : null;
         w2.appendChild(row(e.c || '', d ? (d.getMonth() + 1) + '월 ' + d.getDate() + '일' : '', '+' + fmt(e.a), j !== undefined ? go(j) : null, etag(e.r === '후기 부탁' ? 2 : e.r === '링크 부탁' ? 1 : 0)));
       });
       more(w2, 'did', did.length);
       out.push(w2);
-    }
-    // 가까운 부탁
-    var near = ents.filter(function (x) { return !emine(x); }).slice(0, 5);
-    if (near.length) {
-      var w3 = el('div', 'askl');
-      askHead(w3, '가까운 부탁', el('small', null, '기록하거나 링크, 후기를 올리면 받아요'));
-      near.forEach(function (x) { w3.appendChild(row(D.name[x.j], dist(x.j), '+' + fmt(x.p ? askKind(x.p).idx[x.j] : askIdx[x.j]), go(x.j), etag(x.p))); });
-      out.push(w3);
     }
     return out;
   }
@@ -12279,7 +12324,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var rk = btn('xrow xlink', null, function () { openRank(); }), rkb = el('span', 'xbadge pic mn');
       rkb.appendChild(fxStill('mi_rank')); rk.appendChild(rkb); rk.appendChild(el('span', null, '전체 랭킹')); rk.appendChild(icon('right'));
       xsec.insertBefore(rk, xsec.lastChild);
-      askSel = null; askOpen = {}; askBoxes(xsec);   // 기록 부탁(D1): 내가 건 부탁, 내가 해준 부탁, 가까운 부탁. 활동 페이지 맨 아래(사용자 2026-12-04)
+      askRow(xsec);   // 기록 부탁(D1): B64부터 "내 부탁" 한 줄, 누르면 내가 건 부탁과 해준 부탁 두 탭 창(사용자 2026-12-05)
       setTimeout(eggAnnounce, 400);
     }
     // 환경설정
