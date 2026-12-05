@@ -20277,7 +20277,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return true;
   }
   // 그 카페의 카드를 열고, pop이면 카페지도 정보 탭(콘센트 기록이 있는 곳)을 연다.
-  function coachCard(pop) {
+  //  up이면 폰에서 카드를 끝까지 올린다. 반만 올라온 카드에서는 콘센트 기록하기와 메모 단추가 화면 밖이라 밝힐 수 없었다(B75, 사용자 2026-12-06: 어디서 하는지 안 보여 준다).
+  function coachCard(pop, up) {
     var i = coachPickCafe();
     if (i < 0) return false;
     if (P.kind !== 'detail' || P.cafe !== i) {
@@ -20291,6 +20292,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!tab) return false;
     var to = panel.querySelector('.dtabs .dtab.o'); if (to) to.classList.remove('nudge');   // 안내 중에는 탭을 흔들지 않는다
     if (tab.getAttribute('aria-selected') !== 'true') tab.click();
+    if (up && mobile.matches && panel.getAttribute('data-snap') === 'half') setSnap('full', true);
     return true;
   }
   function coachHome() {
@@ -20314,17 +20316,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     { enter: function () { if (P.kind) closePanel(true); return true; },
       at: function () { return [$('chips').querySelector('[data-act="filter"]')]; },
       t: '필터', m: '대형 카페, 콘센트 좌석 있는 곳, 원하는 브랜드만 골라 볼 수 있어요.' },
-    // 3: 보너스 카페 세 가지는 줄글 대신 칸으로(이름, 받는 원두, 어떤 곳)
+    // 3: 보너스 카페. 받는 원두는 판의 줄마다 이미 적혀 있어 말풍선에는 다시 적지 않고, 판 제목까지 밝혀 말풍선이 판을 가리지 않게 그 위에 둔다(B74, 사용자 2026-12-06)
     { enter: function () { return coachOpen('bonus'); }, chip: 'bonus', side: coachSideAbove,
-      at: function () { return [panel.querySelector('.bsec')]; },
-      t: '보너스 카페', m: '켜면 그 카페만 지도에 남고, 기록하면 원두를 더 받아요.',
-      list: function () {
-        var what = { 'new': '문 연 지 1년이 안 된 곳', old: '6개월 넘게 아무도 기록하지 않은 곳', first: '아직 아무도 기록하지 않은 곳' };
-        return BONUS_OPT.map(function (x) { return [x[2], what[x[0]], '+' + fmt(x[4]) + ' 원두']; });
-      } },
+      at: function () { return [panel.querySelector('.ph'), panel.querySelector('.bsec')]; },
+      t: '보너스 카페', m: '켜면 그 카페만 지도에 남아요. 여기서 기록하면 원두를 더 받아요.' },
     { enter: function () { if (P.kind) closePanel(true); return coachZoom(); }, clear: true, legend: true,
       t: '지도의 점', m: '점 색은 카페 종류예요. 가까이 보면 브랜드 카페는 점 안에 로고가 보여요.' },
-    { enter: function () { return coachCard(true); }, side: coachSideAbove,
+    { enter: function () { return coachCard(true, true); }, side: coachSideAbove,
       at: function () { return [panel.querySelector('.dours .omgo') || panel.querySelector('.dours .omfix') || panel.querySelector('.dours .omod') || panel.querySelector('.dours .rec')]; },
       extra: function () { return []; },
       t: '콘센트 기록', m: '그 카페에 있을 때 하루 3곳까지 기록할 수 있어요.',
@@ -20347,9 +20345,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var coachRegTmp = false, coachRegPrev = -1;
   function coachMemoBtn() { return favOn() && !S.favHide && !!$('navFav') && !$('nav').hidden; }
   var COACH_MEMO = [
-    { memo: true, enter: function () { return coachCard(true); }, side: coachSideAbove,
-      at: function () { return [panel.querySelector('.dours .omemo')]; },
-      t: '나만의 메모', m: '카페마다 나만 보는 메모를 80자까지 남겨요.' },
+    { memo: true, enter: function () { return coachCard(true, true); }, side: coachSideAbove,
+      // 메모는 카드 이름 줄의 ⋮ 단추 메뉴 안에 있다(예전 .omemo 단추는 없어져 아무것도 밝히지 못했다, B75)
+      at: function () { return [panel.querySelector('.omore')]; },
+      t: '나만의 메모', m: '카드의 ⋮ 단추를 누르고 메모를 골라요. 카페마다 나만 보는 메모를 80자까지 남겨요.' },
     { memo: true, enter: function () { if (P.kind) closePanel(true); return coachMemoBtn(); },
       at: function () { return [$('navFav')]; },
       t: '내 메모 모아 보기', m: '메모한 카페를 이 단추로 모아 봐요.' }
@@ -20558,6 +20557,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var add = function (e) { var q = grow(rectOf([e], null)); if (q) holes.push(q); };
       if (chipEl) add(chipEl);
       if (s.extra) (s.extra() || []).forEach(add);
+      // 위아래로 붙은 칸은 둘레를 넓히다 겹친다(지역 칩과 검색창). 겹치면 사이를 반씩 줄여 4px 틈을 둔다(B73, 사용자 2026-12-06).
+      holes.forEach(function (a) { holes.forEach(function (b) {
+        if (a === b || a.r <= b.l || b.r <= a.l || a.t >= b.t || a.b >= b.b || a.b <= b.t - 4) return;
+        var m = (a.b + b.t) / 2; a.b = m - 2; b.t = m + 2;
+      }); });
       paint();
       tip.classList.remove('below', 'above', 'right', 'left');
       var th = tip.offsetHeight;
