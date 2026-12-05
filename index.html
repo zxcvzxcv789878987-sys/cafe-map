@@ -178,6 +178,9 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .bsec .bsub { display: flex; padding-left: 35px; margin-top: -2px; }
 .bsec .bgot { flex: none; display: inline-flex; align-items: center; gap: 1px; padding: 0; background: none; color: #6a5ae0; font: inherit; font-size: 13px; font-weight: 650; white-space: nowrap; cursor: pointer; }
 .bsec .bgot svg { width: 14px; height: 14px; }
+.bsec .bseg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface-2); }   /* 부탁 종류 고르기(B71) */
+.bsec .bseg button { min-width: 58px; height: 32px; padding: 0 12px; border-radius: 9px; font-size: 13.5px; font-weight: 700; color: var(--ink-2); }
+.bsec .bseg button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, .1); }
 .chip .dot { width: 9px; height: 9px; border-radius: 50%; }
 .chip svg.i { width: 16px; height: 16px; }
 .chip[data-act=want][aria-pressed=true] svg.i { fill: currentColor; }
@@ -4752,23 +4755,40 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var ti = el('div', 'ti'); ti.appendChild(fxArt(pic)); x.appendChild(ti); x.appendChild(el('b', null, bold));
     void x.offsetWidth; x.hidden = false; toastTimer = setTimeout(function () { toastOut(x); }, 2000);
   }
-  // 보너스 카페 판: 필터 판과 같은 모양. 스위치 셋 중 하나만 켜진다(하나를 켜면 나머지는 꺼진다).
+  // 보너스 카페 판: 필터 판과 같은 모양. 스위치 중 하나만 켜진다(하나를 켜면 나머지는 꺼진다).
+  // 부탁 세 가지(기록, 링크, 후기 부탁)는 "부탁이 걸린 카페만" 한 줄로 묶고, 그 안에서 종류를 고른다(B71, 사용자 2026-12-06).
+  //  S.bonus 값은 그대로 ask, pask, rask 중 하나다. 꺼 둔 채 종류를 누르면 그 종류로 켠다.
+  var ASK_KINDS = [['ask', '기록'], ['pask', '링크'], ['rask', '후기']], askKind = 'ask';
+  function isAskBonus(v) { return v === 'ask' || v === 'pask' || v === 'rask'; }
   function renderBonus() {
     var h = head('보너스 카페'); h.appendChild(closeBtn()); panel.appendChild(h);
     var sc = el('div', 'scroll'); panel.appendChild(sc);
     var sec = el('div', 'fsec bsec');
+    if (isAskBonus(S.bonus)) askKind = S.bonus;
     BONUS_OPT.forEach(function (x) {
-      var row = toggleRow(x[1], S.bonus === x[0], function (v) { S.bonus = v ? x[0] : ''; S.showAll = false; changed(); });
+      if (x[0] === 'pask' || x[0] === 'rask') return;   // 부탁 줄은 ask 자리 하나로(B71)
+      var ask = x[0] === 'ask', cur = ask ? BONUS_OPT.filter(function (y) { return y[0] === askKind; })[0] : x;
+      var row = toggleRow(ask ? '부탁이 걸린 카페만' : x[1], ask ? isAskBonus(S.bonus) : S.bonus === x[0], function (v) { S.bonus = v ? cur[0] : ''; S.showAll = false; changed(); });
       var lab = row.firstChild; lab.className = 'blab';
       lab.insertBefore(fxIcon(x[3]), lab.firstChild);
       if (x[4]) lab.appendChild(bean(el('small', null, '+' + fmt(x[4]) + ' 원두')));
       // 기록 부탁(B35, 사용자 2026-12-04): 다른 줄처럼 +원두를 적되, 카페마다 걸린 값이 달라 숫자 자리는 0,000으로 비워 둔다(사용자가 정함, 다른 줄처럼 쉼표 넣은 숫자 0)
-      else if (x[0] === 'ask' || x[0] === 'pask' || x[0] === 'rask') lab.appendChild(bean(el('small', null, '+0,000 원두')));
+      else if (ask) lab.appendChild(bean(el('small', null, '+0,000 원두')));
       // 설명은 받은 곳 창에 나오므로 판에는 적지 않는다. 받은 곳 단추는 이름 바로 아래에 붙인다.
       var item = el('div', 'bitem'), sub = el('div', 'bsub');
-      var got = btn('bgot', '받은 곳 ' + xpLogCount(x[5]) + '곳', function () { openGotList(x[5]); });
+      item.appendChild(row);
+      if (ask) {
+        var sg = el('div', 'bsub'), seg = el('div', 'bseg');
+        seg.setAttribute('role', 'tablist'); seg.setAttribute('aria-label', '부탁 종류');
+        ASK_KINDS.forEach(function (k) {
+          var b = btn(k[0] === askKind ? 'on' : '', k[1], function () { if (S.bonus === k[0]) return; askKind = k[0]; S.bonus = k[0]; S.showAll = false; changed(); });
+          b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k[0] === askKind ? 'true' : 'false'); seg.appendChild(b);
+        });
+        sg.appendChild(seg); item.appendChild(sg);
+      }
+      var got = btn('bgot', '받은 곳 ' + xpLogCount(cur[5]) + '곳', function () { openGotList(cur[5]); });
       got.appendChild(icon('right')); sub.appendChild(got);
-      item.appendChild(row); item.appendChild(sub); sec.appendChild(item);
+      item.appendChild(sub); sec.appendChild(item);
     });
     sc.appendChild(sec);
     var foot = el('div', 'pfoot'), okBtn = btn('btn pri', null, closePanel);
