@@ -10144,7 +10144,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function liveSdkFlush(ok) { var w = liveSdkWait; liveSdkWait = []; w.forEach(function (f) { f(ok); }); }
   function liveSdkLoad(done) {
     if (liveSdk === 2) return done();
-    if (liveSdk === 1 || liveSdk === 3) return;
+    if (liveSdk === 3) return;
+    if (liveSdk === 1) { liveSdkWait.push(function (ok) { if (ok) done(); }); return; }   // B93 불러오는 중에 온 부탁(시작 화면 동안 온 내 위치)을 버리지 않는다
     liveSdk = 1;
     function ready() { kakao.maps.load(function () { livePlaces = new kakao.maps.services.Places(); liveSdk = 2; done(); liveSdkFlush(true); }); }
     if (window.kakao && kakao.maps && kakao.maps.load) return ready();
@@ -10297,7 +10298,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var T = 1 / 65536;
       var x0 = Math.floor(fx0 / T), x1 = Math.floor(fx1 / T);
       var y0 = Math.floor(fy0 / T), y1 = Math.floor(fy1 / T);
-      if ((x1 - x0 + 1) * (y1 - y0 + 1) > 40) return;
+      var holdOff = function () { if (!liveBusy && !liveQueue.length && liveHold) { liveHold = 0; requestDraw(); } };   // B93 물을 칸이 없으면 6초를 기다리지 않는다
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) > 40) return holdOff();
       for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) {
         var key = x + ',' + y;
         if (liveTiles[key]) continue;
@@ -10306,7 +10308,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         liveQueue.push([x * T, y * T, (x + 1) * T, (y + 1) * T, key]);
       }
       setTimeout(requestDraw, LIVE_WAIT + 60);   // 늦은 칸은 기다리기를 끝내고 건물 자리에 그린다
-      liveNext();
+      liveNext(); holdOff();
     });
   }
   map.on('dragstart', function () { userMove = true; });
@@ -20294,7 +20296,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         setTimeout(function () { map.off('moveend', arrive); }, 8000);
       }
       // 시작 화면이 아직 떠 있어 처음 움직임(cafeIntro)을 하기 전이면 날아가지 않고, 그 움직임이 확대해 들어갈 곳만 새 위치로 바꾼다.
-      if (introTo) { introTo.c = ll; introTo.z = Math.max(introTo.z, 15); if (zTo >= LIVE_ZOOM) liveFetchAt(ll[0], ll[1], zTo); return; }
+      if (introTo) { introTo.c = ll; introTo.z = Math.max(introTo.z, 15); if (zTo >= LIVE_ZOOM) { liveHoldOn(6000); liveFetchAt(ll[0], ll[1], zTo); } return; }   // B93 새 자리도 받을 때까지 기다린다
       // 앱을 열 때 지난번 내 위치에서 시작했고 새 위치가 거의 같으면(화면에서 48px 안, 줌 15에서 약 90m) 날아가지 않고 그 자리에 맞춘다(사용자 2026-12-03: 아주 살짝 움직이며 시작한다).
       if (quiet && far * box.clientWidth < 48 && Math.abs(zTo - map.getZoom()) < .01) {
         if (zTo >= LIVE_ZOOM) liveFetchAt(ll[0], ll[1], zTo);
@@ -21044,7 +21046,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
 
   refilter(); draw(); renderChips();
   // 환경설정에서 "내 위치"에서 시작하기로 했으면 열자마자 내 위치로 간다(위치 허용을 묻는다).
-  if (map.getZoom() >= LIVE_ZOOM) { liveHoldOn(); liveFetch(); }
+  // B93(사용자 2026-12-06: 앱을 켤 때 검은 숫자 묶음이 먼저 그려졌다가 갈라진다): 처음 움직임(introTo) 때문에 지도는 목표보다 한 단계 멀리서 시작한다.
+  //  그 배율(줌 15 시작이면 14)만 보고 14.5 아래라 카카오 자리를 받지도 기다리지도 않아, 같은 건물 묶음을 건물 자리에 그렸다가 확대가 끝난 뒤 받으면 갈라졌다.
+  //  들어갈 자리와 배율로 바로 받고, 다 받을 때까지(길어야 6초) 카카오 카페는 그리지 않는다. 한도를 다 쓴 날은 받지 않으니 묶음 그대로 나온다.
+  (function () {
+    var zGo = introTo ? introTo.z : map.getZoom(), cGo = introTo ? introTo.c : map.getCenter();
+    if (zGo < LIVE_ZOOM) return;
+    liveHoldOn(6000);
+    liveFetchAt(cGo.lng !== undefined ? cGo.lng : cGo[0], cGo.lat !== undefined ? cGo.lat : cGo[1], zGo);
+  })();
   if (S.start === 'me') locStart();
   // 위치를 이미 허락해 둔 사람은 시작 위치와 상관없이 내 위치 점을 실시간으로 보여 준다(지도는 옮기지 않는다).
   //  아이폰은 허용해 두어도 권한을 "아직 안 물음"(prompt)으로 알려 줘서, 이 앱에서 위치를 받은 적이 있으면(locOk) 허용한 것으로 본다.
