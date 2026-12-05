@@ -178,9 +178,6 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .bsec .bsub { display: flex; padding-left: 35px; margin-top: -2px; }
 .bsec .bgot { flex: none; display: inline-flex; align-items: center; gap: 1px; padding: 0; background: none; color: #6a5ae0; font: inherit; font-size: 13px; font-weight: 650; white-space: nowrap; cursor: pointer; }
 .bsec .bgot svg { width: 14px; height: 14px; }
-.bsec .bseg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface-2); }   /* 부탁 종류 고르기(B71) */
-.bsec .bseg button { min-width: 58px; height: 32px; padding: 0 12px; border-radius: 9px; font-size: 13.5px; font-weight: 700; color: var(--ink-2); }
-.bsec .bseg button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, .1); }
 .chip .dot { width: 9px; height: 9px; border-radius: 50%; }
 .chip svg.i { width: 16px; height: 16px; }
 .chip[data-act=want][aria-pressed=true] svg.i { fill: currentColor; }
@@ -3985,7 +3982,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     startSet: !!saved.startSet,
     // 보너스 카페 칩: XP를 더 받는 곳만 보기. 하나만 고른다. new 새로 연 카페(개업 1년 이내), old 오랜만의 기록을 기다리는 곳(마지막 기록 6개월 지남),
     //   first 첫 기록을 기다리는 곳(아직 아무도 기록 안 함). 예전의 새로 오픈 칩(fresh)과 필터의 6개월 스위치(stale)를 옮겨 받는다.
-    bonus: /^(new|old|first|ask)$/.test(saved.bonus) ? saved.bonus : saved.fresh ? 'new' : saved.stale ? 'old' : '',
+    bonus: /^(new|old|first|asks)$/.test(saved.bonus) ? saved.bonus : /^(ask|pask|rask)$/.test(saved.bonus) ? 'asks' : saved.fresh ? 'new' : saved.stale ? 'old' : '',
     showAll: false,      // 구 전체 보기를 켰는가. 지역을 바꾸면 꺼진다.
     pins: {},            // 압정으로 목록 맨 위에 고정해 둔 브랜드 이름
     tab: saved.tab === 'low' ? 'low' : 'all'   // 브랜드 목록: all 전체, low 저가커피만
@@ -4756,39 +4753,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     void x.offsetWidth; x.hidden = false; toastTimer = setTimeout(function () { toastOut(x); }, 2000);
   }
   // 보너스 카페 판: 필터 판과 같은 모양. 스위치 중 하나만 켜진다(하나를 켜면 나머지는 꺼진다).
-  // 부탁 세 가지(기록, 링크, 후기 부탁)는 "부탁이 걸린 카페만" 한 줄로 묶고, 그 안에서 종류를 고른다(B71, 사용자 2026-12-06).
-  //  S.bonus 값은 그대로 ask, pask, rask 중 하나다. 꺼 둔 채 종류를 누르면 그 종류로 켠다.
-  var ASK_KINDS = [['ask', '기록'], ['pask', '링크'], ['rask', '후기']], askKind = 'ask';
-  function isAskBonus(v) { return v === 'ask' || v === 'pask' || v === 'rask'; }
+  // 부탁 세 가지(기록, 링크, 후기 부탁)는 "부탁이 걸린 카페만" 한 줄로, 켜면 셋 다 보인다(B71, 사용자 2026-12-06: 고르기 없이 전체 다).
+  //  받은 곳 N곳 줄은 뺐다(사용자 2026-12-06: 깔끔하게). 받은 곳은 원두 모으는 법에서 본다.
   function renderBonus() {
     var h = head('보너스 카페'); h.appendChild(closeBtn()); panel.appendChild(h);
     var sc = el('div', 'scroll'); panel.appendChild(sc);
     var sec = el('div', 'fsec bsec');
-    if (isAskBonus(S.bonus)) askKind = S.bonus;
     BONUS_OPT.forEach(function (x) {
-      if (x[0] === 'pask' || x[0] === 'rask') return;   // 부탁 줄은 ask 자리 하나로(B71)
-      var ask = x[0] === 'ask', cur = ask ? BONUS_OPT.filter(function (y) { return y[0] === askKind; })[0] : x;
-      var row = toggleRow(ask ? '부탁이 걸린 카페만' : x[1], ask ? isAskBonus(S.bonus) : S.bonus === x[0], function (v) { S.bonus = v ? cur[0] : ''; S.showAll = false; changed(); });
+      var row = toggleRow(x[1], S.bonus === x[0], function (v) { S.bonus = v ? x[0] : ''; S.showAll = false; changed(); });
       var lab = row.firstChild; lab.className = 'blab';
       lab.insertBefore(fxIcon(x[3]), lab.firstChild);
       if (x[4]) lab.appendChild(bean(el('small', null, '+' + fmt(x[4]) + ' 원두')));
       // 기록 부탁(B35, 사용자 2026-12-04): 다른 줄처럼 +원두를 적되, 카페마다 걸린 값이 달라 숫자 자리는 0,000으로 비워 둔다(사용자가 정함, 다른 줄처럼 쉼표 넣은 숫자 0)
-      else if (ask) lab.appendChild(bean(el('small', null, '+0,000 원두')));
-      // 설명은 받은 곳 창에 나오므로 판에는 적지 않는다. 받은 곳 단추는 이름 바로 아래에 붙인다.
-      var item = el('div', 'bitem'), sub = el('div', 'bsub');
-      item.appendChild(row);
-      if (ask) {
-        var sg = el('div', 'bsub'), seg = el('div', 'bseg');
-        seg.setAttribute('role', 'tablist'); seg.setAttribute('aria-label', '부탁 종류');
-        ASK_KINDS.forEach(function (k) {
-          var b = btn(k[0] === askKind ? 'on' : '', k[1], function () { if (S.bonus === k[0]) return; askKind = k[0]; S.bonus = k[0]; S.showAll = false; changed(); });
-          b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k[0] === askKind ? 'true' : 'false'); seg.appendChild(b);
-        });
-        sg.appendChild(seg); item.appendChild(sg);
-      }
-      var got = btn('bgot', '받은 곳 ' + xpLogCount(cur[5]) + '곳', function () { openGotList(cur[5]); });
-      got.appendChild(icon('right')); sub.appendChild(got);
-      item.appendChild(sub); sec.appendChild(item);
+      else if (x[0] === 'asks') lab.appendChild(bean(el('small', null, '+0,000 원두')));
+      var item = el('div', 'bitem'); item.appendChild(row); sec.appendChild(item);
     });
     sc.appendChild(sec);
     var foot = el('div', 'pfoot'), okBtn = btn('btn pri', null, closePanel);
@@ -7380,7 +7358,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function pullAsks() {
     if (!loginOn) return;
     fetch(SHARE.db + '/v2/asks.json').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); })
-      .then(function (o) { asks = o || {}; askLoaded = true; askRebuild(); if (S.bonus === 'ask') refilter(); requestDraw(); setTimeout(askCheckMine, 2500); })
+      .then(function (o) { asks = o || {}; askLoaded = true; askRebuild(); if (S.bonus === 'asks') refilter(); requestDraw(); setTimeout(askCheckMine, 2500); })
       .catch(function () { /* 못 받으면 부탁 표시 없이 */ });
   }
   // 내 칸 올리기(a가 0이면 지운다). 다시 올리면 건 때가 지금으로 바뀐다(계속 걸어 두기).
@@ -7700,7 +7678,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     A.pull = function () {
       if (!loginOn) return;
       fetch(SHARE.db + '/v2/' + K.node + '.json').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); })
-        .then(function (o) { A.o = o || {}; A.loaded = true; A.rebuild(); if (S.bonus === K.bonus) refilter(); requestDraw(); setTimeout(A.checkMine, K.wait); })
+        .then(function (o) { A.o = o || {}; A.loaded = true; A.rebuild(); if (S.bonus === 'asks') refilter(); requestDraw(); setTimeout(A.checkMine, K.wait); })
         .catch(function () { /* 못 받으면 부탁 표시 없이 */ });
     };
     A.put = function (k, a) {
@@ -7993,9 +7971,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (S.bonus === 'new') { var ma = monthsAgo(i); return ma >= 0 && ma < 12; }
     if (S.bonus === 'old') return staleCafe(i);
     if (S.bonus === 'first') return !myO[i] && !(voters[i] && voters[i].length);
-    if (S.bonus === 'ask') return !!askIdx[i];
-    if (S.bonus === 'pask') return !!PASK.idx[i];
-    if (S.bonus === 'rask') return !!RASK.idx[i];
+    if (S.bonus === 'asks') return !!(askIdx[i] || PASK.idx[i] || RASK.idx[i]);   // 기록, 링크, 후기 부탁 중 하나라도(B71)
     return true;
   }
   // 보너스 카페 칩의 원두 그림(지도의 초록 별은 새로 연 카페 표시로만 쓴다)
@@ -8008,9 +7984,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     ['new', '새로 연 카페만', '새로 연 카페', 'shop', 500, '새로 연 카페'],
     ['old', '오랜만의 기록을 기다리는 카페만', '오랜만의 기록', 'cal', 500, '오랜만의 기록'],
     ['first', '첫 기록을 기다리는 카페만', '첫 기록', 'plug', 2000, '첫 콘센트 기록'],
-    ['ask', '기록 부탁이 걸린 카페만', '기록 부탁', 'ask', 0, '기록 부탁'],   // D1: 받는 원두는 카페마다 달라서 renderBonus에서 숫자 자리를 0,000으로 적는다
-    ['pask', '링크 부탁이 걸린 카페만', '링크 부탁', 'ask', 0, '링크 부탁'],   // B51
-    ['rask', '후기 부탁이 걸린 카페만', '후기 부탁', 'ask', 0, '후기 부탁']   // B60
+    ['asks', '부탁이 걸린 카페만', '부탁 카페', 'ask', 0, '기록 부탁']   // 기록, 링크, 후기 부탁을 한 줄로(B71). 받는 원두는 카페마다 달라서 renderBonus에서 숫자 자리를 0,000으로 적는다
   ];
   function bonusOpt() { for (var n = 0; n < BONUS_OPT.length; n++) if (BONUS_OPT[n][0] === S.bonus) return BONUS_OPT[n]; return null; }
   var regMask = new Uint8Array(D.dong.length), totalPass = 0;
