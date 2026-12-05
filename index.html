@@ -4672,7 +4672,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       lab.insertBefore(fxIcon(x[3]), lab.firstChild);
       if (x[4]) lab.appendChild(bean(el('small', null, '+' + fmt(x[4]) + ' 원두')));
       // 기록 부탁(B35, 사용자 2026-12-04): 다른 줄처럼 +원두를 적되, 카페마다 걸린 값이 달라 숫자 자리는 0,000으로 비워 둔다(사용자가 정함, 다른 줄처럼 쉼표 넣은 숫자 0)
-      else if (x[0] === 'ask' || x[0] === 'pask') lab.appendChild(bean(el('small', null, '+0,000 원두')));
+      else if (x[0] === 'ask' || x[0] === 'pask' || x[0] === 'rask') lab.appendChild(bean(el('small', null, '+0,000 원두')));
       // 설명은 받은 곳 창에 나오므로 판에는 적지 않는다. 받은 곳 단추는 이름 바로 아래에 붙인다.
       var item = el('div', 'bitem'), sub = el('div', 'bsub');
       var got = btn('bgot', '받은 곳 ' + xpLogCount(x[5]) + '곳', function () { openGotList(x[5]); });
@@ -6007,12 +6007,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         linkRow(f, '원두를 받은 후기', nr ? nr + '건' : '', function () { openRewards('list:' + RV_WHY[0]); });
       });
       group('부탁');
-      // 3, 4. 부탁(D1 기록 부탁, B51 링크 부탁): 다른 사람이 건 원두를 처음 해낸 사람이 모두 받는다.
+      // 3, 4. 부탁(D1 기록 부탁, B51 링크 부탁, B60 후기 부탁): 다른 사람이 건 원두를 처음 해낸 사람이 모두 받는다.
       item('ask', '기록 부탁', '걸린 만큼', function (f) {
         say(f, ['다른 사람이 원두를 걸고 콘센트 기록을 부탁한 카페가 있어요. 그 카페에 처음 콘센트를 기록하면 걸린 원두를 모두 받아요.', '지도 위의 보너스 카페에서 기록 부탁이 걸린 카페만 골라 볼 수 있어요. 나도 카페 카드에서 원두를 걸고 부탁할 수 있어요.']);
       });
       item('ask', '링크 부탁', '걸린 만큼', function (f) {
         say(f, ['다른 사람이 원두를 걸고 후기 링크를 부탁한 카페가 있어요. 그 카페에 처음 링크를 올리면 걸린 원두를 모두 받아요. 링크 올리기 원두와 따로 받아요.', '지도 위의 보너스 카페에서 링크 부탁이 걸린 카페만 골라 볼 수 있어요.']);
+      });
+      item('ask', '후기 부탁', '걸린 만큼', function (f) {   // B60
+        say(f, ['다른 사람이 원두를 걸고 방문 후기를 부탁한 카페가 있어요. 그 카페에 처음 후기를 올리면 걸린 원두를 모두 받아요. 후기 올리기 원두와 따로 받아요.', '후기를 지우거나 신고로 내려가면 받은 원두를 다시 빼요. 지도 위의 보너스 카페에서 후기 부탁이 걸린 카페만 골라 볼 수 있어요.']);
       });
       group('보상');
       // 5. 누적 접속일(B50)
@@ -7374,7 +7377,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var go = btn('btn pri', '취소하기', function () {
       go.disabled = true; var back = 0;
       // 한 곳씩 차례로(원두 기록이 섞이지 않게)
-      list.reduce(function (pr, x) { return pr.then(function () { return (x.p ? paskRefund : askRefund)(x.k, x.a, D.name[x.i]).then(function () { back += x.a; }); }); }, Promise.resolve()).then(function () {
+      list.reduce(function (pr, x) { return pr.then(function () { return (x.p ? askKind(x.p).refund : askRefund)(x.k, x.a, D.name[x.i]).then(function () { back += x.a; }); }); }, Promise.resolve()).then(function () {
         o.remove(); toast((list.length > 1 ? '부탁 ' + list.length + '곳을' : '부탁을') + ' 취소했어요. ' + fmt(back) + ' 원두가 돌아왔어요'); if (done) done();
       }, function () { o.remove(); toast(back ? '일부만 취소했어요. 잠시 뒤 다시 해 주세요' : '취소하지 못했어요. 잠시 뒤 다시 해 주세요'); if (done) done(); });
     });
@@ -7390,22 +7393,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     old.forEach(function (x) { x.remove(); });
   }
   // 원두 걸기 창: -, + 로 500씩. 쓸 수 있는 원두보다 많이는 못 건다.
-  //  pk: 링크 부탁(B51)이면 참. 문구와 거는 곳만 다르다.
+  //  pk: 링크 부탁(B51)이면 1(참), 후기 부탁(B60)이면 2. 문구와 거는 곳만 다르다.
   function askSheet(i, done, pk) {
+    var nm = pk === 2 ? '후기 부탁하기' : pk ? '링크 부탁하기' : '기록 부탁하기';
     var old = $('xinfo'); if (old) old.remove();
     var have = eggSpendable(), top = Math.min(ASK_MAX, Math.floor(have / ASK_STEP) * ASK_STEP), a = Math.min(ASK_DEF, top);
     var o = el('div'), box = el('div', 'xbox nick askbox');
-    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', pk ? '링크 부탁하기' : '기록 부탁하기');
+    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', nm);
     o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
-    box.appendChild(el('h2', null, pk ? '링크 부탁하기' : '기록 부탁하기'));
-    box.appendChild(el('p', 'askp', pk ? '원두를 걸어 두면, 이 카페 후기 링크를 처음 올린 사람이 건 원두를 다 받아요.' : '원두를 걸어 두면, 이 카페의 콘센트를 처음 기록한 사람이 건 원두를 다 받아요.'));
+    box.appendChild(el('h2', null, nm));
+    box.appendChild(el('p', 'askp', pk === 2 ? '원두를 걸어 두면, 이 카페에 방문 후기를 처음 올린 사람이 건 원두를 다 받아요.' : pk ? '원두를 걸어 두면, 이 카페 후기 링크를 처음 올린 사람이 건 원두를 다 받아요.' : '원두를 걸어 두면, 이 카페의 콘센트를 처음 기록한 사람이 건 원두를 다 받아요.'));
     var row = el('div', 'askstep'), val = el('b', 'askval');
     var minus = btn('askpm', null, function () { if (a > ASK_MIN) { a -= ASK_STEP; show(); } }), plus = btn('askpm', null, function () { if (a < top) { a += ASK_STEP; show(); } });
     minus.appendChild(icon('minus')); plus.appendChild(icon('plus'));
     minus.setAttribute('aria-label', '500 원두 줄이기'); plus.setAttribute('aria-label', '500 원두 늘리기');
     row.appendChild(minus); row.appendChild(val); row.appendChild(plus); box.appendChild(row);
     var cost = el('div', 'nkcost'), hv = el('p'); hv.appendChild(el('span', null, '쓸 수 있는 원두')); hv.appendChild(bean(el('b', null, fmt(have) + ' 원두'))); cost.appendChild(hv); box.appendChild(cost);
-    var two = el('div', 'two'), go = btn('btn pri', '원두 걸기', function () { if (top < ASK_MIN) return; o.remove(); (pk ? paskPlace : askPlace)(i, a, done); });
+    var two = el('div', 'two'), go = btn('btn pri', '원두 걸기', function () { if (top < ASK_MIN) return; o.remove(); if (pk) askKind(pk === 2 ? 2 : 1).place(i, a, done); else askPlace(i, a, done); });
     two.appendChild(btn('btn', '취소', function () { o.remove(); })); two.appendChild(go); box.appendChild(two);
     function show() {
       val.textContent = ''; val.appendChild(bean(el('span', null, fmt(Math.max(a, 0)))));
@@ -7437,13 +7441,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (n <= 3 || askOpen[key]) return;
       var m = el('div', 'asklm'); m.appendChild(btn('asklink', (n - 3) + '곳 더 보기', function () { askOpen[key] = 1; redo(); })); w.appendChild(m);
     }
-    // 기록 부탁과 링크 부탁(B51)을 한 목록에. 줄마다 어떤 부탁인지 작은 글씨(콘센트, 글)를 이름 앞에 붙인다.
+    // 기록 부탁, 링크 부탁(B51), 후기 부탁(B60)을 한 목록에. 줄마다 어떤 부탁인지 작은 글씨(콘센트, 링크, 후기)를 이름 앞에 붙인다. p는 종류 번호.
     var ents = [];
     Object.keys(askIdx).forEach(function (j) { ents.push({ j: +j, p: 0 }); });
-    Object.keys(paskIdx).forEach(function (j) { ents.push({ j: +j, p: 1 }); });
+    Object.keys(PASK.idx).forEach(function (j) { ents.push({ j: +j, p: 1 }); });
+    Object.keys(RASK.idx).forEach(function (j) { ents.push({ j: +j, p: 2 }); });
     ents.sort(function (p, q) { return far(p.j) - far(q.j); });
-    var emine = function (x) { return x.p ? paskMine(x.j) : askMine(x.j); }, ekey = function (x) { return (x.p ? 'p' : 'o') + cidOf(x.j); };
-    var etag = function (p) { return p ? '링크' : '콘센트'; };
+    var emine = function (x) { return x.p ? askKind(x.p).mine(x.j) : askMine(x.j); }, ekey = function (x) { return ['o', 'p', 'r'][x.p] + cidOf(x.j); };
+    var etag = function (p) { return ['콘센트', '링크', '후기'][p]; };
     // 내가 건 부탁
     var mine = ents.filter(emine);
     if (!mine.length) askSel = null;
@@ -7478,13 +7483,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       out.push(w);
     }
     // 내가 해준 부탁
-    var did = (XP.log || []).filter(function (e) { return e.r === '기록 부탁' || e.r === '링크 부탁'; }).sort(function (p, q) { return (q.t || 0) - (p.t || 0); });
+    var did = (XP.log || []).filter(function (e) { return e.r === '기록 부탁' || e.r === '링크 부탁' || e.r === '후기 부탁'; }).sort(function (p, q) { return (q.t || 0) - (p.t || 0); });
     if (did.length) {
       var w2 = el('div', 'askl'), ix = cidIndex();
       askHead(w2, '내가 해준 부탁', null);
       (askOpen.did ? did : did.slice(0, 3)).forEach(function (e) {
         var j = e.k != null ? ix[e.k] : undefined, d = e.t ? new Date(e.t) : null;
-        w2.appendChild(row(e.c || '', d ? (d.getMonth() + 1) + '월 ' + d.getDate() + '일' : '', '+' + fmt(e.a), j !== undefined ? go(j) : null, etag(e.r === '링크 부탁')));
+        w2.appendChild(row(e.c || '', d ? (d.getMonth() + 1) + '월 ' + d.getDate() + '일' : '', '+' + fmt(e.a), j !== undefined ? go(j) : null, etag(e.r === '후기 부탁' ? 2 : e.r === '링크 부탁' ? 1 : 0)));
       });
       more(w2, 'did', did.length);
       out.push(w2);
@@ -7493,8 +7498,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var near = ents.filter(function (x) { return !emine(x); }).slice(0, 5);
     if (near.length) {
       var w3 = el('div', 'askl');
-      askHead(w3, '가까운 부탁', el('small', null, '기록하거나 링크를 올리면 받아요'));
-      near.forEach(function (x) { w3.appendChild(row(D.name[x.j], dist(x.j), '+' + fmt(x.p ? paskIdx[x.j] : askIdx[x.j]), go(x.j), etag(x.p))); });
+      askHead(w3, '가까운 부탁', el('small', null, '기록하거나 링크, 후기를 올리면 받아요'));
+      near.forEach(function (x) { w3.appendChild(row(D.name[x.j], dist(x.j), '+' + fmt(x.p ? askKind(x.p).idx[x.j] : askIdx[x.j]), go(x.j), etag(x.p))); });
       out.push(w3);
     }
     return out;
@@ -7502,10 +7507,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 지도 핀 위의 부탁 원두 표시(노란 알약에 +합친 값)
   // 핀 위 노란 숫자는 내가 기록하면 받을 원두(사용자 2026-12-04). 남이 건 것만 +로 세고,
   //  나 혼자 건 곳은 받을 게 아니라서 내가 건 값을 + 없이 적는다.
-  //  B51: 링크 부탁도 같은 알약에 합친다(남이 건 것은 +, 나만 건 곳은 내가 건 값).
+  //  B51, B60: 링크 부탁과 후기 부탁도 같은 알약에 합친다(남이 건 것은 +, 나만 건 곳은 내가 건 값).
   function askPinText(i) {
-    var ot = askOthers(i) + paskOthers(i), am = askMine(i), pm = paskMine(i);
-    return ot ? '+' + fmt(ot) : fmt((am ? am.a : 0) + (pm ? pm.a : 0));
+    var ot = askOthers(i) + PASK.others(i) + RASK.others(i), am = askMine(i), pm = PASK.mine(i), rm = RASK.mine(i);
+    return ot ? '+' + fmt(ot) : fmt((am ? am.a : 0) + (pm ? pm.a : 0) + (rm ? rm.a : 0));
   }
   function askBadge(px, py, r, i) {
     var t = askPinText(i);
@@ -7517,130 +7522,145 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     ctx.restore();
   }
   pullAsks();
-  // ----- 링크 부탁(B51, D1, 사용자 2026-12-05) -----
-  // 올라온 글이 없는 카페에 원두를 걸어 글(블로그, 인스타그램, 유튜브)을 부탁한다. 건 뒤 그 카페에 처음 글을 올린 사람이 건 원두를 다 받는다.
-  //  기록 부탁과 같은 모양: 값(1,000~5,000, 500씩, 기본 2,000), 여러 사람이 걸면 쌓임, 30일 묻기, 지도 핀 위 노란 숫자, 쓴 원두로 세기.
-  //  서버: v2/pasks/<카페 이름표>/<무작위 번호> = { a, t }. 글을 올려 받는 사람은 먼저 v2/pdone/<카페 이름표> = { a: 내 무작위 번호, t } 를 적고,
-  //   그 뒤 10분 안에만 남의 칸을 지울 수 있다(firebase-rules.json). 원두 기록의 이름: 걸 때와 받을 때 '링크 부탁', 돌려받으면 '링크 부탁 취소', '링크 부탁 원두 회수'.
-  var pasks = {}, paskIdx = {}, paskLoaded = false;
-  function paskRebuild() {
-    var ix = cidIndex(), k, u, j, s; paskIdx = {};
-    for (k in pasks) { j = ix[k]; if (j === undefined) continue; s = 0; for (u in pasks[k]) s += +(pasks[k][u] && pasks[k][u].a) || 0; if (s) paskIdx[j] = s; }
-  }
-  function paskTotal(i) { return paskIdx[i] || 0; }
-  function paskMine(i) { var a = myA(), o = pasks[cidOf(i)]; return a && o && o[a] ? o[a] : null; }
-  function paskOthers(i) { var o = pasks[cidOf(i)] || {}, a = myA(), s = 0; for (var u in o) if (u !== a) s += +(o[u] && o[u].a) || 0; return s; }
-  function pullPasks() {
-    if (!loginOn) return;
-    fetch(SHARE.db + '/v2/pasks.json').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); })
-      .then(function (o) { pasks = o || {}; paskLoaded = true; paskRebuild(); if (S.bonus === 'pask') refilter(); requestDraw(); setTimeout(paskCheckMine, 4000); })
-      .catch(function () { /* 못 받으면 링크 부탁 표시 없이 */ });
-  }
-  function paskPut(k, a) {
-    return token().then(function (t) {
-      return ensureAnon(t).then(function (aid) {
-        return fetch(SHARE.db + '/v2/pasks/' + k + '/' + aid + '.json?auth=' + encodeURIComponent(t), a ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: a, t: { '.sv': 'timestamp' } }) } : { method: 'DELETE' });
+  // ----- 링크 부탁(B51)과 후기 부탁(B60) -----
+  // 링크 부탁(B51, D1, 사용자 2026-12-05): 올라온 링크가 없는 카페에 원두를 걸어 후기 링크(블로그, 인스타그램, 유튜브)를 부탁한다. 건 뒤 그 카페에 처음 링크를 올린 사람이 건 원두를 다 받는다.
+  // 후기 부탁(B60, 사용자 2026-12-05, 사진 부탁 대신): 방문 후기가 없는 카페에 원두를 걸고, 건 뒤 그 카페에 처음 후기를 올린 사람이 건 원두를 다 받는다.
+  //  둘 다 기록 부탁과 같은 모양: 값(1,000~5,000, 500씩, 기본 2,000), 여러 사람이 걸면 쌓임, 30일 묻기, 지도 핀 위 노란 숫자, 쓴 원두로 세기.
+  //  서버: v2/<칸>/<카페 이름표>/<무작위 번호> = { a, t }(링크는 pasks, 후기는 rasks). 받는 사람은 먼저 v2/<받은 칸>/<카페 이름표> = { a: 내 무작위 번호, t } 를 적고(pdone, rdone),
+  //   그 뒤 10분 안에만 남의 칸을 지울 수 있다(firebase-rules.json). 원두 기록의 이름: 걸 때와 받을 때 '링크 부탁', 돌려받으면 '링크 부탁 취소', '링크 부탁 원두 회수'(후기도 같은 꼴).
+  //  K.p는 부탁 종류 번호(0 기록 부탁, 1 링크 부탁, 2 후기 부탁). 부탁 목록, 취소, 걸기 창이 이 번호로 나눈다.
+  function mkAsk(K) {
+    var A = { o: {}, idx: {}, loaded: false, K: K }, R = K.r;
+    A.rebuild = function () {
+      var ix = cidIndex(), k, u, j, s; A.idx = {};
+      for (k in A.o) { j = ix[k]; if (j === undefined) continue; s = 0; for (u in A.o[k]) s += +(A.o[k][u] && A.o[k][u].a) || 0; if (s) A.idx[j] = s; }
+    };
+    A.total = function (i) { return A.idx[i] || 0; };
+    A.mine = function (i) { var a = myA(), o = A.o[cidOf(i)]; return a && o && o[a] ? o[a] : null; };
+    A.others = function (i) { var o = A.o[cidOf(i)] || {}, a = myA(), s = 0; for (var u in o) if (u !== a) s += +(o[u] && o[u].a) || 0; return s; };
+    A.pull = function () {
+      if (!loginOn) return;
+      fetch(SHARE.db + '/v2/' + K.node + '.json').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); })
+        .then(function (o) { A.o = o || {}; A.loaded = true; A.rebuild(); if (S.bonus === K.bonus) refilter(); requestDraw(); setTimeout(A.checkMine, K.wait); })
+        .catch(function () { /* 못 받으면 부탁 표시 없이 */ });
+    };
+    A.put = function (k, a) {
+      return token().then(function (t) {
+        return ensureAnon(t).then(function (aid) {
+          return fetch(SHARE.db + '/v2/' + K.node + '/' + k + '/' + aid + '.json?auth=' + encodeURIComponent(t), a ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: a, t: { '.sv': 'timestamp' } }) } : { method: 'DELETE' });
+        });
+      }).then(function (r) { if (!r.ok) throw new Error('db'); return true; });
+    };
+    A.spend = function (k, a, name, back, self) {
+      XP.sp = Math.max(0, (XP.sp || 0) + (back ? -a : a)); XP.spl = XP.spl || [];
+      XP.spl.push({ t: Date.now(), a: back ? -a : a, r: !back ? R : self ? R + ' 원두 회수' : R + ' 취소', c: name, k: k }); xpSave();
+    };
+    A.place = function (i, a, done) {
+      var k = cidOf(i);
+      if (eggSpendable() < a) { toast('원두가 모자라요'); return; }
+      A.put(k, a).then(function () {
+        A.spend(k, a, D.name[i], false);
+        (A.o[k] = A.o[k] || {})[myA()] = { a: a, t: Date.now() }; A.rebuild(); requestDraw();
+        if (done) done();
+        doneBox('ask', K.placed, fmt(a) + ' 원두를 걸었어요. ' + K.placedX);
+      }, function () { toast('부탁을 올리지 못했어요. 잠시 뒤 다시 해 주세요'); });
+    };
+    A.refund = function (k, a, name) {
+      return A.put(k, 0).then(function () {
+        A.spend(k, a, name, true);
+        if (A.o[k]) delete A.o[k][myA()]; A.rebuild(); requestDraw();
       });
-    }).then(function (r) { if (!r.ok) throw new Error('db'); return true; });
-  }
-  function paskSpend(k, a, name, back, self) {
-    XP.sp = Math.max(0, (XP.sp || 0) + (back ? -a : a)); XP.spl = XP.spl || [];
-    XP.spl.push({ t: Date.now(), a: back ? -a : a, r: !back ? '링크 부탁' : self ? '링크 부탁 원두 회수' : '링크 부탁 취소', c: name, k: k }); xpSave();
-  }
-  function paskPlace(i, a, done) {
-    var k = cidOf(i);
-    if (eggSpendable() < a) { toast('원두가 모자라요'); return; }
-    paskPut(k, a).then(function () {
-      paskSpend(k, a, D.name[i], false);
-      (pasks[k] = pasks[k] || {})[myA()] = { a: a, t: Date.now() }; paskRebuild(); requestDraw();
-      if (done) done();
-      doneBox('ask', '링크를 부탁했어요', fmt(a) + ' 원두를 걸었어요. 누가 이 카페 후기 링크를 처음 올리면 그 사람이 받아요.');
-    }, function () { toast('부탁을 올리지 못했어요. 잠시 뒤 다시 해 주세요'); });
-  }
-  function paskRefund(k, a, name) {
-    return paskPut(k, 0).then(function () {
-      paskSpend(k, a, name, true);
-      if (pasks[k]) delete pasks[k][myA()]; paskRebuild(); requestDraw();
-    });
-  }
-  // 글을 올렸을 때(shareRow): 로그인했으면 남이 건 원두를 받고 내가 건 것은 돌려받는다. 받은 표시(pdone)를 먼저 적고 서버의 칸을 지운다.
-  function paskClaim(i) {
-    var k = cidOf(i), o = pasks[k];
-    if (!o || !signedIn() || !XP_ON) return;
-    token().then(function (t) {
-      return ensureAnon(t).then(function (aid) {
-        return fetch(SHARE.db + '/v2/pdone/' + k + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: aid, t: { '.sv': 'timestamp' } }) })
-          .then(function (r) { if (!r.ok) throw new Error('db'); return aid; });
-      });
-    }).then(function (aid) {
-      var s = 0, mineA = 0, ids = [];
-      for (var u in o) { var a = +(o[u] && o[u].a) || 0; if (!a) continue; if (u === aid) mineA = a; else s += a; ids.push(u); }
-      if (mineA) paskSpend(k, mineA, D.name[i], true, true);
-      if (s) xpGive([[s, '링크 부탁', D.name[i], k]]); else xpSave();
-      delete pasks[k]; paskRebuild(); requestDraw();
-      paskDrop(k, ids, 0);
-    }).catch(function () { /* 받은 표시를 못 적으면(다른 사람이 막 받았으면) 받지 않는다 */ });
-  }
-  function paskDrop(k, ids, n) {
-    if (!ids.length) return;
-    setTimeout(function () {
+    };
+    // 링크나 후기를 올렸을 때: 로그인했으면 남이 건 원두를 받고 내가 건 것은 돌려받는다. 받은 표시를 먼저 적고 서버의 칸을 지운다.
+    //  u: 받은 원두를 그 글에 묶는 이름(후기면 'comm/글 번호'). 그 후기를 지우거나 신고로 내려가면 이 원두도 같이 빠진다(commRvGot).
+    A.claim = function (i, u) {
+      var k = cidOf(i), o = A.o[k];
+      if (!o || !signedIn() || !XP_ON) return;
       token().then(function (t) {
-        return Promise.all(ids.map(function (u) { return fetch(SHARE.db + '/v2/pasks/' + k + '/' + u + '.json?auth=' + encodeURIComponent(t), { method: 'DELETE' }).then(function (r) { return r.ok; }, function () { return false; }); }));
-      }).then(function (oks) { if (!oks.every(Boolean) && n < 4) paskDrop(k, ids, n + 1); }, function () { if (n < 4) paskDrop(k, ids, n + 1); });
-    }, 1500 * (n + 1));
+        return ensureAnon(t).then(function (aid) {
+          return fetch(SHARE.db + '/v2/' + K.done + '/' + k + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: aid, t: { '.sv': 'timestamp' } }) })
+            .then(function (r) { if (!r.ok) throw new Error('db'); return aid; });
+        });
+      }).then(function (aid) {
+        var s = 0, mineA = 0, ids = [];
+        for (var x in o) { var a = +(o[x] && o[x].a) || 0; if (!a) continue; if (x === aid) mineA = a; else s += a; ids.push(x); }
+        if (mineA) A.spend(k, mineA, D.name[i], true, true);
+        if (s) xpGive([u ? [s, R, D.name[i], k, u] : [s, R, D.name[i], k]]); else xpSave();
+        delete A.o[k]; A.rebuild(); requestDraw();
+        A.drop(k, ids, 0);
+      }).catch(function () { /* 받은 표시를 못 적으면(다른 사람이 막 받았으면) 받지 않는다 */ });
+    };
+    A.drop = function (k, ids, n) {
+      if (!ids.length) return;
+      setTimeout(function () {
+        token().then(function (t) {
+          return Promise.all(ids.map(function (x) { return fetch(SHARE.db + '/v2/' + K.node + '/' + k + '/' + x + '.json?auth=' + encodeURIComponent(t), { method: 'DELETE' }).then(function (r) { return r.ok; }, function () { return false; }); }));
+        }).then(function (oks) { if (!oks.every(Boolean) && n < 4) A.drop(k, ids, n + 1); }, function () { if (n < 4) A.drop(k, ids, n + 1); });
+      }, 1500 * (n + 1));
+    };
+    // 앱을 열 때: 내가 건 부탁을 누가 해내고 받아 갔으면 알리고, 30일이 지난 것은 계속 걸어 둘지 묻는다(기록 부탁 알림 뒤에).
+    A.checkMine = function (tries) {
+      var aid = myA(); tries = tries || 0;
+      if (!A.loaded || !aid || !signedIn() || !XP_ON) return;
+      if ($('xinfo') || $('celeb') || $('lvup')) { if (tries < 8) setTimeout(function () { A.checkMine(tries + 1); }, 4000); return; }
+      var ix = cidIndex(), now = Date.now(), seen = load(K.seen) || {}, k, open = {};
+      (XP.spl || []).forEach(function (e) { if (!e.k) return; if (e.r === R) open[e.k] = e; else if (e.r === R + ' 취소' || e.r === R + ' 원두 회수') delete open[e.k]; });
+      for (k in open) {
+        if (A.o[k] && A.o[k][aid]) continue;
+        if ((seen[k] || 0) >= open[k].t) continue;
+        seen[k] = open[k].t; save(K.seen, seen);
+        doneBox('ask', K.gotT, (open[k].c || '부탁한 카페') + K.gotX, false, function () { A.checkMine(); });
+        return;
+      }
+      for (k in A.o) {
+        var m = A.o[k][aid], j = ix[k];
+        if (!m || j === undefined || now - (m.t || 0) < ASK_WAIT) continue;
+        A.dueBox(k, j, m.a);
+        return;
+      }
+    };
+    A.dueBox = function (k, i, a) {
+      var o = el('div'), box = el('div', 'xbox nick askdue');
+      o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', R);
+      o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+      box.appendChild(el('h2', null, R));
+      box.appendChild(el('div', 'nkcur', D.name[i]));
+      box.appendChild(el('p', 'askp', K.dueX));
+      var cost = el('div', 'nkcost'), hv = el('p'); hv.appendChild(el('span', null, '걸어 둔 원두')); hv.appendChild(bean(el('b', null, fmt(a) + ' 원두'))); cost.appendChild(hv); box.appendChild(cost);
+      var two = el('div', 'two');
+      two.appendChild(btn('btn', '취소하기', function () {
+        A.refund(k, a, D.name[i]).then(function () { o.remove(); toast('부탁을 취소했어요. ' + fmt(a) + ' 원두가 돌아왔어요'); setTimeout(A.checkMine, 600); }, function () { toast('취소하지 못했어요. 잠시 뒤 다시 해 주세요'); });
+      }));
+      two.appendChild(btn('btn pri', '계속 걸어 두기', function () {
+        A.put(k, a).then(function () { A.o[k][myA()] = { a: a, t: Date.now() }; o.remove(); toast('30일 더 걸어 둘게요'); setTimeout(A.checkMine, 600); }, function () { toast('다시 걸지 못했어요. 잠시 뒤 다시 해 주세요'); });
+      }));
+      box.appendChild(two);
+      o.appendChild(box); document.body.appendChild(o);
+    };
+    // 카드의 후기 칸 제목 밑 한 줄: 걸린 원두는 노란 알약으로, 올라온 글이 없고 내가 안 걸었으면 부탁 단추(기록 부탁과 같은 모양).
+    A.line = function (i, hasPost, redo) {
+      if (!XP_ON || !loginOn) return null;
+      var at = A.total(i), am = A.mine(i);
+      if (!at && hasPost) return null;
+      var w = el('div', 'obask'), ak = null;
+      if (at) { ak = el('span', 'omask'); ak.appendChild(bean(el('b', null, (am ? '' : '+') + fmt(at) + ' 원두'))); ak.appendChild(document.createTextNode(!am ? '걸려 있어요' : at > am.a ? '나도 걸었어요' : '내가 걸었어요')); }
+      if (am) { var mr = el('div', 'omaskmr'); mr.appendChild(ak); mr.appendChild(btn('asklink', '취소', function () { askCancelMany([{ k: cidOf(i), i: i, a: am.a, p: K.p }], redo); })); w.appendChild(mr); }
+      else if (ak) w.appendChild(ak);
+      if (!am && !hasPost) w.appendChild(btn('omaskbtn', at ? '나도 원두 걸기' : K.btn, function () { needLogin(function () { askSheet(i, redo, K.p); }, 'ask'); }));
+      return w;
+    };
+    return A;
   }
-  // 앱을 열 때: 내가 건 링크 부탁을 누가 글을 올려 받아 갔으면 알리고, 30일이 지난 것은 계속 걸어 둘지 묻는다(기록 부탁 알림 뒤에).
-  function paskCheckMine(tries) {
-    var aid = myA(); tries = tries || 0;
-    if (!paskLoaded || !aid || !signedIn() || !XP_ON) return;
-    if ($('xinfo') || $('celeb') || $('lvup')) { if (tries < 8) setTimeout(function () { paskCheckMine(tries + 1); }, 4000); return; }
-    var ix = cidIndex(), now = Date.now(), seen = load('cafemap.paskSeen') || {}, k, open = {};
-    (XP.spl || []).forEach(function (e) { if (!e.k) return; if (e.r === '링크 부탁') open[e.k] = e; else if (/^링크 부탁 (취소|원두 회수)$/.test(e.r)) delete open[e.k]; });
-    for (k in open) {
-      if (pasks[k] && pasks[k][aid]) continue;
-      if ((seen[k] || 0) >= open[k].t) continue;
-      seen[k] = open[k].t; save('cafemap.paskSeen', seen);
-      doneBox('ask', '부탁한 카페에 링크가 올라왔어요', (open[k].c || '부탁한 카페') + '에 누군가 후기 링크를 올리고 건 원두를 받아 갔어요.', false, function () { paskCheckMine(); });
-      return;
-    }
-    for (k in pasks) {
-      var m = pasks[k][aid], j = ix[k];
-      if (!m || j === undefined || now - (m.t || 0) < ASK_WAIT) continue;
-      paskDueBox(k, j, m.a);
-      return;
-    }
-  }
-  function paskDueBox(k, i, a) {
-    var o = el('div'), box = el('div', 'xbox nick askdue');
-    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '링크 부탁');
-    o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
-    box.appendChild(el('h2', null, '링크 부탁'));
-    box.appendChild(el('div', 'nkcur', D.name[i]));
-    box.appendChild(el('p', 'askp', '30일 동안 아직 아무도 링크를 올리지 않았어요. 계속 걸어 두면 30일 더 기다려요.'));
-    var cost = el('div', 'nkcost'), hv = el('p'); hv.appendChild(el('span', null, '걸어 둔 원두')); hv.appendChild(bean(el('b', null, fmt(a) + ' 원두'))); cost.appendChild(hv); box.appendChild(cost);
-    var two = el('div', 'two');
-    two.appendChild(btn('btn', '취소하기', function () {
-      paskRefund(k, a, D.name[i]).then(function () { o.remove(); toast('부탁을 취소했어요. ' + fmt(a) + ' 원두가 돌아왔어요'); setTimeout(paskCheckMine, 600); }, function () { toast('취소하지 못했어요. 잠시 뒤 다시 해 주세요'); });
-    }));
-    two.appendChild(btn('btn pri', '계속 걸어 두기', function () {
-      paskPut(k, a).then(function () { pasks[k][myA()] = { a: a, t: Date.now() }; o.remove(); toast('30일 더 걸어 둘게요'); setTimeout(paskCheckMine, 600); }, function () { toast('다시 걸지 못했어요. 잠시 뒤 다시 해 주세요'); });
-    }));
-    box.appendChild(two);
-    o.appendChild(box); document.body.appendChild(o);
-  }
-  // 카드의 블로그 후기 칸 제목 밑 한 줄: 걸린 원두는 노란 알약으로, 올라온 글이 없고 내가 안 걸었으면 부탁 단추(기록 부탁과 같은 모양).
-  function paskLine(i, hasPost, redo) {
-    if (!XP_ON || !loginOn) return null;
-    var at = paskTotal(i), am = paskMine(i);
-    if (!at && hasPost) return null;
-    var w = el('div', 'obask'), ak = null;
-    if (at) { ak = el('span', 'omask'); ak.appendChild(bean(el('b', null, (am ? '' : '+') + fmt(at) + ' 원두'))); ak.appendChild(document.createTextNode(!am ? '걸려 있어요' : at > am.a ? '나도 걸었어요' : '내가 걸었어요')); }
-    if (am) { var mr = el('div', 'omaskmr'); mr.appendChild(ak); mr.appendChild(btn('asklink', '취소', function () { askCancelMany([{ k: cidOf(i), i: i, a: am.a, p: 1 }], redo); })); w.appendChild(mr); }
-    else if (ak) w.appendChild(ak);
-    if (!am && !hasPost) w.appendChild(btn('omaskbtn', at ? '나도 원두 걸기' : '원두 걸고 후기 링크 부탁하기', function () { needLogin(function () { askSheet(i, redo, true); }, 'ask'); }));
-    return w;
-  }
-  pullPasks();
+  var PASK = mkAsk({ p: 1, node: 'pasks', done: 'pdone', r: '링크 부탁', bonus: 'pask', seen: 'cafemap.paskSeen', wait: 4000,
+    placed: '링크를 부탁했어요', placedX: '누가 이 카페 후기 링크를 처음 올리면 그 사람이 받아요.',
+    gotT: '부탁한 카페에 링크가 올라왔어요', gotX: '에 누군가 후기 링크를 올리고 건 원두를 받아 갔어요.',
+    dueX: '30일 동안 아직 아무도 링크를 올리지 않았어요. 계속 걸어 두면 30일 더 기다려요.', btn: '원두 걸고 후기 링크 부탁하기' });
+  var RASK = mkAsk({ p: 2, node: 'rasks', done: 'rdone', r: '후기 부탁', bonus: 'rask', seen: 'cafemap.raskSeen', wait: 6000,
+    placed: '후기를 부탁했어요', placedX: '누가 이 카페에 방문 후기를 처음 올리면 그 사람이 받아요.',
+    gotT: '부탁한 카페에 후기가 올라왔어요', gotX: '에 누군가 방문 후기를 올리고 건 원두를 받아 갔어요.',
+    dueX: '30일 동안 아직 아무도 후기를 올리지 않았어요. 계속 걸어 두면 30일 더 기다려요.', btn: '원두 걸고 방문 후기 부탁하기' });
+  function askKind(p) { return p === 2 ? RASK : PASK; }   // 1 링크 부탁, 2 후기 부탁
+  PASK.pull(); RASK.pull();
   // ----- 투표할 때만 로그인 -----
   // 투표 단추를 누르면 여기를 거친다. 로그인이 필요 없거나 이미 했으면 바로 하고, 아니면 로그인 창을 띄운 뒤 로그인이 끝나면 이어서 한다.
   var loginEl = null, loginThen = null, gLoading = null;
@@ -7749,7 +7769,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (aid) { for (k in seats) jobs.push(del('seats/' + k + '/' + aid)); for (k in gones) jobs.push(del('gone/' + k + '/' + aid)); }
       // 찜 수의 내 칸: 무작위 번호라 남아도 누구 것인지 모르므로, 못 지워도 계정 지우기를 막지 않는다
       if (aid) for (k in asks) if (asks[k] && asks[k][aid]) jobs.push(del('asks/' + k + '/' + aid).then(function () { return { ok: true }; }, function () { return { ok: true }; }));   // 걸어 둔 기록 부탁
-      if (aid) for (k in pasks) if (pasks[k] && pasks[k][aid]) jobs.push(del('pasks/' + k + '/' + aid).then(function () { return { ok: true }; }, function () { return { ok: true }; }));   // 걸어 둔 링크 부탁(B51)
+      if (aid) [PASK, RASK].forEach(function (A) { for (var q in A.o) if (A.o[q] && A.o[q][aid]) jobs.push(del(A.K.node + '/' + q + '/' + aid).then(function () { return { ok: true }; }, function () { return { ok: true }; })); });   // 걸어 둔 링크 부탁(B51), 후기 부탁(B60)
       if (aid) jobs.push(commDelAll(t, aid));   // 커뮤니티 글과 올린 사진(B52). 프로필 사진(D21)도 같은 계정 사진이라 여기서 같이 지워진다
       if (!aid && PP_RE.test(XP.pp || '')) jobs.push(commPicDel(t, XP.pp).then(function (ok) { return { ok: ok }; }));   // 커뮤니티를 안 쓴 사람의 프로필 사진(D21)
       if (aid) for (k in wanted) jobs.push(del('wantn/' + k + '/' + aid).then(function () { return { ok: true }; }, function () { return { ok: true }; }));
@@ -7815,7 +7835,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (S.bonus === 'old') return staleCafe(i);
     if (S.bonus === 'first') return !myO[i] && !(voters[i] && voters[i].length);
     if (S.bonus === 'ask') return !!askIdx[i];
-    if (S.bonus === 'pask') return !!paskIdx[i];
+    if (S.bonus === 'pask') return !!PASK.idx[i];
+    if (S.bonus === 'rask') return !!RASK.idx[i];
     return true;
   }
   // 보너스 카페 칩의 원두 그림(지도의 초록 별은 새로 연 카페 표시로만 쓴다)
@@ -7829,7 +7850,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     ['old', '오랜만의 기록을 기다리는 카페만', '오랜만의 기록', 'cal', 500, '오랜만의 기록'],
     ['first', '첫 기록을 기다리는 카페만', '첫 기록', 'plug', 2000, '첫 콘센트 기록'],
     ['ask', '기록 부탁이 걸린 카페만', '기록 부탁', 'ask', 0, '기록 부탁'],   // D1: 받는 원두는 카페마다 달라서 renderBonus에서 숫자 자리를 0,000으로 적는다
-    ['pask', '링크 부탁이 걸린 카페만', '링크 부탁', 'ask', 0, '링크 부탁']   // B51
+    ['pask', '링크 부탁이 걸린 카페만', '링크 부탁', 'ask', 0, '링크 부탁'],   // B51
+    ['rask', '후기 부탁이 걸린 카페만', '후기 부탁', 'ask', 0, '후기 부탁']   // B60
   ];
   function bonusOpt() { for (var n = 0; n < BONUS_OPT.length; n++) if (BONUS_OPT[n][0] === S.bonus) return BONUS_OPT[n]; return null; }
   var regMask = new Uint8Array(D.dong.length), totalPass = 0;
@@ -9057,7 +9079,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     ctx.drawImage(sp, px - half, py - half, half * 2, half * 2);
     if (want[i] === 1) wantBadge(px, py, r);
     if (isNew(i)) newBadge(px, py, r);
-    if (askIdx[i] || paskIdx[i]) askBadge(px, py, r, i);
+    if (askIdx[i] || PASK.idx[i] || RASK.idx[i]) askBadge(px, py, r, i);
   }
   // 이름 조각(흰 테두리를 두른 글씨). 글씨 너비도 같이 기억한다.
   function labelSprite(i, n) {
@@ -13827,7 +13849,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       best.push([d, j]);
     }
     best.sort(function (p, q) { return p[0] - q[0]; });
-    return best.slice(0, 10).map(function (b) { return b[1]; });   // 0~3 남이 건 곳(1, 3은 나도), 4~5 나만 건 곳, 6~9 내가 해준 곳
+    return best.slice(0, 13).map(function (b) { return b[1]; });   // 0~3 남이 건 곳(1, 3은 나도), 4~5 나만 건 곳, 6~9 내가 해준 곳, 10~12 후기 부탁(B60)
   }
   // 시험용 내가 해준 기록 부탁(원두 기록에 '기록 부탁'으로 받은 것) 네 곳: 더 보기까지 보려고
   function testAskDid() {
@@ -13877,6 +13899,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (path === '/v2/gone.json') return testGone().all;
       // 기록 부탁(D1): 성수 근처 네 곳에 원두를 걸어 둔다. 한 곳은 두 사람이 걸어 6,000.
       // B51 링크 부탁(시험용): 기록 부탁 시험 카페와 같은 동네 두 곳에 남이 건 링크 부탁
+      if (path === '/v2/rasks.json') {   // B60 후기 부탁(시험용): 같은 동네 두 곳에 남이 건 후기 부탁
+        var rc = testAskCafes(), ro = {};
+        if (rc[10] !== undefined) ro[cidOf(rc[10])] = { r1: { a: 2500, t: Date.now() - 86400000 } };
+        if (rc[11] !== undefined) ro[cidOf(rc[11])] = { r2: { a: 1500, t: Date.now() - 2 * 86400000 }, r3: { a: 1000, t: Date.now() - 86400000 } };
+        return ro;
+      }
       if (path === '/v2/pasks.json') {
         var pc = testAskCafes(), po = {};
         if (pc[6] !== undefined) po[cidOf(pc[6])] = { p1: { a: 3000, t: Date.now() - 86400000 } };
@@ -14245,9 +14273,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       ['링크 부탁', [
         ['링크 부탁이 걸린 카페 카드 (남이 건 곳)', function () { var j = testAskCafes()[7]; if (j === undefined) return; if (P.kind) closePanel(true); selectCafe(j, true); }],
         ['링크 부탁 걸기 창', function () { var j = testAskCafes()[8]; if (eggSpendable() < 12000) XP.xp = (XP.sp || 0) + 12000; if (j !== undefined) askSheet(j, null, true); }],
-        ['링크를 올려 링크 부탁 원두 받기', function () { var j = testAskCafes()[7]; if (j !== undefined) paskClaim(j); }],
-        ['30일 지나 묻는 창 (링크 부탁)', function () { var j = testAskCafes()[6]; if (j !== undefined) paskDueBox(cidOf(j), j, 3000); }],
+        ['링크를 올려 링크 부탁 원두 받기', function () { var j = testAskCafes()[7]; if (j !== undefined) PASK.claim(j); }],
+        ['30일 지나 묻는 창 (링크 부탁)', function () { var j = testAskCafes()[6]; if (j !== undefined) PASK.dueBox(cidOf(j), j, 3000); }],
         ['부탁한 카페에 링크가 올라왔어요 창', function () { var j = testAskCafes()[6]; doneBox('ask', '부탁한 카페에 링크가 올라왔어요', (j !== undefined ? D.name[j] : '부탁한 카페') + '에 누군가 후기 링크를 올리고 건 원두를 받아 갔어요.', false); }]
+      ]],
+      ['후기 부탁', [   // B60
+        ['후기 부탁이 걸린 카페 카드 (남이 건 곳)', function () { var j = testAskCafes()[11]; if (j === undefined) return; if (P.kind) closePanel(true); selectCafe(j, true); }],
+        ['후기 부탁 걸기 창', function () { var j = testAskCafes()[12]; if (eggSpendable() < 12000) XP.xp = (XP.sp || 0) + 12000; if (j !== undefined) askSheet(j, null, 2); }],
+        ['후기를 올려 후기 부탁 원두 받기', function () { var j = testAskCafes()[11]; if (j !== undefined) RASK.claim(j, 'comm/test'); }],
+        ['30일 지나 묻는 창 (후기 부탁)', function () { var j = testAskCafes()[10]; if (j !== undefined) RASK.dueBox(cidOf(j), j, 2500); }],
       ]],
       ['지도', [
         ['자료가 다 있는 카페 (스타벅스 용산전자랜드)', function () { var fi = testFullCafe(); if (fi < 0) { toast('그 카페를 못 찾았어요'); return; } if (P.kind) closePanel(true); selectCafe(fi, true); }],
@@ -14445,7 +14479,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     setTimeout(testMenu, 600);
   }
   // ----- 커뮤니티 칸(B52, 2026-12-05 사용자) -----
-  // 세 탭: 이야기(내 동네, 법정동의 카페 이야기), 기록 부탁, 링크 부탁(B51, B54에서 글 부탁을 링크 부탁으로). 부탁 두 탭은 지금 걸린 부탁을 가까운 순으로, 누르면 그 카페 카드.
+  // 네 탭: 이야기(내 동네, 법정동의 카페 이야기), 기록 부탁, 링크 부탁(B51, B54에서 글 부탁을 링크 부탁으로), 후기 부탁(B60). 부탁 세 탭은 지금 걸린 부탁을 가까운 순으로, 누르면 그 카페 카드.
   // 이야기 글: 글, 카페 붙이기(고르기), 사진 4장까지. 카페를 붙인 글의 사진은 그 카페 카드 사진 줄에도 들어간다(commCafePics, 사용자 2026-12-05).
   // 내 글은 원두를 내고 맨 위로 끌어올린다(B58, 2026-12-05 사용자): 글마다 1시간에 한 번, 하루 5번까지.
   //  값은 그날 그 글을 올린 횟수에 따라 1,000, 2,000, 3,000, 4,000, 5,000원두. 다음 날(한국 시각 0시) 1,000원두부터 다시.
@@ -14637,6 +14671,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function commRvGot(id) { var u = 'comm/' + id, got = 0; (XP.log || []).forEach(function (e) { if (e.u === u) got += e.a; }); return got; }   // 그 후기로 받고 남은 원두
   // 후기를 올린 뒤 원두: first는 올리기 전에 그 카페 후기가 하나도 없었는지
   function commRvPay(p, first) {
+    if (p.c) { var rj = cidIndex()[p.c]; if (rj !== undefined) RASK.claim(rj, 'comm/' + p.id); }   // 후기 부탁(B60): 걸린 원두가 있으면 받는다
     if (!p.c || !XP_ON) return '';
     if (!TEST && !signedIn()) return '';
     if (commRvToday() >= RV_DAY) return '. 후기 원두는 하루 3건까지예요';
@@ -14648,7 +14683,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (TEST || !signedIn() || !Array.isArray(XP.log) || !SHARE.db) return;
     var day = new Date().toDateString(); if (load('cafemap.rvChk') === day) return; save('cafemap.rvChk', day);
     var ids = {};
-    XP.log.forEach(function (e) { if (e.u && /^comm\//.test(e.u) && RV_WHY.indexOf(e.r) >= 0) ids[e.u.slice(5)] = 1; });
+    XP.log.forEach(function (e) { if (e.u && /^comm\//.test(e.u) && (RV_WHY.indexOf(e.r) >= 0 || e.r === RASK.K.r)) ids[e.u.slice(5)] = 1; });   // 후기 부탁 원두(B60)도 같이
     Object.keys(ids).forEach(function (id) {
       if (commRvGot(id) <= 0) return;
       fetch(SHARE.db + '/v2/comm/' + id + '/h.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (h) {
@@ -14715,6 +14750,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (!box.isConnected) return;
       if (l === null) { rows.appendChild(el('p', 'cmrvno', '후기를 불러오지 못했어요')); return; }
       l = l.filter(function (p) { return !commHide[p.id]; }).slice().sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
+      var rl = RASK.line(i, l.length > 0, function () { redraw(); }); if (rl) box.insertBefore(rl, rows);   // 후기 부탁(B60)
       if (!l.length) {
         var f = btn('cmrvfirst', null, write);
         f.appendChild(bean(el('span', null, '첫 후기를 남기면 ' + fmt(RV_XP1) + ' 원두'))); f.appendChild(icon('right'));
@@ -14922,7 +14958,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (lock) { sc.classList.add('cmlockon'); body = el('div', 'cmblur'); body.setAttribute('aria-hidden', 'true'); body.inert = true; sc.appendChild(body); }
     var k = lock ? 0 : commSeg, seg = el('div', 'cmseg');
     seg.setAttribute('role', 'tablist');
-    ['이야기', '기록 부탁', '링크 부탁'].forEach(function (t, n) {
+    ['이야기', '기록 부탁', '링크 부탁', '후기 부탁'].forEach(function (t, n) {
       var b = btn(n === k ? 'on' : '', t, function () { if (commSeg === n) return; commSeg = n; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; });
       b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', n === k ? 'true' : 'false'); seg.appendChild(b);
     });
@@ -14956,7 +14992,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       wb.appendChild(icon('pencil')); wb.appendChild(el('span', null, '글쓰기'));
       if (lock) { wb.tabIndex = -1; wb.setAttribute('aria-hidden', 'true'); }
       panel.appendChild(wb);
-    } else commAsks(body, k === 2, ref);
+    } else commAsks(body, k, ref);
     if (lock) {
       var so = el('div', 'cmsoon'), ic = el('div', 'ic'); ic.appendChild(icon('chat'));
       so.appendChild(ic); so.appendChild(el('b', null, '곧 열려요')); so.appendChild(el('span', null, '동네 카페 이야기, 기록 부탁, 링크 부탁을 여기서 모아 봐요')); so.appendChild(el('em', null, 'COMING SOON'));
@@ -15005,10 +15041,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
     return w;
   }
-  function commAsks(w, pask, ref) {
-    var idx = pask ? paskIdx : askIdx, js = Object.keys(idx).map(Number);
+  function commAsks(w, kind, ref) {   // kind: 탭 번호(1 기록 부탁, 2 링크 부탁, 3 후기 부탁)
+    var idx = kind === 3 ? RASK.idx : kind === 2 ? PASK.idx : askIdx, js = Object.keys(idx).map(Number);
     js.sort(function (a, b) { return commFar(a, ref) - commFar(b, ref); });
-    if (!js.length) { var e = el('div', 'cmempty'); e.appendChild(el('b', null, '지금 걸린 ' + (pask ? '링크' : '기록') + ' 부탁이 없어요')); w.appendChild(e); return; }
+    if (!js.length) { var e = el('div', 'cmempty'); e.appendChild(el('b', null, '지금 걸린 ' + ['', '기록', '링크', '후기'][kind] + ' 부탁이 없어요')); w.appendChild(e); return; }
     js.slice(0, 40).forEach(function (j) {
       var r = btn('cmrow', null, function () { selectCafe(j, true, 'menu'); }), t = el('span', 't');
       r.appendChild(pinEl(j)); t.appendChild(el('b', null, D.name[j])); t.appendChild(el('span', null, commDist(commFar(j, ref)))); r.appendChild(t);
@@ -18860,7 +18896,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           go.disabled = false; go.textContent = '올리기';
           if (!d.ok) { toast(WHY[d.why] || WHY.read); return; }
           shareDone(i, d);
-          paskClaim(i);   // 링크 부탁(B51): 걸린 원두가 있으면 받는다
+          PASK.claim(i);   // 링크 부탁(B51): 걸린 원두가 있으면 받는다
           var c = cidOf(i), v = blogMem[c] || { p: [], i: pubPics(i) };
           v.p = shareMerge([d.x], v.p); v.i = v.i.slice(0, pubPics(i).length).concat(sharePics([d.x]), v.i.slice(pubPics(i).length)); blogMem[c] = v; redraw(v);
         }, function () { go.disabled = false; go.textContent = '올리기'; toast('지금은 올리지 못했어요. 인터넷을 확인하고 잠시 뒤에 다시 해 주세요'); });   // 서버나 인터넷 탓을 주소 탓으로 알리던 것(B10 점검 18)
@@ -19270,7 +19306,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     list = list.filter(function (y) { return !(y.sh && hidePosts[y.u]); });   // 이 기기에서 신고한 올라온 글은 뺀다
     var hd = el('div', 'obhd'), hr = el('div', 'obhr'); hd.appendChild(el('h2', null, '블로그 후기')); hd.appendChild(hr); box.appendChild(hd);
     if (i != null) { var sh = shareRow(i, box, function (v) { blogFill(box, v.p, v.i, title, i); }); hr.appendChild(sh.b); box.appendChild(sh.f); }   // 링크 올리기(B13-3), 글이 없어도 둔다
-    if (i != null) { var imgs0 = imgs, pl = paskLine(i, list.some(function (y) { return y.sh; }), function () { blogFill(box, list, imgs0, title, i); }); if (pl) box.appendChild(pl); }   // 링크 부탁(B51)
+    if (i != null) { var imgs0 = imgs, pl = PASK.line(i, list.some(function (y) { return y.sh; }), function () { blogFill(box, list, imgs0, title, i); }); if (pl) box.appendChild(pl); }   // 링크 부탁(B51)
     var shown = 3, rows = el('div', 'obrows');
     imgs = blogPics(list, imgs).imgs;
     box.appendChild(rows);
