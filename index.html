@@ -1233,6 +1233,12 @@ button.xlvbtn { width: 100%; display: flex; flex-direction: row; align-items: ce
 .xcl .xli .xlc .rs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xcl .xli .vtags { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .xcl .xli .vsub { font-size: 12px; color: var(--ink-2); }
+.gfind { flex: none !important; width: auto; height: 44px; min-height: 44px; max-height: 44px; margin: 4px 0 8px; box-shadow: none; background: var(--surface-2); }   /* 페이지 안의 찾기 칸 */
+.gfl .xli { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.gfl .xli .xlc { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gfl .xli .rs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gfl .xli .vsub { font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gfl .xli .i { flex: none; color: var(--ink-3); }
 .xcl .xli .rt { flex: none; margin-left: 10px; padding-right: 8px; }
 .xli .vtag.dong { color: var(--pri); }
 .xli .vtag.brand { color: #e8590c; }
@@ -6179,7 +6185,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (view === 'voted') {   // 마이 프로필의 "N곳 콘센트 기록한 카페"를 누르면(사용자 2026-12-06: 원두 기록이 떠서 엉뚱했다)
       title('콘센트 기록한 카페', 'pic:' + BONUS_PIC.vote);
       var vr = bonusCafes().rec;
-      if (vr.length) cafeRows(null, vr); else box.appendChild(el('p', 'xnone', '아직 기록한 카페가 없어요'));
+      if (vr.length) {
+        var vq = el('label', 'search inset gfind'), vin = el('input');   // 기록한 카페 안에서 찾기(사용자 2026-12-06, 이 페이지에서만)
+        vq.appendChild(icon('search')); vin.type = 'search'; vin.placeholder = '기록한 카페 찾기'; vin.autocomplete = 'off'; vq.appendChild(vin); box.appendChild(vq);
+        cafeRows(null, vr);
+        var vll = box.querySelector('.xcl'), vno = el('p', 'xnone', '찾는 카페가 없어요'); vno.hidden = true; box.appendChild(vno);
+        vin.addEventListener('input', function () { var q = normName(vin.value), n = 0; [].forEach.call(vll.children, function (r) { var ok = !q || normName(r.querySelector('.rs').textContent).indexOf(q) >= 0; r.hidden = !ok; if (ok) n++; }); vno.hidden = n > 0; });
+      } else box.appendChild(el('p', 'xnone', '아직 기록한 카페가 없어요'));
       endBtns();
     } else if (view === 'newb' || view === 'oldb') {
       var lb = view === 'newb' ? '새로 연 카페' : '오랜만의 기록';
@@ -14137,12 +14149,31 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     o.appendChild(box); document.body.appendChild(o); fitVisible(o);
   }
   // 폐업이나 카페 아님 제보는 지도에서 그 카페를 골라야 해서, 하는 법을 번호로 알려 준다.
+  var goneNN = null;   // 카페 이름을 찾기 좋게 한 번 다듬어 둔다(정보 수정 제안의 카페 찾기)
+  function goneNorm() { if (!goneNN) goneNN = D.name.map(normName); return goneNN; }
   function openGoneHowto() {
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox nick'), steps = el('ol', 'gsteps');
     o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '정보 수정 제안');
     o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
     box.appendChild(el('h2', null, '정보 수정 제안'));
+    // 카페를 찾아 그 카드로 바로 간다(사용자 2026-12-06). 카드 맨 아래 정보 수정 제안에서 고른다
+    var gq = el('label', 'search inset gfind'), gin = el('input'), gl = el('div', 'xll gfl');
+    gq.appendChild(icon('search')); gin.type = 'search'; gin.placeholder = '카페 이​름으로 찾기'; gin.autocomplete = 'off'; gq.appendChild(gin);
+    box.appendChild(gq); box.appendChild(gl);
+    var gt = 0;
+    gin.addEventListener('input', function () { clearTimeout(gt); gt = setTimeout(function () {
+      gl.textContent = ''; var q = normName(gin.value); if (!q) return;
+      var nn = goneNorm(), hit = [], c = map.getCenter(), cx = c.lng * 1e5, cy = c.lat * 1e5, i;
+      for (i = 0; i < nn.length; i++) if (nn[i].indexOf(q) >= 0) hit.push(i);
+      hit.sort(function (a, b) { var sa = nn[a].indexOf(q) === 0 ? 0 : 1, sb = nn[b].indexOf(q) === 0 ? 0 : 1; if (sa !== sb) return sa - sb; var da = Math.pow(D.lng[a] - cx, 2) + Math.pow(D.lat[a] - cy, 2), db = Math.pow(D.lng[b] - cx, 2) + Math.pow(D.lat[b] - cy, 2); return da - db; });   // 이름이 그 말로 시작하는 것 먼저, 그다음 지금 지도 가운데서 가까운 순
+      if (!hit.length) { gl.appendChild(el('p', 'xnone', '찾는 카페가 없어요')); return; }
+      hit.slice(0, 30).forEach(function (j) {
+        var r = btn('xli', null, function () { o.remove(); closePanel(); selectCafe(j, true); }), l = el('span', 'xlc');
+        l.appendChild(el('span', 'rs', D.name[j])); l.appendChild(el('small', 'vsub', fullAddr(j))); r.appendChild(l); r.appendChild(icon('right')); gl.appendChild(r);
+      });
+    }, 150); });
+    box.appendChild(el('div', 'xgrp', '지도에서 찾을 때'));
     [[['지도에서 그 카페를 눌러요', 0]], [['카드를 ', 0], ['맨 아래', 1], ['까지 내려요', 0]], [['정보 수정 제안', 1], ['을 누르고 골라요', 0]]].forEach(function (parts) {
       var li = el('li'), tx = el('span');
       parts.forEach(function (x) { tx.appendChild(x[1] ? el('b', null, x[0]) : document.createTextNode(x[0])); });
