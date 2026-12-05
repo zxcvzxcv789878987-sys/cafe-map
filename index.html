@@ -4985,14 +4985,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function renderBonus() {
     var h = head('보너스 카페'); h.appendChild(closeBtn()); panel.appendChild(h);
     var sc = el('div', 'scroll'); panel.appendChild(sc);
-    var sec = el('div', 'fsec bsec'), bsw = [], okN = el('small', null, fmt(totalPass) + '곳');
+    var sec = el('div', 'fsec bsec'), bsw = [], okN = el('small', null, S.bonus ? fmt(totalPass) + '곳' : '');   // 곳 수는 토글을 켰을 때만(B99, 사용자 2026-12-06)
     BONUS_OPT.forEach(function (x) {
       // 판을 다시 그리면 토글이 새로 만들어져 설정 토글처럼 미끄러지는 움직임이 안 보인다(B76). 그래서 판은 두고 다른 줄 체크와 곳 수만 고친다
       var row = toggleRow(x[1], S.bonus === x[0], function (v) {
         S.bonus = v ? x[0] : ''; S.showAll = false;
         refilter(); draw(); renderChips(); persist();
         bsw.forEach(function (c, k) { c.checked = S.bonus === BONUS_OPT[k][0]; });
-        okN.textContent = fmt(totalPass) + '곳';
+        okN.textContent = S.bonus ? fmt(totalPass) + '곳' : '';
       });
       bsw.push(row.querySelector('input'));
       var lab = row.firstChild; lab.className = 'blab';
@@ -14991,7 +14991,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  운영자는 주소 끝에 ?comm 을 붙이면 잠금 없이 실제 서버로 써 본다(출시 전 확인용).
   // 저장: 글은 Firebase v2/comm/<글 번호> = { a: 무작위 번호, n: 닉네임, lv, t, up: 끌어올린 때, ud, uc: 그날 0시와 그날 올린 횟수(B58), x: 글, d: 동 이름표, dn: 동 이름, c, cn: 붙인 카페, p: [사진 번호] }.
   //  사진은 중계 서버 /pic(1번 방, KV)에 올리고 번호만 적는다. 시험 모드는 서버에 쓰지 않고 이 기기에만 둔다.
-  var COMM_OPEN = false, COMM_UP = 1000, COMM_UP_N = 5, COMM_UP_GAP = 3600000, COMM_PICS = 4, COMM_MAX = 500, COMM_KEY = 'cafemap.comm';
+  // 커뮤니티 단계(B100, 사용자 2026-12-06): 0 탭째 숨김, 1 COMING SOON(아래 잠금 화면), 2 열림. COMM_OPEN은 2일 때.
+  //  COMM_SOON_T: 커밍 순을 띄울 날(밀리초). 출시 뒤 상황을 보고 정해서 넣는다(D24). 그날부터 30일 뒤 저절로 열린다. 0이면 계속 숨김.
+  //  시험 모드는 지금처럼 열어 둔다(시험 메뉴 "잠금 화면 보기"는 그대로). 시험 모드에서 &commst=0, &commst=1을 붙이면 그 단계의 탭 바를 미리 본다.
+  var COMM_SOON_T = 0, COMM_STAGE = (function () { var f = TEST && /[?&]commst=([0-2])/.exec(location.search); if (f) return +f[1]; if (TEST) return 2; if (!COMM_SOON_T || Date.now() < COMM_SOON_T) return 0; return Date.now() >= COMM_SOON_T + 30 * 86400000 ? 2 : 1; })();
+  if (!COMM_STAGE && !/[?&]comm(&|$)/.test(location.search)) { var cmTab = document.querySelector('#tabbar [data-tab=comm]'); if (cmTab) cmTab.remove(); }   // 0단계는 탭 단추를 지운다(운영자 ?comm 주소는 둔다)
+  var COMM_OPEN = COMM_STAGE === 2, COMM_UP = 1000, COMM_UP_N = 5, COMM_UP_GAP = 3600000, COMM_PICS = 4, COMM_MAX = 500, COMM_KEY = 'cafemap.comm';
   // 한국 시각으로 그날 0시(ms). 끌어올리기 횟수는 이 값이 바뀌면 처음부터 센다(B58).
   function commDay(t) { return Math.floor((t + 32400000) / 86400000) * 86400000 - 32400000; }
   // 지금 끌어올릴 수 있는지: n 그날 올린 횟수, cost 이번 값, wait 다음까지 남은 ms
