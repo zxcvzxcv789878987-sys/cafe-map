@@ -1979,7 +1979,9 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 #xinfo.kb textarea { min-height: 90px; height: 90px; }
 /* B91 마이의 > 줄로 여는 창은 가운데 작은 창(모달 다이얼로그) 대신 새 페이지로 연다(푸시 화면 전환). 맨 위 줄의 < 단추나 휴대폰 뒤로 단추로 나온다. */
 #xinfo.xpage { display: flex; flex-direction: column; align-items: stretch; padding: 0; background: var(--surface); }
-#xinfo.xpin { animation: xpIn .22s ease-out; }
+#xinfo.xpin { animation: xpIn .18s ease-out; }
+#xinfo.xpout { animation: xpOut .18s ease-in forwards; pointer-events: none; }   /* 닫을 때도 같은 속도로 오른쪽으로 밀려 나간다(사용자 2026-12-06) */
+@keyframes xpOut { from { transform: none; } to { transform: translateX(100%); } }
 @keyframes xpIn { from { transform: translateX(100%); } to { transform: none; } }
 #xinfo.xpage > .xbox { width: 100%; max-height: none; flex: 1; min-height: 0; border-radius: 0; box-shadow: none; padding: 10px 18px 28px; }
 #xinfo.xpage .xbox > .xhead:first-child, #xinfo.xpage .xbox > h2:first-child, #xinfo.xpage .xphide { display: none; }
@@ -1995,6 +1997,11 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 #dmap.xpage .dmbox { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
 #dmap.xpage .dmhead { gap: 2px; min-height: 52px; padding: env(safe-area-inset-top) 14px 0 4px; border-bottom: 1px solid var(--line); }
 #dmap.xpage .dmmap { margin: 0; border-radius: 0; }   /* 페이지에서는 지도를 양옆 끝까지 */
+#dmap.xpage.xpin { animation: xpIn .18s ease-out; }
+#dmap.xpage.out { opacity: 1; transform: translateX(100%); transition: transform .18s ease-in; }
+#dmap.xpage .dmbonus { left: 16px; top: 14px; }   /* 지도가 폰 끝까지 닿으니 지도 안 단추는 둥근 폰 테두리에 잘리지 않게 안쪽으로 */
+#dmap.xpage .dmnav { right: 16px; bottom: calc(24px + env(safe-area-inset-bottom)); }
+#dmap.xpage .dmwhere { left: 16px; bottom: calc(24px + env(safe-area-inset-bottom)); }
 #dmap.xpage .dmhead .xbadge, #dmap.xpage .dmfoot { display: none; }
 #dmap.xpage .dmhead h2 { font-size: 17px; }
 .xbox { width: min(360px, 100%); max-height: calc(100% - 20px); overflow-y: auto; background: var(--surface); border-radius: 18px; box-shadow: var(--sh-2); padding: 20px 18px 16px; display: flex; flex-direction: column; gap: 6px; }
@@ -6422,7 +6429,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       lab.push(lf); byK[k] = lf;
     }
     sggReg.forEach(function (r) { var v = SHAPES[regPath(r)], f = v && dmPoly(v, { r: r, d: 0 }); if (f) sgg.push(f); });
-    rootKids.forEach(function (r) { var v = SHAPES[regPath(r)], f = v && dmPoly(v, {}); if (f) sido.push(f); });
+    rootKids.forEach(function (r) { var v = SHAPES[regPath(r)], f = v && dmPoly(v, { r: r }); if (f) sido.push(f); });
+    // 시도와 구 사이의 시(고양시처럼 구가 있는 시)도 모양이 있으면 고른 테두리용으로 같이 둔다
+    var isSgg = {}; sggReg.forEach(function (r) { isSgg[r] = 1; });
+    for (var rr = 0; rr < NR; rr++) if (rParent[rr] >= 0 && !isSgg[rr]) { var vv = SHAPES[regPath(rr)], ff = vv && dmPoly(vv, { r: rr }); if (ff) sido.push(ff); }
     return (dmGeo = { dong: dong, lab: lab, sgg: sgg, sido: sido, byK: byK, files: {} });
   }
   // 법정동 칸 번호 -> legal.js 줄 번호, 그 거꾸로
@@ -6517,6 +6527,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     L.push({ id: 'dm-gu', type: 'line', source: 'dm-land', minzoom: 6.5, layout: { 'line-join': 'round' }, paint: { 'line-color': '#CFB28A', 'line-width': z(7, .6, 12, 1.6), 'line-dasharray': [3, 2], 'line-opacity': z(6.5, 0, 8.5, .9) } });
     L.push({ id: 'dm-sido', type: 'line', source: 'dm-sido', layout: { 'line-join': 'round' }, paint: { 'line-color': '#C7A77B', 'line-width': z(5, 1, 10, 2) } });
     L.push({ id: 'dm-done-line', type: 'line', source: 'dm-land', filter: ['==', ['get', 'd'], 1], layout: { 'line-join': 'round' }, paint: { 'line-color': DM_C, 'line-width': z(7, 1.5, 12, 2.6) } });
+    // 고른 시도, 시군구의 테두리(사용자 2026-12-06: 도시나 동을 고르면 테두리가 보이게). 고른 곳이 없으면 -999
+    L.push({ id: 'dm-rsel', type: 'line', source: 'dm-land', filter: ['==', ['get', 'r'], -999], layout: { 'line-join': 'round' }, paint: { 'line-color': '#4C3FD1', 'line-width': 2.6 } });
+    L.push({ id: 'dm-ssel', type: 'line', source: 'dm-sido', filter: ['==', ['get', 'r'], -999], layout: { 'line-join': 'round' }, paint: { 'line-color': '#4C3FD1', 'line-width': 2.6 } });
     L.push({ id: 'dm-sel', type: 'line', source: 'dm-dong', filter: ['==', ['get', 'k'], -999], layout: { 'line-join': 'round' }, paint: { 'line-color': '#4C3FD1', 'line-width': 2.6 } });   // 고른 동이 없을 때는 -999(없는 번호). -1은 우리 동 번호와 짝이 없는 동들의 번호라, -1로 두면 그 동들에 늘 굵은 테두리가 생겼다(A5, 2026-12-02)
     L.push({ id: 'dm-dot', type: 'circle', source: 'dm-lab', maxzoom: 11.6, filter: ['==', ['get', 'v'], 1], paint: { 'circle-radius': z(5, 2.6, 11, 5.4), 'circle-color': DM_C, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.3 } });
     L.push({ id: 'dm-lab', type: 'symbol', source: 'dm-lab', minzoom: DM_DEEP, filter: ['==', ['get', 'v'], 0], layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-padding': 4 }, paint: { 'text-color': '#AE9572', 'text-halo-color': '#FFF8EB', 'text-halo-width': 1.8 } });
@@ -6742,6 +6755,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // slow: 처음부터 단추. 앱의 처음부터와 같은 날아가기(1.2~2초). 지역 이름표를 누를 때는 0.6초.
     function go(rk, slow) {
       cur = rk; hideCard();
+      // 모양이 없는 시는 그 아래 구들의 테두리를 대신 그린다
+      var own = rk >= 0 && (dmGeo.sido.some(function (f) { return f.properties.r === rk; }) || dmGeo.sgg.some(function (f) { return f.properties.r === rk; }));
+      var under = []; if (rk >= 0 && !own) dmGeo.sgg.forEach(function (f) { for (var q = f.properties.r; q >= 0; q = rParent[q]) if (q === rk) { under.push(f.properties.r); return; } });
+      if (dm.getLayer('dm-rsel')) dm.setFilter('dm-rsel', under.length ? ['in', ['get', 'r'], ['literal', under]] : ['==', ['get', 'r'], rk < 0 ? -999 : rk]);
+      if (dm.getLayer('dm-ssel')) dm.setFilter('dm-ssel', ['==', ['get', 'r'], rk < 0 ? -999 : rk]);
       var bb = rk < 0 ? KOREA : regBounds(rk), cam = dm.cameraForBounds(bb, { padding: pad(), maxZoom: 14.5 });
       leafZ = cam ? cam.zoom : DM_DEEP;
       // 구 안에서는 안 간 동 이름도 그 배율부터 적는다.
@@ -6766,6 +6784,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (card) { card.remove(); card = null; }
       nav.hidden = cur < 0;
       if (dm.getLayer('dm-sel')) dm.setFilter('dm-sel', ['==', ['get', 'k'], -999]);
+      ['dm-rsel', 'dm-ssel'].forEach(function (id) { if (dm.getLayer(id)) dm.setPaintProperty(id, 'line-opacity', 1); });
       showWhere();
     }
     function showCard(kk) {
@@ -6803,6 +6822,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       card.appendChild(go2);
       box.appendChild(card);
       if (dm.getLayer('dm-sel')) dm.setFilter('dm-sel', ['==', ['get', 'k'], kk]);
+      ['dm-rsel', 'dm-ssel'].forEach(function (id) { if (dm.getLayer(id)) dm.setPaintProperty(id, 'line-opacity', .3); });   // 동을 고르면 그 동 테두리가 눈에 띄게 구 테두리는 옅게
     }
   }
   // ----- 브랜드 도감 -----
@@ -20887,9 +20907,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     });
   }
   function pgBack(o) {   // 그 창의 뒤로 단추가 있으면 그것(연 곳으로 돌아감), 없으면 닫기나 취소, 그것도 없으면 그냥 뺀다
-    var bs = o.querySelectorAll('.xbox button');
-    for (var w = 0; w < 3; w++) for (var k = 0; k < bs.length; k++) if (bs[k].textContent.trim() === ['뒤로', '닫기', '취소'][w]) { bs[k].click(); if (o.isConnected) o.remove(); return; }
-    o.remove();
+    if (o._gone) return;
+    var bs = [].slice.call(o.querySelectorAll('.xbox button')), pick = function (t) { return bs.filter(function (b) { return b.textContent.trim() === t; })[0]; };
+    var bk = pick('뒤로'); if (bk) { bk.click(); if (o.isConnected) o.remove(); return; }   // 앞 페이지로 바뀌는 것은 밀려 나가지 않고 바로
+    var cl = pick('닫기') || pick('취소');
+    o._gone = true; o.classList.add('xpout');   // 마이로 나갈 때는 오른쪽으로 밀려 나간 뒤 닫는다
+    setTimeout(function () { if (cl) cl.click(); if (o.isConnected) o.remove(); }, 180);
   }
   function pgOnPanel(o) {   // PC에서는 화면 전체가 아니라 마이 칸 자리에 겹쳐 띄운다. 칸이 움직이면 따라간다
     if (mobile.matches) return;
@@ -20949,7 +20972,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (c) { if (!pressClose(c)) c.remove(); return true; }
     var cs = $('cmpick') || $('cmsheet'); if (cs) { cs._close(); return true; }   // 커뮤니티 시트(B52)
     if (shutLayer('omenu')) return true;
-    var x = $('xinfo');
+    var x = $('xinfo'); if (x && x._gone) x = null;   // 밀려 나가는 중인 페이지는 건너뛴다
     if (x && x._pgBack) { x._pgBack(); return true; }   // B91 페이지로 연 창은 맨 위 < 단추와 같게
     if (x) {
       x.click();   // 바깥(어두운 곳)을 누른 것과 같다
@@ -20973,7 +20996,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   try { if (history.state && history.state.cmLayer) history.replaceState(null, ''); } catch (e) { /* 그냥 둔다 */ }
   function anyLayer() {
     var on = function (id) { var e = $(id); return !!e && !e._gone; };
-    return !!(P.kind || $('coach') || $('xinfo') || dmOpen || $('celeb') || $('lvup') || $('egrev') || (loginEl && !loginEl.hidden) ||
+    return !!(P.kind || $('coach') || on('xinfo') || dmOpen || $('celeb') || $('lvup') || $('egrev') || (loginEl && !loginEl.hidden) ||
       on('omenu') || on('bview') || on('pview') || on('rvbig') || on('nsheet') || on('osheet'));
   }
   function syncHist() {
