@@ -1228,6 +1228,14 @@ button.xlvbtn { width: 100%; display: flex; flex-direction: row; align-items: ce
 .xli .vtag { font-size: 12px; font-weight: 700; white-space: nowrap; }
 .xli .vtag.new { color: #2b8a3e; }
 .xli .vtag.old { color: #1c7ed6; }
+/* 보너스 목록 한 줄(사용자 2026-12-06): 카페 이름 아래 동네나 브랜드와 꼬리표를 한 줄로, 오른쪽 날짜 */
+.xcl .xli .xlc { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.xcl .xli .xlc .rs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xcl .xli .vtags { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.xcl .xli .vsub { font-size: 12px; color: var(--ink-2); }
+.xcl .xli .rt { flex: none; margin-left: 10px; padding-right: 8px; }
+.xli .vtag.dong { color: var(--pri); }
+.xli .vtag.brand { color: #e8590c; }
 .xstat .pr { display: flex; align-items: center; gap: 5px; width: calc(100% - 16px); margin-top: 3px; }
 .xstat .pb { flex: 1; height: 4px; border-radius: 99px; background: color-mix(in srgb, var(--c) 18%, var(--surface)); overflow: hidden; }
 .xstat .pb i { display: block; height: 100%; border-radius: 99px; background: var(--c); }
@@ -4640,6 +4648,27 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return o;
   }
   function xpLogCount(label) { return xpCount(xpLogNames(label, true)); }
+  // 보너스 목록의 카페와 날짜(사용자 2026-12-06: 목록마다 카페 이름과 날짜는 꼭).
+  //  한 번 기록할 때 같이 받은 보너스는 원두 기록에 같은 시각(t)으로 적히니, 그 시각의 콘센트 기록 줄로 카페를 찾는다.
+  //  돌려주는 것: rec(기록한 카페, 최근 것부터, 꼬리표), dong(동 이름표 → {c, t}), brand(브랜드 → {c, t})
+  function bonusCafes() {
+    var log = XP.log || [], byT = {}, tags = {}, dongC = {}, brandC = {}, now = xpNowNames(), ix = cidIndex(), rec = [], seen = {};
+    log.forEach(function (e) { var r = xpName(e.r); if (e.a > 0 && e.c && e.t && (r === '콘센트 기록' || r === '첫 콘센트 기록')) byT[e.t] = e; });
+    log.forEach(function (e) {
+      var r = xpName(e.r), rc = e.t && byT[e.t]; if (!(e.a > 0) || !rc) return;
+      if (r === '새 동네' || r === '새 브랜드' || r === '새로 연 카페' || r === '오랜만의 기록') (tags[rc.c] || (tags[rc.c] = {}))[r] = 1;
+      if (r === '새 동네' && e.c) dongC[e.c] = { c: rc.c, t: e.t };
+      if (r === '새 브랜드' && e.c) brandC[e.c] = { c: rc.c, t: e.t };
+    });
+    log.slice().reverse().forEach(function (e) { var r = xpName(e.r); if (e.a > 0 && e.c && (r === '콘센트 기록' || r === '첫 콘센트 기록') && now[e.c] && !seen[e.c]) { seen[e.c] = 1; rec.push({ c: e.c, t: e.t || 0, j: e.k ? ix[e.k] : undefined }); } });
+    var old = [];
+    Object.keys(XP.vote).forEach(function (k) { var v = XP.vote[k], j = ix[k]; if (!v || !v[0] || j === undefined || seen[D.name[j]]) return; seen[D.name[j]] = 1; old.push({ c: D.name[j], t: v[3] || 0, j: j }); });
+    old.sort(function (a, b) { return b.t - a.t; });
+    rec = rec.concat(old);
+    var jOf = {}; Object.keys(XP.vote).forEach(function (k) { var j = ix[k]; if (j !== undefined && XP.vote[k] && XP.vote[k][0]) jOf[D.name[j]] = j; });   // 이름표가 없는 옛 줄은 이름으로 카페를 찾는다
+    rec.forEach(function (q) { q.tags = tags[q.c] || {}; if (q.j === undefined) q.j = jOf[q.c]; });
+    return { rec: rec, dong: dongC, brand: brandC };
+  }
   function xpGotList(label) {
     var now = xpNowNames(), seen = {};
     return (XP.log || []).filter(function (e) { return xpSame(e.r, label) && e.a > 0; }).slice().reverse()
@@ -5905,7 +5934,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (again) {
       var nm0 = D.name[i], add = [[1000, '콘센트 기록', nm0, k], [500, '오랜만의 기록', nm0]];
       cur = o === -1 ? [-1, 0, cur[2] || 0] : [1, bit, cur[2] || 0];
-      cur[2] += 1500; XP.vote[k] = cur;
+      cur[2] += 1500; cur[3] = Date.now(); XP.vote[k] = cur;   // [3]: 기록한 시각(보너스 목록의 날짜, 사용자 2026-12-06)
       var bf0 = xpCount(todayRecorded()), egg0 = !!(XP.egg && XP.egg.tour3);
       askClaim(i, add);   // 기록 부탁 원두는 기록 취소 때 빼는 값(cur[2])에 넣지 않는다
       xpMoreBonus(add);
@@ -5921,7 +5950,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       items.push([first ? 2000 : 1000, first ? '첫 콘센트 기록' : '콘센트 기록', nm, k]);
       if (ago >= 0 && ago < 12) items.push([500, '새로 연 카페', nm]);
       if (last && Date.now() - last > HALF_YEAR) items.push([500, '오랜만의 기록', nm]);
-      amt = items.reduce(function (a, it) { return a + it[0]; }, 0); cur[2] = amt;
+      amt = items.reduce(function (a, it) { return a + it[0]; }, 0); cur[2] = amt; cur[3] = Date.now();
       XP.vote[k] = cur;
       if (!XP.dong[dk]) {
         XP.dong[dk] = Date.now(); items.push([500, '새 동네', unitName(unitOf(i))]);
@@ -5969,6 +5998,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
     // 받은 곳 목록: XP 기록에서 그 이름으로 받은 것을 모은다(최근 것부터).
     var listOf = xpGotList;
+    // 보너스 목록 한 줄(사용자 2026-12-06): 왼쪽 위 카페 이름, 그 아래 동네나 브랜드와 보너스 꼬리표, 오른쪽 날짜. 목록마다 같은 모양
+    var dayOf = function (t) { if (!t || t < 2) return '날짜 없음'; var d = new Date(t); return (d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() + '년 ' : '') + (d.getMonth() + 1) + '월 ' + d.getDate() + '일'; };
+    var TAGC = { '새 동네': 'dong', '새 브랜드': 'brand', '새로 연 카페': 'new', '오랜만의 기록': 'old' };
+    var cafeRows = function (head, rows) {
+      rows = rows.filter(function (q) { return q.c; });   // 기록을 지워 카페를 알 수 없는 줄은 뺀다(카페 이름은 꼭 보이게)
+      if (!rows.length) return;
+      if (head) { box.appendChild(el('div', 'xsep')); box.appendChild(el('div', 'xgrp', head)); }
+      var ll = el('div', 'xll xcl');
+      rows.forEach(function (q) {
+        var r = el('div', 'xli'), l = el('span', 'xlc'), tg = el('span', 'vtags'), rt = el('span', 'rt');
+        l.appendChild(el('span', 'rs', q.c));
+        if (q.sub) tg.appendChild(el('small', 'vsub', q.sub));
+        ['새 동네', '새 브랜드', '새로 연 카페', '오랜만의 기록'].forEach(function (x) { if (q.tags && q.tags[x]) tg.appendChild(el('span', 'vtag ' + TAGC[x], x)); });
+        if (tg.firstChild) l.appendChild(tg);
+        rt.appendChild(el('small', null, dayOf(q.t)));
+        r.appendChild(l); r.appendChild(rt); ll.appendChild(r);
+      });
+      box.appendChild(ll);
+    };
     // 줄 이름 앞의 작은 그림. 그림이 없는 줄도 같은 너비를 비워 글자 줄을 맞춘다.
     var ROW_PIC = { '콘센트 기록': 'plug', '첫 콘센트 기록': 'plug', '새 동네': 'town', '새 브랜드': 'brand', '새로 연 카페': 'shop', '오랜만의 기록': 'cal', '로그인': 'login', '생애 첫 기록': 'stamp', '링크 올리기': 'post', '첫 링크 올리기': 'post', '후기 올리기': 'post', '첫 후기 올리기': 'post' };
     // 그림 오른쪽 아래에 붙이는 작은 표시: 첫 콘센트 기록은 "1st"
@@ -6092,23 +6140,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       // 히든 보너스: 50곳을 받기 전에는 칸도 규칙 글도 숨긴다(50곳 칸만 보물이 숨은 듯한 모양으로 힌트). 50곳을 받으면 같이 열린다(사용자 2026-11-26).
       if (have >= 50 || (XP.egs && XP.egs.qmark)) showHidden(c50, gh);
     };
-    if (view === 'newb' || view === 'oldb') {
+    if (view === 'voted') {   // 마이 프로필의 "N곳 콘센트 기록한 카페"를 누르면(사용자 2026-12-06: 원두 기록이 떠서 엉뚱했다)
+      title('콘센트 기록한 카페', 'pic:' + BONUS_PIC.vote);
+      var vr = bonusCafes().rec;
+      if (vr.length) cafeRows(null, vr); else box.appendChild(el('p', 'xnone', '아직 기록한 카페가 없어요'));
+      endBtns();
+    } else if (view === 'newb' || view === 'oldb') {
       var lb = view === 'newb' ? '새로 연 카페' : '오랜만의 기록';
       title(lb + ' 보너스', 'pic:' + BONUS_PIC[view]);
       box.appendChild(el('p', null, view === 'newb' ? '문 연 지 1년이 안 된 카페에 콘센트를 기록하면 1곳으로 세요.' : '6개월 넘게 아무도 기록하지 않은 카페에 콘센트를 기록하면 1곳으로 세요.'));
       ladder(XP[view === 'newb' ? 'mo' : 'mr'] || 0, xpLogCount(lb), lb);
-      var got6 = listOf(lb);
-      if (got6.length) {
-        box.appendChild(el('div', 'xsep')); box.appendChild(el('div', 'xgrp', lb));
-        var bl6 = el('div', 'xll');
-        got6.forEach(function (e) {
-          var r6 = el('div', 'xli'), rt6 = el('span', 'rt');
-          r6.appendChild(el('span', 'rs', e.c || ''));
-          if (e.t) { var d6 = new Date(e.t); rt6.appendChild(el('small', null, (d6.getMonth() + 1) + '월 ' + d6.getDate() + '일')); }
-          r6.appendChild(rt6); bl6.appendChild(r6);
-        });
-        box.appendChild(bl6);
-      }
+      cafeRows(lb + '로 기록한 카페', listOf(lb).map(function (e) { return { c: e.c, t: e.t }; }));
       endBtns();
     } else if (view === 'brand') {
       // 새 브랜드 보너스: 모은 브랜드 수 표와 도감 가는 줄
@@ -6121,35 +6163,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       dxb.appendChild(fxStill('mi_dex')); dxr.appendChild(dxb);
       var dxl = el('span', null, '브랜드 도감'); dxl.appendChild(el('small', null, dexHave() + ' / ' + D.brands.length));
       dxr.appendChild(dxl); dxr.appendChild(icon('right')); box.appendChild(dxr);
+      var bc = bonusCafes(), brs = Object.keys(XP.br || {}).map(function (b) {   // 새 브랜드를 받은 카페(사용자 2026-12-06: 안 나오고 있었다)
+        var q = bc.brand[b], c = q && q.c;
+        if (!c) bc.rec.some(function (x) { var j = x.j; return j !== undefined && D.brand[j] >= 0 && D.brands[D.brand[j]][0] === b && (c = x.c); });
+        return { c: c, sub: b, t: XP.br[b] > 1 ? XP.br[b] : q ? q.t : 0 };
+      }).sort(function (a, b) { return b.t - a.t; });
+      cafeRows('새 브랜드로 기록한 카페', brs);
       endBtns();
     } else if (view === 'dong' || view === 'vote') {
       title(view === 'dong' ? '새 동네 보너스' : '콘센트 보너스', 'pic:' + BONUS_PIC[view]);
       box.appendChild(el('p', null, view === 'dong' ? '동 단위로 세요. 그 동에서 처음 콘센트를 기록하면 1곳이에요.' : '콘센트를 기록한 카페 수예요.'));
       if (view === 'dong') ladder(XP.md || 0, xpCount(XP.dong), '기록한 동네'); else ladder(XP.mv || 0, xno2, '콘센트 기록한 카페');
       // 콘센트 보너스 창: 기록한 카페 목록(새로 연 카페는 초록, 오랜만의 기록은 파랑 표시)
-      if (view === 'vote' && xno2) {
-        var tagOf = {};
-        (XP.log || []).forEach(function (e) { var r = xpName(e.r); if (e.a > 0 && e.c && (r === '새로 연 카페' || r === '오랜만의 기록')) (tagOf[e.c] || (tagOf[e.c] = {}))[r] = 1; });
-        // 기록한 카페 목록만: 카페 이름과, 새로 연 카페, 오랜만의 기록이었던 곳의 표시(사용자: "N곳 중" 묶음은 빼기)
-        box.appendChild(el('div', 'xsep')); box.appendChild(el('div', 'xgrp', '콘센트 기록한 카페'));
-        // 목록: 기록한 차례의 최근 것부터(XP 기록에 남은 것), 기록에 없는 옛것은 뒤에
-        var names = [], seenN = {}, ix4 = cidIndex();
-        (XP.log || []).slice().reverse().forEach(function (e) { var r = xpName(e.r); if (e.a > 0 && e.c && (r === '콘센트 기록' || r === '첫 콘센트 기록') && !seenN[e.c]) { seenN[e.c] = 1; names.push(e.c); } });
-        Object.keys(XP.vote).forEach(function (k) { var j = ix4[k]; if (j !== undefined && !seenN[D.name[j]]) { seenN[D.name[j]] = 1; names.push(D.name[j]); } });
-        var vl = el('div', 'xll');
-        names.forEach(function (nm) {
-          var r5 = el('div', 'xli'), tg = tagOf[nm] || {};
-          r5.appendChild(el('span', 'rs', nm));
-          if (tg['새로 연 카페'] || tg['오랜만의 기록']) {
-            var tw = el('span', 'vtags');
-            if (tg['새로 연 카페']) tw.appendChild(el('span', 'vtag new', '새로 연 카페'));
-            if (tg['오랜만의 기록']) tw.appendChild(el('span', 'vtag old', '오랜만의 기록'));
-            r5.appendChild(tw);
-          }
-          vl.appendChild(r5);
-        });
-        box.appendChild(vl);
-      }
+      if (view === 'vote') cafeRows('콘센트 기록한 카페', bonusCafes().rec);   // 꼬리표: 새 동네, 새 브랜드, 새로 연 카페, 오랜만의 기록(사용자 2026-12-06)
       if (view === 'dong') {
         box.appendChild(el('div', 'xsep'));
         var dmg = btn('xrow xlink xpjump', null, function () { o.remove(); openDongMap(); }), dmgb = el('span', 'xbadge pic'), dmgl = el('span', null, '새 동네 지도');
@@ -6158,18 +6184,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         dmgl.appendChild(el('small', null, xpCount(XP.dong) + '동'));
         dmg.appendChild(dmgl); dmg.appendChild(icon('right')); box.appendChild(dmg);
       }
-      if (view === 'dong' && xpCount(XP.dong)) {
-        box.appendChild(el('div', 'xsep')); box.appendChild(el('div', 'xgrp', '기록한 동네'));
-        var dl2 = el('div', 'xll');
-        var dIx = dongIndexMap();
-        Object.keys(XP.dong).forEach(function (k) {
-          var r3 = el('div', 'xli'), l3 = el('span'), kk = dIx[k], cf = kk !== undefined ? dongCafesOf(kk) : [];
-          l3.appendChild(el('span', 'rs', k.split(' ').slice(1).join(' ')));
-          // 도장 받은 카페(그 동에서 처음 기록한 카페)
-          if (cf.length && cf[0].first) l3.appendChild(el('small', null, D.name[cf[0].i]));
-          r3.appendChild(l3); dl2.appendChild(r3);
-        });
-        box.appendChild(dl2);
+      if (view === 'dong') {   // 동마다 그 동에서 처음 기록한 카페와 날짜(사용자 2026-12-06: 카페 이름이 빠진 동이 있었다)
+        var dIx = dongIndexMap(), dbc = bonusCafes();
+        cafeRows('새 동네로 기록한 카페', Object.keys(XP.dong).map(function (k) {
+          var kk = dIx[k], cf = kk !== undefined ? dongCafesOf(kk) : [], q = kk !== undefined ? dbc.dong[unitName(kk)] : null;
+          return { c: cf.length ? D.name[cf[0].i] : q && q.c, sub: k.split(' ').slice(1).join(' '), t: XP.dong[k] > 1 ? XP.dong[k] : q ? q.t : 0 };
+        }).sort(function (a, b) { return b.t - a.t; }));
       }
       endBtns();
     } else {
@@ -12454,7 +12474,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         xtw.appendChild(xtb);
         if (!hasPp) { var ppa = el('span', 'ppadd'); ppa.appendChild(icon('plus')); xtw.appendChild(ppa); }
         xl.appendChild(xtw);
-        var xlb = btn('xlvbtn', null, function () { openXpLog(); }), xinfo = el('span', 'xlvtxt'), lvb = el('span', 'lvb');
+        var xlb = btn('xlvbtn', null, function (e) { if (e.target.closest && e.target.closest('.xvc, .xvcgo')) openRewards('voted'); else openXpLog(); }), xinfo = el('span', 'xlvtxt'), lvb = el('span', 'lvb');
         lvb.appendChild(el('b', null, 'Lv.' + lvNow)); lvb.appendChild(el('em', 'tnm', TIERS[tNow][1]));
         xtop.appendChild(lvb);
         var xnr = el('span', 'xnickr'); xnr.appendChild(el('b', 'xnick', XP.nick || who.n || '닉네임'));
@@ -12463,7 +12483,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         xinfo.appendChild(xtop);
         // "다음 레벨까지"는 마이에서 뺐다(B65). 원두 기록 창에서 본다.
         var xvc = el('span', 'xvc'), xvn = el('b', null, String(xpCount(XP.vote))); xvn.appendChild(el('em', null, '곳')); xvc.appendChild(xvn); xvc.appendChild(el('small', null, '콘센트 기록한 카페'));   // B85 "콘센트 기록한 카페 15곳"(사용자 2026-12-06)   // B84 표 대신 콘센트 기록한 카페 수 하나만(사용자 2026-12-06)
-        xlb.appendChild(xinfo); xlb.appendChild(xvc); xlb.appendChild(icon('right')); xl.appendChild(xlb);
+        xlb.appendChild(xinfo); xlb.appendChild(xvc); var xgo = icon('right'); xgo.classList.add('xvcgo'); xlb.appendChild(xgo); xl.appendChild(xlb);   // 오른쪽 수와 화살표는 기록한 카페 목록, 나머지는 원두 기록
       } else xl.appendChild(el('p', null, '로그인하면 기록으로 레벨을 쌓을 수 있어요'));
       xsec.appendChild(xl);
       var grpBonus = [];   // B84 표를 빼고 보너스는 "내 활동"처럼 묶음 하나로(사용자 2026-12-06). 줄 그림은 그 보너스 창 머리 그림과 같게
