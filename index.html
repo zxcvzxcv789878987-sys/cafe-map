@@ -429,6 +429,10 @@ body.pk-far .nearpin.alt.pk { display: none; }
 :root[data-theme=dark] .segpill { background: #3a3f48; }
 :root[data-theme=dark] .sort.slide button[aria-pressed=true] { background: none; }
 @media (prefers-reduced-motion: reduce) { .segpill { transition: none; } }
+/* B124 세그먼트와 밑줄 탭: 고른 칸 모양을 본뜬 조각이 옛 칸에서 새 칸으로 옮겨 가는 동안만 단추 자체의 고른 칸 표시를 끈다 */
+.segrel { position: relative; }
+.segghost { position: absolute; left: 0; top: 0; box-sizing: border-box; pointer-events: none; z-index: 0; }
+.segmv > button { position: relative; z-index: 1; background: none !important; box-shadow: none !important; border-bottom-color: transparent !important; }
 .mnick { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 .mnick span { font-size: 13px; color: var(--ink-2); }
 .mnick b { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -5866,6 +5870,42 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       put(go ? from : cur, false);
       if (go) { void pill.offsetWidth; put(cur, true); }
     });
+  }
+  // B124 세그먼트와 밑줄 탭(사용자 2026-12-06): 고른 칸 표시가 옛 칸에서 새 칸으로 미끄러진다(환경설정 segSlide, 메인 탭 바 tabpill처럼).
+  //  화면마다의 코드는 그대로 두고, 세그먼트 단추를 누르는 순간 옛 칸 자리를 적어 둔다. 새로 고른 칸이 생기면(판을 새로 그려도 같은 묶음을 찾아)
+  //  그 칸 모양을 본뜬 조각(segghost)을 옛 칸에서 새 칸으로 옮기고, 옮기는 동안만 단추 자체의 고른 칸 표시를 끈다.
+  var SEG_SEL = '.otseg, .nshseg, .rktabs, .rkper, .cmseg, .rtsub, .sort:not(.slide)';
+  function segBtns(c) { return [].filter.call(c.children, function (b) { return b.tagName === 'BUTTON'; }); }
+  function segCur(c) { var bs = segBtns(c); for (var k = 0; k < bs.length; k++) { var b = bs[k]; if (b.classList.contains('on') || b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-pressed') === 'true') return k; } return -1; }
+  function segKey(c) { return c.className.replace(/\bseg(mv|rel)\b/g, '').trim() + '|' + segBtns(c).map(function (b) { var m = b.querySelector('b'); return (m || b).textContent.trim(); }).join('/'); }
+  function segBox(c, b) { var r = b.getBoundingClientRect(), p = c.getBoundingClientRect(); return { x: r.left - p.left - c.clientLeft, y: r.top - p.top - c.clientTop, w: r.width, h: r.height }; }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('button'), c = b && b.parentNode;
+    if (!c || !c.matches || !c.matches(SEG_SEL) || c.classList.contains('segmv') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var bs = segBtns(c), from = segCur(c); if (from < 0 || bs[from] === b || !bs[from].offsetWidth) return;
+    var key = segKey(c), fr = segBox(c, bs[from]), n = 0;
+    (function look() {   // 판을 새로 그리면 같은 묶음(이름과 단추 글이 같은 것)을 찾는다. 길찾기처럼 늦게 바뀌는 것은 .75초까지 기다린다
+      var c2 = c.isConnected ? c : [].filter.call(document.querySelectorAll(SEG_SEL), function (x) { return x.offsetWidth && segKey(x) === key; })[0];
+      var to = c2 ? segCur(c2) : -1;
+      if (c2 && to >= 0 && to !== from) { segMove(c2, fr, to); return; }
+      if (++n < 45) requestAnimationFrame(look);
+    })();
+  }, true);
+  function segMove(c, fr, to) {
+    var tb = segBtns(c)[to]; if (!tb || !tb.offsetWidth) return;
+    var cs = getComputedStyle(tb), g = el('span', 'segghost'), ease = ' .3s cubic-bezier(.3, .8, .25, 1)';
+    ['backgroundColor', 'boxShadow', 'borderRadius', 'borderBottomWidth', 'borderBottomStyle', 'borderBottomColor'].forEach(function (p) { g.style[p] = cs[p]; });
+    if (getComputedStyle(c).position === 'static') c.classList.add('segrel');
+    var t = segBox(c, tb);
+    g.setAttribute('aria-hidden', 'true');
+    g.style.width = fr.w + 'px'; g.style.height = fr.h + 'px'; g.style.transform = 'translate(' + fr.x + 'px, ' + fr.y + 'px)';
+    c.insertBefore(g, c.firstChild); c.classList.add('segmv');
+    void g.offsetWidth;
+    g.style.transition = 'transform' + ease + ', width' + ease + ', height' + ease;
+    g.style.width = t.w + 'px'; g.style.height = t.h + 'px'; g.style.transform = 'translate(' + t.x + 'px, ' + t.y + 'px)';
+    var done = false, end = function () { if (done) return; done = true; if (g.parentNode) g.remove(); c.classList.remove('segmv', 'segrel'); };
+    g.addEventListener('transitionend', function (e) { if (e.propertyName === 'transform') end(); });
+    setTimeout(end, 450);
   }
   function dragPick(tabs) {
     var start = null, away = false;
