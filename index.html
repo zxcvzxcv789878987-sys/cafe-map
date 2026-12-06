@@ -5015,7 +5015,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var pic = it[0] > 0 && XP_PIC[xpName(it[1])];
     if (pic) { var ti = el('div', 'ti'); ti.appendChild(bjx !== undefined ? dexArt(bjx, true, 'pop') : fxArt(pic)); x.insertBefore(ti, x.firstChild); x.classList.add('art'); }
     void x.offsetWidth; x.hidden = false;
-    toastTimer = setTimeout(function () { toastOut(x, xpPump); }, pic ? 2000 : 1500);
+    var seq = toastSeq;
+    if (pic) fxHold(x, function () { if (seq === toastSeq) toastOut(x, xpPump); });   // 그림이 끝까지 움직인 뒤 사라진다(B128)
+    else toastTimer = setTimeout(function () { toastOut(x, xpPump); }, 1500);
   }
   // 별점 부탁(B20, 사용자 2026-12-03): 플레이 스토어로 깐 앱에서만, 콘센트 기록한 카페가 3곳이 된 뒤 원두 풍선과 축하가 다 끝나면 한 사람에게 딱 한 번.
   //  레벨 업이나 다른 창이 떠 있으면 닫힐 때까지 기다리고, 길찾기 중이거나 버스, 지하철 창이 열려 있으면 이번에는 묻지 않고 다음 기록 뒤로 미룬다.
@@ -5170,11 +5172,29 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     x.classList.add('out');
     setTimeout(function () { if (seq !== toastSeq) { if (done) done(); return; } x.classList.remove('out'); x.hidden = true; if (done) done(); }, 360);
   }
+  // B128(사용자 2026-12-06: 콘센트 기록 알림의 그림이 뜰 때부터 멈춰 있음): 기록하면 저장, 지도 다시 그리기가 한꺼번에 돌아 폰에서는 화면이 잠깐 멈춘다.
+  //  풍선은 따로 움직여 뜨지만 그림 움직임은 그동안 시간만 흘러, 화면이 풀리면 이미 끝난 모양으로 보였고 풍선이 사라지는 것도 그만큼 일렀다.
+  //  그래서 풍선이 떠 있는 동안 화면이 멈췄다 풀리면(틈 150ms 넘게) 그림을 새로 붙여 처음부터 움직이고, 사라지기까지 2초도 그때부터 다시 센다(두 번까지).
+  function fxHold(x, done) {
+    var ti = x.querySelector('.ti'); if (!ti || REDUCE) { toastTimer = setTimeout(done, 2000); return; }
+    var fin = false, last = 0, t0 = 0, re = 0, cap;
+    var end = function () { if (fin) return; fin = true; clearTimeout(cap); done(); };
+    var tick = function (t) {
+      if (fin) return;
+      if (!t0) t0 = t;
+      else if (t - last > 150 && t - t0 < 1600 && re < 2) { re++; t0 = t; var f = ti.firstChild; if (f) ti.replaceChild(f.cloneNode(true), f); }
+      last = t;
+      if (t - t0 >= 2000) { end(); return; }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick); cap = setTimeout(end, 6000);   // 앱이 뒤로 가 화면을 안 그리면 6초 뒤에 그냥 닫는다
+  }
   function fxToast(pic, bold) {
     if (xpBusy) return;
     var x = $('toast'); clearTimeout(toastTimer); toastSeq++; x.hidden = true; x.textContent = ''; x.className = 'xp art';
     var ti = el('div', 'ti'); ti.appendChild(fxArt(pic)); x.appendChild(ti); x.appendChild(el('b', null, bold));
-    void x.offsetWidth; x.hidden = false; toastTimer = setTimeout(function () { toastOut(x); }, 2000);
+    void x.offsetWidth; x.hidden = false;
+    var seq = toastSeq; fxHold(x, function () { if (seq === toastSeq) toastOut(x); });   // B128
   }
   // 보너스 카페 판: 필터 판과 같은 바텀 시트. 여러 개를 켤 수 있고, 하나라도 맞는 카페가 보인다(B117). 고르는 모양은 드롭다운과 체크박스(B119).
   // 부탁 세 가지(기록, 링크, 후기 부탁)는 "부탁이 걸린 카페만" 한 줄로, 켜면 셋 다 보인다(B71, 사용자 2026-12-06: 고르기 없이 전체 다).
