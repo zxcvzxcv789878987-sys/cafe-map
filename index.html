@@ -1311,6 +1311,10 @@ button.xlvbtn > svg.i { width: 16px; height: 16px; opacity: .45; flex: none; }
 .xbox.att .attnow { display: flex; align-items: baseline; gap: 10px; margin: 10px 0 6px; }
 .xbox.att .attnow b { font-size: 28px; font-weight: 800; color: var(--ink); }
 .xbox.att .attnow span { font-size: 14px; color: var(--ink-2); }
+/* B123 처음 로그인한 날(사용자 2026-12-06): 제목 바로 아래 한 줄 */
+.xbox.att .attsince { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 2px; padding: 11px 14px; border-radius: 14px; background: color-mix(in srgb, var(--pri) 8%, var(--surface)); font-size: 14.5px; color: var(--ink); }
+.xbox.att .attsince b { font-weight: 800; }
+.xbox.att .attsince .attd { flex: none; font-weight: 800; color: var(--pri); }
 /* B67 컵이 걷는 길 */
 .xbox.att .attsc { max-height: min(48vh, 420px); overflow-y: auto; overscroll-behavior: contain; margin: 6px -18px 0; padding: 4px 18px 0; }
 .xbox.att .attway { position: relative; }
@@ -7654,7 +7658,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
     if (!who || !who.r) return fresh();
     return postJson((SHARE.tokenUrl || 'https://securetoken.googleapis.com/v1/token') + '?key=' + SHARE.key, 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(who.r), true)
-      .then(function (d) { var old = who || {}; who = { u: d.user_id, r: d.refresh_token }; ['p', 'e', 'n'].forEach(function (f) { if (old[f]) who[f] = old[f]; }); if (old.a && old.u === who.u) who.a = old.a; save('cafemap.auth', who); idToken = d.id_token; idUntil = Date.now() + (+d.expires_in - 60) * 1000; return idToken; },
+      .then(function (d) { var old = who || {}; who = { u: d.user_id, r: d.refresh_token }; ['p', 'e', 'n', 'c'].forEach(function (f) { if (old[f]) who[f] = old[f]; }); if (old.a && old.u === who.u) who.a = old.a; save('cafemap.auth', who); idToken = d.id_token; idUntil = Date.now() + (+d.expires_in - 60) * 1000; return idToken; },
         // 계정이 없어졌을 때(400)만 새로 만든다. 인터넷이 잠깐 끊긴 것이면 다음에 다시 한다.
         function (e) { if (e && e.status === 400) return fresh(); throw e; });
   }
@@ -13567,6 +13571,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '누적 접속일');
     o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
     bd.appendChild(fxStill('attend')); hd.appendChild(bd); hd.appendChild(el('h2', null, '누적 접속일')); box.appendChild(hd);
+    // B123(사용자 2026-12-06): 처음 로그인한 날과 함께한 날 수. 구글 계정이 만들어진 날(accounts:lookup의 createdAt)을 한 번 받아 이 기기의 who.c에 적어 둔다.
+    var since = el('div', 'attsince'); since.hidden = true; box.appendChild(since);
+    var fillSince = function (c) {
+      var d = new Date(c), t = el('span'); since.textContent = '';
+      t.appendChild(el('b', null, d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일')); t.appendChild(document.createTextNode('에 처음 왔어요'));
+      since.appendChild(t); since.appendChild(el('span', 'attd', '함께한 지 ' + fmt(kstDay(Date.now()) - kstDay(c) + 1) + '일째')); since.hidden = false;
+    };
+    if (TEST && who && !who.c) who.c = Date.now() - 5 * 86400000;   // 시험: 닷새 전에 처음 온 것으로
+    if (signedIn() && who.c) fillSince(who.c);
+    else if (signedIn() && SHARE.key) token().then(function (t) { return postJson('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + SHARE.key, { idToken: t }); }).then(function (d) {
+      var u = d.users && d.users[0];
+      if (u && +u.createdAt && who) { who.c = +u.createdAt; save('cafemap.auth', who); fillSince(who.c); }
+    }).catch(function () {});
     box.appendChild(el('p', 'xexp', '로그인하고 앱을 연 날을 쌓아요. 하루에 여러 번 열어도 하루, 며칠 쉬어도 쌓인 날은 그대로예요.'));
     var now = el('div', 'attnow'); now.appendChild(el('b', null, n + '일')); now.appendChild(el('span', null, nx ? '다음 보상까지 ' + (nx[0] - n) + '일' : '모든 보상을 받았어요'));
     box.appendChild(now);
