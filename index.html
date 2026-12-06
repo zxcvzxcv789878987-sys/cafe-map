@@ -2075,6 +2075,15 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 #dmap.xpage .dmhead h2 { font-size: 17px; }
 .xbox { width: min(360px, 100%); max-height: calc(100% - 20px); overflow-y: auto; background: var(--surface); border-radius: 18px; box-shadow: var(--sh-2); padding: 20px 18px 16px; display: flex; flex-direction: column; gap: 6px; }
 .xbox h2 { margin: 0; font-size: 18px; font-weight: 800; }
+/* B106 작은 창(모달)의 닫기와 뒤로는 맨 위 < X로(사용자 2026-12-06). 아래 단추는 숨겨 두고 위 단추가 대신 누른다. 마이에서 연 페이지는 B91 그대로 */
+#xinfo:not(.xpage) .xmhide, #dmap:not(.xpage) .xmhide { display: none; }
+#xinfo:not(.xpage) .two.xmone { grid-template-columns: 1fr; }
+#xinfo:not(.xpage) .two.three.xmtwo { grid-template-columns: 1fr 1fr; }
+.xbox .xmbar { display: flex; align-items: center; gap: 4px; margin: -8px -10px 0 0; }
+.xbox .xmbar.bk { margin-left: -10px; }
+.xbox .xmbar > .xhead, .xbox .xmbar > h2, .xbox .xmbar > .pgsp { flex: 1; min-width: 0; }
+.xbox .xmbar .ib, .dmbox .dmhead .xmx { width: 40px; height: 40px; color: var(--ink-2); }
+.dmbox .dmhead .xmx { margin: -6px -8px -6px auto; }
 .xbox p { margin: 0; font-size: 13px; color: var(--ink-3); }
 .xbox .btn { margin-top: 12px; align-self: stretch; height: 44px; flex: none; }
 .xbox .two .btn { align-self: auto; }
@@ -21213,11 +21222,52 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var fit = function () { if (dmOpen && dmOpen.map) dmOpen.map.resize(); };
     requestAnimationFrame(fit); setTimeout(fit, 300); o.addEventListener('animationend', fit);
   }
+  // ----- B106 작은 창(모달)의 닫기와 뒤로는 맨 위로(사용자 2026-12-06) -----
+  // 아래의 닫기, 뒤로 단추는 숨겨만 둔다(휴대폰 뒤로 단추와 Esc는 지금처럼 그것을 누른다). 제목 줄 왼쪽에 <, 오른쪽에 X를 두고 누르면 숨긴 단추를 대신 누른다.
+  // 보내기, 저장 같은 단추는 아래에 그대로 둔다. 창 안이 다시 그려지면 다시 맞춘다.
+  function mdBtns(bx, t) {
+    return [].filter.call(bx.querySelectorAll('button'), function (b) { var s = b.textContent.replace(/\s+/g, ''); return (t ? s === t : s === '닫기' || s === '뒤로') && !b.closest('.xmbar, .psbar'); });
+  }
+  function mdify(o) {
+    var bx = o.querySelector('.xbox'); if (!bx || o._pgBack || bx.querySelector('.psbar')) return;   // 사람 프로필은 이미 위에 < X가 있다(B105)
+    var bs = mdBtns(bx);
+    if (!bs.length && !bx.classList.contains('memo')) return;   // 닫는 단추가 없는 창(확인 하나뿐인 새 소식 등)은 그대로. 메모는 지우기와 저장만 있을 때도 X를 둔다
+    bs.forEach(function (b) {
+      if (b.classList.contains('xmhide')) return;
+      b.classList.add('xmhide');
+      var p = b.parentElement;
+      var left = [].filter.call(p.children, function (c) { return c.tagName === 'BUTTON' && !c.classList.contains('xmhide'); }).length;
+      if (p !== bx && !left) p.classList.add('xmhide');
+      else if (p !== bx) p.classList.add(left === 1 ? 'xmone' : 'xmtwo');   // 남은 단추 수에 맞춰 칸을 줄인다
+    });
+    var bar = bx.querySelector(':scope > .xmbar');
+    if (!bar) {
+      var hd = bx.querySelector(':scope > .xhead, :scope > h2');
+      bar = el('div', 'xmbar'); bx.insertBefore(bar, hd || bx.firstChild); bar.appendChild(hd || el('span', 'pgsp'));
+      var x = btn('ib xmx', null, function () { var cl = mdBtns(bx, '닫기')[0]; if (cl) cl.click(); else o.remove(); });
+      x.setAttribute('aria-label', '닫기'); x.appendChild(icon('x')); bar.appendChild(x);
+    }
+    var has = mdBtns(bx, '뒤로').length > 0, bk = bar.querySelector('.xmbk');
+    if (has && !bk) {
+      bk = btn('ib xmbk', null, function () { var b = mdBtns(bx, '뒤로')[0]; if (b) b.click(); });
+      bk.setAttribute('aria-label', '뒤로'); bk.appendChild(icon('back')); bar.insertBefore(bk, bar.firstChild); bar.classList.add('bk');
+    } else if (!has && bk) { bk.remove(); bar.classList.remove('bk'); }
+  }
+  function mdDm(o) {   // 작은 창으로 연 새 동네 지도: 머리 줄 오른쪽에 X, 아래 닫기는 숨긴다
+    var hd = o.querySelector('.dmhead'), ft = o.querySelector('.dmfoot'), cl = ft && ft.querySelector('button');
+    if (!hd || !cl || hd.querySelector('.xmx')) return;
+    var x = btn('ib xmx', null, function () { cl.click(); }); x.setAttribute('aria-label', '닫기'); x.appendChild(icon('x')); hd.appendChild(x);
+    ft.classList.add('xmhide');
+  }
   new MutationObserver(function (ms) {
     ms.forEach(function (m) {
       [].forEach.call(m.removedNodes, function (n) { if (n._pgBack) pgGoneAt = Date.now(); });
       [].forEach.call(m.addedNodes, function (n) { if (n.id === 'xinfo' && P.kind === 'menu' && (Date.now() - pgArm < 1500 || Date.now() - pgGoneAt < 600)) pageify(n); });
       [].forEach.call(m.addedNodes, function (n) { if (n.id === 'dmap' && P.kind === 'menu' && Date.now() - pgArm < 1500) pageDm(n); });   // 새 동네 지도도 같은 모양으로
+      [].forEach.call(m.addedNodes, function (n) {   // B106 페이지가 아닌 작은 창
+        if (n.id === 'xinfo' && !n._pgBack) { mdify(n); new MutationObserver(function () { mdify(n); }).observe(n, { childList: true, subtree: true }); }
+        if (n.id === 'dmap' && !n.classList.contains('xpage')) mdDm(n);
+      });
     });
   }).observe(document.body, { childList: true });
   // ----- Esc와 휴대폰의 뒤로 단추: 맨 위에 떠 있는 것 하나만 닫는다 -----
