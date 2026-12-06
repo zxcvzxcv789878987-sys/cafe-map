@@ -4542,7 +4542,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
             var used = c[x[0]] || 0, lim = x[2], left = lim ? Math.max(0, lim - used) : 0;
             var row = el('div', 'qrow' + (out[x[0]] || (lim && left < lim * .1) ? ' low' : ''));
             row.appendChild(el('span', 'ql', x[1]));
-            var r = el('span', 'qr', out[x[0]] ? '오늘 한도 넘김' : lim ? '남은 ' + fmt(left) + '번' : fmt(used) + '번 씀');
+            var r = el('span', 'qr', out[x[0]] ? '오늘 한도 넘김' : lim ? fmt(left) + ' 남음' : fmt(used) + '번 씀');
             if (lim) r.appendChild(el('small', null, fmt(used) + ' / ' + fmt(lim)));
             else r.appendChild(el('small', null, '하루 한도 모름'));
             row.appendChild(r); list.appendChild(row);
@@ -4552,8 +4552,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       });
     }
   }
-  // B111 운영자 한도 상자(사용자 2026-12-06): 마이 프로필 바로 아래, 운영자에게만. 넘겼거나 남은 몫이 10% 밑인 곳을 먼저, 그다음 많이 쓴 차례로 넷.
-  //  마이는 자주 다시 그려지니 받은 값은 1분 기억한다. 상자를 누르면 서비스 전체가 나오는 오늘 남은 한도 창(openQuota).
+  // B111 운영자 한도 상자(사용자 2026-12-06): 마이 맨 아래 운영자 묶음(시험 모드) 아래, 운영자에게만. 넘겼거나 남은 몫이 10% 밑인 곳을 먼저, 그다음 많이 쓴 차례로 넷.
+  //  받은 값이 있으면 1분이 지났어도 먼저 그 값으로 그리고 뒤에서 새로 받아 숫자만 바꾼다(처음 열 때 상자가 커지며 마이가 두 번 켜지듯 보이던 것, 사용자 2026-12-06). 상자를 누르면 서비스 전체가 나오는 오늘 남은 한도 창(openQuota).
   var QD = { t: 0, d: null, busy: 0 }, QD_TEST = false;
   function qDash(sc) {
     if (!(isAdmin() && !TEST) && !QD_TEST) return;
@@ -4581,15 +4581,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       rows.slice(0, Math.max(4, nBad)).forEach(function (o) {
         var x = o.x, left = Math.max(0, o.lim - o.used), row = el('div', 'qrow' + (o.bad ? ' low' : ''));
         var l = el('span', 'ql', x[1]); if (x[3] !== '그 외') l.appendChild(el('small', null, x[3])); row.appendChild(l);
-        var r = el('span', 'qr', out[x[0]] ? '오늘 한도 넘김' : '남은 ' + fmt(left) + '번');
+        var r = el('span', 'qr', out[x[0]] ? '오늘 한도 넘김' : fmt(left) + ' 남음');   // "~ 남음"(사용자 2026-12-06)
         r.appendChild(el('small', null, fmt(o.used) + ' / ' + fmt(o.lim))); row.appendChild(r); body.appendChild(row);
       });
     }
-    if (QD.d && Date.now() - QD.t < 60000) { draw(QD.d); return; }
-    body.appendChild(el('p', 'srcn', '불러오는 중이에요'));
+    if (QD.d) draw(QD.d); else body.appendChild(el('p', 'srcn', '불러오는 중이에요'));
+    if (QD.d && Date.now() - QD.t < 60000) return;
     fetch(BUS_API.replace(/\/bus$/, '/quota')).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (d) {
-      if (d && d.list) { QD.d = d; QD.t = Date.now(); }
-      draw(d);
+      if (d && d.list) { QD.d = d; QD.t = Date.now(); draw(d); } else if (!QD.d) draw(d);
     });
   }
   if (TEST) window.testQdash = function (on, d) { QD_TEST = on !== false; if (d) { QD.d = d; QD.t = Date.now(); } renderPanel(); };
@@ -12696,7 +12695,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       });
       if (XP_DEV) xsec.appendChild(toggleRow('거리 확인 (내 컴퓨터 시험용)', load('cafemap.nofar') !== 1, function (v) { save('cafemap.nofar', v ? 0 : 1); }));
       if (!signedIn()) sc.appendChild(el('div', 'mgt', '내 레벨'));
-      sc.appendChild(xsec); qDash(sc);   // B111 운영자만 프로필 바로 아래 오늘 한도
+      sc.appendChild(xsec);
       // 보상 체계는 메뉴에 적지 않고, 줄을 누르면 위에 뜨는 창에서 본다.
       if (TEST) window.testRewards = openRewards;
       // 누적 접속일(B50): 누르면 보상표. 쌓인 날은 창에서 본다(B65).
@@ -12767,7 +12766,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     gub.appendChild(fxStill('mi_guide')); gur.appendChild(gub); gur.appendChild(el('span', null, '사용법')); gur.appendChild(icon('right'));
     mBox(sc, '도움말', [gur, fr]);
     // 운영자(나만 보임)
-    mBox(sc, '운영자', fbRows);
+    mBox(sc, '운영자', fbRows); qDash(sc);   // B111 운영자만 맨 아래 시험 모드 아래 오늘 한도(사용자 2026-12-06: 운영자 부분이니까)
     // 배경 지도의 출처는 자료를 쓰는 조건이라 창 안에 숨기지 않고 마이 맨 아래에 늘 보이게 둔다(지도 위 출처 표시는 꺼 두었다).
     var foot = el('div', 'mfoot'), osm = el('div', null, '배경 지도 '), oa = el('a', null, '© OpenStreetMap contributors');
     oa.href = 'https://www.openstreetmap.org/copyright'; oa.target = '_blank'; oa.rel = 'noopener'; osm.appendChild(oa); foot.appendChild(osm);
