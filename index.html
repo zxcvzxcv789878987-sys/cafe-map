@@ -1901,6 +1901,8 @@ button.xlink .xbadge.qna { --pri: #1c7ed6; --pri2: #74c0fc; }
 .news .nwi { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .news .nwi:last-of-type { border-bottom: 0; }
 .news .faq { margin-top: 8px; }
+.news .nwvd { display: flex; align-items: baseline; gap: 10px; }   /* B135 패치 번호 */
+.news .nwv { color: var(--pri); font-weight: 800; }
 .news .faq .nwi { padding: 0 2px 14px; border-bottom: 0; }
 .news .nwi small { font-size: 12px; color: var(--ink-3); }
 .news .nwi b { font-size: 15.5px; font-weight: 750; color: var(--ink); }
@@ -21472,6 +21474,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     box.appendChild(btn('btn pri', '확인', function () { o.remove(); }));
     o.appendChild(box); document.body.appendChild(o); fitVisible(o);
   }
+  // B135 패치 번호(사용자 2026-12-06, A안 하루 한 번호): 소식이 있는 날마다 번호가 하나씩 쌓인다. 첫 판 날(11월 22일)이 0.1, 다음 날이 0.2.
+  //  그날 소식 가운데 big: true가 하나라도 있으면 앞자리를 올리고 뒤는 0(정식 출시 날 1.0, 커뮤니티를 열 때 같은 큰 변화는 2.0).
+  //  번호는 changes.js에 적지 않고 여기서 날짜로 센다. 적힌 순서가 섞여도 날짜와 뒤 번호로 다시 줄 세운다.
+  function newsKey(id) { var m = /^(\d{4}-\d\d-\d\d)(?:-(\d+))?/.exec(id) || []; return (m[1] || id) + '-' + ('000' + (m[2] || 0)).slice(-3); }
+  function newsVers(L) {
+    var days = {}, v = {}, ma = 0, mi = 0;
+    L.forEach(function (n) { var d = n.id.slice(0, 10); days[d] = days[d] || !!n.big; });
+    Object.keys(days).sort().forEach(function (d) { if (days[d]) { ma++; mi = 0; } else mi++; v[d] = ma + '.' + mi; });
+    return v;
+  }
   function openNews(list, isNew) {
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox news');
@@ -21479,9 +21491,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
     box.appendChild(el('h2', null, isNew ? '새 소식' : '지난 소식'));
     var day = function (id) { var d = /^(\d{4})-(\d\d)-(\d\d)/.exec(id); return d ? d[1] + '년 ' + (+d[2]) + '월 ' + (+d[3]) + '일' : id; };
+    var vers = newsVers(window.NEWS || list), ver = function (id) { return '패치 ' + (vers[id.slice(0, 10)] || ''); };   // B135
+    list = list.slice().sort(function (a, b) { return newsKey(b.id) < newsKey(a.id) ? -1 : 1; });
     var item = function (n, withDate) {
       var it = el('div', 'nwi'), ul = el('ul');
-      if (withDate) it.appendChild(el('small', null, day(n.id)));
+      if (withDate) it.appendChild(el('small', null, ver(n.id) + ' (' + day(n.id) + ')'));
       it.appendChild(el('b', null, n.title));
       (n.items || []).forEach(function (t) { var li = el('li', null, t); if (!isNew && n.id >= '2026-12-03' && /커뮤니티|오랜만의 기록/.test(t)) li.className = 'nwsoon'; else if (!isNew && n.id === '2026-11-22') li.className = 'nwfirst'; ul.appendChild(li); });   // nwsoon: 스포일러 에그(B101)
       if (ul.firstChild) it.appendChild(ul);
@@ -21495,7 +21509,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var dd = day(n.id);
         if (dd !== curDay) {
           cur = document.createElement('details'); var sm = document.createElement('summary');
-          sm.textContent = dd; cur.appendChild(sm); faq.appendChild(cur); curDay = dd;
+          var sw = el('span', 'nwvd'); sw.appendChild(el('b', 'nwv', ver(n.id))); sw.appendChild(document.createTextNode(dd)); sm.appendChild(sw);   // B135 날짜 줄 앞에 패치 번호
+          cur.appendChild(sm); faq.appendChild(cur); curDay = dd;
         }
         cur.appendChild(item(n, false));
       });
