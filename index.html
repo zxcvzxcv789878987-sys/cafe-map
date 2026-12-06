@@ -15501,6 +15501,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var commHide = load('cafemap.hidecomm') || {};   // 이 기기에서 신고한 후기는 바로 안 보이게
   function commRvToday() { var t0 = new Date(); t0.setHours(0, 0, 0, 0); return (XP.log || []).filter(function (e) { return e.t >= t0.getTime() && RV_WHY.indexOf(e.r) >= 0; }).length; }
   function commRvGot(id) { var u = 'comm/' + id, got = 0; (XP.log || []).forEach(function (e) { if (e.u === u) got += e.a; }); return got; }   // 그 후기로 받고 남은 원두
+  // 그 카페에 운영자 후기 말고는 후기가 없는지(B125, 사용자 2026-12-06: 운영자 후기는 첫 콘센트 기록처럼 다른 사람의 첫 후기를 빼앗지 않는다)
+  function commRvNone(l) { return !!l && !l.some(function (p) { return !isAdminKey(p.a); }); }
   // 후기를 올린 뒤 원두: first는 올리기 전에 그 카페 후기가 하나도 없었는지
   function commRvPay(p, first) {
     if (p.c && cidIndex()[p.c] !== undefined) { HAS.myr[cidIndex()[p.c]] = 1; if (bonusOn('frv')) changed(); }   // 첫 후기 필터에서 바로 뺀다(B108)
@@ -15508,6 +15510,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!p.c || !XP_ON) return '';
     if (!TEST && !signedIn()) return '';
     if (commRvToday() >= RV_DAY) return '. 후기 원두는 하루 3건까지예요';
+    if (isAdmin()) first = false;   // 운영자는 첫 콘센트 기록처럼 첫 후기 원두를 받지 않는다(B125, 사용자 2026-12-06)
     xpGive(postLadder(RV_WHY, 'mw', '후기', [[first ? RV_XP1 : RV_XP, RV_WHY[first ? 1 : 0], p.cn, p.c, 'comm/' + p.id]]));   // 후기 N건 달성(B108)
     return '';
   }
@@ -15606,7 +15609,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 후기 쓰기 시트: 글(2~500자)과 사진 4장까지. 그 카페 동네의 이야기 글로 적는다(d, dn은 그 카페의 동).
   function commReview(i, box, redrawPics) {
     var s = commSheet(D.name[i] + ' 후기'), pics = [], busy = false, c = cidOf(i), first = false;
-    commCafePosts(i).then(function (l) { first = !!l && !l.length; });
+    commCafePosts(i).then(function (l) { first = commRvNone(l); });
     var ta = el('textarea', 'cmta'); ta.maxLength = COMM_MAX; ta.placeholder = '다녀온 이야기를 남겨 주세요'; s.box.appendChild(ta);
     var pRow = btn('cmopt', null, function () { if (pics.length >= COMM_PICS) { toast('사진은 4장까지예요'); return; } fi.click(); }), pVal = el('span', 'v');
     pRow.appendChild(icon('photo')); pRow.appendChild(el('b', null, '사진')); pRow.appendChild(pVal);
@@ -15616,7 +15619,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var files = Array.prototype.slice.call(fi.files || [], 0, COMM_PICS - pics.length); fi.value = '';
       files.reduce(function (pr, f) { return pr.then(function () { return commShrink(f).then(function (d) { pics.push(d); }, function (e) { toast(e && e.message === 'big' ? COMM_WHY.big : '붙일 수 없는 사진이에요'); }); }); }, Promise.resolve()).then(showPics);
     });
-    var bn = XP_ON ? bean(el('div', 'cmrvbn', '올리면 ' + fmt(RV_XP) + ', 이 카페 첫 후기면 ' + fmt(RV_XP1) + ' 원두')) : null;
+    var bn = XP_ON ? bean(el('div', 'cmrvbn', '올리면 ' + fmt(RV_XP) + (isAdmin() ? '' : ', 이 카페 첫 후기면 ' + fmt(RV_XP1)) + ' 원두')) : null;   // 운영자는 첫 후기 원두가 없다(B125)
     var go = btn('cmgo', '올리기', function () {
       var x = ta.value.trim(); if (x.length < 2 || busy) return;
       var p = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), a: commMe(), n: (XP_ON && XP.nick) || (who && who.n) || '나', lv: lvOf(XP.xp), t: Date.now(), x: x, d: commDk(i), dn: D.dong[D.dongOf[i]][0], c: c, cn: D.name[i] };
@@ -15955,7 +15958,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var ps = commSheet('카페 고르기', 'cmpick'), ref = commRef(), l = el('div', 'cmplist');
       if (cafe >= 0) l.appendChild(btn('cmlink cmoff', '붙인 카페 빼기', function () { cafe = -1; cVal.textContent = '고르기'; cVal.classList.remove('on'); ps.close(); }));
       near.forEach(function (x) {
-        var r = btn('cmrow', null, function () { cafe = x.j; first = false; cVal.textContent = D.name[x.j]; cVal.classList.add('on'); ps.close(); commCafePosts(x.j).then(function (l) { if (cafe === x.j) first = !!l && !l.length; }); }), t = el('span', 't');
+        var r = btn('cmrow', null, function () { cafe = x.j; first = false; cVal.textContent = D.name[x.j]; cVal.classList.add('on'); ps.close(); commCafePosts(x.j).then(function (l) { if (cafe === x.j) first = commRvNone(l); }); }), t = el('span', 't');
         r.appendChild(pinEl(x.j)); t.appendChild(el('b', null, D.name[x.j])); t.appendChild(el('span', null, commDist(commFar(x.j, ref)))); r.appendChild(t);
         if (x.j === cafe) r.appendChild(icon('check'));
         l.appendChild(r);
@@ -19694,7 +19697,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!signedIn()) { toast(msg + '. 로그인하면 원두도 받아요'); return; }
     if (d.pay === 0) { toast(msg); return; }   // 같은 글을 먼저 올린 사람이 있다
     if (shareToday() >= SHARE_DAY) { toast(msg + '. 링크 올리기 원두는 하루 3건까지예요'); return; }
-    var f = shareFirst(d);
+    var f = shareFirst(d) && !isAdmin();   // 운영자는 첫 콘센트 기록처럼 첫 링크 원두를 받지 않는다(B125, 사용자 2026-12-06)
     xpGive(postLadder(SHARE_WHY, 'ml', '링크', [[f ? SHARE_XP1 : SHARE_XP, SHARE_WHY[f ? 1 : 0], D.name[i], cidOf(i), d.x && d.x.u]]));   // 링크 N건 달성(B108)
     toast(msg);
   }
@@ -19735,7 +19738,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       // 공유하기로 붙인 글(제목과 주소)이면 주소만, http 없이 붙였으면 https를 앞에 붙인다.
       var um = u.match(/https?:\/\/\S+/i); if (um) u = um[0]; else if (/^[\w-]+(\.[\w-]+)+\//.test(u)) u = 'https://' + u.split(/\s/)[0];
       go.disabled = true; go.textContent = '확인 중';
-      fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(shareBody(i, u)) })
+      (isAdmin() ? token().catch(function () { return ''; }) : Promise.resolve('')).then(function (t) {   // 운영자면 로그인 표(t)를 같이 보내 서버가 운영자 링크로 적는다. 다른 사람의 첫 링크를 빼앗지 않는다(B125)
+        var b = shareBody(i, u); if (t) b.t = t;
+        return fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(b) });
+      })
         .then(function (r) { if (!r.ok) throw new Error('srv'); return r.json(); })
         .then(function (d) {
           go.disabled = false; go.textContent = '올리기';
