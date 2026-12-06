@@ -2099,6 +2099,7 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 #xinfo.xpout { animation: pgOut .18s ease-in forwards; pointer-events: none; }   /* 닫을 때도 같은 속도로 오른쪽으로 밀려 나간다(사용자 2026-12-06) */
 /* B128(사용자 2026-12-06: 원두 풍선이 오른쪽으로 사라지는 버그): 페이지 움직임 이름이 원두 풍선의 사라지는 움직임(xpOut)과 같아서 풍선이 오른쪽으로 날아갔다. 페이지 것은 pgIn, pgOut으로 따로 */
 @keyframes pgOut { from { transform: none; } to { transform: translateX(100%); } }
+body.uaback *, body.uaback *::before, body.uaback *::after { animation-duration: .001s !important; animation-delay: 0s !important; transition: none !important; }   /* B131: 손가락 밀기 뒤로는 닫는 움직임 없이 */
 @keyframes pgIn { from { transform: translateX(100%); } to { transform: none; } }
 #xinfo.xpage > .xbox { width: 100%; max-height: none; flex: 1; min-height: 0; border-radius: 0; box-shadow: none; padding: 10px 18px 28px; }
 #xinfo.xpage .xbox > .xhead:first-child, #xinfo.xpage .xbox > h2:first-child, #xinfo.xpage .xphide { display: none; }
@@ -21551,6 +21552,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var bs = [].slice.call(o.querySelectorAll('.xbox button')), pick = function (t) { return bs.filter(function (b) { return b.textContent.trim() === t; })[0]; };
     var bk = pick('뒤로') || o.querySelector('.psbar button[aria-label="뒤로"]'); if (bk) { bk.click(); if (o.isConnected) o.remove(); return; }   // 앞 페이지로 바뀌는 것은 밀려 나가지 않고 바로
     var cl = pick('닫기') || pick('취소');
+    if (uaBack) { o._gone = true; if (cl) cl.click(); if (o.isConnected) o.remove(); return; }   // B131: 손가락 밀기로 이미 걷혔으면 다시 밀려 나가지 않고 바로
     o._gone = true; o.classList.add('xpout');   // 마이로 나갈 때는 오른쪽으로 밀려 나간 뒤 닫는다
     setTimeout(function () { if (cl) cl.click(); if (o.isConnected) o.remove(); }, 180);
   }
@@ -21670,29 +21672,41 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return false;
   }
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeTop(); });
-  // 무언가 떠 있는 동안에는 방문 기록을 한 칸 쌓아 둔다. 뒤로 단추를 누르면 앱이 꺼지지 않고 그 칸이 빠지면서 맨 위 것만 닫힌다.
+  // 무언가 떠 있는 동안에는 방문 기록을 쌓아 둔다. 뒤로 단추를 누르면 앱이 꺼지지 않고 그 칸이 빠지면서 맨 위 것만 닫힌다.
   // 다 닫히면 쌓아 둔 칸을 스스로 뺀다(그래야 다음 뒤로가 원래대로 앱을 끈다).
-  var histOn = false, histSkip = false, histHash = '', histQ = false;
+  // B131(사용자 2026-12-06: 아이폰에서 손가락으로 밀어 뒤로 가면 페이지가 통째로 끌려 맨 뒤 지도가 보였다가 돌아감):
+  //  아이폰 사파리(안드로이드 크롬의 뒤로 밀기 미리보기도)는 밀 때 앞 기록 칸을 쌓던 순간의 화면 사진을 밑에 깐다. 예전에는 몇 겹이 떠 있어도 칸을 하나만 쌓아
+  //  그 사진이 맨 처음 지도였다. 이제는 겹마다 한 칸씩 쌓아(겹 수는 layerDepth), 밑에 깔리는 사진이 바로 아래 화면이 된다.
+  //  칸은 새 겹이 그려지기 전에 쌓는다(사진이 새 겹 없는 화면이 되게). 브라우저가 밀기 움직임을 이미 보여 줬으면(hasUAVisualTransition) 우리 닫는 움직임은 건너뛴다.
+  var histN = 0, histSkip = 0, histSkipT = 0, histHash = '', histQ = false, uaBack = false;
   // 새로고침하면 지난번에 쌓아 둔 칸의 표시가 남아 있다. 지금 칸은 원래 칸으로 되돌려 둔다.
   try { if (history.state && history.state.cmLayer) history.replaceState(null, ''); } catch (e) { /* 그냥 둔다 */ }
-  function anyLayer() {
-    var on = function (id) { var e = $(id); return !!e && !e._gone; };
-    return !!(P.kind || $('coach') || on('xinfo') || dmOpen || $('celeb') || $('lvup') || $('egrev') || (loginEl && !loginEl.hidden) ||
-      on('omenu') || on('bview') || on('pview') || on('rvbig') || on('nsheet') || on('osheet'));
+  function layerDepth() {   // 뒤로를 몇 번 눌러야 다 닫히는지 어림(겹 하나에 한 번, 카드의 돌아갈 곳도 한 번씩)
+    var on = function (id) { var e = $(id); return !!e && !e._gone ? 1 : 0; }, n = 0;
+    if (P.kind) n += 1 + (P.prev ? 1 : 0) + (P.sameBack ? P.sameBack.length : 0);
+    n += ($('coach') ? 1 : 0) + on('xinfo') + (dmOpen ? 1 : 0) + ($('celeb') ? 1 : 0) + ($('lvup') ? 1 : 0) + ($('egrev') ? 1 : 0) + (loginEl && !loginEl.hidden ? 1 : 0);
+    n += on('omenu') + on('bview') + on('pview') + on('rvbig') + on('nsheet') + on('osheet');
+    return n;
   }
   function syncHist() {
     histQ = false;
-    var open = anyLayer();
-    if (open && !histOn) { try { history.pushState({ cmLayer: 1 }, ''); histOn = true; histHash = location.hash; } catch (e) { /* 막힌 환경이면 그냥 둔다 */ } }
-    else if (!open && histOn) { histOn = false; histSkip = true; history.back(); }
+    if (histSkip) return;   // 우리가 뺀 칸이 아직 다 빠지지 않았다. 빠지면(popstate) 다시 맞춘다. 그 전에 쌓으면 순서가 꼬인다
+    var d = layerDepth();
+    try {
+      if (d > histN) { if (!histN) histHash = location.hash; while (histN < d) { histN++; history.pushState({ cmLayer: 1, d: histN }, ''); } }
+      else if (d < histN) { histSkip++; history.go(d - histN); histN = d; clearTimeout(histSkipT); histSkipT = setTimeout(function () { if (histSkip) { histSkip = 0; queueHist(); } }, 1500); }
+    } catch (e) { /* 막힌 환경이면 그냥 둔다 */ }
   }
-  function queueHist() { if (!histQ) { histQ = true; setTimeout(syncHist, 0); } }
-  window.addEventListener('popstate', function () {
-    if (histSkip) { histSkip = false; return; }
+  function queueHist() { if (!histQ) { histQ = true; Promise.resolve().then(syncHist); } }   // 화면을 그리기 전에(사파리가 앞 칸 사진을 이때 찍는다)
+  window.addEventListener('popstate', function (e) {
+    if (histSkip) { histSkip--; histN = (history.state && history.state.cmLayer && history.state.d) || 0; queueHist(); return; }
     if (location.hash !== histHash) return;   // 카페 링크(#c=...)로 옮겨 간 것이면 그쪽(hashchange)이 맡는다
-    histOn = false;
+    histN = (history.state && history.state.cmLayer && history.state.d) || 0;
+    uaBack = !!e.hasUAVisualTransition;   // 브라우저가 밀기 움직임을 이미 보여 줌
+    if (uaBack) { document.body.classList.add('uaback'); setTimeout(function () { document.body.classList.remove('uaback'); }, 400); }
     closeTop();
-    queueHist();   // 아직 떠 있는 것이 있으면 다시 한 칸 쌓는다
+    uaBack = false;
+    queueHist();   // 겹 수와 칸 수를 다시 맞춘다(더 닫혔으면 칸을 빼고, 그대로면 다시 쌓는다)
   });
   new MutationObserver(queueHist).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
   mobile.addEventListener('change', function () { if (P.kind) placePanel(); draw(); renderChips(); });
