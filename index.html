@@ -21692,7 +21692,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   try { if (history.state && history.state.cmLayer) history.replaceState(null, ''); } catch (e) { /* 그냥 둔다 */ }
   function layerDepth() {   // 뒤로를 몇 번 눌러야 다 닫히는지 어림(겹 하나에 한 번, 카드의 돌아갈 곳도 한 번씩)
     var on = function (id) { var e = $(id); return !!e && !e._gone ? 1 : 0; }, n = 0;
-    if (P.kind) n += 1 + (P.prev ? 1 : 0) + (P.sameBack ? P.sameBack.length : 0);
+    // B134(사용자 2026-12-06: 지도, 길찾기, 찜, 마이는 같은 자리의 탭이니 뒤로가 없어야): 탭 판(마이, 길찾기, 커뮤니티는 menu, 찜은 찜 목록)은 세지 않는다.
+    //  탭 판에서 연 카드나 페이지부터 한 칸씩. 그래서 탭에서 밀어 뒤로 가도 지도가 나오지 않는다(지도 탭처럼 휴대폰 뒤로는 앱을 끈다).
+    var tabK = function (k) { return k === 'menu' || (k === 'list' && S.seen === 'want'); };
+    if (P.kind && !tabK(P.kind)) n += 1 + (P.prev && !tabK(P.prev) ? 1 : 0) + (P.sameBack ? P.sameBack.length : 0);
     n += ($('coach') ? 1 : 0) + on('xinfo') + (dmOpen ? 1 : 0) + ($('celeb') ? 1 : 0) + ($('lvup') ? 1 : 0) + ($('egrev') ? 1 : 0) + (loginEl && !loginEl.hidden ? 1 : 0);
     n += on('omenu') + on('bview') + on('pview') + on('rvbig') + on('nsheet') + on('osheet');
     return n;
@@ -21710,14 +21713,74 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   window.addEventListener('popstate', function (e) {
     if (histSkip) { histSkip--; histN = (history.state && history.state.cmLayer && history.state.d) || 0; queueHist(); return; }
     if (location.hash !== histHash) return;   // 카페 링크(#c=...)로 옮겨 간 것이면 그쪽(hashchange)이 맡는다
-    histN = (history.state && history.state.cmLayer && history.state.d) || 0;
-    uaBack = !!e.hasUAVisualTransition;   // 브라우저가 밀기 움직임을 이미 보여 줌
+    var nd = (history.state && history.state.cmLayer && history.state.d) || 0;
+    if (nd > histN) { histN = nd; queueHist(); return; }   // B134: 앞으로 가기로 빼 둔 칸에 다시 들어왔다. 아무것도 닫지 않고 칸 수만 다시 맞춘다
+    histN = nd;
+    uaBack = !!e.hasUAVisualTransition || swGone;   // 브라우저가 밀기 움직임을 이미 보여 줌, 또는 우리 밀기로 이미 걷음(B134)
     if (uaBack) { document.body.classList.add('uaback'); setTimeout(function () { document.body.classList.remove('uaback'); }, 400); }
     closeTop();
-    uaBack = false;
+    uaBack = false; swGone = false;
     queueHist();   // 겹 수와 칸 수를 다시 맞춘다(더 닫혔으면 칸을 빼고, 그대로면 다시 쌓는다)
   });
   new MutationObserver(queueHist).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  // B134(사용자 2026-12-06: 마이에서 한 겹 더 들어가 밀면 밑 페이지와 탭 바가 제자리에 있지 않고 오른쪽으로 조금씩 끌려옴):
+  //  사파리의 밀어 뒤로 가기는 밑에 앞 화면 사진을 깔고, 그 사진도 왼쪽에서 조금씩 따라 들어오게 움직인다(페이지가 바꿀 수 없다).
+  //  그래서 아이폰에서 무언가 떠 있을 때(기록 칸이 있을 때) 왼쪽 끝에서 시작한 손가락은 우리가 받는다(touchstart를 막으면 사파리 밀기가 시작되지 않는다, iOS 13.4부터).
+  //  맨 위가 페이지면 그 페이지만 손가락 따라 오른쪽으로 옮기고 밑 화면과 탭 바는 그대로 둔다. 3분의 1 넘게 밀거나 빠르게 튕기면 걷고 기록 한 칸 뒤로, 덜 밀면 제자리로.
+  //  페이지가 아닌 것(작은 창, 카드)은 옮기지 않고 끝까지 밀면 뒤로 단추와 같게 닫는다. 끝 자리를 그냥 톡 누른 것은 누름으로 넘긴다.
+  var swGone = false;
+  (function () {
+    var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (!ios) return;
+    var EDGE = 20, st = null;
+    var topPage = function () {   // 뒤로가 닫을 맨 위가 페이지면 그 페이지(closeTop의 순서와 같게 본다)
+      if ((loginEl && !loginEl.hidden) || $('coach') || $('lvup') || $('celeb') || $('egrev') || $('cmpick') || $('cmsheet')) return null;
+      var om = $('omenu'); if (om && !om._gone) return null;
+      var x = $('xinfo'); if (x && !x._gone) return x._pgBack ? x : null;
+      if ($('bview') || $('pview') || $('rvbig')) return null;
+      var d = $('dmap'); if (dmOpen && d && d.classList.contains('xpage')) return d;
+      return null;
+    };
+    var tap = function (s) {   // 막은 손가락이 그냥 누름이었으면 그 자리를 누른 것으로
+      var n = s.tgt; if (!n || !n.isConnected || !n.closest) return;
+      var f = n.closest('input, textarea, select, [contenteditable]'); if (f) { f.focus(); return; }
+      n.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: s.x, clientY: s.y }));
+    };
+    var back = function (s, go) {
+      var o = s.el, w = window.innerWidth;
+      if (o) { o.style.transition = 'transform .2s ease-out'; o.style.transform = go ? 'translateX(' + w + 'px)' : ''; }
+      var clean = function () { if (o && o.isConnected) { o.style.transition = 'none'; o.style.transform = ''; o.style.boxShadow = ''; void o.offsetWidth; o.style.transition = ''; } };
+      if (!go) { setTimeout(clean, 220); return; }
+      setTimeout(function () { swGone = true; history.back(); setTimeout(function () { swGone = false; clean(); }, 500); }, o ? 200 : 0);   // 안 닫혔으면(동 카드만 닫힌 경우 등) 페이지를 제자리로
+    };
+    document.addEventListener('touchstart', function (e) {
+      st = null;
+      if (e.touches.length !== 1 || !histN || histSkip) return;
+      var t = e.touches[0]; if (t.clientX > EDGE) return;
+      e.preventDefault();   // 사파리의 밀어 뒤로 가기(밑 화면 사진이 따라 움직이는 것)를 막는다
+      st = { x: t.clientX, y: t.clientY, t0: Date.now(), lx: t.clientX, lt: Date.now(), v: 0, dx: 0, on: false, dead: false, el: topPage(), tgt: e.target };
+    }, { passive: false, capture: true });
+    document.addEventListener('touchmove', function (e) {
+      if (!st || st.dead) return;
+      var t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y, now = Date.now();
+      if (!st.on) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dy) > Math.abs(dx) || dx < 0) { st.dead = true; return; }
+        st.on = true;
+        if (st.el) { st.el.classList.remove('xpin'); st.el.style.transition = 'none'; st.el.style.boxShadow = '-6px 0 20px rgba(0, 0, 0, .14)'; }
+      }
+      e.preventDefault();
+      if (now > st.lt) { st.v = (t.clientX - st.lx) / (now - st.lt); st.lx = t.clientX; st.lt = now; }
+      st.dx = Math.max(0, dx);
+      if (st.el) st.el.style.transform = 'translateX(' + st.dx + 'px)';
+    }, { passive: false, capture: true });
+    document.addEventListener('touchend', function () {
+      var s = st; st = null; if (!s) return;
+      if (!s.on) { if (!s.dead && Date.now() - s.t0 < 600) tap(s); return; }
+      back(s, s.dx > window.innerWidth / 3 || (s.v > 0.4 && s.dx > 40));
+    }, true);
+    document.addEventListener('touchcancel', function () { var s = st; st = null; if (s && s.on) back(s, false); }, true);
+  })();
   mobile.addEventListener('change', function () { if (P.kind) placePanel(); draw(); renderChips(); });
   window.addEventListener('resize', renderChips);
 
