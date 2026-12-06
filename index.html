@@ -5178,35 +5178,48 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     gq.appendChild(gbub); box.appendChild(gq);
     var ta = document.createElement('textarea'); ta.className = 'rpta'; ta.maxLength = 300; ta.placeholder = '예: 이름이 바뀌었어요, 2층으로 옮겼어요'; ta.setAttribute('aria-label', '무엇이 틀렸나요');
     var bs = GONE_WHY.map(function (x) {
-      var b = btn('rpopt', null, function () { pick = x[0]; show(); if (pick === 3) ta.focus(); });
+      var b = btn('rpopt', null, function () { pick = x[0]; show(); if (pick === 3) ta.focus(); });   // 덧붙일 말은 선택이라 1, 2에서는 자판을 띄우지 않는다
       b.appendChild(el('span', null, x[1]));   // B112 내 대답 말풍선
       opts.appendChild(b); return b;
     });
     var sending = false;
-    var send = btn('btn pri', '보내기', function () {
-      if (!pick) { toast('무엇이 틀렸는지 골라 주세요'); return; }
-      if (pick !== 3) { o.remove(); if (pick !== cur) go(pick); return; }
-      var tx = ta.value.trim();
-      if (!tx) { toast('무엇이 틀렸는지 적어 주세요'); ta.focus(); return; }
-      if (sending) return;
-      if (!SHARE.db) { toast('지금은 보낼 수 없어요'); return; }
-      // 문의(기타)로 보낸다. 운영자는 받은 문의에서 보고 답하고, 보낸 사람은 메뉴의 문의와 제보에서 답을 본다.
-      var rec = { k: 'etc', m: ('[정보 수정 제안] ' + (has ? D.name[ci] + ' (' + fullAddr(ci) + ')' : '') + '\n' + tx).slice(0, 1500), t: { '.sv': 'timestamp' } };
-      sending = true; send.textContent = '보내는 중';
+    // 문의(기타)로 보낸다. 운영자는 받은 문의에서 보고 답하고, 보낸 사람은 메뉴의 문의와 제보에서 답을 본다.
+    var postFb = function (head, tx) {
+      var rec = { k: 'etc', m: (head + ' ' + (has ? D.name[ci] + ' (' + fullAddr(ci) + ')' : '') + '\n' + tx).slice(0, 1500), t: { '.sv': 'timestamp' } };
       var post = function (t) {
         if (t) rec.u = who.u;
         return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) });
       };
-      (signedIn() ? token().then(post, function () { return post(''); }) : post(''))
-        .then(function (r) { if (!r.ok) throw new Error('db'); o.remove(); doneBox('plane', '정보 수정 제안을 보냈어요', '운영자가 확인하고 반영하면 ' + fmt(GONE_XP) + ' 원두를 드려요. 답은 마이의 문의와 제보에서 볼 수 있어요.'); })
+      return (signedIn() ? token().then(post, function () { return post(''); }) : post('')).then(function (r) { if (!r.ok) throw new Error('db'); });
+    };
+    var send = btn('btn pri', '보내기', function () {
+      if (!pick) { toast('무엇이 틀렸는지 골라 주세요'); return; }
+      var tx = ta.value.trim();
+      if (pick !== 3) {
+        // B112(사용자 2026-12-06): 문을 닫았어요, 카페가 아니에요에도 덧붙일 말(선택). 적었으면 문의로 같이 보낸다.
+        //  머리말이 "[정보 수정 제안 덧붙임]"이라 isFixFb(그 밖에 틀린 정보의 원두)에 걸리지 않는다. 원두는 까닭 제안 하나로만.
+        o.remove(); if (pick !== cur) go(pick);
+        if (tx && SHARE.db) postFb('[정보 수정 제안 덧붙임]', GONE_WHY[pick - 1][1] + ': ' + tx).then(function () { if (pick === cur) toast('덧붙인 말을 보냈어요'); }, function () { toast('덧붙인 말은 보내지 못했어요. 잠시 뒤에 다시 해 주세요'); });
+        return;
+      }
+      if (!tx) { toast('무엇이 틀렸는지 적어 주세요'); ta.focus(); return; }
+      if (sending) return;
+      if (!SHARE.db) { toast('지금은 보낼 수 없어요'); return; }
+      sending = true; send.textContent = '보내는 중';
+      postFb('[정보 수정 제안]', tx)
+        .then(function () { o.remove(); doneBox('plane', '정보 수정 제안을 보냈어요', '운영자가 확인하고 반영하면 ' + fmt(GONE_XP) + ' 원두를 드려요. 답은 마이의 문의와 제보에서 볼 수 있어요.'); })
         .catch(function () { sending = false; send.textContent = '보내기'; toast('보내지 못했어요. 잠시 뒤에 다시 해 주세요'); });
     });
     var show = function () {
       bs.forEach(function (b, n) { var on = GONE_WHY[n][0] === pick; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-      ta.hidden = pick !== 3;
-      // 이미 제안한 곳: 다른 까닭을 고를 때만 바꾸기를 누를 수 있다.
-      send.textContent = cur && pick !== 3 ? '바꾸기' : '보내기'; send.disabled = !!cur && pick === cur;
+      ta.hidden = !pick;   // B112 세 까닭 모두 글 칸. 그 밖에 틀린 정보만 꼭 적고, 둘은 선택
+      ta.placeholder = pick === 1 ? '덧붙일 말이 있으면 적어 주세요 (선택)\n예: 지난달에 문을 닫았어요' : pick === 2 ? '덧붙일 말이 있으면 적어 주세요 (선택)\n예: 지금은 꽃집이에요' : '예: 이름이 바뀌었어요, 2층으로 옮겼어요';
+      ta.setAttribute('aria-label', pick === 3 ? '무엇이 틀렸나요' : '덧붙일 말(선택)');
+      // 이미 제안한 곳: 다른 까닭을 고르거나 덧붙일 말을 적었을 때만 누를 수 있다.
+      var same = !!cur && pick === cur, note = !!ta.value.trim();
+      send.textContent = same && note ? '보내기' : cur && pick !== 3 ? '바꾸기' : '보내기'; send.disabled = same && !note;
     };
+    ta.addEventListener('input', function () { if (cur && pick === cur) show(); });
     box.appendChild(opts); box.appendChild(ta);
     if (cur) box.appendChild(btn('rpundo', '내 제안 거두기', function () { o.remove(); go(0); }));
     two.appendChild(btn('btn', '닫기', function () { o.remove(); }));
