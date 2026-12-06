@@ -10321,6 +10321,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   if (liveDay.d !== new Date().toDateString()) liveDay = { d: new Date().toDateString(), n: 0 };
   function liveSpent() { liveDay.n++; liveCalls++; if (liveDay.n % 20 === 0) save('liveDay', liveDay); }
   function liveCapped() { return liveDay.n >= LIVE_DAY_MAX; }
+  var LIVE_PAD = .5 / 65536;   // B104 화면 둘레로 더 묻는 너비(반 칸, 수원에서 약 240m)
   var LIVE_ZOOM = 14.5, liveHold = 0, kidIndex = null, liveTiles = {}, liveQueue = [], liveBusy = false, liveCalls = 0, liveSdk = 0, livePlaces = null;
   // 다 불러오면 기다리던 곳(로드뷰 칸 등)을 바로 부른다(B1 속도: 전에는 0.2초마다 들여다봐서 그만큼 늦었다).
   var liveSdkWait = [];
@@ -10477,13 +10478,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function liveFetchBox(fx0, fy0, fx1, fy1) {
     liveSdkLoad(function () {
       if (!kidIndex) { kidIndex = new Map(); for (var i = 0; i < N; i++) if (D.kid[i]) kidIndex.set(D.kid[i], i); }
-      if (!kidTile) { kidTile = new Set(); for (var i2 = 0; i2 < N; i2++) if (D.kid[i2]) kidTile.add(Math.floor(mx[i2] * 65536) + ',' + Math.floor(my[i2] * 65536)); }
+      // B104 카카오는 받은 자리로 칸을 가르므로, 건물 자리와 카카오 자리가 다른 칸이면 옆 칸을 물어야 나온다. 그래서 건물 자리에서 LIVE_PAD 안의 칸은 모두 물을 칸으로 둔다.
+      if (!kidTile) { kidTile = new Set(); for (var i2 = 0; i2 < N; i2++) if (D.kid[i2]) for (var a2 = -1; a2 <= 1; a2 += 2) for (var b2 = -1; b2 <= 1; b2 += 2) kidTile.add(Math.floor((mx[i2] + a2 * LIVE_PAD) * 65536) + ',' + Math.floor((my[i2] + b2 * LIVE_PAD) * 65536)); }
       var T = 1 / 65536;
       var x0 = Math.floor(fx0 / T), x1 = Math.floor(fx1 / T);
       var y0 = Math.floor(fy0 / T), y1 = Math.floor(fy1 / T);
       var holdOff = function () { if (!liveBusy && !liveQueue.length && liveHold) { liveHold = 0; requestDraw(); } };   // B93 물을 칸이 없으면 6초를 기다리지 않는다
       if ((x1 - x0 + 1) * (y1 - y0 + 1) > 40) return holdOff();
-      for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) {
+      // B104(사용자 2026-12-06: 만월경 북수원렉스비아점이 앱을 켜면 건물 자리에 있다가 지도를 조금 움직이면 순간이동): 화면 둘레 LIVE_PAD(반 칸)도 묻는다.
+      //  건물 자리는 화면 안인데 카카오 자리가 화면 밖 옆 칸이면, 그 칸을 물을 때까지(지도를 움직일 때까지) 건물 자리에 그렸다. 화면 안 칸을 먼저 묻는다.
+      var X0 = Math.floor((fx0 - LIVE_PAD) / T), X1 = Math.floor((fx1 + LIVE_PAD) / T), Y0 = Math.floor((fy0 - LIVE_PAD) / T), Y1 = Math.floor((fy1 + LIVE_PAD) / T), order = [];
+      for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) order.push([x, y]);
+      for (x = X0; x <= X1; x++) for (y = Y0; y <= Y1; y++) if (x < x0 || x > x1 || y < y0 || y > y1) order.push([x, y]);
+      for (var o = 0; o < order.length; o++) {
+        x = order[o][0]; y = order[o][1];
         var key = x + ',' + y;
         if (liveTiles[key]) continue;
         if (!kidTile.has(key)) { liveTiles[key] = -1; continue; }   // 옮길 카페가 없는 칸은 묻지 않는다
