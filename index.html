@@ -5351,6 +5351,37 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var GONE_WHY = [[1, '문을 닫았어요'], [2, '카페가 아니에요'], [3, '그 밖에 틀린 정보']];
   // B112(사용자 2026-12-06: 창이 너무 밋밋함, 시안 C를 고름): 연필 든 컵 캐릭터가 말풍선으로 묻고, 까닭은 내 대답 말풍선으로 고른다.
   var GONE_CUP_SVG = '<svg viewBox="0 0 40 36" aria-hidden="true"><g transform="translate(2 2)"><rect x="8.6" y="3.1" width="14.8" height="2.6" rx="1.3" fill="#5B5B66"/><rect x="5.6" y="5.3" width="20.8" height="3.2" rx="1.6" fill="#5B5B66"/><path d="M6.7 8.2H25.3L23.2 28.6H8.8Z" fill="#FFFFFF" stroke="#E1D8D2" stroke-width=".5"/><path d="M7.47 18.8H24.53L23.91 24.8H8.09Z" fill="#A56953"/><circle cx="13.6" cy="13.6" r="1.15" fill="#3F3F46"/><circle cx="18.4" cy="13.6" r="1.15" fill="#3F3F46"/><circle cx="13.95" cy="13.18" r=".36" fill="#fff"/><circle cx="18.75" cy="13.18" r=".36" fill="#fff"/><ellipse cx="11.7" cy="15.3" rx="1.15" ry=".65" fill="#FF8FA8" opacity=".7"/><ellipse cx="20.3" cy="15.3" rx="1.15" ry=".65" fill="#FF8FA8" opacity=".7"/><path d="M15.25 14.95Q16 15.7 16.75 14.95" stroke="#3F3F46" stroke-width=".55" fill="none" stroke-linecap="round"/><path d="M23.6 18.2q3 -.6 4.6 -3" stroke="#E1D8D2" stroke-width="1.1" fill="none" stroke-linecap="round"/><g class="gpen"><g transform="rotate(35 30 11)"><rect x="28.6" y="3.5" width="2.8" height="11" rx=".6" fill="#FFD43B"/><rect x="28.6" y="3.5" width="2.8" height="1.8" rx=".5" fill="#FF8FA8"/><path d="M28.6 14.5L30 17.2L31.4 14.5Z" fill="#F3D9B1"/><path d="M29.55 16.3L30 17.2L30.45 16.3Z" fill="#3F3F46"/></g><circle cx="28.2" cy="15.2" r="1.15" fill="#fff" stroke="#E1D8D2" stroke-width=".5"/></g><path class="gspk" d="M3 4.5l.6 1.4 1.4.6-1.4.6L3 8.5l-.6-1.4L1 6.5l1.4-.6z" fill="#FFD43B"/></g></svg>';
+  // B148(사용자 2026-12-09) 운영자는 카페 카드의 수정 제안 단추로 문 닫은 카페를 바로 모두의 지도에서 뺀다(문의함을 거치지 않음, 원두 없음).
+  //  v2/gonedec/<카페> = { d: 1, t, o: 1 }. o는 운영자가 바로 뺀 표시라 먼저 제안한 사람에게도 원두를 주지 않는다(goneReward). 다시 넣기는 그 결정을 지운다.
+  //  시험 모드는 ?test&admshut일 때만 이 창을 연다(가짜 서버에 적음).
+  function adminShutOk() { return isAdmin() ? !TEST : TEST && /[?&]admshut(&|$)/.test(location.search); }
+  function adminShut(i) {
+    var k = cidOf(i), dec = goneDec[k], on = !!(dec && dec.d === 1), fixed = removedJs[i] === 1, busy = false;
+    var old = $('xinfo'); if (old) old.remove();
+    var o = el('div'), box = el('div', 'xbox nick'), two = el('div', 'two');
+    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '운영자 폐업 처리');
+    o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+    box.appendChild(el('h2', null, fixed ? '이미 지도에서 뺀 카페예요' : on ? '지도에 다시 넣을까요' : '문 닫은 카페로 뺄까요'));
+    var p = el('p', 'xexp'); p.appendChild(el('b', null, D.name[i])); p.appendChild(document.createElement('br'));
+    p.appendChild(document.createTextNode(fixed ? 'removed.js에 적힌 카페라 여기서는 되돌릴 수 없어요.' : on ? '다시 모두의 지도와 검색에 보여요.' : '모두의 지도와 검색에서 바로 빠져요. 원두는 나가지 않아요.'));
+    box.appendChild(p);
+    if (fixed) { box.appendChild(btn('btn pri', '확인', function () { o.remove(); })); o.appendChild(box); document.body.appendChild(o); return; }
+    two.appendChild(btn('btn', '취소', function () { o.remove(); }));
+    two.appendChild(btn('btn pri', on ? '다시 넣기' : '빼기', function () {
+      if (busy) return; busy = true;
+      var rec = on ? null : { d: 1, t: { '.sv': 'timestamp' }, o: 1 };
+      (TEST ? Promise.resolve('') : token()).then(function (t) {
+        return fetch(SHARE.db + '/v2/gonedec/' + k + '.json?auth=' + encodeURIComponent(t), rec ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) } : { method: 'DELETE' });
+      }).then(function (r) {
+        if (!r.ok) throw new Error('db');
+        if (rec) goneDec[k] = { d: 1, t: Date.now(), o: 1 }; else delete goneDec[k];
+        recountGone(); refilter(); requestDraw();
+        o.remove(); toast(rec ? '지도에서 뺐어요' : '지도에 다시 넣었어요');
+        if (P.kind === 'detail' && P.cafe === i) renderPanel();
+      }).catch(function () { busy = false; toast('저장하지 못했어요'); });
+    }));
+    box.appendChild(two); o.appendChild(box); document.body.appendChild(o);
+  }
   function confirmGone(go, cur, ci) {
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox nick report gchat'), opts = el('div', 'rpopts'), two = el('div', 'two'), pick = cur || 0, has = ci != null && ci >= 0;
@@ -14579,7 +14610,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var items = [], now = Date.now();
     XP.gw = XP.gw || {};
     myGoneList().forEach(function (x) {
-      if (!x.dec || x.dec.d !== 1 || XP.gw[x.k]) return;
+      if (!x.dec || x.dec.d !== 1 || x.dec.o === 1 || XP.gw[x.k]) return;   // o: 운영자가 카드에서 바로 뺀 것은 원두 없음(B148)
       XP.gw[x.k] = now; items.push([GONE_XP, '정보 수정 제안', D.name[x.j]]);
     });
     if (items.length) xpGive(items);
@@ -14954,6 +14985,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var mr2 = path.match(/^\/v2\/rank\/([^/]+)\.json$/);
       if (mr2) return { n: { p0: '느긋한 판다', p2: '졸린 고양이' }[mr2[1]] || '시험 사람', x: 21000, v: 14, d: 6, o: 0, r: 0 };
       if (path === '/v2/gonedec.json') return testGone().dec;
+      var mdc = path.match(/^\/v2\/gonedec\/([^/]+)\.json$/);   // B148 운영자가 바로 빼기, 다시 넣기
+      if (mdc && (m === 'PUT' || m === 'DELETE')) {
+        var tdc = testGone().dec, dcb = {}; try { dcb = JSON.parse(testBody || '{}'); } catch (e) { /* 그냥 둔다 */ }
+        if (m === 'DELETE') delete tdc[mdc[1]]; else tdc[mdc[1]] = { d: dcb.d, t: Date.now(), o: dcb.o, m: dcb.m };
+        return {};
+      }
       var mr = path.match(/^\/v2\/fbreply\/([^/]+)\.json$/); if (mr) return testFb().replies[mr[1]] || null;
       if (path === '/v2/feedback.json') {
         // 내 문의 찾기(계정 번호로 찾는 요청)에는 시험 사용자 것만 준다.
@@ -18965,6 +19002,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     //  운영자가 확인한 뒤 모두의 지도에서 빼거나 남긴다. 한 카페에 내 신고는 하나만이라, 다른 까닭을 고르면 바꾼다.
     //  보낸 사람의 지도와 검색에서는 바로 빠진다(2026-12-03 사용자).
     var bGone = voteBtn('수정 제안', function () {
+      if (adminShutOk()) { adminShut(i); return; }   // B148 운영자는 문의함을 거치지 않고 바로 지도에서 뺀다
       confirmGone(function (v) {
         var was = myGone[i] || 0;
         if (v) toast('보내는 중이에요');
