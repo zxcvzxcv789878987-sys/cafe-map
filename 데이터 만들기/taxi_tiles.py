@@ -3,9 +3,15 @@
 # 좌표가 없는 파일은 국토교통부 브이월드 주소 검색(getcoord)으로 도로명주소, 안 되면 지번주소의 자리를 찾는다(작업/taxi_geo.json에 저장).
 # 칸은 버스정류장, 주차장과 같다(0.05도, taxi/<위도칸>_<경도칸>.json).
 # 한 줄: [위도*1e5, 경도*1e5, 이름, 쉘터형|표지판형|'', 자료 번호(SRC 순번), { n 택시 정차면 수 }]
+# 전국 자료(2026-12-09): 행정안전부 사물주소 시설 기준점(사용자가 승인받아 내려받은 시도별 zip 16개)의 택시 승강장(TI_SPOT_TAXIST).
+#  _M 파일에 이름, _ADRES 파일에 주소와 좌표(UTM-K, EPSG:5179)가 있다. 작업/taxi_src/mois/ 에 풀어 둔다.
+#  시군구 자료를 먼저 넣고, 전국 자료는 이미 넣은 승강장에서 50m 넘게 떨어진 것만 더한다(같은 승강장을 두 번 그리지 않게). 자료 번호 15.
+#  한 줄 끝 { a: 시도 시군구 }는 전국 자료 줄에만 붙는다(앱 목록의 작은 글씨).
 # 실행: python -I -X utf8 taxi_tiles.py          (파일을 새로 받고 칸을 만든다)
 #       python -I -X utf8 taxi_tiles.py --local  (받아 둔 파일로 칸만 다시)
-import csv, io, json, os, re, shutil, sys, time, urllib.parse, urllib.request
+import csv, glob, io, json, math, os, re, shutil, sys, time, urllib.parse, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tm_wgs import tm_inv
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, '작업', 'taxi_src')
@@ -114,6 +120,33 @@ def parse(i, pk):
     return out
 
 
+MOIS = os.path.join(RAW, 'mois')
+MOIS_I = 15   # 앱 TAXI_SRC 15번(13, 14는 공항)
+
+
+def mois_rows():
+    # [이름, 위도, 경도, 시도 시군구]
+    nm, out = {}, []
+    for f in glob.glob(os.path.join(MOIS, '*TAXIST_M.*.TXT')):
+        for ln in open(f, encoding='cp949', errors='replace'):
+            c = ln.rstrip(chr(13) + chr(10)).split('|')
+            if len(c) > 1:
+                nm[c[0]] = c[1].strip()
+    for f in glob.glob(os.path.join(MOIS, '*TAXIST_ADRES.*.TXT')):
+        for ln in open(f, encoding='cp949', errors='replace'):
+            c = ln.rstrip(chr(13) + chr(10)).split('|')
+            if len(c) < 16:
+                continue
+            try:
+                la, lo = tm_inv(float(c[14]), float(c[15]), lat0=38.0, lon0=127.5, k0=0.9996, fe=1000000.0, fn=2000000.0, a=6378137.0, f=1 / 298.257222101)
+            except ValueError:
+                continue
+            la, lo = math.degrees(la), math.degrees(lo)
+            if 33 < la < 39 and 124 < lo < 132:
+                out.append([nm.get(c[0], ''), la, lo, (c[4] + ' ' + c[5]).strip()])
+    return out
+
+
 def geocode(addr, cache, key):
     if addr in cache:
         return cache[addr]
@@ -169,12 +202,31 @@ def main():
             tiles.setdefault(k, []).append([y, x, nm or '택시 승강장', kd, i, ex] if ex else [y, x, nm or '택시 승강장', kd, i])
             n0 += 1
         per[ag] = n0
+    # 전국 자료: 이미 넣은 승강장에서 50m 넘게 떨어진 것만(0.0005도 칸으로 이웃만 본다)
+    near = {}
+    for v in tiles.values():
+        for r in v:
+            near.setdefault((r[0] // 50, r[1] // 50), []).append((r[0], r[1]))
+    n0 = dup = 0
+    for nm, la, lo, area in mois_rows():
+        y, x = round(la * 1e5), round(lo * 1e5)
+        cy, cx = y // 50, x // 50
+        if any((yy - y) ** 2 + ((xx - x) * 0.8) ** 2 < 45 ** 2 for dy in (-1, 0, 1) for dx in (-1, 0, 1) for yy, xx in near.get((cy + dy, cx + dx), ())):
+            dup += 1
+            continue
+        near.setdefault((cy, cx), []).append((y, x))
+        nm = re.sub(r'\s+', ' ', nm).strip()
+        k = '%d_%d' % (int(la * 20 // 1), int(lo * 20 // 1))
+        tiles.setdefault(k, []).append([y, x, nm or '택시 승강장', '', MOIS_I, {'a': area}])
+        n0 += 1
+    per['행정안전부 사물주소(전국)'] = n0
+    print('전국 자료 중 이미 있는 승강장과 겹쳐 뺀 것', dup)
     json.dump(cache, open(GEO, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-    if sum(per.values()) < 500:
+    if sum(per.values()) < 3000:
         raise SystemExit('택시 승강장이 너무 적다(%d).' % sum(per.values()))
-    if os.path.isdir(OUT):
-        shutil.rmtree(OUT)
-    os.makedirs(OUT)
+    os.makedirs(OUT, exist_ok=True)
+    for f in glob.glob(os.path.join(OUT, '*.json')):   # 폴더째 지우면 OneDrive가 잡고 있어 막힐 때가 있어 파일만 지운다
+        os.remove(f)
     for k, v in tiles.items():
         v.sort(key=lambda a: (a[0], a[1]))
         with open(os.path.join(OUT, k + '.json'), 'w', encoding='utf-8', newline='') as f:
