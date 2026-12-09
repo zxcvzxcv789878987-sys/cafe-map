@@ -6167,7 +6167,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //    가게 크기 반경 = 가게 가운데에서 가장 먼 모서리까지(모양을 몰라서 가로세로 1:3 가게로 계산) + 지도 점 오차 10m. 넓이를 모르면 30m.
   //  못 찾으면(카카오에 없는 카페, 카카오에 닿지 못함): 건물 주소 점에서 30m + 폰 오차 최대 30m(예전 기준).
   // 폰 위치로는 층과 바로 옆 가게를 구별할 수 없어서, 같은 건물에서도 인증될 수 있다(알고 정한 한계).
-  var VISIT_M = 30, VISIT_SLACK = 30, SHOP_SLACK = 15;
+  var VISIT_M = 30, VISIT_SLACK = 50, SHOP_SLACK = 50, REC_WAIT = 8000;   // B142 실내에서는 폰 위치가 수십 m 흔들려(길 건너로 잡힘) 오차 반경을 50m까지 봐 준다. 위치는 8초까지 여러 번 받는다
   function shopRadius(i) {
     var a = D.area[i];
     if (!(a > 0)) return 30;
@@ -6234,21 +6234,45 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!navigator.geolocation) { toast('이 기기에서는 위치를 확인할 수 없어요'); return; }
     if (visitBusy) return;
     visitBusy = true; if (done) done(true);
-    navigator.geolocation.getCurrentPosition(function (p) {
-      var ulat = p.coords.latitude, ulng = p.coords.longitude, acc = p.coords.accuracy || 0;
-      kakaoSpot(i, ulat, ulng, function (spot) {
-        visitBusy = false; if (done) done(false);
-        var d, limit;
-        if (spot) { d = distM(ulat, ulng, spot[0], spot[1]); limit = shopRadius(i) + Math.min(acc, SHOP_SLACK); }
-        else { d = distM(ulat, ulng, D.lat[i] / 1e5, D.lng[i] / 1e5); limit = VISIT_M + Math.min(acc, VISIT_SLACK); }
-        if (d <= limit) ok();
-        // 반경 밖이면 몇 m 더 가까이 가야 하는지 알린다(1km 넘으면 km로).
-        else { var more = Math.ceil(d - limit); toast('카페에 있을 때만 기록할 수 있어요 (' + (more >= 1000 ? (Math.round(more / 100) / 10) + 'km' : more + 'm') + ' 더 가까이)'); }
-      });
-    }, function (e) {
-      visitBusy = false; if (done) done(false);
-      locFail(e, '기록하려면');
-    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 20000 });
+    // B142 위치를 한 번만 받으면 실내에서 처음 잡힌 엉뚱한 위치(길 건너)나 예전 위치로 판정했다. 이제 새 위치만(maximumAge 0) 8초까지 여러 번 받아
+    //  하나라도 반경 안이면 바로 통과하고, 끝까지 밖이면 가장 가까웠던 위치로 알린다.
+    var spot = null, spotAsk = false, spotOk = false, timeUp = false, ended = false, fixes = [], best = null, wid = null, tmr = 0;
+    var end = function (fn) {
+      if (ended) return; ended = true; clearTimeout(tmr);
+      if (wid !== null) navigator.geolocation.clearWatch(wid);
+      visitBusy = false; if (done) done(false); fn();
+    };
+    var gapOf = function (c) {
+      var acc = c.accuracy || 0, d, limit;
+      if (spot) { d = distM(c.latitude, c.longitude, spot[0], spot[1]); limit = shopRadius(i) + Math.min(acc, SHOP_SLACK); }
+      else { d = distM(c.latitude, c.longitude, D.lat[i] / 1e5, D.lng[i] / 1e5); limit = VISIT_M + Math.min(acc, VISIT_SLACK); }
+      return { gap: d - limit, acc: acc };
+    };
+    var farMsg = function () {
+      // 반경 밖이면 몇 m 더 가까이 가야 하는지 알린다(1km 넘으면 km로). 폰 위치가 많이 흔들렸으면 그 말을 한다.
+      var more = Math.ceil(best.gap);
+      if (best.acc > SHOP_SLACK && more < 300) { toast('폰이 잡은 위치가 ' + Math.round(best.acc) + 'm쯤 흔들려 카페 밖으로 잡혔어요. 입구나 창가에서 다시 눌러 주세요'); return; }
+      toast('카페에 있을 때만 기록할 수 있어요 (' + (more >= 1000 ? (Math.round(more / 100) / 10) + 'km' : more + 'm') + ' 더 가까이)');
+    };
+    var look = function () {
+      fixes.forEach(function (c) { var g = gapOf(c); if (!best || g.gap < best.gap) best = g; });
+      fixes = [];
+      if (best && best.gap <= 0) { end(ok); return; }
+      if (timeUp) end(farMsg);
+    };
+    var onFix = function (p) {
+      if (ended) return; fixes.push(p.coords);
+      if (!spotAsk) { spotAsk = true; kakaoSpot(i, p.coords.latitude, p.coords.longitude, function (s) { spot = s; spotOk = true; look(); }); }
+      else if (spotOk) look();
+    };
+    wid = navigator.geolocation.watchPosition(onFix, function (e) {
+      if (!spotAsk) end(function () { locFail(e, '기록하려면'); });   // 위치를 하나도 못 받았을 때만. 받은 뒤의 오류는 시간이 끝날 때까지 둔다
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+    tmr = setTimeout(function () {
+      timeUp = true;
+      if (!spotAsk) end(function () { locFail({ code: 3 }, '기록하려면'); });
+      else if (spotOk) look();   // 카카오 매장 위치를 아직 묻는 중이면 답이 오는 대로 판정한다(4초 안)
+    }, REC_WAIT);
   }
   // 같은 카페는 한 폰에서 한 계정만 방문 인증할 수 있다(친구 계정으로 바꿔 가며 받는 것을 막는다).
   // 이 폰에서 카페마다 처음 인증한 계정을 적어 두고, 로그아웃해도 지우지 않는다.
