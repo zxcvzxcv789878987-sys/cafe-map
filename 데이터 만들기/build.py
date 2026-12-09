@@ -1537,6 +1537,10 @@ for i in range(len(names)):
 import name_fix
 print('브랜드 매장 이름 고침', name_fix.apply(data))
 print('매장 없는 브랜드 도감에서 뺌', name_fix.prune_brands(data))
+# 공공 이름이 옛 이름으로 남아 카카오와 짝을 못 지은 카페에 같은 주소의 카카오 장소 번호를 붙인다(B152). 앱이 볼 때 카카오에 물어 지금 이름을 보인다(kakao_same_addr.py).
+if os.path.exists(places_path):
+    import kakao_same_addr
+    print('같은 주소 카카오 카페와 짝 지음(kq)', kakao_same_addr.apply(data, places))
 def write(path, d):
     with open(path, 'w', encoding='utf-8') as o:
         o.write('window.CAFES=')

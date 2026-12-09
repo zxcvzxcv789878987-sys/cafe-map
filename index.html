@@ -10793,6 +10793,32 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     sc.onerror = function () { liveSdk = 3; liveSdkFlush(false); };      // 키나 등록 주소가 틀리면 조용히 끈다.
     document.head.appendChild(sc);
   }
+  // B152(사용자 2026-12-09): 간판을 바꿨는데 공공 자료에는 옛 이름으로 남은 카페(D.kq, 데이터 만들기/kakao_same_addr.py)는
+  //  카카오에 물어 받은 지금 이름을 그때만 보인다. 카카오 운영정책상 이름은 저장하지 않고 볼 때마다 묻는다(장소 번호 저장은 된다).
+  //  원래 이름은 cname에 두어 이름표(cidOf, 찜과 기록)를 그대로 잇는다. 받은 이름은 이 화면에서만 쓰고 기억해 두지 않는다.
+  //  지도를 크게 키워 그 칸을 물을 때(liveAsk) 같이 받고, 카드를 열 때(selectCafe)는 그 카페 둘레를 한 번 묻는다.
+  var kqSet = D.kq ? new Set(D.kq) : null, kqDone = new Uint8Array(N);
+  function kqName(i, nm) {
+    kqDone[i] = 1;
+    if (!nm || nm === D.name[i]) return;
+    if (!D.cname) D.cname = {};
+    if (!D.cname[i]) { cidOf(i); D.cname[i] = D.name[i]; }
+    D.name[i] = nm;
+    for (var k in labSprites) if (k === String(i) || k.indexOf(i + '+') === 0) { delete labSprites[k]; nLabSprites--; }
+    if (P.kind === 'detail' && P.cafe === i) { var h1 = panel.querySelector('.otl h1'); if (h1) h1.textContent = nm; }   // 카드는 다시 그리지 않고 이름 글자만 바꾼다(다시 그리면 카드 높이가 바뀐다)
+    requestDraw();
+  }
+  function kqAsk(i) {
+    if (!kqSet || !kqSet.has(i) || kqDone[i] || !liveKey || liveCapped()) return;
+    kqDone[i] = 1;
+    liveSdkLoad(function () {
+      liveSpent();
+      livePlaces.categorySearch('CE7', function (data, status) {
+        if (status !== kakao.maps.services.Status.OK) return;
+        for (var k = 0; k < data.length; k++) if (+data[k].id === D.kid[i]) return kqName(i, data[k].place_name);
+      }, { x: D.lng[i] / 1e5, y: D.lat[i] / 1e5, radius: 150, sort: kakao.maps.services.SortBy.DISTANCE });
+    });
+  }
   // 한 네모 구역의 카페를 묻는다. 한 번에 45곳까지만 주므로, 더 많으면 넷으로 쪼개서 다시 묻는다.
   function liveAsk(x0, y0, x1, y1, depth, got, done) {
     if (liveCalls > 600 || liveCapped()) return done();   // 한 번 열어서, 또 하루에 너무 많이 묻지 않게 막는다.
@@ -10808,6 +10834,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       }
       for (var k = 0; k < data.length; k++) {
         var i = kidIndex.get(+data[k].id);
+        if (i !== undefined && kqSet && kqSet.has(i) && !kqDone[i]) kqName(i, data[k].place_name);   // B152
         if (i === undefined || live[i]) continue;
         liveApply(i, +data[k].x, +data[k].y, got);
       }
@@ -18915,6 +18942,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 목록에서 열면 그 목록의 높이(반, 전체)와 스크롤 자리를 기억해 두고, 카드의 뒤로 화살표로 돌아갈 때 그대로 연다(사용자 2026-12-03)
     if (from && P.kind === from) { var sc0 = panel.querySelector('.scroll'); P.prevView = { snap: snap, top: sc0 ? sc0.scrollTop : 0, half: hereHalf, c: map.getCenter(), z: map.getZoom(), guide: from === 'search' && searchGuide && !$('q').value.trim() }; } else P.prevView = null;
     sel = i; P.cafe = i; P.prev = from; P.ktab = -1;
+    kqAsk(i);   // B152 옛 이름으로 남은 카페는 카카오에 지금 이름을 묻는다
     if (from !== 'same') P.sameBack = [];   // 같은 건물로 넘어온 것이 아니면 돌아갈 카드 더미를 비운다
     if (pileAt) closePile();
     // 지역을 골라 둔 채로 다른 동의 카페를 찾아가면, 지역을 그 카페의 동으로 바꿔서 주변 카페도 같이 보이게 한다.
