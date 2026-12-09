@@ -415,6 +415,8 @@ if os.path.exists(places_path):
     for i in sorted(addr_matched):
         if i in bread or i not in out:
             continue
+        if out[i] in extra:
+            continue      # 손 목록(kakao_extra.json)의 장소는 사람이 간판 이름을 보고 적은 것이라 이름이 달라도 짝을 둔다(B146 둥지카페와 카페폴룩)
         a0 = BARE.sub('', norm(names[i]))
         k0 = BARE.sub('', norm(places[out[i]][0]))
         if len(a0) >= 2 and len(k0) >= 2 and not (bigrams(a0) & bigrams(k0)):
