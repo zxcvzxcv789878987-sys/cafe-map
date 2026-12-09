@@ -18906,6 +18906,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // ----- 카페 정보 -----
   // 주소의 시군구는 카페 자료(주소 기준, 행정동 쪽)를 쓴다. 카페 이름표(cidOf)도 이것으로 만들어서, 동 기준이 바뀌어도 기록과 찜이 그대로 붙는다.
+  // B143(사용자 2026-12-09): 카카오 공개 검색에 안 잡혀 장소 번호가 빠진 카페 중 번호를 직접 확인한 곳. 카드의 영업시간 줄이 앱 안 카카오맵 칸으로 열린다.
+  //  B127 때 번호 없는 카페에 붙였던 카카오맵 검색 새 창(폰에서는 카카오맵 앱으로 넘어감)은 없앴다. 빠진 번호는 다음 자료 갱신 때 채운다(B130).
+  var KID_FIX = [['카페할론', '연무로 26', 1923488332]];
+  function kidFix(i) { for (var k = 0; k < KID_FIX.length; k++) if (D.name[i] === KID_FIX[k][0] && (D.road[i] || '').indexOf(KID_FIX[k][1]) >= 0) return KID_FIX[k][2]; return 0; }
   function fullAddr(i) { var d = (D.dongOfA || D.dongOf)[i], g = (D.dongA || D.dong)[d][1]; var sido = D.sido[sggSido[g]], sg = D.sgg[g][0]; return (sg === sido ? sido : sido + ' ' + sg) + ' ' + D.road[i]; }
   function selectCafe(i, pan, from) {
     // 목록에서 열면 그 목록의 높이(반, 전체)와 스크롤 자리를 기억해 두고, 카드의 뒤로 화살표로 돌아갈 때 그대로 연다(사용자 2026-12-03)
@@ -18936,7 +18940,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var b = D.brand[i], g = grp[i], a = D.area[i], fl = D.floor[i], lat = D.lat[i] / 1e5, lng = D.lng[i] / 1e5;
     // 뒤로 단추는 늘 있다. 목록에서 들어왔으면 그 목록으로 돌아가고, 지도에서 바로 눌렀으면 카드를 닫는다.
     var back = P.prev ? cardBack : null, shut = function () { closePanel(); };
-    var pid = D.kid ? D.kid[i] : 0;
+    var pid = (D.kid ? D.kid[i] : 0) || kidFix(i);
     // 머리줄에는 카페 이름을 적지 않는다(바로 아래 카카오맵 화면에 이름이 나온다). 지도의 점과 같은 아이콘, 그리고 종류만 둔다.
     // 카카오맵 화면이 있는 카페는 머리줄에 탭 둘을 넓게 두고, 로고는 카페지도 정보 탭의 가게 이름 앞에 둔다(사용자 2026-11-28).
     //  종류 글자(프랜차이즈, 개인카페)는 그 카드에서는 적지 않는다.
@@ -19308,7 +19312,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { toast('이 카페로 바로 오는 링크를 복사했어요'); }, function () { toast(url); });
       else toast(url);
     };
-    if (pid) {
+    var kurl = pid ? 'https://place.map.kakao.com/' + pid : '';
+    if (kurl) {
       // 탭 두 개(사용자 2026-11-28): 카페지도 정보(왼쪽, 처음 열림)와 카카오맵(카카오 가게 화면, 처음 누를 때 불러온다).
       var fr = document.createElement('iframe');
       fr.title = D.name[i] + ' 카카오맵'; fr.referrerPolicy = 'no-referrer'; fr.hidden = true;
@@ -19330,7 +19335,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         tK.setAttribute('aria-selected', String(!o2)); tO.setAttribute('aria-selected', String(o2));
         h.classList.toggle('slim', o2); kback.hidden = o2; klab.hidden = o2;
         P.ktab = o2 ? -1 : i;
-        if (!o2 && !fr.getAttribute('src')) fr.src = 'https://place.map.kakao.com/' + pid;
+        if (!o2 && !fr.getAttribute('src')) fr.src = kurl;
         fr.hidden = o2; ours.hidden = !o2;
         if (o2) {
           omEl = castSet ? el('section', 'omod') : null;
@@ -19347,7 +19352,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       // B1 속도: 카드를 2초 넘게 보고 있으면 카카오맵 화면을 뒤에서 미리 불러 둔다(누르면 바로 보이게). 데이터 절약 모드면 하지 않는다.
       setTimeout(function () {
         if (!fr.isConnected || fr.getAttribute('src') || (navigator.connection && navigator.connection.saveData)) return;
-        fr.classList.add('pre'); fr.src = 'https://place.map.kakao.com/' + pid;
+        fr.classList.add('pre'); fr.src = kurl;
       }, 2000);
       panel.setAttribute('data-embed', '');
     } else {
@@ -19358,9 +19363,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var t1 = el('div', 'dtab o', '카페지도 정보'); t1.setAttribute('aria-selected', 'true'); tabs.appendChild(t1);
       omEl = castSet ? el('section', 'omod') : null;
       if (omEl) fillOutlet(omEl);
-      var oa = oursActs(null);
-      oa.kfind = function () { window.open('https://map.kakao.com/link/search/' + encodeURIComponent(D.name[i].replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim() + ' ' + unitName(unitOf(i))), '_blank', 'noopener'); };   // B127 이름과 법정동으로 찾기
-      ours.appendChild(cafeOurs(i, oa));
+      ours.appendChild(cafeOurs(i, oursActs(null)));
       h.classList.add('tabbed', 'slim'); h.appendChild(tabs);
       panel.setAttribute('data-embed', '');
     }
@@ -20629,11 +20632,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     ad.appendChild(icon('pin')); ad.appendChild(el('span', null, shortAddr(i) + (fl > 0 ? ', ' + fl + '층' : fl < 0 ? ', 지하' : '')));
     var rt = btn('oroute', null, function () { startCafeRoute(i); }); rt.appendChild(icon('route')); rt.appendChild(document.createTextNode('길찾기'));
     ad.appendChild(rt); basic.appendChild(ad);
-    if (act.kakao || act.kfind) {
-      var hr = btn('ohrs', null, act.kakao || act.kfind);
+    if (act.kakao) {
+      var hr = btn('ohrs', null, act.kakao);
       // 카카오맵 탭에서 볼 것: 영업시간만(B63 사용자 2026-12-05: 메뉴는 필요 없고, 사진과 후기는 이제 앱에서 받는다).
-      // 장소 번호가 없는 카페는 카카오맵 검색을 새 창으로 연다(B127). 카카오 공개 검색에 안 잡히는 가게도 카카오맵에는 있는 일이 많다.
-      hr.appendChild(icon('clock')); hr.appendChild(el('span', null, '영업시간')); hr.appendChild(el('span', 'k', act.kakao ? '카카오맵 보기' : '카카오맵에서 찾기')); hr.appendChild(icon('right'));
+      // 장소 번호가 없는 카페는 이 줄이 없다(B143, 바깥 새 창은 쓰지 않는다)
+      hr.appendChild(icon('clock')); hr.appendChild(el('span', null, '영업시간')); hr.appendChild(el('span', 'k', '카카오맵 보기')); hr.appendChild(icon('right'));
       basic.appendChild(hr);
     }
     var myMemo = act.memo && (XP.memo || {})[cidOf(i)];
