@@ -601,6 +601,10 @@ body.pk-far .nearpin.alt.pk { display: none; }
 .skb.inl { display: inline-block; width: 110px; height: 11px; vertical-align: middle; }
 .skc::after, .skb::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(127, 127, 127, .14) 50%, transparent 80%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .skc::after, .skb::after { animation: none; } }
+/* B151 토스트와 단추처럼 글씨 한 줄로 기다리는 자리: 글씨 앞 작은 돌아가는 동그라미(사용자 2026-12-09) */
+.spin1 { display: inline-block; flex: none; width: 1em; height: 1em; margin-right: 8px; vertical-align: -.15em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; opacity: .85; animation: spin1 .8s linear infinite; }
+@keyframes spin1 { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin1 { animation-duration: 2.4s; } }
 @media (max-width: 760px) { .sk-bar { width: calc(100% - 28px); } }
 /* 카페지도 정보 탭: 처음 한 번만 글자가 살짝 커졌다 돌아오며 눈에 띄게 한다. */
 @keyframes nudge { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.08); } }
@@ -5445,7 +5449,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (!tx) { toast('무엇이 틀렸는지 적어 주세요'); ta.focus(); return; }
       if (sending) return;
       if (!SHARE.db) { toast('지금은 보낼 수 없어요'); return; }
-      sending = true; send.textContent = '보내는 중';
+      sending = true; busyText(send, '보내는 중');   /* B151 */
       postFb('[정보 수정 제안]', tx)
         .then(function () { o.remove(); doneBox('plane', '정보 수정 제안을 보냈어요', '운영자가 확인하고 반영하면 ' + fmt(GONE_XP) + ' 원두를 드려요. 답은 마이의 문의와 제보에서 볼 수 있어요.'); })
         .catch(function () { sending = false; send.textContent = '보내기'; toast('보내지 못했어요. 잠시 뒤에 다시 해 주세요'); });
@@ -12899,6 +12903,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
     return w;
   }
+  // B151 단추 글씨를 기다리는 말로 바꾸며 앞에 작은 동그라미. 끝나면 textContent로 되돌리면 동그라미도 같이 사라진다.
+  function busyText(b, t) { b.textContent = t; b.insertBefore(el('i', 'spin1'), b.firstChild); }
+  if (TEST) window.testToast = function (t) { toast(t); };   // B151 시험: 기다리는 토스트 모습 보기
   function skelInline() { var b = el('span', 'skb inl'); b.setAttribute('role', 'status'); b.setAttribute('aria-label', '불러오는 중'); return b; }
   // 더 보기 점 세 개(A26, 사용자 2026-12-02: 카카오톡도 아이폰은 가로, 안드로이드는 세로): 애플 기기는 미트볼(⋯), 그 밖은 케밥(⋮).
   var APPLE = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
@@ -12927,7 +12934,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return p;
   }
   var toastTimer = 0;
-  function toast(t, kind) { if (xpBusy) { xpQueue.push({ plain: t, kind: kind }); return; } var x = $('toast'); toastSeq++; x.textContent = t; x.className = kind || ''; x.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { if (REDUCE) { x.hidden = true; return; } x.classList.add('tout'); toastTimer = setTimeout(function () { x.hidden = true; x.classList.remove('tout'); }, 200); }, 3800); }
+  function toast(t, kind) { if (xpBusy) { xpQueue.push({ plain: t, kind: kind }); return; } var x = $('toast'); toastSeq++; x.textContent = t; if (/중(이에요)?$/.test(t)) x.insertBefore(el('i', 'spin1'), x.firstChild);   /* B151 */ x.className = kind || ''; x.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { if (REDUCE) { x.hidden = true; return; } x.classList.add('tout'); toastTimer = setTimeout(function () { x.hidden = true; x.classList.remove('tout'); }, 200); }, 3800); }
 
   // ----- 카드 하나를 돌려 쓴다 -----
   var panel = $('panel'), P = { kind: null, prev: null, anchor: null, cafe: -1, sameBack: [] };
@@ -13632,7 +13639,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var lines = ['[신고] ' + REPORT_WHY[why], '닉네임: ' + (x.n || '이름 없음'), '원두 ' + fmt(x.x || 0) + ', Lv.' + lvOf(x.x) + ', 콘센트 기록 ' + (x.v || 0) + '곳, 새 동네 ' + (x.d || 0) + ', 새로 연 카페 ' + (x.o || 0) + ', 오랜만의 기록 ' + (x.r || 0)];
       if (ta.value.trim()) lines.push('덧붙인 말: ' + ta.value.trim());
       var rec = { k: 'report', m: lines.join('\n').slice(0, 1500), to: String(x.u || '').slice(0, 128), t: { '.sv': 'timestamp' } };
-      sending = true; send.textContent = '보내는 중';
+      sending = true; busyText(send, '보내는 중');   /* B151 */
       var go = function (t) {
         if (t) rec.u = who.u;
         return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) });
@@ -14317,7 +14324,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var two = el('div', 'two'), sending = false, send = btn('btn pri', x.r ? '고치기' : '답변 보내기', function () {
         var v = ta.value.trim();
         if (!v) { toast('답변을 적어 주세요'); return; }
-        if (sending) return; sending = true; send.textContent = '보내는 중';
+        if (sending) return; sending = true; busyText(send, '보내는 중');   /* B151 */
         fetch(SHARE.db + '/v2/fbreply/' + x.id + '.json?auth=' + tk, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ m: v, t: { '.sv': 'timestamp' } }) })
           .then(function (r) { if (!r.ok) throw new Error('db'); toast('답변을 보냈어요'); o.remove(); openAdminFb(); })
           .catch(function () { sending = false; send.textContent = '답변 보내기'; toast('보내지 못했어요'); });
@@ -14652,7 +14659,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var rec = { k: cur[0], m: text, t: { '.sv': 'timestamp' } }, up = signedIn() ? pics.slice() : [];
       if (up.length) rec.p = up.length;
       if (cur[0] === 'bug') rec.d = (navigator.userAgent + ' | ' + innerWidth + 'x' + innerHeight + ' | ' + document.lastModified).slice(0, 600);
-      sending = true; send.textContent = '보내는 중';
+      sending = true; busyText(send, '보내는 중');   /* B151 */
       var go = function (t) {
         if (t) rec.u = who.u;
         return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) });
@@ -14761,7 +14768,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (!SHARE.db) { toast('지금은 제보를 받을 수 없어요'); return; }
       needLogin(function () {
         var rec = { k: 'cafe', m: (n + '\n위치: ' + pl + (sy ? '\n한마디: ' + sy : '')).slice(0, 1500), t: { '.sv': 'timestamp' } };
-        sending = true; send.textContent = '보내는 중';
+        sending = true; busyText(send, '보내는 중');   /* B151 */
         token().then(function (t) {
           rec.u = who.u;
           return fetch(SHARE.db + '/v2/feedback.json?auth=' + encodeURIComponent(t), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) });
@@ -15932,7 +15939,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (!commSave()) { commPosts.pop(); toast('이 기기에 자리가 모자라요. 사진을 줄여 주세요'); return; }
         done(); return;
       }
-      busy = true; go.disabled = true; go.textContent = pics.length ? '사진 올리는 중이에요' : '올리는 중이에요';
+      busy = true; go.disabled = true; busyText(go, pics.length ? '사진 올리는 중이에요' : '올리는 중이에요');   /* B151 */
       commSend(p, pics).then(function (ids) {
         p.pid = ids; p.p = ids.map(function (id) { return commPicBase() + '/' + id + '.jpg'; });
         if (commSrv[p.d] && commSrv[p.d].list) commSrv[p.d].list.push(p);
@@ -16229,7 +16236,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (!commSave()) { commPosts.pop(); toast('이 기기에 자리가 모자라요. 사진을 줄여 주세요'); return; }
         done(); return;
       }
-      busy = true; go.disabled = true; go.textContent = pics.length ? '사진 올리는 중이에요' : '올리는 중이에요';
+      busy = true; go.disabled = true; busyText(go, pics.length ? '사진 올리는 중이에요' : '올리는 중이에요');   /* B151 */
       commSend(p, pics).then(function (ids) {
         p.pid = ids; p.p = ids.map(function (id) { return commPicBase() + '/' + id + '.jpg'; });
         if (commSrv[dk] && commSrv[dk].list) commSrv[dk].list.push(p);
@@ -20238,7 +20245,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var hide = function () { hidePics[it.i] = 1; save('cafemap.hidepics', hidePics); o.remove(); done(); };
       if (!SHARE.db) { hide(); return; }
       var rec = { k: 'etc', m: ('[사진 신고] ' + tx + '\n사진: ' + it.i + '\n글: ' + it.u).slice(0, 1500), t: { '.sv': 'timestamp' } };
-      sending = true; send.textContent = '보내는 중';
+      sending = true; busyText(send, '보내는 중');   /* B151 */
       var post = function (t) { if (t) rec.u = who.u; return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }); };
       (signedIn() ? token().then(post, function () { return post(''); }) : post(''))
         .then(function (r) { if (!r.ok) throw new Error('db'); hide(); toast('신고했어요. 이 사진은 이제 안 보여요'); })
@@ -20606,7 +20613,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var tx = ta.value.trim();
       if (!tx) { toast('신고 내용을 적어 주세요'); ta.focus(); return; }
       if (sending) return;
-      sending = true; send.textContent = '보내는 중';
+      sending = true; busyText(send, '보내는 중');   /* B151 */
       var srv = x.cm ? Promise.resolve() : fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ rep: 1, c: c, u: x.u }) }).then(function (r) { if (!r.ok) throw new Error('srv'); });   // 카드 방문 후기(D20, x.cm)는 문의함에만
       var rec = { k: 'etc', m: ((x.cm ? (x.cmt ? '[댓글 신고] ' : x.rv ? '[후기 신고] ' : '[커뮤니티 글 신고] ') : '[글 신고] ') + tx + '\n카페: ' + c + '\n글: ' + (x.cm ? (x.cmt ? 'v2/cmt/' : 'v2/comm/') + x.id : x.u)).slice(0, 1500), t: { '.sv': 'timestamp' } };
       var post = function (t) { if (t) rec.u = who.u; return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }); };
