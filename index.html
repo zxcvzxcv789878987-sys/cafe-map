@@ -20272,11 +20272,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (liveSdk === 0) liveSdkLoad(function () {});
   }
   // B1 속도: 카카오 SDK(로드뷰에 쓴다)는 앱을 켜고 지도가 뜬 뒤 한가할 때 미리 불러 둔다. 전에는 사진 없는 카페 카드를 처음 열 때 받기 시작했다.
-  if (liveKey) setTimeout(function () { (window.requestIdleCallback || setTimeout)(function () { if (liveSdk === 0) liveSdkLoad(function () {}); }); }, 4000);
+  if (liveKey) setTimeout(function () { (window.requestIdleCallback || setTimeout)(function () { if (liveSdk === 0) liveSdkLoad(function () {}); }, { timeout: 1500 }); }, 1500);   // B150 4초 뒤에서 1.5초 뒤로(앱을 켜자마자 카드를 열어도 덜 기다리게)
   // 사진도 로드뷰도 없는 카페(B13-5): 목록 작은 사진과 같은 모양으로, 갈색 바탕 가운데 브랜드 로고나 우리 컵 캐릭터 동그라미.
   function cafeNoPhoto(i, box) {
     box.textContent = ''; box.hidden = false;
     var w = el('div', 'onoph'); w.appendChild(pinEl(i)); box.appendChild(w);
+  }
+  // B150(사용자 2026-12-09: 로드뷰 로딩이 너무 느림): 재 보니 카드를 열고 블로그 사진 답(0.3초쯤, 폰은 더)을 다 기다린 뒤에야 로드뷰 자리를 찾기 시작했다.
+  //  이제 카드를 열 때 로드뷰 자리(파노라마 번호)를 같이 찾아 두고, 사진이 없다는 답이 오면 바로 그린다. 한 카페는 한 번만 찾는다.
+  var rvPano = {};
+  function rvFind(i, cb) {   // cb(pid): 0이면 50m 안에 로드뷰 없음, -1이면 SDK를 못 불러옴
+    var c = rvPano[i];
+    if (c && c.done) { cb(c.pid); return; }
+    if (c) { c.w.push(cb); return; }
+    c = rvPano[i] = { done: false, w: [cb] };
+    var fin = function (pid) { if (c.done) return; c.done = true; c.pid = pid; if (pid < 0) delete rvPano[i]; var w = c.w; c.w = []; w.forEach(function (f) { f(pid); }); };
+    kakaoSdkReady(function () {
+      var ll = mercToLngLat(mx[i], my[i]);
+      new kakao.maps.RoadviewClient().getNearestPanoId(new kakao.maps.LatLng(ll[1], ll[0]), 50, function (pid) { fin(pid || 0); });
+    }, function () { fin(-1); });
   }
   function cafeRoadview(i, box) {
     var hide = function () { if (box.isConnected) cafeNoPhoto(i, box); if (P.kind === 'detail' && P.cafe === i && snap === 'half' && twoStage()) setSnap('half', true); };   // 로드뷰가 없으면 로고나 캐릭터
@@ -20291,13 +20305,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var rv = null, pano = 0, at = null;
     wrap.classList.add('wait');
     var gave = false, giveUp = setTimeout(function () { if (!gave) { gave = true; hide(); } }, 10000);
-    kakaoSdkReady(function () {
+    rvFind(i, function (pid) {
       if (gave || !wrap.isConnected) return;
+      gave = true; clearTimeout(giveUp);
+      if (pid <= 0) { hide(); return; }
       var ll = mercToLngLat(mx[i], my[i]); at = new kakao.maps.LatLng(ll[1], ll[0]);
-      new kakao.maps.RoadviewClient().getNearestPanoId(at, 50, function (pid) {
-        if (gave || !wrap.isConnected) return;
-        gave = true; clearTimeout(giveUp);
-        if (!pid) { hide(); return; }
+      (function () {
         rv = new kakao.maps.Roadview(view); pano = pid; big.hidden = false;
         rv.setPanoId(pid, at);
         setTimeout(function () { wrap.classList.remove('wait'); }, 4000);   // 다 그려졌다는 알림이 늦어도 반짝임은 거둔다
@@ -20308,8 +20321,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           var pan = Math.atan2(Math.sin(dx) * Math.cos(y2), Math.cos(y1) * Math.sin(y2) - Math.sin(y1) * Math.cos(y2) * Math.cos(dx)) * 180 / Math.PI;
           rv.setViewpoint({ pan: (pan + 360) % 360, tilt: 0, zoom: 0 });
         });
-      });
-    }, function () { if (!gave) { gave = true; clearTimeout(giveUp); hide(); } });
+      })();
+    });
   }
   // 로드뷰 크게 보기: 화면 전체 검은 창(사진 크게 보기와 같은 모습). 카카오 로고와 저작권 표시는 그대로.
   function openRoadBig(pid, at, vp, title) {
@@ -20340,12 +20353,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       im.src = first ? picBig(x) : picSized(x, 'w580') || x.i || x.s;
       a.appendChild(im); return a;
     };
+    // B149(사용자 2026-12-09: 접힐 때 둥근 모서리가 펼치면 가운데가 직각으로 뚝뚝 바뀜): 옮겨 가는 사진의 네 모서리 둥글기도 예전 모양에서 새 모양으로 같이 바꾼다.
+    //  칸 자신의 둥글기, 바둑판(.obgrid)의 바깥 모서리에 닿은 칸은 바둑판의 둥글기.
+    var corners = function (a, r) {
+      var cs = getComputedStyle(a), own = [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(parseFloat);
+      var gd = a.closest('.obgrid'); if (!gd) return own.map(function (v) { return v + 'px'; }).join(' ');
+      var gr = gd.getBoundingClientRect(), R = parseFloat(getComputedStyle(gd).borderTopLeftRadius) || 0, n = function (u, v) { return Math.abs(u - v) < 1.5; };
+      var on = [n(r.left, gr.left) && n(r.top, gr.top), n(r.right, gr.right) && n(r.top, gr.top), n(r.right, gr.right) && n(r.bottom, gr.bottom), n(r.left, gr.left) && n(r.bottom, gr.bottom)];
+      return own.map(function (v, k) { return Math.max(v, on[k] ? R : 0) + 'px'; }).join(' ');
+    };
     // 앞 세 장의 자리(상자 기준)와 사진 주소
     var spots = function () {
       var b = box.getBoundingClientRect();
       return Array.prototype.slice.call(box.querySelectorAll('.opc, .obgc'), 0, 3).map(function (a) {
         var r = a.getBoundingClientRect(), im = a.querySelector('img');
-        return { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height, src: im ? im.src : '' };
+        return { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height, src: im ? im.src : '', br: corners(a, r) };
       });
     };
     // 다시 그린 뒤 앞 세 장을 예전 자리에서 새 자리로 옮기고, 상자 높이도 부드럽게 바꾼다.
@@ -20354,11 +20376,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var b = box.getBoundingClientRect(), h1 = box.offsetHeight, pairs = [];
       Array.prototype.slice.call(box.querySelectorAll('.opc, .obgc'), 0, 3).forEach(function (a, k) {
         var f = from[k]; if (!f || !f.src) return;
-        var r = a.getBoundingClientRect(), t = { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height };
+        var r = a.getBoundingClientRect(), t = { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height, br: corners(a, r) };
         var g = document.createElement('img'); g.className = 'opghost'; g.src = f.src; g.alt = ''; g.setAttribute('aria-hidden', 'true');
-        g.style.left = t.x + 'px'; g.style.top = t.y + 'px'; g.style.width = t.w + 'px'; g.style.height = t.h + 'px';
+        g.style.left = t.x + 'px'; g.style.top = t.y + 'px'; g.style.width = t.w + 'px'; g.style.height = t.h + 'px'; g.style.borderRadius = t.br;
         box.appendChild(g); a.style.visibility = 'hidden'; pairs.push([g, a]);
-        g.animate([{ left: f.x + 'px', top: f.y + 'px', width: f.w + 'px', height: f.h + 'px' }, { left: t.x + 'px', top: t.y + 'px', width: t.w + 'px', height: t.h + 'px' }], { duration: ms, easing: ease });
+        g.animate([{ left: f.x + 'px', top: f.y + 'px', width: f.w + 'px', height: f.h + 'px', borderRadius: f.br }, { left: t.x + 'px', top: t.y + 'px', width: t.w + 'px', height: t.h + 'px', borderRadius: t.br }], { duration: ms, easing: ease });
       });
       box.style.overflow = 'hidden';
       box.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: ms, easing: ease });
@@ -20661,6 +20683,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     });
     tabs.appendChild(seg); tabs.appendChild(pBlog); tabs.appendChild(pRv); tabs.appendChild(pNear); w.appendChild(tabs);
     var rvw = el('section', 'osec ocmrv'); pRv.appendChild(rvw);
+    if (liveKey) rvFind(i, function () {});   // B150 사진이 없을 때를 위해 로드뷰 자리를 미리 찾아 둔다
     var blog = el('section', 'osec oblog wait'); pBlog.appendChild(blog);
     var picsAgain = function () { cafeBlog(i, function (d) { if (!photo.isConnected || !d) return; if (d.p.length || d.i.length) { photo.hidden = false; photoFill(photo, d.p, d.i, D.name[i]); } blogFill(blog, d.p, d.i, D.name[i], i); }); };
     commRvFill(rvw, i, picsAgain);
