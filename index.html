@@ -8406,6 +8406,78 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       .then(function (o) { o = o || {}; var a = myA(); wantN[k] = { n: Object.keys(o).length, me: !!(a && o[a]) }; done(); })
       .catch(function () { /* 수를 못 받으면 하트만 보인다 */ });
   }
+  // 교통(역, 정류장, 택시 승강장)과 주차장 찜도 계정에 저장한다(사용자 2026-12-11: 폰에서 찜한 역이 컴퓨터에 안 나왔다).
+  //  v2/favx/<내 계정>/<종류 한 글자 + 이름표>: '{"r":찜 한 줄,"t":찜한 때}' 글자. 나만 읽고 쓴다. 종류 s 역, b 정류장, t 택시 승강장, p 주차장.
+  //  못 올린 것은 카페 찜처럼 계정별로 이 기기에 적어 두고(cafemap.favxPend) 다음에 맞출 때 먼저 올린다.
+  var favxPend = load('cafemap.favxPend') || {};
+  function favxId(kd, f) { return kd === 's' ? f[2] + '|' + f[0] + '|' + f[1] : kd === 'b' ? f[3] + '|' + f[4] : kd === 't' ? taxiKeyOf(f) : parkKeyOf(f); }
+  function favxKey(kd, f) {   // 이름표: 같은 곳이면 늘 같은 짧은 글자(서버 칸 이름에 못 쓰는 글자를 피한다)
+    var str = favxId(kd, f), h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (var k = 0; k < str.length; k++) { var c = str.charCodeAt(k); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return kd + (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+  function favxSend(k, v) {
+    return token().then(function (t) {
+      return fetch(SHARE.db + '/v2/favx/' + who.u + '/' + k + '.json?auth=' + encodeURIComponent(t), v ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) } : { method: 'DELETE' });
+    }).then(function (r) { return r.ok; }, function () { return false; });
+  }
+  function favxPush(kd, f, on) {
+    if (!loginOn || !signedIn()) return;
+    var k = favxKey(kd, f), pk = who.u + '/' + k, v = on ? JSON.stringify({ r: f, t: Date.now() }) : 0;
+    favxPend[pk] = v; save('cafemap.favxPend', favxPend);
+    favxSend(k, v).then(function (ok) { if (ok && favxPend[pk] === v) { delete favxPend[pk]; save('cafemap.favxPend', favxPend); } });
+  }
+  // 찜 하나를 바꿀 때: 빠진 것은 지우고 새것은 올린다(같은 이름표면 지우지 않고 덮어쓴다)
+  function favxSync(kd, gone, add) {
+    var nk = add ? favxKey(kd, add) : '';
+    gone.forEach(function (f) { if (favxKey(kd, f) !== nk) favxPush(kd, f, false); });
+    if (add) favxPush(kd, add, true);
+  }
+  function pullFavx() {
+    if (!loginOn || !signedIn()) return Promise.resolve();
+    var u0 = who.u;
+    return token().then(function (t) { return fetch(SHARE.db + '/v2/favx/' + u0 + '.json?auth=' + encodeURIComponent(t)); })
+      .then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); })
+      .then(function (srv) {
+        if (!who || who.u !== u0) return;
+        srv = srv || {};
+        var now = Date.now(), LIST = { s: subFavs, b: busFavs, t: taxiFavs, p: parkFavs };
+        // 이 계정으로 이 기기를 처음 맞출 때: 이 기기에만 있던 찜을 계정에 올려 합친다. 그다음부터는 계정의 것이 기준이다.
+        if (load('cafemap.favxSynced') !== u0) {
+          Object.keys(LIST).forEach(function (kd) {
+            LIST[kd].forEach(function (f, n) {
+              var k = favxKey(kd, f); if (srv[k]) return;
+              var v = JSON.stringify({ r: f, t: now - n }), pk = u0 + '/' + k;
+              srv[k] = v; favxPend[pk] = v;
+            });
+          });
+          save('cafemap.favxPend', favxPend); save('cafemap.favxSynced', u0);
+        }
+        // 못 올린 찜과 찜 풀기를 계정의 것 위에 얹고 다시 올린다
+        var pre = u0 + '/';
+        Object.keys(favxPend).forEach(function (pk) {
+          if (pk.indexOf(pre) !== 0) return;
+          var k = pk.slice(pre.length), v = favxPend[pk];
+          if (v) srv[k] = v; else delete srv[k];
+          favxSend(k, v).then(function (ok) { if (ok && favxPend[pk] === v) { delete favxPend[pk]; save('cafemap.favxPend', favxPend); } });
+        });
+        var got = { s: [], b: [], t: [], p: [] };
+        Object.keys(srv).forEach(function (k) {
+          var o = null; try { o = JSON.parse(srv[k]); } catch (e) {}
+          if (o && Array.isArray(o.r) && got[k.charAt(0)]) got[k.charAt(0)].push(o);
+        });
+        Object.keys(got).forEach(function (kd) { got[kd].sort(function (a, b) { return (b.t || 0) - (a.t || 0); }); got[kd] = got[kd].map(function (o) { return o.r; }); });
+        subFavs = got.s; busFavs = got.b; taxiFavs = got.t; parkFavs = got.p;
+        save('cafemap.subfav', subFavs); save('cafemap.busfav', busFavs); save('cafemap.taxifav', taxiFavs); save('cafemap.parkfav', parkFavs);
+        taxiFavIndex(); parkFavIndex();
+        var src = map.getSource('lm-stations'); if (src && SUBWAY.length) src.setData(subFC());   // 지도의 하트도 바로 고친다
+        busKeyStr = ''; busRefresh(); taxiKeyStr = ''; taxiRefresh(); parkKeyStr = ''; parkRefresh();
+        if ((P.kind === 'menu' && menuTab === 'want') || (P.kind === 'list' && S.seen === 'want')) renderPanel();
+      })
+      .catch(function () { /* 못 받으면 이 기기의 찜을 그대로 쓴다 */ });
+  }
   function pullWant() {
     if (!loginOn || !signedIn()) return Promise.resolve();
     return token().then(function (t) { return fetch(SHARE.db + '/v2/want/' + who.u + '.json?auth=' + encodeURIComponent(t)); })
@@ -8482,7 +8554,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     save('cafemap.keepMerged', who.u);
     if (ch) { save('cafemap.want', wanted); thinVer++; wantInfoSync(); requestDraw(); if (P.kind === 'menu' || P.kind === 'list') renderPanel(); }
   }
-  pullWant().then(pullKeep).then(keepMerge);
+  pullWant().then(pullKeep).then(keepMerge).then(pullFavx);
   // B144 고정: 찜한 것 중 내 카페 탭 맨 위에 둘 것. 로그인하면 원두 기록(XP.pin)에 실어 기기끼리 같게, 아니면 이 기기에. { 이름표: 고정한 때 }
   //  이름표 앞 글자: c 카페, s 역, b 정류장, t 택시 승강장, p 주차장
   var pinLocal = load('cafemap.pin') || {};
@@ -9018,7 +9090,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       idToken = d.idToken; idUntil = Date.now() + (+d.expiresIn - 60) * 1000;
       var then = loginThen; closeLogin();
       // 서버에 있던 내 투표를 먼저 받아 온 다음, 누르려던 투표를 이어서 한다.
-      Promise.all([pull(), pullGone(), pullWant().then(pullKeep).then(keepMerge), pullXp(true)]).then(function () {
+      Promise.all([pull(), pullGone(), pullWant().then(pullKeep).then(keepMerge), pullFavx(), pullXp(true)]).then(function () {
         if (P.kind === 'menu') renderPanel();
         if (!XP_ON) { toast('로그인했어요'); if (then) then(); return; }
         var first = xpFirst; xpFirst = false;
@@ -11738,9 +11810,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var busFavs = load('cafemap.busfav') || [];
   function busFavHas(y) { return busFavs.some(function (f) { return f[3] === y[4] && f[4] === y[5]; }); }
   function busFavSet(y, on) {
+    var gone = busFavs.filter(function (f) { return f[3] === y[4] && f[4] === y[5]; });
     busFavs = busFavs.filter(function (f) { return !(f[3] === y[4] && f[4] === y[5]); });
     if (on) busFavs.unshift([y[2], y[3], y[0], y[4], y[5], y[6]]);
-    save('cafemap.busfav', busFavs);
+    save('cafemap.busfav', busFavs); favxSync('b', gone, on ? busFavs[0] : null);   // 계정에도
     busKeyStr = ''; busRefresh();   // 지도의 정류장 하트를 바로 고친다
     if (P.kind === 'list' && S.seen === 'want') renderPanel();
   }
@@ -11809,9 +11882,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return best ? [best, bd] : null;
   }
   function subFavSet(st, on) {
+    var gone = subFavs.filter(function (f) { return subSame(f, st); });
     subFavs = subFavs.filter(function (f) { return !subSame(f, st); });
     if (on) subFavs.unshift([st[0], st[1], st[2]]);
-    save('cafemap.subfav', subFavs);
+    save('cafemap.subfav', subFavs); favxSync('s', gone, on ? subFavs[0] : null);   // 계정에도
     var src = map.getSource('lm-stations'); if (src && SUBWAY.length) src.setData(subFC());   // 지도의 역 하트를 바로 고친다
     if (P.kind === 'list' && S.seen === 'want') renderPanel();
   }
@@ -12486,9 +12560,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function taxiFavHas(y) { return !!taxiFavKey[taxiKeyOf(taxiRow(y))]; }
   function taxiFavSet(y, on) {
     var r = taxiRow(y), k = taxiKeyOf(r);
+    var gone = taxiFavs.filter(function (f) { return taxiKeyOf(f) === k; });
     taxiFavs = taxiFavs.filter(function (f) { return taxiKeyOf(f) !== k; });
     if (on) taxiFavs.unshift(r);
-    save('cafemap.taxifav', taxiFavs); taxiFavIndex();
+    save('cafemap.taxifav', taxiFavs); taxiFavIndex(); favxSync('t', gone, on ? r : null);   // 계정에도
     taxiKeyStr = ''; taxiRefresh();   // 지도의 하트를 바로 고친다
     if (P.kind === 'list' && S.seen === 'want') renderPanel();
   }
@@ -12612,9 +12687,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function parkFavHas(y) { return !!parkFavKey[parkKeyOf(parkRow(y))]; }
   function parkFavSet(y, on) {
     var r = parkRow(y), k = parkKeyOf(r);
+    var gone = parkFavs.filter(function (f) { return parkKeyOf(f) === k; });
     parkFavs = parkFavs.filter(function (f) { return parkKeyOf(f) !== k; });
     if (on) parkFavs.unshift(r);
-    save('cafemap.parkfav', parkFavs); parkFavIndex();
+    save('cafemap.parkfav', parkFavs); parkFavIndex(); favxSync('p', gone, on ? r : null);   // 계정에도
     parkKeyStr = ''; parkRefresh();   // 지도의 주차장 하트를 바로 고친다
     if (P.kind === 'list' && S.seen === 'want') renderPanel();
   }
