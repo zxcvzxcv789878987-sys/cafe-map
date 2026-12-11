@@ -40,7 +40,7 @@ COLOR = {
     '에버라인': '#56AD2D', '김포골드라인': '#A17800', '의정부경전철': '#FDA600', '인천1호선': '#7CA8D5', '인천2호선': '#ED8B00',
     '인천자기부상': '#FFCD12', '부산1호선': '#F06A00', '부산2호선': '#81BF48', '부산3호선': '#BB8C00', '부산4호선': '#217DCB',
     '부산김해경전철': '#8652A1', '동해선': '#0066B3', '대구1호선': '#D93F5C', '대구2호선': '#00AA80', '대구3호선': '#FFB100',
-    '대경선': '#3A8AC4', '광주1호선': '#009088', '대전1호선': '#007448',
+    '대경선': '#3A8AC4', '광주1호선': '#009088', '대전1호선': '#007448', 'GTX-A': '#9A6292',
 }
 # 서울 열린데이터광장 실시간 도착정보가 주는 노선(서울시 안의 역만). 그 밖은 시간표로 "예정"을 보여 준다.
 SEOUL_RT = {'1호선', '2호선', '3호선', '4호선', '5호선', '6호선', '7호선', '8호선', '9호선', '수인분당선', '신분당선', '경의중앙선',
@@ -116,7 +116,24 @@ def read_rows():
         out.append({'name': r[ix['역사명']].strip(), 'line': line, 'la': la, 'lo': lo})
     if skip:
         print('노선 이름을 모르는 줄(빠짐):', skip)
-    return out
+    return out + gtx_rows()
+
+
+# GTX-A(B214, 2026-12-11): 국가철도공단 표준데이터(2026-06-18 기준)에 GTX-A가 없다. 서울시 역사마스터 정보(열린데이터광장 OA-21232,
+#  subwayStationMaster)에는 "수도권 광역급행철도"로 10곳이 좌표와 함께 있어 그것을 쓴다. 키는 카페지도-서버/seoul_key.txt(서버 SEOUL_KEY).
+#  받은 것은 작업/info_src/seoul_station_master.json에 둔다. 아직 서지 않는 역(삼성)은 TAGO 역 번호가 없어서 main()에서 뺀다.
+GTX_NAME = {'운정': '운정중앙'}   # 역사마스터 이름 → 실제 역 이름(TAGO와 역 안내 이름)
+
+
+def gtx_rows():
+    p = os.path.join(SRC, 'seoul_station_master.json')
+    if not os.path.exists(p):
+        k = open(os.path.join(ROOT, '카페지도-서버', 'seoul_key.txt'), encoding='utf-8').read().strip()
+        d = json.load(urllib.request.urlopen('http://openapi.seoul.go.kr:8088/%s/json/subwayStationMaster/1/1000/' % k, timeout=60))
+        json.dump(d['subwayStationMaster']['row'], open(p, 'w', encoding='utf-8'), ensure_ascii=False)
+    rows = json.load(open(p, encoding='utf-8'))
+    return [{'name': GTX_NAME.get(x['BLDN_NM'], x['BLDN_NM']), 'line': 'GTX-A', 'la': float(x['LAT']), 'lo': float(x['LOT']), 'gtx': 1}
+            for x in rows if x['ROUTE'] == '수도권 광역급행철도']
 
 
 def dist(a, b, c, d):
@@ -147,7 +164,7 @@ def tago_search(key, name, cache):
 
 
 # TAGO 노선 이름이 표준데이터와 다르게 적힌 것(TAGO 이름 → 우리 노선 이름 후보).
-TAGO_ALIAS = {'자기부상': '인천자기부상', '동해': '동해선','공항': '공항철도', '수인분당': '수인분당선', '신분당': '신분당선', '김포골드라인': '김포골드라인', '에버라인': '에버라인',
+TAGO_ALIAS = {'GTX-A': 'GTX-A', '자기부상': '인천자기부상', '동해': '동해선','공항': '공항철도', '수인분당': '수인분당선', '신분당': '신분당선', '김포골드라인': '김포골드라인', '에버라인': '에버라인',
               '의정부': '의정부경전철', '우이신설': '우이신설선', '신림': '신림선', '경의중앙': '경의중앙선', '경춘': '경춘선', '경강': '경강선', '서해': '서해선'}
 
 
@@ -196,6 +213,12 @@ def main():
         if k % 100 == 0:
             json.dump(cache, open(cache_p, 'w', encoding='utf-8'), ensure_ascii=False)
     json.dump(cache, open(cache_p, 'w', encoding='utf-8'), ensure_ascii=False)
+    # GTX-A는 TAGO 번호가 있는 역만 둔다(아직 서지 않는 삼성역은 번호가 없다).
+    gone = [r['name'] for r in rows if r.get('gtx') and not r['ids']]
+    rows = [r for r in rows if not (r.get('gtx') and not r['ids'])]
+    miss = [m for m in miss if not (m[1] == 'GTX-A' and m[0] in gone)]
+    if gone:
+        print('GTX-A 가운데 TAGO 번호가 없어 뺀 역(아직 안 섬):', gone)
     print('TAGO 번호를 못 붙인 줄', len(miss))
     for m in miss:
         print('  ', m)
