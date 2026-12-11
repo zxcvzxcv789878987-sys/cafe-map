@@ -2965,6 +2965,17 @@ body:has(.cmdim) #toast { z-index: 97; }
 @keyframes egTextIn { from { opacity: 0; transform: translateX(-26px); } to { opacity: 1; transform: none; } }
 @keyframes egRowGlow { from { background: color-mix(in srgb, #6a5ae0 16%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, #6a5ae0 16%, transparent); } to { background: transparent; box-shadow: 0 0 0 6px transparent; } }
 .xbox.eggs { width: min(380px, 100%); }
+/* B185 모아 보기 쪽: 창은 새 동네 지도 창과 같은 높이, 페이지는 화면 끝까지. 줄 목록은 남는 높이를 다 쓰고 내리지 않는다 */
+.xbox.eggs.egfull { height: min(780px, calc(100% - 20px)); overflow: hidden; }
+#xinfo.xpage > .xbox.eggs.egfull { height: auto; }
+.egfull .egpairs { flex: 1; min-height: 0; overflow: hidden; touch-action: pan-y; }
+.egfull .egpair { height: var(--rh, 126px); flex: none; }
+.egfull .egslot { min-height: 0; height: var(--rh, 126px); padding-top: 8px; padding-bottom: 8px; }
+.egfull .egslot .egart, .egfull .egslot .egart .fxs, .egfull .egslot .egart .fx { width: 56px; height: 56px; }
+.egpno { flex: none; min-height: 44px; padding: 8px 0 0; color: var(--ink-2); }
+.egpno .ib { color: var(--ink-2); }
+.egpairs.tnext { animation: dxTurnN .38s ease-out; }
+.egpairs.tprev { animation: dxTurnP .38s ease-out; }
 .egsum { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; padding: 11px 14px; border-radius: 14px; background: color-mix(in srgb, var(--pri) 8%, var(--surface)); font-size: 13px; color: var(--ink-2); }
 .egsum b { color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }
 /* B184 모아 보기: 짝끼리 한 줄. 왼쪽은 일반, 오른쪽은 어려움(못 찾았으면 ? 동그라미). 알은 네모 칸 없이 흰 테 두른 오린 스티커 */
@@ -5944,7 +5955,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     //  알 그림은 흰 테를 두른 오린 스티커 모양(사용자: 원래 모양에 스티커처럼 그리는 것만).
     //  줄 차례는 발견한 때(XP.egg) 순서: 그 짝에서 먼저 발견한 알의 때.
     //  아직 하나도 못 찾은 짝은 보이지 않는다(몇 개인지 짐작할 수 없게). 연 알을 누르면 카드로 다시 보고, ??? 알을 누르면 원두로 열기 창.
-    var sheet = null;
+    var sheet = null, egPg = 0, egRo = null, EGROW = 126;   // B185 egPg 보고 있는 쪽, EGROW 한 줄 높이(칸 높이)
     var dstr = function (id) { var d = new Date(XP.egg[id] || XP.ega[id]); return ('0' + (d.getMonth() + 1)).slice(-2) + '.' + ('0' + d.getDate()).slice(-2); };
     var dkor = function (id) { var d = new Date(XP.egg[id] || XP.ega[id]); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일'; };
     var hardOf = function (id) { for (var k = 0; k < EGGS.length; k++) if (EGGS[k][3] === id) return EGGS[k][0]; return ''; };
@@ -5992,19 +6003,44 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       // 짝: 일반 알의 이름으로 묶는다(어려운 알은 넷째 칸이 짝인 일반 알). 먼저 찾은 짝이 위
       var keys = [], seenK = {}, ft = function (id) { return XP.egg[id] || XP.ega[id] || 0; };
       ids.slice().sort(function (x, y) { return ft(x) - ft(y); }).forEach(function (id) { var k = eggName(id)[3] || id; if (!seenK[k]) { seenK[k] = 1; keys.push(k); } });
-      var list = el('div', 'egpairs');
-      if (keys.length) { var ph = el('div', 'egpairh'); ph.appendChild(el('span', null, '일반')); ph.appendChild(el('span', 'h', '어려움')); list.appendChild(ph); }
-      keys.forEach(function (k) {
+      // B185(사용자 2026-12-11: 끝까지 다 내리게 하지 말고 쪽으로): 창(페이지) 높이에 들어가는 줄 수만큼 한 쪽에 담고 아래 화살표나 옆으로 밀어 넘긴다
+      box.classList.add('egfull');
+      var list = el('div', 'egpairs'), ph = null;
+      if (keys.length) { ph = el('div', 'egpairh'); ph.appendChild(el('span', null, '일반')); ph.appendChild(el('span', 'h', '어려움')); list.appendChild(ph); }
+      if (!keys.length) list.appendChild(el('p', 'xnone', '아직 찾은 알이 없어요'));
+      box.appendChild(list);
+      var pno = el('div', 'dxpno egpno'); box.appendChild(pno);   // 쪽 넘기기 자리를 먼저 잡아 두고 남는 높이를 잰다
+      var perOf = function () { var hh = list.clientHeight - (ph ? ph.offsetHeight + 10 : 0); return hh > 0 ? Math.max(1, Math.floor((hh + 10) / (EGROW + 10))) : 3; };
+      var per = perOf(), n = Math.max(1, Math.ceil(keys.length / per));
+      // 남는 높이를 줄마다 나눠 칸을 키운다(사용자 2026-12-11: 아래 빈 공간). 마지막 쪽도 같은 높이
+      var hh0 = list.clientHeight - (ph ? ph.offsetHeight + 10 : 0);
+      if (hh0 > 0) list.style.setProperty('--rh', Math.max(EGROW, Math.floor((hh0 - (per - 1) * 10) / per)) + 'px');
+      if (egPg >= n) egPg = n - 1;
+      keys.slice(egPg * per, egPg * per + per).forEach(function (k) {
         var h = hardOf(k), row = el('div', 'egpair');
         row.appendChild(slot(k, false, got));
         if (h) row.appendChild(slot(h, true, got)); else row.appendChild(el('span'));
         list.appendChild(row);
       });
-      if (!keys.length) list.appendChild(el('p', 'xnone', '아직 찾은 알이 없어요'));
-      box.appendChild(list);
+      var turn = function (p) { if (p < 0 || p >= n || p === egPg) return; var d = p > egPg ? 'tnext' : 'tprev'; egPg = p; closeSheet(); draw(); var l2 = box.querySelector('.egpairs'); if (l2) l2.classList.add(d); };
+      if (n <= 1) pno.remove();
+      else {
+        var pv = btn('ib', null, function () { turn(egPg - 1); }), pn = el('span', null, '- ' + (egPg + 1) + ' -'), nx = btn('ib', null, function () { turn(egPg + 1); });
+        var pvi = icon('right'); pvi.style.transform = 'scaleX(-1)'; pv.appendChild(pvi); pv.setAttribute('aria-label', '앞 쪽'); pv.disabled = egPg === 0;
+        nx.appendChild(icon('right')); nx.setAttribute('aria-label', '다음 쪽'); nx.disabled = egPg === n - 1;
+        pn.setAttribute('aria-label', (egPg + 1) + '쪽, 모두 ' + n + '쪽');
+        pno.appendChild(pv); pno.appendChild(pn); pno.appendChild(nx);
+        var sw = null;   // 쪽을 옆으로 밀면 넘기기
+        list.addEventListener('pointerdown', function (e) { sw = e.pointerType === 'mouse' ? null : [e.clientX, e.clientY]; });
+        list.addEventListener('pointerup', function (e) { if (!sw) return; var dx = e.clientX - sw[0], dy = e.clientY - sw[1]; sw = null; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) turn(egPg + (dx < 0 ? 1 : -1)); });
+        list.addEventListener('pointercancel', function () { sw = null; });
+      }
+      // 창이 페이지로 바뀌거나 크기가 바뀌면 줄 수와 칸 높이를 다시 재서 그린다
+      if (egRo) egRo.disconnect();
+      if (window.ResizeObserver) { var lh0 = list.clientHeight; egRo = new ResizeObserver(function () { if (!list.isConnected) { egRo.disconnect(); return; } if (Math.abs(list.clientHeight - lh0) > 2) draw(); }); egRo.observe(list); }
       var f = el('div', 'dxfoot'); f.appendChild(btn('btn pri', '닫기', function () { o.remove(); })); box.appendChild(f);
     }
-    draw(); o.appendChild(box); document.body.appendChild(o); fitVisible(o);
+    o.appendChild(box); document.body.appendChild(o); draw(); fitVisible(o);   // B185 쪽 줄 수를 재려고 화면에 붙인 뒤 그린다
   }
   // 개인정보처리방침(새 창)을 끝까지 내려 읽으면 그 페이지가 이 기기에 남기는 표시를 가져와 기록한다.
   // 시험 모드에서는 진짜 표시를 건드리지 않는다(시험 단추로 대신 해 본다).
