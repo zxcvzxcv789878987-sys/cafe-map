@@ -50,6 +50,14 @@ def fix_name(name, b):
     return name
 
 
+# 이름 속 ;(B145, 2026-12-09): 공식 상가정보 원본에 "카페;그날", "헤이;칠러"처럼 ;가 든 상호명이 600곳쯤 있다(2026-09 판 강원 파일만 385줄).
+#  카카오맵은 같은 가게를 "카페그날", "카페 라", "양양그곳 카페이룸"처럼 붙이거나 띄어 쓴다. 그래서 ;는 띄어쓰기로 바꾸고 끝에 남은 ;("곳;")는 뗀다.
+def fix_semi(name):
+    if ';' not in name:
+        return name
+    return re.sub(r'\s+', ' ', re.sub(r'\s*;\s*', ' ', name)).strip() or name
+
+
 def prune_brands(d):
     """매장이 한 곳도 없는 브랜드를 브랜드 목록(도감)에서 뺀다(사용자 2026-12-02 A17). 매장의 브랜드 번호는 새 목록에 맞춰 다시 매긴다.
     도감 기록은 브랜드 이름으로 저장돼서 번호가 바뀌어도 이어진다. 뺀 브랜드 이름 목록을 돌려준다."""
@@ -78,7 +86,7 @@ def apply(d):
     for i, nm in enumerate(d['name']):
         orig = cname.get(str(i), nm)
         b = d['brand'][i]
-        f = fix_name(orig, bmap[b] if b is not None and 0 <= b < len(bmap) else -1)
+        f = fix_semi(fix_name(orig, bmap[b] if b is not None and 0 <= b < len(bmap) else -1))
         if f != orig:
             cname[str(i)] = orig
             d['name'][i] = f
