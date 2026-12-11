@@ -2483,6 +2483,23 @@ body.uaback *, body.uaback *::before, body.uaback *::after { animation-duration:
   /* 길찾기 중 지도를 누르면 판과 위 검색 줄이 비켜 지도만 보인다 */
   #bar { transition: opacity .2s; }
   body.rtmap #bar { opacity: 0; }
+  /* B177(사용자 2026-12-11: 길찾기 중 검색창, 지역, 필터, 보너스 카페는 쓸 일 없이 자리만 차지) 길 판이 떠 있는 동안 맨 위 줄을 통째로 숨긴다 */
+  body.rtmode #bar { display: none; }
+  /* B179(사용자 2026-12-11: 길찾기 칸은 위에, 아래 판에는 걸리는 정보만. 카카오맵처럼) 뒤로, 출발 도착 칸, 걸어서 대중교통 차로 탭을 화면 맨 위 카드로 옮긴다. 판에는 손잡이만 남는다 */
+  #rttop { position: absolute; z-index: 26; top: calc(8px + env(safe-area-inset-top, 0px)); left: 10px; right: 10px; padding: 8px 8px 10px; border-radius: 20px; background: var(--surface); box-shadow: var(--sh-2); transition: opacity .2s, transform .2s; }
+  #rttop .ph { display: flex; align-items: center; gap: 2px; padding: 0; min-height: 0; border: 0; }
+  #rttop .ph::before { display: none; }
+  #rttop .ph h2 { flex: 1; min-width: 0; margin: 0; padding: 10px 6px; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #rttop .ph .ib.back { margin-left: 0; }
+  #rttop .ph .ib[aria-label="닫기"] { display: none; }
+  #rttop .rtbox { background: var(--surface-2); }
+  #rttop .rtseg { margin: 8px 0 0; }
+  #rttop .rtbox { padding-left: 2px; }
+  #rttop .rtbox .back { flex: none; margin: 0 -6px 0 0; }
+  body.rtmode #panel > .ph { height: 22px; min-height: 0; padding: 0; }
+  body.rtmode #panel > .ph > * { display: none !important; }
+  body.rtmap #rttop { opacity: 0; transform: translateY(-12px); }
+  body.rtmap #rttop, body.rtmap #rttop * { pointer-events: none !important; }
   body.rtmap #bar, body.rtmap #bar * { pointer-events: none !important; }
   /* 아래쪽 단추. 가운데에 "이 화면 N곳", 오른쪽 아래에 둥근 단추를 쌓는다(위에서부터 뒤로, 처음부터, 내 위치).
      내 위치가 늘 맨 아래에 있고, 지역 안으로 들어가면 그 위에 두 개가 더 생긴다. */
@@ -13389,12 +13406,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // B159 위치 확인처럼 끝을 아는 일은 끝날 때까지 토스트를 두고(3.8초에 저절로 지지 않게), 끝나면 바로 내린다. 그사이 다른 토스트가 떴으면 그것은 두고(사용자 2026-12-11: 동그라미가 계속 돌아 무한 로딩처럼 보였다)
   //  거의 바로 끝나는 확인에 동그라미를 붙이면 답답해 보여서(사용자 2026-12-11) 0.4초 안에 끝나면 토스트를 아예 띄우지 않는다.
   //  0.4초가 지나도 안 끝났을 때만 토스트를 띄우고, 같이 넘긴 단추 줄(busy 표시로 흐려짐)도 그때 흐리게 한다. 두 번 누름은 부르는 쪽의 locating이 막는다.
-  var toastBusySeq = -1, toastBusyT = 0, toastBusyEl = null;
+  var toastBusySeq = -1, toastBusyT = 0, toastBusyEl = null, toastBusyTxt = '';
+  // B178(사용자 2026-12-11: 길이 다 떴는데도, 콘센트 기록 때도 돌아가는 표시가 계속 돌았다). 돌아가는 표시가 든 알림 가운데 re에 맞는 것이 떠 있으면 바로 치운다.
+  //  예전에는 "길을 찾는 중"이 길이 뜬 뒤에도 3.8초를 다 채웠고, 위치 확인 중 알림은 그사이 다른 알림이 끼면 치우지 못했다.
+  function toastDone(re) {
+    var x = $('toast');
+    if (x.hidden || xpBusy || !x.querySelector('.spin1') || !re.test(x.textContent)) return;
+    clearTimeout(toastTimer); x.hidden = true; x.classList.remove('tout');
+  }
   function toastBusy(on, t, row) {
     var x = $('toast');
     clearTimeout(toastBusyT); toastBusyT = 0;
     if (on) {
-      toastBusyEl = row || null;
+      toastBusyEl = row || null; toastBusyTxt = t;
       toastBusyT = setTimeout(function () {
         toastBusyT = 0;
         if (toastBusyEl) toastBusyEl.classList.add('busy');
@@ -13405,9 +13429,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
     if (toastBusyEl) { toastBusyEl.classList.remove('busy'); toastBusyEl = null; }
     if (toastBusySeq === toastSeq && !x.hidden) { clearTimeout(toastTimer); x.hidden = true; x.classList.remove('tout'); }
+    else if (t) toastDone(new RegExp('^' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'));   // B178
     toastBusySeq = -1;
   }
-  function toast(t, kind) { if (xpBusy) { xpQueue.push({ plain: t, kind: kind }); return; } var x = $('toast'); toastSeq++; x.textContent = t; if (/중(이에요)?$/.test(t)) x.insertBefore(el('i', 'spin1'), x.firstChild);   /* B151 */ x.className = kind || ''; x.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { if (REDUCE) { x.hidden = true; return; } x.classList.add('tout'); toastTimer = setTimeout(function () { x.hidden = true; x.classList.remove('tout'); }, 200); }, 3800); }
+  function toast(t, kind) { if (toastBusyT && t !== toastBusyTxt) { clearTimeout(toastBusyT); toastBusyT = 0; } if (xpBusy) { xpQueue.push({ plain: t, kind: kind }); return; } var x = $('toast'); toastSeq++; x.textContent = t; if (/중(이에요)?$/.test(t)) x.insertBefore(el('i', 'spin1'), x.firstChild);   /* B151 */ x.className = kind || ''; x.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { if (REDUCE) { x.hidden = true; return; } x.classList.add('tout'); toastTimer = setTimeout(function () { x.hidden = true; x.classList.remove('tout'); }, 200); }, 3800); }
 
   // ----- 카드 하나를 돌려 쓴다 -----
   var panel = $('panel'), P = { kind: null, prev: null, anchor: null, cafe: -1, sameBack: [] };
@@ -13470,6 +13495,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     });
     panel.addEventListener('pointercancel', function () { if (y0 < 0) return; y0 = -1; back(); });
   })();
+  // B179 길 판의 윗줄(뒤로, 출발 도착 칸)과 걸어서 대중교통 차로 탭을 화면 맨 위 카드로 옮긴다(폰). 판에는 끌어내리는 손잡이만 남는다.
+  function rtTop() {
+    var t = $('rttop');
+    if (!(mobile.matches && P.kind === 'route' && !panel.hidden)) { if (t) { t.hidden = true; t.textContent = ''; } return; }
+    if (!t) { t = el('div'); t.id = 'rttop'; $('bar').parentNode.insertBefore(t, $('bar')); }
+    t.textContent = '';
+    var h = panel.querySelector(':scope > .ph'); if (!h) { t.hidden = true; return; }
+    var row = el('div', 'ph');
+    Array.prototype.slice.call(h.children).forEach(function (c) { row.appendChild(c); });
+    var bk = row.querySelector('.back'), bx = row.querySelector('.rtbox'); if (bk && bx) bx.insertBefore(bk, bx.firstChild);
+    t.appendChild(row);
+    var seg = panel.querySelector('.rtbody > .rtseg'); if (seg) t.appendChild(seg);
+    t.hidden = false;
+  }
   function twoStage() { return mobile.matches && ((P.kind === 'detail' && panel.hasAttribute('data-embed')) || (P.kind === 'search' && hereHalf)); }
   // 폰의 전체 화면 검색(반만 올라온 지금 화면 판은 빼고). 페이지라서 끌어서 닫지 않고, 뒤로 화살표나 폰의 뒤로 가기로 닫는다(사용자 2026-12-04).
   function topDrop() { return mobile.matches && P.kind === 'search' && !hereHalf; }
@@ -13496,6 +13535,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     else { routeHold = false; if (kind !== 'route' && routeOn) clearRoute(); }
     if ((was === 'route') !== (kind === 'route')) requestDraw();   // 걷는 길 판을 열거나 떠나면 경계와 다른 카페를 다시 그린다
     panel.dataset.kind = kind; panel.hidden = false;
+    document.body.classList.toggle('rtmode', kind === 'route');   // B177
+    if (kind === 'route') { toastBusy(false); toastDone(/길을 찾는 중|내 위치를 찾는 중/); }   // B178 길이 떴으면 찾는 중 알림을 바로 치운다
     // 카드는 아래에서 위로 올라오며 나타난다(이미 카드가 떠 있을 때 내용만 바뀌는 경우는 빼고).
     var fresh = kind === 'detail' ? was !== 'detail' : !was, keep = was === kind ? snap : 'half';
     panel.style.transform = panel.style.transition = panel.style.opacity = panel.style.transformOrigin = '';   // 위로 접혀 닫히던 검색 판의 흔적도 지운다
@@ -13578,7 +13619,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (hoverI >= 0) { hoverI = -1; requestDraw(); }   // 판을 닫으면 마우스로 가리키던 카페 이름표도 치운다
     if (place) placeClear();   // 근처 카페 찾기(A35)는 판을 닫으면 끝난다(사용자 2026-12-03)
     mypEnd();   // 내 장소 등록(B32)도 판을 닫으면 끝난다
-    document.body.classList.remove('sheet-open');
+    document.body.classList.remove('sheet-open', 'rtmode');
+    rtTop();   // B179
     if (was === 'detail' || was === 'route') requestDraw();
     if (routeOn) { clearRoute(); requestDraw(); }
     renderChips();
@@ -13663,6 +13705,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     else if (P.kind === 'search') renderSearch();
     else if (P.kind === 'detail') renderDetail(P.cafe);
     else if (P.kind === 'menu') renderMenu();
+    rtTop();   // B179
     if (keepTop) { var sc2 = panel.querySelector('.scroll'); if (sc2) sc2.scrollTop = keepTop; }
     tabSync();
   }
@@ -18879,7 +18922,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 카페 카드와 카페 창의 길찾기 단추. 내 위치를 먼저 받아 거리로 걷는 길이나 차 길을 고른다. 위치를 못 받으면 예전처럼 걷는 길(위치 안내는 그쪽이 한다).
   function startCafeRoute(i) {
     startHeading('route');   // 아이폰은 누른 순간에만 방향 허용을 물을 수 있다
-    if (!(lastFix && Date.now() - lastFix.t < 60000)) toast('내 위치를 찾는 중이에요');   // 위치를 받는 데 10초까지 걸린다(B10 점검 12)
+    if (!(lastFix && Date.now() - lastFix.t < 60000)) toastBusy(true, '내 위치를 찾는 중이에요');   // 위치를 받는 데 10초까지 걸린다(B10 점검 12)
     myFix().then(function (me) {
       if (pickMode(me, [D.lng[i] / 1e5, D.lat[i] / 1e5]) === 'car') cafeCar(i, 'park'); else openRoute(i);
     }, function (er) { if (er && (er.code === 1 || er.code === 2)) locFail(er, '길을 보려면'); else openRoute(i); });   // 막힘, 꺼짐은 다시 물어도 같아서 바로 알린다
@@ -18891,7 +18934,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       lastFix = { p: p, t: Date.now() };
       var ulat = p.coords.latitude, ulng = p.coords.longitude;
       meMarker([ulng, ulat]); startWatch();
-      toast('걷는 길을 찾는 중');
+      toastBusy(true, '걷는 길을 찾는 중');
       // 카페 자리는 카카오의 매장 위치를 그때 물어 쓴다(건물 점보다 정확하다). 못 찾으면 건물 점.
       kakaoSpot(i, ulat, ulng, function (spot) {
         var to = spot ? [spot[1], spot[0]] : [D.lng[i] / 1e5, D.lat[i] / 1e5], from = [ulng, ulat];
@@ -18902,7 +18945,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           var x0 = 180, y0 = 90, x1 = -180, y1 = -90;
           c.forEach(function (q) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
           setFollow(false);
-          var pad = mobile.matches ? { top: 130, bottom: Math.round(window.innerHeight * .36), left: 40, right: 40 } : { top: 96, bottom: 70, left: 420, right: 60 };
+          var pad = mobile.matches ? { top: 210, bottom: Math.round(window.innerHeight * .36), left: 40, right: 40 } : { top: 96, bottom: 70, left: 420, right: 60 };
           map.fitBounds([[x0, y0], [x1, y1]], { padding: pad, maxZoom: 17, duration: 600 });
           P.cafe = i; sel = i; P.prev = 'detail';
           openPanel('route');
@@ -18910,7 +18953,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       });
     };
     if (lastFix && Date.now() - lastFix.t < 15000) go(lastFix.p);
-    else { toast('내 위치를 찾는 중이에요'); navigator.geolocation.getCurrentPosition(go, function (er) { locFail(er, '걷는 길을 보려면'); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 }); }
+    else { toastBusy(true, '내 위치를 찾는 중이에요'); navigator.geolocation.getCurrentPosition(go, function (er) { locFail(er, '걷는 길을 보려면'); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 }); }
   }
   // 내 위치에서 가는 길 하나로(사용자 2026-11-28: 길찾기 통일). 정류장, 역, 주차장 창의 길찾기가 모두 이것을 쓴다.
   //  dest: { to: [경도, 위도], name, ic: 'bus'|'subway'|'park', kind: 'b'|'s'|'p', back: 그 창을 다시 연다, open: 주차장 창(요금 줄), fee }
@@ -18923,7 +18966,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     startHeading('route');   // 길찾기 동안 보는 방향(아이폰은 누른 순간에만 허용을 물을 수 있다)
     if (!dest.from && !navigator.geolocation) { toast('이 기기에서는 위치를 확인할 수 없어요'); return; }
     var tok = ++meTok, car = mode === 'car', to = dest.to;
-    toast(car ? '차 길을 찾는 중' : '걷는 길을 찾는 중');
+    toastBusy(true, car ? '차 길을 찾는 중' : '걷는 길을 찾는 중');
     // 목적지 표시(주차장 P, 정류장, 역)는 길을 받기 전에 바로 찍는다(사용자 2026-11-29: P가 늦게 보였다). 길을 그린 뒤 mePin이 다시 찍는다.
     mePin(dest);
     (dest.from ? Promise.resolve(dest.from) : myFix()).then(function (me) {
@@ -18947,7 +18990,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       setFollow(false);
       sel = -1; P.prev = null;
       openPanel('route');
-      var pad = mobile.matches ? { top: 130, bottom: Math.round(Math.max(window.innerHeight * .36, panel.offsetHeight + 24)), left: 40, right: 140 } : { top: 96, bottom: 70, left: 420, right: 160 };
+      var pad = mobile.matches ? { top: 210, bottom: Math.round(Math.max(window.innerHeight * .36, panel.offsetHeight + 24)), left: 40, right: 140 } : { top: 96, bottom: 70, left: 420, right: 160 };
       map.fitBounds([[x0, y0], [x1, y1]], { padding: pad, maxZoom: car ? 17 : 18, duration: 600 });
     }, function (er) {
       if (tok !== meTok) return;
@@ -19079,7 +19122,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     sel = dest.cafe >= 0 ? dest.cafe : -1; P.cafe = dest.cafe >= 0 ? dest.cafe : P.cafe; P.prev = null;
     openPanel('route'); requestDraw();
     var pts = me ? [me, dest.to] : [dest.to, dest.to], x0 = Math.min(pts[0][0], pts[1][0]), x1 = Math.max(pts[0][0], pts[1][0]), y0 = Math.min(pts[0][1], pts[1][1]), y1 = Math.max(pts[0][1], pts[1][1]);
-    var pad = mobile.matches ? { top: 130, bottom: Math.round(Math.max(window.innerHeight * .36, panel.offsetHeight + 24)), left: 40, right: 60 } : { top: 96, bottom: 70, left: 420, right: 80 };
+    var pad = mobile.matches ? { top: 210, bottom: Math.round(Math.max(window.innerHeight * .36, panel.offsetHeight + 24)), left: 40, right: 60 } : { top: 96, bottom: 70, left: 420, right: 80 };
     map.fitBounds([[x0, y0], [x1, y1]], { padding: pad, maxZoom: 15, duration: 600 });
   }
   // ODsay 대중교통 길찾기(2026-11-29 사용자 가입, Basic 하루 30번, 기한 없음). 카카오, 서울시가 안 될 때 세 번째로 쓴다.
@@ -19121,7 +19164,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     startHeading('route');   // 길찾기 동안 보는 방향(아이폰은 누른 순간에만 허용을 물을 수 있다)
     if (!dest.from && !navigator.geolocation) { toast('이 기기에서는 위치를 확인할 수 없어요'); return; }
     var tok = ++meTok;
-    toast('대중교통 길을 찾는 중');
+    toastBusy(true, '대중교통 길을 찾는 중');
     (dest.from ? Promise.resolve(dest.from) : myFix()).then(function (me) {   // dest.from: 길찾기 칸에서 고른 출발지(D4)
       if (!dest.from) { meMarker(me); startWatch(); }
       var leg = function (p, q) {   // p에서 q까지 한 구간. 경유지(D4)가 있으면 두 번 부른다.
@@ -19171,7 +19214,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function transitFit() {
     var c = transitCoords(routeInfo.transit.sel), x0 = 180, y0 = 90, x1 = -180, y1 = -90;
     c.forEach(function (q) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
-    var pad = mobile.matches ? { top: 130, bottom: Math.round(Math.max(window.innerHeight * .4, panel.offsetHeight + 24)), left: 40, right: 60 } : { top: 96, bottom: 70, left: 420, right: 80 };
+    var pad = mobile.matches ? { top: 210, bottom: Math.round(Math.max(window.innerHeight * .4, panel.offsetHeight + 24)), left: 40, right: 60 } : { top: 96, bottom: 70, left: 420, right: 80 };
     map.fitBounds([[x0, y0], [x1, y1]], { padding: pad, maxZoom: 16, duration: 600 });
   }
   function drawTransit(k, noFit) {
@@ -20553,7 +20596,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     parkNear(i, function (lots) {
       if (want === 'park' && lots.length) { parkGo(i, lots[0], lots, 'park'); return; }
       var tok = ++parkGoTok, to = mercToLngLat(mx[i], my[i]);
-      toast('차 길을 찾는 중');
+      toastBusy(true, '차 길을 찾는 중');
       myFix().then(function (me) {
         return driveFetch(me, to).then(function (rt) { var c = rt.coords.slice(); c.unshift(me); c.push(to); return { c: c, rt: rt, me: me }; }, function () { return { fail: true, me: me }; });
       }).then(function (d) {
@@ -20570,7 +20613,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         setFollow(false);
         P.cafe = i; sel = i; P.prev = 'detail';
         openPanel('route');
-        var pad = mobile.matches ? { top: 130, bottom: Math.round(Math.max(window.innerHeight * .36, panel.offsetHeight + 24)), left: 40, right: 40 } : { top: 96, bottom: 70, left: 420, right: 60 };
+        var pad = mobile.matches ? { top: 210, bottom: Math.round(Math.max(window.innerHeight * .36, panel.offsetHeight + 24)), left: 40, right: 40 } : { top: 96, bottom: 70, left: 420, right: 60 };
         map.fitBounds([[x0, y0], [x1, y1]], { padding: pad, maxZoom: 17, duration: 600 });
       }, function (er) { locFail(er, '차 길을 보려면'); });   // 여기 오는 것은 위치를 못 받은 것뿐이다(길 실패는 위에서 못 찾음 판)
     });
@@ -20599,7 +20642,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var x0 = 180, y0 = 90, x1 = -180, y1 = -90;
       pts.forEach(function (c) { if (c[0] < x0) x0 = c[0]; if (c[0] > x1) x1 = c[0]; if (c[1] < y0) y0 = c[1]; if (c[1] > y1) y1 = c[1]; });
       // 폰에서는 길 판 높이만큼 아래를 비운다(판이 커지면 길 끝이 판 뒤로 숨는다).
-      var pad = mobile.matches ? { top: 130, bottom: Math.round(Math.max(window.innerHeight * .36, panel.hidden ? 0 : panel.offsetHeight + 24)), left: 50, right: 120 } : { top: 96, bottom: 70, left: 420, right: 160 };
+      var pad = mobile.matches ? { top: 210, bottom: Math.round(Math.max(window.innerHeight * .36, panel.hidden ? 0 : panel.offsetHeight + 24)), left: 50, right: 120 } : { top: 96, bottom: 70, left: 420, right: 160 };
       map.fitBounds([[x0, y0], [x1, y1]], { padding: pad, maxZoom: 18, duration: 600 });
     };
     // 주차장 P 표시와 다른 주차장 표시는 길을 받기 전에 바로 찍는다(사용자 2026-11-29: 길찾기 때 P가 늦게 보였다. 길 서버 답을 기다렸다).
@@ -20687,7 +20730,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var x0 = 180, y0 = 90, x1 = -180, y1 = -90;
       pts.forEach(function (q) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
       setFollow(false);
-      var pad = mobile.matches ? { top: 130, bottom: Math.round(window.innerHeight * .36), left: 60, right: 140 } : { top: 96, bottom: 70, left: 420, right: 160 };
+      var pad = mobile.matches ? { top: 210, bottom: Math.round(window.innerHeight * .36), left: 60, right: 140 } : { top: 96, bottom: 70, left: 420, right: 160 };
       // 정류장 이름이 길면 이름표가 화면 오른쪽에서 잘리므로, 이름표 너비만큼 오른쪽을 비운다(화면의 60%까지).
       var lw = Math.max(pin.getBoundingClientRect().width, nearMk2 ? nearMk2.getElement().getBoundingClientRect().width : 0);
       pad.right = Math.round(Math.min(Math.max(pad.right, lw + 16), window.innerWidth * .6, window.innerWidth - pad.left - 80));
@@ -21795,6 +21838,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 보는 방향: 폰의 나침반으로 점에 부채꼴을 붙인다. 아이폰은 단추를 누를 때 한 번 허락을 묻는다. 나침반이 없으면 부채꼴을 숨긴다.
   var me = null, meWatch = null, follow = false, flying = false;
   function meMarker(ll) {
+    toastDone(/내 위치를 찾는 중/);   // B178 위치를 받았으면 찾는 중 알림을 치운다
     if (!me) {
       var d = el('div', 'me'); d.setAttribute('aria-label', '내 위치');
       d.innerHTML = '<svg class="cone" viewBox="0 0 84 84" aria-hidden="true"><path d="M42 42 L24 4 A40 40 0 0 1 60 4 Z"/></svg><i class="dot"></i>';
