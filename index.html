@@ -11052,47 +11052,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   map.once('load', openFromHash);
   window.addEventListener('hashchange', openFromHash);
   // 폰 홈 화면에 앱처럼 추가해서 쓸 수 있게, 그리고 두 번째부터 빨리 뜨게 한다(인터넷 주소로 열었을 때만).
-  // 새 버전이 올라와 있으면 스스로 새로고침한다(홈 화면 앱에는 새로고침 단추가 없다).
-  // 카드를 보고 있을 때는 끊지 않고, 카드를 닫을 때 한다.
-  // 쓰는 도중에는 새로고침하지 않고, 앱을 열 때만 한다(사용자 2026-12-03). 새로고침하면 카카오에서 받은 카페 자리를 잊어
-  //  처음부터 다시 묻는다. 새 버전이 69번 올라간 날 쓰는 도중 저절로 다시 열리기를 되풀이해 하루 묻기 한도(LIVE_DAY_MAX)를 다 썼다.
-  //  "앱을 열 때": 화면을 띄운 뒤 15초 안, 또는 다른 앱에 10분 넘게 가 있다가 돌아온 뒤 15초 안.
-  var reloading = false, wantReload = false, openedAt = Date.now(), hiddenAt = 0;
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) hiddenAt = Date.now();
-    else if (hiddenAt && Date.now() - hiddenAt > 600000) { openedAt = Date.now(); if (wantReload) softReload(); }
-  });
-  function reloadNow() {
-    if (reloading) return true;
-    if (P.kind || Date.now() - openedAt > 15000) return false;
-    // 혹시라도 새로고침이 되풀이되지 않게, 한 번 한 뒤 1분 안에는 다시 하지 않는다.
-    try { if (Date.now() - (+sessionStorage.getItem('cafemap.reload') || 0) < 60000) return false; sessionStorage.setItem('cafemap.reload', String(Date.now())); } catch (e) {}
-    reloading = true; location.reload();
-    return true;
-  }
-  function softReload() { if (!reloadNow()) wantReload = true; }
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    var hadWorker = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.register('sw.js').catch(function () {});
-    // 1) 폰에 자료를 넣어 두는 프로그램(sw.js)이 새것으로 바뀌었을 때. 처음 설치될 때는 하지 않는다.
-    navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadWorker) softReload(); });
-    // 2) 넣어 둔 카페 자료보다 새 자료를 뒤에서 받았을 때(sw.js가 알려 준다).
-    navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'fresh-data') softReload(); });
-    // 3) 화면 파일(index.html)이 바뀌었을 때. 지금 떠 있는 화면이 만들어진 때(document.lastModified)와 서버에 있는 파일의 때를 견준다.
-    //    (처음에는 서버의 표시를 "처음 것"으로 기억해 두고 견줬는데, 폰이 넣어 둔 옛 화면을 띄운 경우에는 처음부터 새 표시를 기억해 버려서 옛 화면이 그대로 남았다.)
-    //    다른 앱에 갔다가 돌아올 때, 그리고 쓰는 동안에도 3분에 한 번 확인한다(쓰는 도중에 찾으면 다음에 열 때 새로고침).
-    var mine0 = Date.parse(document.lastModified) || 0;
-    var checkPage = function () {
-      if (!mine0 || document.hidden) return;
-      fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
-        var t = r.ok && Date.parse(r.headers.get('last-modified') || '');
-        if (t && t - mine0 > 1500) softReload();
-      }).catch(function () {});
-    };
-    checkPage();
-    document.addEventListener('visibilitychange', checkPage);
-    setInterval(checkPage, 180000);
-  }
+  // B156(사용자 2026-12-11): 새 버전이 올라와도 앱이 스스로 새로고침하지 않는다. 새 버전은 앱을 껐다 다시 켜면 들어온다
+  //  (sw.js가 화면 파일은 늘 서버에 먼저 묻고, 카페 자료는 뒤에서 새것을 받아 다음에 열 때 쓴다).
+  //  전에는 앱을 연 뒤 15초 안, 다른 앱에 10분 넘게 갔다 돌아온 뒤 15초 안에 새 버전이 보이면 새로고침했다.
+  //  새 버전을 하루 20번씩 올리니 쓰다가 돌아올 때마다 처음부터 다시 켜졌다.
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
   // 폰에서 지도를 누르면 브라우저가 마우스 이동도 같이 보낸다. 손가락을 댄 직후 1초는 마우스로 보지 않는다(이름표가 남지 않게, 사용자 2026-12-03).
   var touchAt = 0;
   document.addEventListener('touchstart', function () { touchAt = Date.now(); }, { capture: true, passive: true });
@@ -13065,7 +13029,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (hoverI >= 0) { hoverI = -1; requestDraw(); }   // 판을 닫으면 마우스로 가리키던 카페 이름표도 치운다
     if (place) placeClear();   // 근처 카페 찾기(A35)는 판을 닫으면 끝난다(사용자 2026-12-03)
     mypEnd();   // 내 장소 등록(B32)도 판을 닫으면 끝난다
-    if (wantReload && reloadNow()) { panel.hidden = true; return; }
     document.body.classList.remove('sheet-open');
     if (was === 'detail' || was === 'route') requestDraw();
     if (routeOn) { clearRoute(); requestDraw(); }
