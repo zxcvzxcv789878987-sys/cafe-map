@@ -1016,10 +1016,17 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 .rtbox .endw .vx { flex: none; width: 34px; height: 34px; margin-right: -4px; }
 .rtbox .endw .vx svg.i { width: 16px; height: 16px; color: var(--ink-3); }
 .rtbox .end i { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 3px var(--surface); }
-.rtbox .end.from i { background: #2f6fdf; }
-.rtbox .end.to i { background: var(--pri); }
-.rtbox .end.via i { background: #8a93a0; }   /* 경유지(D4) */
+.rtbox .end.from i { background: #1fa463; }
+.rtbox .end.to i { background: #e5484d; }
+.rtbox .end.via i { background: #f08c00; }   /* 경유지(D4) */
 /* B164(사용자 2026-12-11): 경유지는 이름표 없이 번호 동그라미. 가까운 경유지끼리 이름표가 겹쳐 가렸다. 칸의 점에도 같은 번호 */
+/* B183(사용자 2026-12-11: 출발, 도착, 경유 1 2 3을 이름표 말고 아이콘 안에) 길찾기 지도 표시는 동그라미 안 글자 */
+.rtpin, .nearpin .ic.rtpin { position: relative; width: 38px; height: 42px; flex: none; display: flex; justify-content: center; align-items: flex-start; padding-top: 10px; box-sizing: border-box; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: -.4px; white-space: nowrap; pointer-events: none; background: none !important; box-shadow: none; border-radius: 0; }
+.rtpin::before { content: ""; position: absolute; left: 3px; top: 1px; width: 32px; height: 32px; box-sizing: border-box; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--c); border: 2.5px solid #fff; box-shadow: -2px 2px 6px rgba(0, 0, 0, .3); }
+.rtpin span { position: relative; }
+.rtpin.st { --c: #1fa463; }
+.rtpin.vi { --c: #f08c00; }
+.rtpin.en { --c: #e5484d; }
 .vianum { width: 19px; height: 19px; border-radius: 50%; background: #8a93a0; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); display: grid; place-items: center; font-size: 11px; font-weight: 800; line-height: 1; pointer-events: none; }
 .rtbox .end.via i.n { width: 16px; height: 16px; margin: 0 -3px; display: grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 800; color: #fff; }
 .rtvia { display: inline-flex; align-items: center; gap: 5px; height: 36px; margin: -8px 0 4px 12px; padding: 0 8px; border: 0; background: none; font-family: inherit; font-size: 13.5px; font-weight: 650; color: var(--ink-2); cursor: pointer; }
@@ -18808,6 +18815,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     a.textContent = (appTo ? '네이버지도' : '카카오맵') + '에서 길 보기';   // 내 위치 없이 열 때만 쓴다. 보통은 extRouteBy('walk')(B10)
     return a;
   }
+  var rtStartMk = null, rtPendN = 0;   // rtPendN: 이번에 찾는 길의 경유지 수
+  function rtPin(k, t) { var d = el('div', 'rtpin ' + k); d.appendChild(el('span', null, t)); return d; }   // B183 핀
+  // B183 폰의 길 맞춤 위 여백: 위 카드가 떠 있으면 그 아래 끝 + 24, 아직 없으면 경유지 수로 어림한다(경유지 한 줄 47px)
+  function rtPadTop() {
+    var t = $('rttop');
+    if (t && !t.hidden && t.offsetHeight) return Math.round(t.getBoundingClientRect().bottom + 60);
+    return 240 + 47 * rtPendN;
+  }
   function clearRoute() {
     routeOn = false; routeLine = null; offN = 0; onRouteSeen = false; headShow();
     if (nearMk) { nearMk.remove(); nearMk = null; }
@@ -18818,6 +18833,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     ['drive', 'drive-edge', 'transit-pt', 'transit-line', 'transit-edge'].forEach(function (id) { if (map.getLayer && map.getLayer(id)) map.removeLayer(id); });
     ['transit', 'transit-pt'].forEach(function (id) { if (map.getSource && map.getSource(id)) map.removeSource(id); });
     if (map.getSource && map.getSource('drive')) map.removeSource('drive');
+    if (rtStartMk) { rtStartMk.remove(); rtStartMk = null; }   // B183
     if (map.getLayer && map.getLayer('walk-start')) map.removeLayer('walk-start');
     if (map.getSource && map.getSource('walk-start')) map.removeSource('walk-start');
     if (map.getLayer && map.getLayer('walk-arrow')) map.removeLayer('walk-arrow');
@@ -18846,6 +18862,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
     map.addLayer({ id: 'walk-arrow', type: 'symbol', source: 'walk', layout: { 'symbol-placement': 'line', 'symbol-spacing': 34, 'icon-image': 'walk-arrow', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map' } });
     if (start) {
+      rtStartMk = new maplibregl.Marker({ element: rtPin('st', '출발'), anchor: 'bottom' }).setLngLat(start).addTo(map);   // B183
+    }
+    if (false) {
       map.addSource('walk-start', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Point', coordinates: start } } });
       map.addLayer({ id: 'walk-start', type: 'circle', source: 'walk-start', paint: { 'circle-radius': 7, 'circle-color': '#ffffff', 'circle-stroke-color': '#6a5ae0', 'circle-stroke-width': 4 } });
     }
@@ -18945,7 +18964,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           var x0 = 180, y0 = 90, x1 = -180, y1 = -90;
           c.forEach(function (q) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
           setFollow(false);
-          var pad = mobile.matches ? { top: 210, bottom: Math.round(window.innerHeight * .36), left: 40, right: 40 } : { top: 96, bottom: 70, left: 420, right: 60 };
+          var pad = mobile.matches ? { top: rtPadTop(), bottom: Math.round(window.innerHeight * .36), left: 40, right: 40 } : { top: 96, bottom: 70, left: 420, right: 60 };
           map.fitBounds([[x0, y0], [x1, y1]], { padding: pad, maxZoom: 17, duration: 600 });
           P.cafe = i; sel = i; P.prev = 'detail';
           openPanel('route');
@@ -18963,6 +18982,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var ME_COL = { bus: '#2f9e44', subway: '#3d5bf5', park: '#2f6fdf', taxi: '#e8a00c', pin: '#14171c' };
   //  dest.from: 길찾기 칸(D4)에서 고른 출발지 [경도, 위도]. 있으면 내 위치 대신 거기서 찾는다(fromName이 그 이름).
   function meRouteTo(dest, mode) {
+    rtPendN = (dest.vias || []).length;   // B183
     startHeading('route');   // 길찾기 동안 보는 방향(아이폰은 누른 순간에만 허용을 물을 수 있다)
     if (!dest.from && !navigator.geolocation) { toast('이 기기에서는 위치를 확인할 수 없어요'); return; }
     var tok = ++meTok, car = mode === 'car', to = dest.to;
@@ -18990,7 +19010,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       setFollow(false);
       sel = -1; P.prev = null;
       openPanel('route');
-      var pad = mobile.matches ? { top: 210, bottom: Math.round(Math.max(window.innerHeight * .36, panel.offsetHeight + 24)), left: 40, right: 140 } : { top: 96, bottom: 70, left: 420, right: 160 };
+      var pad = mobile.matches ? { top: rtPadTop(), bottom: Math.round(Math.max(window.innerHeight * .36, panel.offsetHeight + 24)), left: 40, right: 140 } : { top: 96, bottom: 70, left: 420, right: 160 };
       map.fitBounds([[x0, y0], [x1, y1]], { padding: pad, maxZoom: car ? 17 : 18, duration: 600 });
     }, function (er) {
       if (tok !== meTok) return;
@@ -19004,16 +19024,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (nearMk2) { nearMk2.remove(); nearMk2 = null; }
     viaMk.forEach(function (m) { m.remove(); }); viaMk = [];
     (dest.vias || []).forEach(function (v, k) {
-      var vp = el('div', 'vianum', String(k + 1)); vp.setAttribute('aria-label', '경유지 ' + (k + 1) + ' ' + ((dest.viaNames || [])[k] || '내 위치'));
-      viaMk.push(new maplibregl.Marker({ element: vp, anchor: 'center' }).setLngLat(v).addTo(map));
+      var vp = rtPin('vi', '경유');   // B183 숫자 없이, 핀 vp.setAttribute('aria-label', '경유지 ' + (k + 1) + ' ' + ((dest.viaNames || [])[k] || '내 위치'));
+      viaMk.push(new maplibregl.Marker({ element: vp, anchor: 'bottom' }).setLngLat(v).addTo(map));
     });
     if (dest.cafe >= 0) return;
     if (dest.kind === 'x' && placeMk) return;   // 고른 장소(B41)는 검은 이름표 핀이 그 자리에 있다
     var pin = document.createElement('button'), pic = el('span', 'ic'); pin.type = 'button'; pin.className = 'nearpin'; pic.style.background = ME_COL[dest.ic] || ME_COL.bus;
-    pic.appendChild(icon(dest.ic || 'bus')); pin.appendChild(pic); pin.appendChild(el('b', null, dest.name)); pin.style.pointerEvents = 'auto';
+    pic.className = 'ic rtpin en'; pic.appendChild(el('span', null, '도착')); pin.appendChild(pic); pin.appendChild(el('b', null, dest.name));   // B183 아이콘 안에 도착 pin.style.pointerEvents = 'auto';
     pin.setAttribute('aria-label', dest.name + (dest.ic === 'subway' ? ' 곧 도착하는 열차 보기' : dest.ic === 'park' ? ' 주차장 정보 보기' : dest.ic === 'taxi' ? ' 택시 승강장 정보 보기' : dest.ic === 'pin' ? ' 근처 카페 보기' : ' 곧 도착하는 버스 보기'));
     pin.addEventListener('click', function (e) { e.stopPropagation(); (dest.open || dest.back)(); });
-    nearMk = new maplibregl.Marker({ element: pin, anchor: 'left', offset: [-19, 0] }).setLngLat(dest.to).addTo(map);
+    nearMk = new maplibregl.Marker({ element: pin, anchor: 'left', offset: [-19, -21] }).setLngLat(dest.to).addTo(map);
   }
   // ----- 대중교통 길(2026-11-28 사용자: 길찾기 통일, 대중교통 탭) -----
   //  중계 서버 /transit(카카오 대중교통, 안 되면 서울시 환승경로)에서 경로 몇 가지를 받아, 걸리는 시간 순으로 판에 보이고
@@ -19064,7 +19084,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var dot = function (c) { var m = el('i', 'mk o'); m.style.borderColor = c; return m; };
     var km = function (d) { return d >= 1000 ? (Math.round(d / 100) / 10) + 'km' : Math.round(d) + 'm'; };
     var rides = []; x.s.forEach(function (g, k) { if (!g.via && g.m !== 'W') rides.push(k); });
-    row(dot('#2f6fdf'), '').appendChild(el('b', 'nm', dest.from && !dest.meFrom ? dest.fromName : '내 위치'));
+    row(dot('#1fa463'), '').appendChild(el('b', 'nm', dest.from && !dest.meFrom ? dest.fromName : '내 위치'));
     x.s.forEach(function (g, k) {
       if (g.via) { row(dot('#8a93a0'), '').appendChild(el('b', 'nm', ((dest.viaNames || [])[g.vi || 0] || '내 위치') + '에 들러요')); return; }   // 경유지(D4)
       if (g.m === 'W') {
@@ -19091,7 +19111,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (ex && ex.length) { var eb = el('div', 'fastxs'); eb.appendChild(el('span', 'fxl', '빠른 하차')); ex.forEach(function (e2) { var c2 = el('span', 'fastx'); c2.appendChild(document.createTextNode(e2[0] + ' ')); c2.appendChild(el('b', null, e2[1])); eb.appendChild(c2); }); ct.appendChild(eb); }
       row(dot(col), '').appendChild(el('b', 'nm', g.b || '내리는 곳'));
     });
-    row(dot('var(--pri)'), 'x').appendChild(el('b', 'nm', dest.toMe ? '내 위치' : dest.name));
+    row(dot('#e5484d'), 'x').appendChild(el('b', 'nm', dest.toMe ? '내 위치' : dest.name));
     return box;
   }
   function trMin(sec) { var m = Math.max(1, Math.round(sec / 60)); return m >= 60 ? Math.floor(m / 60) + '시간' + (m % 60 ? ' ' + (m % 60) + '분' : '') : m + '분'; }
@@ -19122,7 +19142,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     sel = dest.cafe >= 0 ? dest.cafe : -1; P.cafe = dest.cafe >= 0 ? dest.cafe : P.cafe; P.prev = null;
     openPanel('route'); requestDraw();
     var pts = me ? [me, dest.to] : [dest.to, dest.to], x0 = Math.min(pts[0][0], pts[1][0]), x1 = Math.max(pts[0][0], pts[1][0]), y0 = Math.min(pts[0][1], pts[1][1]), y1 = Math.max(pts[0][1], pts[1][1]);
-    var pad = mobile.matches ? { top: 210, bottom: Math.round(Math.max(window.innerHeight * .36, panel.offsetHeight + 24)), left: 40, right: 60 } : { top: 96, bottom: 70, left: 420, right: 80 };
+    var pad = mobile.matches ? { top: rtPadTop(), bottom: Math.round(Math.max(window.innerHeight * .36, panel.offsetHeight + 24)), left: 40, right: 60 } : { top: 96, bottom: 70, left: 420, right: 80 };
     map.fitBounds([[x0, y0], [x1, y1]], { padding: pad, maxZoom: 15, duration: 600 });
   }
   // ODsay 대중교통 길찾기(2026-11-29 사용자 가입, Basic 하루 30번, 기한 없음). 카카오, 서울시가 안 될 때 세 번째로 쓴다.
@@ -19161,6 +19181,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     });
   }
   function transitTo(dest) {
+    rtPendN = (dest.vias || []).length;   // B183
     startHeading('route');   // 길찾기 동안 보는 방향(아이폰은 누른 순간에만 허용을 물을 수 있다)
     if (!dest.from && !navigator.geolocation) { toast('이 기기에서는 위치를 확인할 수 없어요'); return; }
     var tok = ++meTok;
@@ -19214,7 +19235,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function transitFit() {
     var c = transitCoords(routeInfo.transit.sel), x0 = 180, y0 = 90, x1 = -180, y1 = -90;
     c.forEach(function (q) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
-    var pad = mobile.matches ? { top: 210, bottom: Math.round(Math.max(window.innerHeight * .4, panel.offsetHeight + 24)), left: 40, right: 60 } : { top: 96, bottom: 70, left: 420, right: 80 };
+    var pad = mobile.matches ? { top: rtPadTop(), bottom: Math.round(Math.max(window.innerHeight * .4, panel.offsetHeight + 24)), left: 40, right: 60 } : { top: 96, bottom: 70, left: 420, right: 80 };
     map.fitBounds([[x0, y0], [x1, y1]], { padding: pad, maxZoom: 16, duration: 600 });
   }
   function drawTransit(k, noFit) {
@@ -20613,7 +20634,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         setFollow(false);
         P.cafe = i; sel = i; P.prev = 'detail';
         openPanel('route');
-        var pad = mobile.matches ? { top: 210, bottom: Math.round(Math.max(window.innerHeight * .36, panel.offsetHeight + 24)), left: 40, right: 40 } : { top: 96, bottom: 70, left: 420, right: 60 };
+        var pad = mobile.matches ? { top: rtPadTop(), bottom: Math.round(Math.max(window.innerHeight * .36, panel.offsetHeight + 24)), left: 40, right: 40 } : { top: 96, bottom: 70, left: 420, right: 60 };
         map.fitBounds([[x0, y0], [x1, y1]], { padding: pad, maxZoom: 17, duration: 600 });
       }, function (er) { locFail(er, '차 길을 보려면'); });   // 여기 오는 것은 위치를 못 받은 것뿐이다(길 실패는 위에서 못 찾음 판)
     });
@@ -20642,7 +20663,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var x0 = 180, y0 = 90, x1 = -180, y1 = -90;
       pts.forEach(function (c) { if (c[0] < x0) x0 = c[0]; if (c[0] > x1) x1 = c[0]; if (c[1] < y0) y0 = c[1]; if (c[1] > y1) y1 = c[1]; });
       // 폰에서는 길 판 높이만큼 아래를 비운다(판이 커지면 길 끝이 판 뒤로 숨는다).
-      var pad = mobile.matches ? { top: 210, bottom: Math.round(Math.max(window.innerHeight * .36, panel.hidden ? 0 : panel.offsetHeight + 24)), left: 50, right: 120 } : { top: 96, bottom: 70, left: 420, right: 160 };
+      var pad = mobile.matches ? { top: rtPadTop(), bottom: Math.round(Math.max(window.innerHeight * .36, panel.hidden ? 0 : panel.offsetHeight + 24)), left: 50, right: 120 } : { top: 96, bottom: 70, left: 420, right: 160 };
       map.fitBounds([[x0, y0], [x1, y1]], { padding: pad, maxZoom: 18, duration: 600 });
     };
     // 주차장 P 표시와 다른 주차장 표시는 길을 받기 전에 바로 찍는다(사용자 2026-11-29: 길찾기 때 P가 늦게 보였다. 길 서버 답을 기다렸다).
@@ -20730,7 +20751,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var x0 = 180, y0 = 90, x1 = -180, y1 = -90;
       pts.forEach(function (q) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
       setFollow(false);
-      var pad = mobile.matches ? { top: 210, bottom: Math.round(window.innerHeight * .36), left: 60, right: 140 } : { top: 96, bottom: 70, left: 420, right: 160 };
+      var pad = mobile.matches ? { top: rtPadTop(), bottom: Math.round(window.innerHeight * .36), left: 60, right: 140 } : { top: 96, bottom: 70, left: 420, right: 160 };
       // 정류장 이름이 길면 이름표가 화면 오른쪽에서 잘리므로, 이름표 너비만큼 오른쪽을 비운다(화면의 60%까지).
       var lw = Math.max(pin.getBoundingClientRect().width, nearMk2 ? nearMk2.getElement().getBoundingClientRect().width : 0);
       pad.right = Math.round(Math.min(Math.max(pad.right, lw + 16), window.innerWidth * .6, window.innerWidth - pad.left - 80));
