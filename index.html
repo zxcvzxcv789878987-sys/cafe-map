@@ -19418,7 +19418,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     keys.forEach(function (k) {
       var e = rtGet(ends, k), cls = k.charAt(0) === 'v' ? 'via' : k, row, wrap = el('div', 'endw');
       if (edit === k) {
-        row = el('label', 'end ' + cls); row.appendChild(el('i'));
+        row = el('label', 'end ' + cls); row.appendChild(cls === 'via' && k !== 'vnew' ? el('i', 'n', String(+k.slice(1) + 1)) : el('i'));   // B204 고르는 경유지 칸도 번호
         var inp = document.createElement('input'); inp.type = 'search'; inp.id = 'rtq'; inp.autocomplete = 'off'; inp.setAttribute('enterkeyhint', 'search');
         inp.placeholder = PH[cls]; inp.value = rtQ.q || '';
         row.appendChild(inp);
@@ -19444,20 +19444,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     } else box.appendChild(mkSw('from', 'to', '출발과 도착 바꾸기'));
     return box;
   }
+  function rtFull() { return !!(RT.from && RT.to && RT.vias.every(Boolean)); }   // B204 빈 칸(빈 경유지 칸 포함)이 없으면 길을 찾는다
   function rtOpen() { menuTab = 'route'; P.prev = null; if (P.kind === 'menu') renderPanel(); else openPanel('menu'); }
   function renderRtPage() {
     var pick = RT.pick;
     var h = head('길찾기', null, pick ? function () { RT.pick = ''; rtQ = { q: '', list: [] }; renderPanel(); } : null); h.appendChild(closeBtn()); panel.appendChild(h);
     var sc = el('div', 'scroll rtpage'); panel.appendChild(sc);
     sc.appendChild(rtBox(RT, function (k) {
-      if (k.charAt(0) === 'x') { if (k !== 'xvnew') RT.vias.splice(+k.slice(2), 1); RT.pick = ''; rtQ = { q: '', list: [] }; renderPanel(); return; }
+      if (k.charAt(0) === 'x') {
+        var was = k !== 'xvnew' ? RT.vias.splice(+k.slice(2), 1)[0] : null; RT.pick = ''; rtQ = { q: '', list: [] };
+        if (!was && rtFull()) rtGo(); else renderPanel();   // B204 빈 칸을 빼서 다 찼으면 찾는다
+        return;
+      }
       RT.pick = k; rtQ = { q: '', list: [] }; renderPanel();
     }, function (a, b) {
       var x = rtGet(RT, a); rtSet(RT, a, rtGet(RT, b)); rtSet(RT, b, x); RT.pick = '';   // 바꾸지 않는 칸은 그대로 둔다
-      if (RT.from && RT.to) rtGo(); else renderPanel();
+      if (rtFull()) rtGo(); else renderPanel();
     }, pick));
-    if (!pick && RT.vias.length < 5) {   // 경유지 추가(D4, B164 5개까지): 누르면 도착 바로 위에 경유지 칸
-      var av = btn('rtvia', null, function () { RT.pick = 'vnew'; rtQ = { q: '', list: [] }; renderPanel(); });
+    if ((!pick || /^v\d/.test(pick)) && RT.vias.length < 5) {   // 경유지 추가(D4, B164 5개까지): 누르면 도착 바로 위에 경유지 칸
+      // B204 누르면 빈 경유지 칸이 바로 생기고 그 칸을 찾는다. 경유지 칸을 찾는 중에도 보여서 한 번 더 누르면 빈 칸이 하나 더
+      var av = btn('rtvia', null, function () { RT.vias.push(null); RT.pick = 'v' + (RT.vias.length - 1); rtQ = { q: '', list: [] }; renderPanel(); });
       av.appendChild(icon('plus')); av.appendChild(document.createTextNode('경유지 추가')); sc.appendChild(av);
     }
     var list = el('div', 'rtlist'); sc.appendChild(list);
@@ -19470,7 +19476,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       return;
     }
     // 내 장소(B32): 누르면 도착으로
-    rtMyp(sc, function (x) { RT.to = { name: mypName(x), lat: x.lat, lng: x.lng }; if (RT.from) rtGo(); else renderPanel(); });
+    rtMyp(sc, function (x) { RT.to = { name: mypName(x), lat: x.lat, lng: x.lng }; if (rtFull()) rtGo(); else renderPanel(); });
     // 최근 길찾기(B55, 2026-12-05 사용자: 지우기): 최근 검색과 같게 줄마다 오른쪽 x, 머리에 모두 지우기.
     var rec = rtRecent();
     if (rec.length) {
@@ -19521,7 +19527,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   function rtPut(x) {
     rtSet(RT, RT.pick, x.me ? { me: true } : { name: x.name, lat: x.lat, lng: x.lng }); RT.pick = ''; rtQ = { q: '', list: [] };
-    if (RT.from && RT.to) rtGo(); else renderPanel();
+    if (rtFull()) rtGo(); else renderPanel();
   }
   // 장소는 카카오 장소 검색, 주소는 주소 검색(내 장소 등록과 같은 방법). 장소를 먼저. 하루 한도는 장소 검색과 같이 센다.
   function rtAsk(text, list) {
