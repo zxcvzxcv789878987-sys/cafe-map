@@ -279,18 +279,14 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .mcmemo > .memol { width: auto; margin: -4px 0 8px 64px; }
 .mcmark.memo { align-self: flex-start; margin-top: 10px; }
 .mcmark.memo svg.i { color: #e8a200; }
-.mcmark.pin { width: 40px; margin-right: 0; color: var(--ink-4, #c3c8d0); }
-.mcmark.pin svg.i { width: 22px; height: 22px; fill: none; }
-.mcmark.pin.on { color: var(--pri); }
-.mcmark.pin.on svg.i, .mcsec.pinned > svg.i { --tf: currentColor; }
-/* B144 내 카페 탭: 위 찜과 메모 탭, 묶음 이름 줄(고정은 보라 압정), 오른쪽 종류 고르기 */
+.mcrow { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* B144 내 카페 탭: 위 찜과 메모 탭, 오른쪽 위 종류 고르기, 묶음 이름 줄. 고정한 줄은 이름 오른쪽에 흐린 압정 */
 .mcseg { margin: 2px 16px 6px; }
+.mcbar { display: flex; justify-content: flex-end; padding: 4px 10px 0; }
 .mcsec { display: flex; align-items: center; gap: 6px; padding: 14px 16px 4px; font-size: 13.5px; font-weight: 700; color: var(--ink-2); letter-spacing: 0; }
-.mcsec.pinned { color: var(--pri); }
-.mcsec > svg.i { width: 15px; height: 15px; }
-.mckind { margin-left: auto; height: 32px; padding: 0 2px 0 10px; border: 0; background: none; display: flex; align-items: center; gap: 2px; font: inherit; font-size: 14.5px; font-weight: 700; color: var(--ink-2); }
+.mckind { height: 36px; padding: 0 6px 0 10px; border: 0; background: none; display: flex; align-items: center; gap: 2px; font: inherit; font-size: 14.5px; font-weight: 700; color: var(--ink-2); }
 .mckind svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
-.mcgap { height: 8px; margin: 10px 0 0; background: var(--surface-2); }
+.name svg.i.mcpin { width: 15px; height: 15px; margin-left: 5px; flex: none; color: var(--ink-4, #c3c8d0); vertical-align: -2px; --tf: currentColor; }
 .mcdd { min-width: 168px; }
 .mcdd button { height: 46px; padding: 0 14px; border: 0; border-radius: 10px; background: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; font: inherit; font-size: 15.5px; font-weight: 600; color: var(--ink); }
 .mcdd button b { font-weight: 600; color: var(--ink-3); }
@@ -16590,16 +16586,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   var askNear = false;     // 위치를 모르는 채로 가까운 순을 눌렀는가
   // B144(사용자 2026-12-11): 내 카페 탭. 위에 찜과 메모 두 탭(메모는 메모를 연 사람만). 찜 탭은 하트 누른 카페, 역, 정류장, 택시 승강장, 주차장 모두.
-  //  고정한 것이 맨 위, 그 아래 카페, 교통, 주차장 묶음. 첫 묶음 이름 줄 오른쪽 "전체"를 누르면 종류를 고르는 펼침 메뉴.
-  //  줄 끝의 압정은 고정, 하트는 찜 풀기.
+  //  고정한 것이 맨 위(이름 오른쪽에 흐린 압정), 그 아래 카페, 교통, 주차장 묶음. 맨 위 오른쪽 "전체"를 누르면 종류를 고르는 펼침 메뉴.
+  //  줄을 꾹 누르면(컴퓨터는 오른쪽 클릭) 상단 고정, 고정 해제 메뉴(사용자 2026-12-11, 카카오톡 채팅방 고정처럼). 줄 끝의 하트는 찜 풀기.
   var mineSub = '', mineMore = false, mineKind = 'all';
+  function minePinMenu(pk, x, y) {
+    var old = document.getElementById('mcdd'); if (old) old.remove();
+    var on = pinHas(pk), m = el('div', 'omenu'); m.id = 'mcdd'; m.setAttribute('role', 'menu');
+    var close = function () { m.remove(); document.removeEventListener('pointerdown', out, true); };
+    var out = function (e) { if (!m.contains(e.target)) close(); };
+    var it = btn('omi', null, function () { close(); pinSet(pk, !on); renderPanel(); });
+    it.setAttribute('role', 'menuitem'); it.appendChild(icon('tack')); it.appendChild(el('span', null, on ? '고정 해제' : '상단 고정')); m.appendChild(it);
+    document.body.appendChild(m);
+    var r = m.getBoundingClientRect();
+    m.style.left = Math.round(Math.min(Math.max(8, x - r.width / 2), window.innerWidth - r.width - 8)) + 'px';
+    m.style.top = Math.round(y + 12 + r.height > window.innerHeight - 8 ? Math.max(8, y - r.height - 12) : y + 12) + 'px';
+    setTimeout(function () { document.addEventListener('pointerdown', out, true); }, 0);
+  }
   function mineWrap(row, pk, off) {
     var w = el('div', 'mcrow'), on = pinHas(pk);
-    var t = btn('mcmark pin' + (on ? ' on' : ''), null, function () { pinSet(pk, !on); renderPanel(); });
-    t.appendChild(icon('tack')); t.setAttribute('aria-pressed', String(on)); t.setAttribute('aria-label', on ? '고정 풀기' : '고정'); t.title = t.getAttribute('aria-label');
+    if (on) { var nm = row.querySelector('.name'); if (nm) { var pi = icon('tack'); pi.classList.add('mcpin'); pi.setAttribute('aria-label', '고정됨'); nm.appendChild(pi); } }
+    // 꾹 누르기: 0.5초 누르고 있으면 메뉴. 그사이 손가락이 움직이면(목록 밀기) 그만둔다. 메뉴를 띄운 뒤의 클릭은 카드를 열지 않는다.
+    var t0 = 0, held = false, x0 = 0, y0 = 0;
+    row.addEventListener('pointerdown', function (e) { held = false; x0 = e.clientX; y0 = e.clientY; clearTimeout(t0); t0 = setTimeout(function () { held = true; if (navigator.vibrate) navigator.vibrate(12); minePinMenu(pk, x0, y0); }, 500); });
+    row.addEventListener('pointermove', function (e) { if (Math.hypot(e.clientX - x0, e.clientY - y0) > 8) clearTimeout(t0); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { row.addEventListener(ev, function () { clearTimeout(t0); }); });
+    row.addEventListener('contextmenu', function (e) { e.preventDefault(); if (held) return; clearTimeout(t0); held = true; minePinMenu(pk, e.clientX, e.clientY); });
+    row.addEventListener('click', function (e) { if (held) { held = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     var h = btn('mcmark like', null, function () { off(); pinSet(pk, false); renderPanel(); });
     h.appendChild(icon('heart')); h.setAttribute('aria-label', '찜 취소'); h.title = '찜 취소';
-    w.appendChild(row); w.appendChild(t); w.appendChild(h); return w;
+    w.appendChild(row); w.appendChild(h); return w;
   }
   // 최근에 넣은 것이 위(이 기기에 적힌 차례의 반대)
   function mineList(src, arr) { var ix = cidIndex(), out = [], ks = Object.keys(src).reverse(); ks.forEach(function (k) { var j = ix[k]; if (j !== undefined && arr[j] === 1 && removed[j] !== 1) out.push(j); }); return out; }
@@ -16672,27 +16687,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
     var shown = all.filter(function (x) { return mineKind === 'all' || x[0] === mineKind; });
     var po = pinObj(), pinned = shown.filter(function (x) { return po[x[1]]; }).sort(function (p, q) { return po[q[1]] - po[p[1]]; });
-    var kinds = MINE_KIND.filter(function (k) { return k[0] !== 'all' && cnt[k[0]]; }), first = true;
-    var sec = function (txt, pinSec) {
-      var h = el('div', 'sec mcsec' + (pinSec ? ' pinned' : ''));
-      if (pinSec) h.appendChild(icon('tack'));
-      h.appendChild(el('span', null, txt));
-      if (first && kinds.length > 1) {
-        var kb = btn('mckind', null, function () { mineKindMenu(kb, cnt); });
-        kb.appendChild(el('span', null, MINE_KIND.filter(function (k) { return k[0] === mineKind; })[0][1])); kb.appendChild(icon('down'));
-        kb.setAttribute('aria-haspopup', 'menu'); h.appendChild(kb);
-      }
-      first = false; sc.appendChild(h);
-    };
-    if (pinned.length) {
-      sec('고정 ' + fmt(pinned.length), true);
-      pinned.forEach(function (x) { sc.appendChild(mineWrap(x[2](), x[1], x[3])); });
-      if (pinned.length < shown.length) sc.appendChild(el('div', 'mcgap'));
+    var kinds = MINE_KIND.filter(function (k) { return k[0] !== 'all' && cnt[k[0]]; });
+    if (kinds.length > 1) {
+      var bar = el('div', 'mcbar'), kb = btn('mckind', null, function () { mineKindMenu(kb, cnt); });
+      kb.appendChild(el('span', null, MINE_KIND.filter(function (k) { return k[0] === mineKind; })[0][1])); kb.appendChild(icon('down'));
+      kb.setAttribute('aria-haspopup', 'menu'); bar.appendChild(kb); sc.appendChild(bar);
     }
+    pinned.forEach(function (x) { sc.appendChild(mineWrap(x[2](), x[1], x[3])); });
     [['cafe', '카페'], ['tr', '교통'], ['park', '주차장']].forEach(function (k) {
       var rows = shown.filter(function (x) { return x[0] === k[0] && !po[x[1]]; });
       if (!rows.length) return;
-      sec(k[1] + ' ' + fmt(rows.length));
+      var h = el('div', 'sec mcsec'); h.appendChild(el('span', null, k[1] + ' ' + fmt(rows.length))); sc.appendChild(h);
       rows.forEach(function (x) { sc.appendChild(mineWrap(x[2](), x[1], x[3])); });
     });
   }
