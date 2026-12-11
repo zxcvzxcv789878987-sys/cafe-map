@@ -816,6 +816,14 @@ button.oli { width: 100%; padding: 11px 0; margin: 0; background: none; color: v
 .nshseg button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nshsub .fee { font-size: 12px; font-weight: 700; color: var(--ink-2); background: var(--surface-2); border-radius: 5px; padding: 2px 6px; }
 .nsharr { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }   /* 정류장 이름과 노선 사이의 얇은 회색 줄 */
+/* 버스 우회, 무정차 공지(B162): 정류장 이름 아래 한 줄. 누르면 TOPIS 글 */
+.bnotes { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.bnotes[hidden] { display: none; }
+.bnote { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #fff4e6; color: var(--ink); text-decoration: none; font-size: 13.5px; line-height: 1.35; }
+:root[data-theme=dark] .bnote { background: #3a2a17; }
+.bnote em { flex: none; font-style: normal; font-size: 12px; font-weight: 800; color: #e8590c; }
+.bnote span { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bnote svg.i { flex: none; width: 16px; height: 16px; color: var(--ink-3); }
 .nsharr .ahd .rf { padding: 6px; margin-right: -6px; color: var(--ink-2); }
 .nsharr .ahd .rf svg.i { width: 19px; height: 19px; }
 .nsharr .ahd .rf.spin svg.i { animation: rfspin .5s ease; }
@@ -11335,6 +11343,32 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return p;
   }
   function busPress(e) { var s = busAt(e.point); if (s) busFetch(busTuple(s)); }
+  // 버스 우회, 무정차 공지(B162, 사용자 2026-12-11): 서울 TOPIS 버스안내 가운데 이 정류장 번호와 이름이 둘 다 적힌 것만 정류장 창에 띄운다.
+  //  공지는 사람이 쓴 글이라 노선마다 우회 길은 못 뽑는다. 서버(/busnotice)가 정류소 번호가 적힌 공지만 골라 주고, 10분 기억한다.
+  //  이름도 보는 까닭: 서울 밖 정류장 번호가 서울 번호와 겹칠 수 있다(성남 여수대교 05023).
+  var busNotesP = null, busNotesT = 0;
+  function busNotes() {
+    if (!busNotesP || Date.now() - busNotesT > 600000) {
+      busNotesT = Date.now();
+      busNotesP = fetch(BUS_API.replace(/\/bus$/, '/busnotice')).then(function (r) { return r.ok ? r.json() : {}; }).then(function (d) { return d.n || []; }, function () { busNotesP = null; return []; });
+    }
+    return busNotesP;
+  }
+  function busNoteRow(cont, y) {
+    var box = el('div', 'bnotes'); box.hidden = true; cont.appendChild(box);
+    var nz = function (t) { return String(t || '').replace(/[^0-9A-Za-z가-힣]/g, ''); };
+    var ars = String(y[6] || '').replace(/\D/g, ''), nm = nz(y[0]);
+    busNotes().then(function (l) {
+      if (!box.isConnected || nm.length < 2) return;
+      var now = Date.now();
+      l.filter(function (x) { return x.e > now && (x.s || []).some(function (q) { var pn = nz(q[1]); return q[0] === ars && pn.length >= 2 && (pn.indexOf(nm) >= 0 || nm.indexOf(pn) >= 0); }); }).slice(0, 3).forEach(function (x) {
+        var a = el('a', 'bnote'); a.href = x.u; a.target = '_blank'; a.rel = 'noopener';
+        a.appendChild(el('em', null, '공지')); a.appendChild(el('span', null, x.t)); a.appendChild(icon('right'));
+        box.appendChild(a);
+      });
+      box.hidden = !box.firstChild;
+    });
+  }
   map.on('mousedown', busPress); map.on('touchstart', busPress);
   // 정류장 찜: 이 기기에 저장한다(cafemap.busfav). 한 줄: [위도*1e5, 경도*1e5, 이름, 정류장 아이디, 도시 코드, 정류장 번호]
   var busFavs = load('cafemap.busfav') || [];
@@ -19795,6 +19829,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         else if (q.y && q.x) parkLive(y).then(liveRow);
       }
       if (sub.firstChild) cont.appendChild(sub);
+      if (kind === 'b' && y[5] === '11' && y[6]) busNoteRow(cont, y);   // B162 우회, 무정차 공지
       if (arr) cont.appendChild(arr);
       if (rows.firstChild) cont.appendChild(rows);
       if (kind === 'p' && y[3] && y[3].kk && y[3].url) {
