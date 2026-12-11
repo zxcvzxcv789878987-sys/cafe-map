@@ -14,6 +14,12 @@ SRC = os.path.join(HERE, '작업', 'info_src', 'bus_stops.csv')
 OUT = os.path.join(HERE, '..', 'bus')
 
 rows = list(csv.reader(open(SRC, encoding='cp949')))[1:]
+# 국토부 정류장 목록에 빠진 시군(B162, 2026-12-11): 익산은 TAGO에 실시간이 있는데 목록에는 15곳뿐이었다.
+#  TAGO 정류소 목록(getSttnNoList cityCode=35030)으로 받은 것을 같은 모양으로 bus_stops_extra.csv에 두고 더한다. 이미 있는 아이디는 건너뛴다.
+EXTRA = os.path.join(HERE, '작업', 'info_src', 'bus_stops_extra.csv')
+if os.path.exists(EXTRA):
+    have = {r[0] for r in rows}
+    rows += [r for r in list(csv.reader(open(EXTRA, encoding='cp949')))[1:] if r[0] not in have]
 tiles = {}
 for r in rows:
     nm = r[1].strip()
@@ -28,9 +34,13 @@ for r in rows:
     k = '%d_%d' % (int(la * 20 // 1), int(lo * 20 // 1))
     tiles.setdefault(k, []).append([round(la * 1e5), round(lo * 1e5), nm, r[0], r[6], r[5], r[7]])
 
-if os.path.isdir(OUT):
-    shutil.rmtree(OUT)
-os.makedirs(OUT)
+# 폴더째 지우면 OneDrive나 켜 둔 서버가 폴더를 잡고 있을 때 지우기에 실패한다(2026-12-11). 폴더는 두고 안의 파일만 지운다.
+def clear(d):
+    os.makedirs(d, exist_ok=True)
+    for f in os.listdir(d):
+        if f.endswith('.json'):
+            os.remove(os.path.join(d, f))
+clear(OUT)
 def city(t):
     t = t.split()[-1] if t.split() else ''
     for a, b in (('특별자치시', ''), ('특별자치도', ''), ('특별시', ''), ('광역시', '')):
@@ -52,9 +62,7 @@ for k, v in tiles.items():
     total += len(v)
 
 IDX = os.path.join(HERE, '..', 'busidx')
-if os.path.isdir(IDX):
-    shutil.rmtree(IDX)
-os.makedirs(IDX)
+clear(IDX)
 shards = {}
 for (nm, ct), ps in names.items():
     heads = set()
