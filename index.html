@@ -12416,6 +12416,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         G.seqs.forEach(function (s, k) { idx[s] = k; });
         var meIdx = idx[me] != null ? idx[me] : -1;
         trackUpdate(T, d.v || (d.b || []).map(function (s) { return [s, 0, 0, '']; }));
+        if (d.vp) fetch(rq + '&p=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (e) { if (e && e.v && list.isConnected) trackUpdate(T, e.v); }, function () {});   // B154 서버가 버스 위치를 늦게 받으면(vp) 위치 없이 먼저 오므로 15초를 기다리지 않고 바로 다시 묻는다
         var yc = null, rowY = function () { yc = G.seqs.map(function (s) { var r = rowEl[s]; return r ? r.offsetTop + r.offsetHeight / 2 : 0; }); };
         var askArr = function (fresh) {
           busFetch(y, fresh).then(function (dd) {
@@ -12924,6 +12925,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (map.getLayer('lm-kparking')) map.setLayoutProperty('lm-kparking', 'visibility', 'none');
     // 버스 실시간 위치: 처음 받은 자리를 그리고 15초마다 위치만 다시 묻는다(서버도 15초 기억).
     routeBusDraw(d, d.v || (d.b || []).map(function (s) { return [s, 0, 0, '']; }), col);
+    if (d.vp && d.rq) fetch(d.rq + '&p=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (e) { if (e && e.v && routeBar) routeBusDraw(d, e.v, col); }, function () {});   // B154 위치가 늦게 오면(vp) 바로 다시 묻는다
     if (d.rq) routeBusTick = setInterval(function () {
       if (document.hidden) return;   // 화면이 꺼져 있으면 묻지 않는다(B10 점검 22)
       fetch(d.rq + '&p=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (e) { if (e && e.v && routeBar) routeBusDraw(d, e.v, col); }, function () {});
@@ -13338,7 +13340,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           }, 460);
         }
       }
-      var rk = btn('xrow xlink', null, function () { openRank(); }), rkb = el('span', 'xbadge pic mn');
+      var rk = btn('xrow xlink', null, function () { openRank(); }), rkb = el('span', 'xbadge pic mn'); rkWarm();   // B154 마이 메뉴를 열면 랭킹을 미리 받는다
       rkb.appendChild(fxStill('mi_rank')); rk.appendChild(rkb); rk.appendChild(el('span', null, '전체 랭킹')); rk.appendChild(icon('right'));
       // 묶음(B65 사용자 2026-12-05): 내 활동(내 부탁, 새 동네 지도, 누적 접속일), 모음(브랜드 도감, 이스터 에그), 원두(원두 모으는 법, 전체 랭킹)
       grpAct = [atr, askRow()]; grpCol = [dmr, dxm, egr]; grpBean = [rk, rw, bnr, lgr];   // B85 새 동네 지도는 모음으로. B86 원두는 랭킹 먼저, 내 활동은 매일 바뀌는 누적 접속일 먼저
@@ -14039,6 +14041,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   if (TEST) window.testAttend = function (d) { XP.ad = d; openAttend(); };   // 시험: 쌓인 날을 바꿔 길을 본다(B67)
   // B70 랭킹 사진: 이번 주와 지난주 줄에는 사진 값이 없어서, 누구나 읽을 수 있는 누적 칸 전체(v2/rank)를 한 번 받아 같이 쓴다(1번 방: 사람마다 따로 받지 않기). 5분 동안은 다시 받지 않는다. 규칙은 그대로.
   var RKALL = null, RKALLT = 0;
+  var RKPRE = {};   // B154 랭킹 줄 받기: Firebase(미국)까지 0.5~1.8초라 마이 메뉴를 열 때 미리 받아 두고 30초 안에는 그것을 쓴다
+  function rkList(t, wk) { var u = SHARE.db + (wk === undefined ? '/v2/rank' : '/v2/week/' + wk) + '.json?orderBy=%22' + t + '%22&limitToLast=' + RK_SHOW, c = RKPRE[u]; if (c && Date.now() - c.t < 30000) return c.p; var p = fetch(u).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }); p.catch(function () { delete RKPRE[u]; }); RKPRE[u] = { t: Date.now(), p: p }; return p; }
+  function rkWarm() { if (!SHARE.db) return; var cur = wkNo(Date.now()); rkList(RK.t, RK.p === 'w' ? cur : RK.p === 'l' ? cur - 1 : undefined).catch(function () {}); rkAllRows(); }   // B154 마지막으로 본 탭과 사진 칸을 미리
   function rkAllRows() {
     if (!RKALL || Date.now() - RKALLT > 300000) {
       RKALLT = Date.now();
@@ -14157,7 +14162,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (!SHARE.db) { ll.textContent = ''; ll.appendChild(el('p', 'xnone', '랭킹을 불러오지 못했어요')); return; }
       var base = SHARE.db + (wk === undefined ? '/v2/rank' : '/v2/week/' + wk);
       Promise.all([
-        fetch(base + '.json?orderBy=%22' + t + '%22&limitToLast=' + RK_SHOW).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }),
+        rkList(t, wk),   // B154 미리 받아 둔 것이 있으면 그것
         // 지난주 내 줄은 서버 것을 쓴다(100등 밖이어도 값을 알아야 해서)
         p === 'l' && me ? fetch(base + '/' + me + '.json').then(function (r) { return r.ok ? r.json() : null; }, function () { return null; }) : null
       ]).then(function (res) {
