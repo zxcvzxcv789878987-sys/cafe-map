@@ -4649,12 +4649,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   if (darkMq) { if (darkMq.addEventListener) darkMq.addEventListener('change', applyTheme); else if (darkMq.addListener) darkMq.addListener(applyTheme); }
   (function () { var tc = document.querySelector('meta[name=theme-color]'); if (tc && isDark()) tc.setAttribute('content', '#1d2025'); })();
   var marks = load('cafemap.marks') || load('cafemap.v2.marks') || {};
+  // B233(사용자 2026-12-11: 필터를 건 채 앱을 완전히 닫았다 열어도 필터가 남아 있다): 앱을 새로 열면 필터와 보너스 카페 칩은 처음 상태로.
+  //  같은 창 안에서 다시 읽을 때(새로고침, 백그라운드에서 돌아오다 다시 읽힘)는 그대로 둔다. sessionStorage는 창을 닫으면 지워지니 그것으로 가른다.
+  //  찜, 기록, 환경설정(시작 위치, 대형 카페 크기, 압정 고정, 정렬 같은 것)은 그대로
+  var sf = (function () {
+    try { var k = LSP + 'cafemap.live', was = sessionStorage.getItem(k) === '1'; sessionStorage.setItem(k, '1'); return was ? saved : {}; } catch (e) { return saved; }
+  })();
   // 종류와 브랜드는 "고른 것을 모두 보여 준다". 아무것도 안 고르면 전부 보인다.
   var S = {
     cats: {}, brands: {},
     reg: -1,             // 고른 지역 칸. -1이면 전국.
-    big: !!saved.big, bigPy: saved.bigPy || 100,
-    outlet: !!saved.outlet,   // 콘센트 좌석이 있다고 기록한 곳만 보기
+    big: !!sf.big, bigPy: saved.bigPy || 100,
+    outlet: !!sf.outlet,   // 콘센트 좌석이 있다고 기록한 곳만 보기
     chairs: {},               // 그 자리 종류로 더 좁히기. n 일반석, w 벽면석, s 바테이블석, f 집중석
     sort: saved.sort === 'size' ? 'size' : 'near',
     hsort: ['near', 'outlet', 'size'].indexOf(saved.hsort) >= 0 ? saved.hsort : 'near',   // 이 화면 N곳 정렬
@@ -4668,18 +4674,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     startSet: !!saved.startSet,
     // 보너스 카페 칩: XP를 더 받는 곳만 보기. 하나만 고른다. new 새로 연 카페(개업 1년 이내), old 오랜만의 기록을 기다리는 곳(마지막 기록 6개월 지남),
     //   first 첫 기록을 기다리는 곳(아직 아무도 기록 안 함). 예전의 새로 오픈 칩(fresh)과 필터의 6개월 스위치(stale)를 옮겨 받는다.
-    bonus: String(saved.bonus || (saved.fresh ? 'new' : saved.stale ? 'old' : '')).split(',').map(function (q) { return /^(ask|pask|rask)$/.test(q) ? 'asks' : q; }).filter(function (q, n, a) { return /^(new|old|first|flink|frv|asks)$/.test(q) && !(q === 'old' && !OLD_ON) && a.indexOf(q) === n; }).join(','),   // B117 켠 것을 쉼표로 이어 둔다. 오랜만의 기록이 아직 안 켜졌으면 고른 것을 푼다(B98)
+    bonus: String(sf.bonus || (sf.fresh ? 'new' : sf.stale ? 'old' : '')).split(',').map(function (q) { return /^(ask|pask|rask)$/.test(q) ? 'asks' : q; }).filter(function (q, n, a) { return /^(new|old|first|flink|frv|asks)$/.test(q) && !(q === 'old' && !OLD_ON) && a.indexOf(q) === n; }).join(','),   // B117 켠 것을 쉼표로 이어 둔다. 오랜만의 기록이 아직 안 켜졌으면 고른 것을 푼다(B98)
     showAll: false,      // 구 전체 보기를 켰는가. 지역을 바꾸면 꺼진다.
     pins: {},            // 압정으로 목록 맨 위에 고정해 둔 브랜드 이름
-    tab: saved.tab === 'low' ? 'low' : 'all'   // 브랜드 목록: all 전체, low 저가커피만
+    tab: sf.tab === 'low' ? 'low' : 'all'   // 브랜드 목록: all 전체, low 저가커피만
   };
   // 개인카페만 보기는 없앴다. 저가커피 칩도 없애고 브랜드 고르기 안으로 옮겼다.
   // 예전에 저가커피 칩을 켜 둔 채 저장된 상태는 저가커피 브랜드를 전부 고른 것으로 읽는다.
-  (saved.cats || []).forEach(function (g) {
+  (sf.cats || []).forEach(function (g) {
     if (g === 1) { S.tab = 'low'; brandGroup.forEach(function (bg, j) { if (bg === 1) S.brands[j] = true; }); }
   });
-  (saved.brands || []).forEach(function (n) { for (var j = 0; j < D.brands.length; j++) if (D.brands[j][0] === n) S.brands[j] = true; });
-  (saved.chairs || []).forEach(function (c) { S.chairs[c] = true; });
+  (sf.brands || []).forEach(function (n) { for (var j = 0; j < D.brands.length; j++) if (D.brands[j][0] === n) S.brands[j] = true; });
+  (sf.chairs || []).forEach(function (c) { S.chairs[c] = true; });
   (saved.pins || []).forEach(function (n) { S.pins[n] = true; });
   if (saved.reg && S.start === 'last') (function () {
     for (var k = 0; k < NR; k++) if (regPath(k) === saved.reg) { S.reg = k; return; }
