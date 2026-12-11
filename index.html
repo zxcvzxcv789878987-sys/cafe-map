@@ -7280,12 +7280,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return t;
   }
   function dmRings(v) {
-    return v.r.map(function (fl) {
+    var rs = v.r.map(function (fl) {
       var out = [], x = 0, y = 0, q;
       for (q = 0; q < fl.length; q += 2) { x += fl[q]; y += fl[q + 1]; out.push([x / 1e5, y / 1e5]); }
       if (out.length > 2 && (out[0][0] !== out[out.length - 1][0] || out[0][1] !== out[out.length - 1][1])) out.push(out[0]);
       return out;
     }).filter(function (r) { return r.length >= 4; });
+    // B202(사용자 2026-12-11: 흥천면 아래 이상한 경계): 경계 자료에서 이웃한 시군구가 딱 맞물리지 않아 생긴 작은 빈 틈은
+    //  큰 고리 안의 작은 고리로 들어온다. 그대로 두면 시도, 구 선이 그 틈 둘레를 감싸 작은 섬처럼 보여서 뺀다(전국 약 130곳, 모두 0.0003도² 아래).
+    //  진짜로 안에 든 다른 지역(넓이가 훨씬 큼)은 그대로 둔다
+    if (rs.length > 1) {
+      var ar = rs.map(dmArea), big = ar.indexOf(Math.max.apply(null, ar));
+      rs = rs.filter(function (r, i) { return i === big || ar[i] >= 3e-4 || !dmInside(r[0], rs[big]); });
+    }
+    return rs;
+  }
+  function dmArea(r) { var a = 0; for (var i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return Math.abs(a / 2); }
+  function dmInside(p, r) {
+    var c = false;
+    for (var i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+    return c;
   }
   function dmPoly(v, props) { var rs = dmRings(v); return rs.length ? { type: 'Feature', properties: props, geometry: { type: 'MultiPolygon', coordinates: rs.map(function (r) { return [r]; }) } } : null; }
   // 동, 구, 시도 경계 모양(한 번만 만든다)
@@ -9952,9 +9966,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var v = SHAPES[regPath(r)], out = null;
     if (v) out = {
       lx: (v.p[0] / 1e5 + 180) / 360, ly: mercY(v.p[1] / 1e5),
-      rings: v.r.map(function (fl) {
-        var a = new Float64Array(fl.length), x = 0, y = 0;
-        for (var k = 0; k < fl.length; k += 2) { x += fl[k]; y += fl[k + 1]; a[k] = (x / 1e5 + 180) / 360; a[k + 1] = mercY(y / 1e5); }
+      // B202: 새 동네 지도와 같이, 경계 자료의 시군구 사이 작은 빈 틈(큰 고리 안의 작은 고리)은 빼고 긋는다(지역을 고르면 그 틈에 보라 점, 토막이 찍히던 것)
+      rings: dmRings(v).map(function (rg) {
+        var a = new Float64Array(rg.length * 2);
+        for (var k = 0; k < rg.length; k++) { a[2 * k] = (rg[k][0] + 180) / 360; a[2 * k + 1] = mercY(rg[k][1]); }
         return a;
       })
     };
