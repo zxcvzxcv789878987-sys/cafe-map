@@ -17675,7 +17675,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           data = st === S2.Status.OK ? data.map(function (x, k) { return [rank(x), k, x]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (a) { return a[2]; }) : data;
           // 교통 시설(2026-12-04 사용자): 지하철역과 버스 정류장은 우리 교통 묶음(공식 자료)에 다 있어서 장소에서 뺀다.
           //  택시 승강장은 장소에서 빼서 교통 묶음으로 옮긴다(placeQ.taxi, 칸 파일 한 줄 모양, 메모리에만). 공식 승강장과 같은 자리면 교통 묶음에서 뺀다.
-          var ok = st === S2.Status.OK ? data.filter(function (x) { return x.category_group_code !== 'CE7'; }) : [];
+          var ok = st === S2.Status.OK ? data.filter(function (x) { return x.category_group_code !== 'CE7' && !placeIsOurCafe(x); }) : [];
           var last = function (x) { return String(x.category_name || '').split('>').pop().trim(); };
           var isStop = function (x) { return x.category_group_code === 'SW8' || last(x) === '버스정류장'; };
           var isTaxi = function (x) { var n = String(x.place_name || ''); return /교통/.test(x.category_name || '') && (/택시/.test(last(x)) || (/택시/.test(n) && /승강장|승차장|승차대|정류장|정류소/.test(n))); };
@@ -17705,6 +17705,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       else if (liveSdk === 1) liveSdkWait.push(function (ok) { if (ok) go(); else fail(); });
       else { liveSdkLoad(go); if (liveSdk === 3) fail(); }
     }, 350);
+  }
+  // B160(사용자 2026-12-11): 카카오가 베이커리, 한식처럼 카페(CE7)가 아닌 분류로 둔 우리 카페는 카페 묶음과 장소 묶음에 두 번 떴다.
+  //  우리 지도에 있는 카페면 장소 묶음에서 뺀다. 카카오 장소 번호(D.kid)가 같으면 같은 가게, 번호가 없으면 이름이 같고 100m 안일 때 같은 가게로 본다.
+  //  폐업 목록(removed.js)으로 지도에서 뺀 카페는 우리 카페로 치지 않는다.
+  var placeNameIdx = null;
+  function placeNm(t) { return normName(t).replace(/점$/, ''); }
+  function placeIsOurCafe(x) {
+    var id = +x.id, lat = +x.y, lng = +x.x, j, k, js;
+    if (D.kid && id) {
+      if (!kidIndex) { kidIndex = new Map(); for (j = 0; j < N; j++) if (D.kid[j]) kidIndex.set(D.kid[j], j); }
+      j = kidIndex.get(id);
+      if (j !== undefined && !removed[j]) return true;
+    }
+    if (!placeNameIdx) {
+      placeNameIdx = new Map();
+      for (j = 0; j < N; j++) { k = placeNm(D.name[j]); if (!k) continue; js = placeNameIdx.get(k); if (js) js.push(j); else placeNameIdx.set(k, [j]); }
+    }
+    js = placeNameIdx.get(placeNm(x.place_name)) || [];
+    for (k = 0; k < js.length; k++) if (!removed[js[k]] && distM(lat, lng, D.lat[js[k]] / 1e5, D.lng[js[k]] / 1e5) < 100) return true;
+    return false;
   }
   function myLonLat() { var lng = myLoc.x * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * myLoc.y))) * 180 / Math.PI; return { lat: lat, lng: lng }; }
   // 지번 주소(서울 강남구 역삼동 823-1)에서 번지를 뗀 법정동까지
