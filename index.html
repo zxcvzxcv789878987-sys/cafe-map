@@ -12,6 +12,10 @@
 <link rel="dns-prefetch" href="https://dapi.kakao.com">
 <link rel="dns-prefetch" href="https://t1.daumcdn.net">
 <link rel="dns-prefetch" href="https://place.map.kakao.com">
+<!-- B154 속도(2026-12-11): 카페 자료(cafes.js)와 지도 엔진은 화면 파일(2MB) 맨 끝에서야 부르게 되어 있어, 화면 파일을 다 읽은 뒤에 받기 시작했다.
+     맨 위에서 미리 받기 시작해 화면 파일과 같이 받는다. 내 컴퓨터(cafes.local.js를 쓰는 곳)에서는 cafes.js를 미리 받지 않는다. -->
+<link rel="preload" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" as="script">
+<script>if (/\.github\.io$/.test(location.hostname)) document.write('<link rel="preload" href="cafes.js" as="script">');</script>
 <title>카페지도</title>
 <!-- 링크 미리보기(B11, 2026-12-03 사용자): 카톡 같은 곳에 주소를 보내면 이 제목, 설명, 그림이 상자로 뜬다. 설명은 스토어 간단한 설명과 같게.
      그림은 앱 출시/스토어 그림/만드는 틀/feature.mjs og로 만든다. 카페 카드의 공유는 중계 서버 주소(/c/이름표)를 보내서 그 카페 이름이 든 상자가 뜨고, 사람은 이 앱의 그 카페(#c=)로 넘어온다(2026-12-03). -->
@@ -17667,11 +17671,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (a) rec.a = a.slice(0, 40);
     fetch(SHARE.db + '/v2/qpick.json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }).catch(function () { /* 못 보내도 검색은 그대로 */ });
   }
+  var placeP = '';   // B154 기다리는 중인 검색어(같은 말로 또 부르면 기다림을 처음부터 다시 세지 않는다)
   function placeAsk(text) {
-    if (placeQ.q === text) return;
-    clearTimeout(placeT);
+    if (placeQ.q === text || placeP === text) return;
+    clearTimeout(placeT); placeP = '';
     if (!placeReady()) return;
+    placeP = text;
     placeT = setTimeout(function () {
+      placeP = '';
       if ($('q').value.trim() !== text) return;
       placeQ = { q: text, list: null }; qTrailAdd(text);
       // 못 받으면(카카오 오류, 응답 없음) 빈 결과로 두고, 같은 말을 다시 치면 다시 묻는다
@@ -17717,7 +17724,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (liveSdk === 2) go();
       else if (liveSdk === 1) liveSdkWait.push(function (ok) { if (ok) go(); else fail(); });
       else { liveSdkLoad(go); if (liveSdk === 3) fail(); }
-    }, 350);
+    }, 300);   // B154 0.35초에서 0.3초로
   }
   // B160(사용자 2026-12-11): 카카오가 베이커리, 한식처럼 카페(CE7)가 아닌 분류로 둔 우리 카페는 카페 묶음과 장소 묶음에 두 번 떴다.
   //  우리 지도에 있는 카페면 장소 묶음에서 뺀다. 카카오 장소 번호(D.kid)가 같으면 같은 가게, 번호가 없으면 이름이 같고 100m 안일 때 같은 가게로 본다.
@@ -18003,6 +18010,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     $('qClear').hidden = !this.value;
     if (place && this.value !== place.name) placeClear();   // 글자를 고치면 고른 장소는 풀린다
     clearTimeout(qTimer);
+    // B154 속도: 카카오 장소 검색은 결과 판을 다시 그릴 때(0.14초 뒤) 부르던 것을 지금 바로 부른다(그 안에서 0.3초 멈춤을 센다). 조건은 renderSearch와 같다.
+    if (v && !mypSet) { var qws = v.toLowerCase().split(/\s+/), qcw = qws.filter(function (x) { return !SEARCH_FILLER[x]; }); if ((qcw.length ? qcw : qws).join('').length >= 2) placeAsk(v); }
     // 반만 열린 지금 화면에서 글자를 치면 검색 결과는 전체 화면 검색으로 펼친다.
     if (v && hereHalf && P.kind === 'search') { hereHalf = false; panel.removeAttribute('data-snap'); panel.style.removeProperty('--snapoff'); panel.style.transition = 'transform .3s cubic-bezier(.2, .8, .2, 1)'; panel.style.transform = ''; }
     // 글자를 지우면 닫지 않고 지금 화면으로(사용자 2026-11-28, 가안)
