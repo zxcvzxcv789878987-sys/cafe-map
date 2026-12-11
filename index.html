@@ -22051,10 +22051,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }, 2500 + Math.random() * 3500);
   }
   var lastFix = null;      // 실시간으로 받은 마지막 위치와 받은 때. 단추를 누르면 이것으로 바로 간다.
+  var locWait = null;      // 내 위치 단추가 새 위치를 기다리는 중이면 받을 곳. 실시간 위치가 먼저 오면 그것을 넘긴다
   function onFix(p) {
-    lastFix = { p: p, t: Date.now() };
     if (routeOn && routeLine) eggOffroute(p);
     eggStay(p);
+    if (locWait) { var lw = locWait; locWait = null; lw(p); return; }
+    lastFix = { p: p, t: Date.now() };
     var ll = [p.coords.longitude, p.coords.latitude];
     meMarker(ll);
     myLoc = { x: (ll[0] + 180) / 360, y: mercY(ll[1]) };
@@ -22188,23 +22190,59 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!navigator.geolocation) { toast('이 기기에서는 위치를 확인할 수 없어요'); return; }
     // 실시간으로 받아 둔 위치가 15초 안의 것이면 기다리지 않고 바로 간다(새로 받으면 2초쯤 걸린다).
     if (lastFix && Date.now() - lastFix.t < 15000) { gotHere(lastFix.p); return; }
+    // 사용자 2026-12-11: 내 위치 단추가 언제는 바로 가고 언제는 한참 있다 갔다. 실시간 위치는 움직일 때만 와서,
+    //  가만히 15초가 지나면 누를 때마다 새 GPS를 기다렸다(실내는 몇 초에서 20초 넘게). 이제 지도 앱들처럼 아는 위치로 먼저 가고 새 위치가 오면 고친다.
+    //   1) 이 앱이 받아 둔 위치가 있으면 바로 그리로 간다.
+    //   2) 없으면 1.5초만 새 위치를 기다리고, 그래도 안 오면 이 기기에 적어 둔 지난 위치로 먼저 간다(위치를 받은 적이 있는 기기만).
+    //  새 위치는 단추로 부른 것이든 실시간 위치든 먼저 오는 것을 쓴다(locWait).
+    var went = false, oldT = 0;
+    var first = function (p) { locWait = null; clearTimeout(oldT); if (went) { fixUp(p); return; } went = true; gotHere(p); };
+    if (lastFix && !done) { went = true; gotHere(lastFix.p, true); }
+    else if (!done && !quiet && load('cafemap.locOk')) {
+      var lm = load('cafemap.lastMe');
+      if (lm && lm.length === 2) oldT = setTimeout(function () { if (went) return; went = true; gotHere({ coords: { longitude: lm[0], latitude: lm[1] } }, true); }, 1500);
+    }
+    locWait = first;
     // 못 받았을 때(사용자 2026-11-28: 갑자기 위치 권한 허용해 주세요만 뜬다): 까닭을 나눈다.
     //  권한이 꺼짐(1)이면 그렇게 알리고, 실내라 GPS가 늦거나(3 시간 초과) 못 찾으면(2) 정확도를 낮춰 한 번 더 받는다.
     var fail = function (er) {
+      locWait = null; clearTimeout(oldT);
+      if (went && !(er && er.code === 1)) return;   // 아는 위치로 이미 갔으면 새 위치를 못 받아도 그대로 둔다
       setFollow(false);
       if (quiet) return;      // 앱을 열 때는 막혀 있어도 묻지 않는다(열 때마다 뜨지 않게)
       if (er && er.code === 1) { save('cafemap.locOk', 0); locDenied(); }
       else toast('위치를 찾지 못했어요. 휴대폰 위치가 켜져 있는지 확인해 주세요');
     };
-    navigator.geolocation.getCurrentPosition(gotHere, function (er) {
+    navigator.geolocation.getCurrentPosition(first, function (er) {
       if (er && er.code === 1) { fail(er); return; }
-      navigator.geolocation.getCurrentPosition(gotHere, fail, { enableHighAccuracy: false, timeout: 15000, maximumAge: 120000 });
+      navigator.geolocation.getCurrentPosition(first, fail, { enableHighAccuracy: false, timeout: 15000, maximumAge: 120000 });
     }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 });
-    function gotHere(p) {
-      lastFix = { p: p, t: Date.now() };
+    // 아는 위치로 먼저 간 뒤 새 위치가 오면: 점을 옮기고, 따라가는 중이면 지도를 맞춘다. 가까우면 걸을 때처럼 살짝(0.6초), 멀면 다시 날아간다.
+    function fixUp(p) {
       var ll = [p.coords.longitude, p.coords.latitude];
-      save('cafemap.locOk', 1);   // 위치를 받은 적이 있다(아이폰은 허용해 두어도 권한을 "아직 안 물음"으로 알려 줘서 이것으로 가린다)
-      save('cafemap.lastMe', [Math.round(ll[0] * 1e5) / 1e5, Math.round(ll[1] * 1e5) / 1e5]);   // 다음에 열 때 여기서 시작(위 mapAt). 이 기기에만 둔다
+      lastFix = { p: p, t: Date.now() };
+      save('cafemap.locOk', 1); save('cafemap.lastMe', [Math.round(ll[0] * 1e5) / 1e5, Math.round(ll[1] * 1e5) / 1e5]);
+      meMarker(ll); startWatch();
+      myLoc = { x: (ll[0] + 180) / 360, y: mercY(ll[1]) };
+      var fit = function () {
+        if (!follow) return;
+        if (flying || locPend) { setTimeout(fit, 150); return; }   // 먼저 가던 비행이 끝나면
+        var pc = map.project(ll), b = map.getContainer(), d = Math.hypot(pc.x - b.clientWidth / 2, pc.y - b.clientHeight / 2);
+        if (d <= 12) return;
+        if (d > b.clientWidth / 3) { gotHere(p); return; }
+        map.easeTo({ center: ll, duration: 600 });
+        if (S.reg >= 0 && rLeaf[S.reg]) {
+          var here = leafAt(myLoc.x, myLoc.y);
+          if (here >= 0 && here !== S.reg) { S.reg = here; S.showAll = false; hoverPill = -1; refilter(); renderChips(); persist(); }
+        }
+      };
+      fit();
+    }
+    function gotHere(p, old) {
+      if (!old) lastFix = { p: p, t: Date.now() };
+      var ll = [p.coords.longitude, p.coords.latitude];
+      if (!old) save('cafemap.locOk', 1);   // 위치를 받은 적이 있다(아이폰은 허용해 두어도 권한을 "아직 안 물음"으로 알려 줘서 이것으로 가린다)
+      if (!old) save('cafemap.lastMe', [Math.round(ll[0] * 1e5) / 1e5, Math.round(ll[1] * 1e5) / 1e5]);   // 다음에 열 때 여기서 시작(위 mapAt). 이 기기에만 둔다
       meMarker(ll); startWatch();
       myLoc = { x: (ll[0] + 180) / 360, y: mercY(ll[1]) };
       if (done) { done(); return; }
