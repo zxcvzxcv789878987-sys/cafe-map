@@ -1253,6 +1253,15 @@ if os.path.exists(places_path):
                 st4['빵집 브랜드라 카카오 카페로 확인될 때만 넣음(안 넣음)'] += 1
                 audit4[hi] = ('빵집 브랜드인데 카카오 카페로 확인 안 됨', '')
                 continue
+            # B161(사용자 2026-12-11): 본사 홈페이지는 문 닫은 매장을 늦게 지운다(블루샥 광안점: 2025-12-26 폐업 신고, 2026-12-03 받은 목록에 그대로).
+            #  카카오에 없고, 같은 주소에 같은 브랜드의 폐업 신고만 있고 영업 중 신고가 없으면 넣지 않는다(3-3의 (3), 상가정보 카페의 폐업 빼기와 같은 기준).
+            if not hit:
+                ks4 = [x for x in (kk, hq_rows[hi][5]) if x]
+                if (any(c[1] == j for x in ks4 for c in closed_all.get(x, ()))
+                        and not any(c[1] == j for x in ks4 for c in lic_all.get(x, ()))):
+                    st4['카카오에 없고 같은 주소에 폐업 신고만 있음(안 넣음)'] += 1
+                    audit4[hi] = ('카카오에 없고 같은 주소에 같은 브랜드의 폐업 신고만 있음', '')
+                    continue
             sido, sgg, dong = row[1], row[2] or row[1], row[3] or '기타'
             si = sido_ix.setdefault(sido, len(sido_ix))
             gi = sgg_ix.setdefault((si, sgg), len(sgg_ix))
