@@ -4677,9 +4677,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     bonus: String(sf.bonus || (sf.fresh ? 'new' : sf.stale ? 'old' : '')).split(',').map(function (q) { return /^(ask|pask|rask)$/.test(q) ? 'asks' : q; }).filter(function (q, n, a) { return /^(new|old|first|flink|frv|asks)$/.test(q) && !(q === 'old' && !OLD_ON) && a.indexOf(q) === n; }).join(','),   // B117 켠 것을 쉼표로 이어 둔다. 오랜만의 기록이 아직 안 켜졌으면 고른 것을 푼다(B98)
     showAll: false,      // 구 전체 보기를 켰는가. 지역을 바꾸면 꺼진다.
     pins: {},            // 압정으로 목록 맨 위에 고정해 둔 브랜드 이름
-    tab: sf.tab === 'low' ? 'low' : 'all'   // 브랜드 목록: all 전체, low 저가커피만
+    tab: sf.tab === 'low' ? 'low' : 'all',   // 브랜드 목록: all 전체, low 저가커피만
+    indie: !!sf.indie   // B231 개인카페만 보기(브랜드 없는 카페). 저가커피만 보기와 같이 켜면 둘 다 보여 준다
   };
-  // 개인카페만 보기는 없앴다. 저가커피 칩도 없애고 브랜드 고르기 안으로 옮겼다.
+  // 저가커피 칩은 없애고 필터 판의 카페 종류 토글로 옮겼다. 개인카페만 보기는 B231에서 같은 묶음에 다시 넣었다.
   // 예전에 저가커피 칩을 켜 둔 채 저장된 상태는 저가커피 브랜드를 전부 고른 것으로 읽는다.
   (sf.cats || []).forEach(function (g) {
     if (g === 1) { S.tab = 'low'; brandGroup.forEach(function (bg, j) { if (bg === 1) S.brands[j] = true; }); }
@@ -9252,7 +9253,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     save(STORE, {
       cats: Object.keys(S.cats).map(Number), brands: Object.keys(S.brands).map(function (j) { return D.brands[j][0]; }),
       reg: S.reg >= 0 ? regPath(S.reg) : null,
-      big: S.big, bigPy: S.bigPy, outlet: S.outlet, chairs: Object.keys(S.chairs), sort: S.sort, hsort: S.hsort, pins: Object.keys(S.pins), tab: S.tab, seen: S.seen, bonus: S.bonus, outline: S.outline, start: S.start, startSet: S.startSet, nav: S.nav, favHide: S.favHide ? 1 : 0, noRecent: S.noRecent ? 1 : 0, same: S.same ? 1 : 0,
+      big: S.big, bigPy: S.bigPy, outlet: S.outlet, chairs: Object.keys(S.chairs), sort: S.sort, hsort: S.hsort, pins: Object.keys(S.pins), tab: S.tab, indie: S.indie, seen: S.seen, bonus: S.bonus, outline: S.outline, start: S.start, startSet: S.startSet, nav: S.nav, favHide: S.favHide ? 1 : 0, noRecent: S.noRecent ? 1 : 0, same: S.same ? 1 : 0,
       view: [c.lat, c.lng, +map.getZoom().toFixed(2)]
     });
   }
@@ -9326,11 +9327,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     regionLazy = false;
     rCnt.fill(0); rSx.fill(0); rSy.fill(0);
     var wantChair = chairBits(Object.keys(S.chairs).join(''));
-    var anySel = nKeys(S.cats) + nKeys(S.brands) > 0, minArea = S.bigPy * PYEONG, n = 0, fn = 0;
+    var anySel = nKeys(S.cats) + nKeys(S.brands) > 0 || S.indie, minArea = S.bigPy * PYEONG, n = 0, fn = 0;   // B231 indie
     for (i = 0; i < N; i++) {
       var b = D.brand[i];
       // 옛날식 다방은 늘 뺀다.
-      var ok = !dabang[i] && (!anySel || S.cats[grp[i]] === true || (b >= 0 && S.brands[b] === true));
+      var ok = !dabang[i] && (!anySel || S.cats[grp[i]] === true || (b >= 0 && S.brands[b] === true) || (S.indie && b < 0));   // B231 개인카페
       if (ok && S.big && D.area[i] < minArea) ok = false;
       if (ok && S.outlet) ok = outlet[i] === 1 && (!wantChair || (chair[i] & wantChair) !== 0);
       if (ok && S.seen === 'want') ok = want[i] === 1;
@@ -17140,7 +17141,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   tabSync();
 
   // ----- 필터 칩 -----
-  function anyFilter() { return nKeys(S.brands) || S.big || S.outlet; }
+  function anyFilter() { return nKeys(S.brands) || S.indie || S.big || S.outlet; }   // B231 indie
   function chip(label, on, act, opt) {
     opt = opt || {};
     var c = el('button', 'chip' + (opt.cls ? ' ' + opt.cls : '')); c.type = 'button'; c.dataset.act = act;
@@ -17170,12 +17171,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 필터 칩에 적는 글. 켜 둔 조건을 짧게 이어 적고, 아무것도 없으면 "필터".
   function filterLabel() {
     var parts = [], bl = brandLabel();
+    if (S.indie) parts.push('개인카페');   // B231
     if (bl) parts.push(bl);
     if (S.big) parts.push(S.bigPy + '평 이상');
     if (S.outlet) parts.push('콘센트');
     return parts.join(', ');
   }
-  function resetFilter() { S.cats = {}; S.brands = {}; S.tab = 'all'; S.big = false; S.outlet = false; S.chairs = {}; }
+  function resetFilter() { S.cats = {}; S.brands = {}; S.tab = 'all'; S.indie = false; S.big = false; S.outlet = false; S.chairs = {}; }
   // 필터 카드의 조건에 더해 찜, 보너스 카페 칩까지 모두 푼다.
   function resetAll() { resetFilter(); S.seen = 'all'; S.bonus = ''; }
   function regionChip() {
@@ -18979,16 +18981,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       }
     }
 
-    // 2. 브랜드: 전체 목록에서 고른다. "저가커피만"을 켜면 저가커피 브랜드만 목록에 나오고 전부 고른 채로 시작한다(하나씩 뺄 수 있다).
-    var bh = el('div', 'bhead'), tabs = el('div');
+    // 2. 카페 종류(B231, B232): 저가커피만 보기와 개인카페만 보기. 저가커피만을 켜면 아래 브랜드 목록에 저가커피 브랜드만 나오고 전부 고른 채로 시작한다(하나씩 뺄 수 있다).
+    var tabs = el('div', 'fsec'); sc.appendChild(tabs);
+    // 3. 브랜드: 전체 목록에서 고른다.
+    var bh = el('div', 'bhead');
     bh.appendChild(el('div', 'ftitle', '브랜드'));
     var s = el('label', 'search inset'); s.appendChild(icon('search'));
     var inp = el('input'); inp.type = 'search'; inp.placeholder = '브랜드 이​름'; inp.value = brandQ; inp.id = 'brandQ'; inp.autocomplete = 'off';
-    s.appendChild(inp); bh.appendChild(s); bh.appendChild(tabs); sc.appendChild(bh);
+    s.appendChild(inp); bh.appendChild(s); sc.appendChild(bh);   // B232 저가커피 토글은 위 카페 종류로
     var list = el('div'); sc.appendChild(list);
     function fillTabs() {
       tabs.textContent = '';
-      tabs.appendChild(toggleRow('저가커피', S.tab === 'low', function (v) { setTab(v ? 'low' : 'all'); brandQ = inp.value = ''; apply(); fillTabs(); fill(); }));
+      tabs.appendChild(el('div', 'ftitle', '카페 종류'));   // B232
+      tabs.appendChild(toggleRow('저가커피만 보기', S.tab === 'low', function (v) { setTab(v ? 'low' : 'all'); brandQ = inp.value = ''; apply(); fillTabs(); fill(); }));
+      // B231(사용자 2026-12-12): 개인카페만 보기를 켜면 이름 그대로 개인카페만 나오게 브랜드 묶음을 숨기고 고른 브랜드도 푼다(저가커피만 보기를 같이 켰으면 저가커피 전체)
+      tabs.appendChild(toggleRow('개인카페만 보기', S.indie, function (v) { S.indie = v; if (v) setTab(S.tab); brandQ = inp.value = ''; apply(); fillTabs(); fill(); }));
+      bh.hidden = list.hidden = S.indie;
     }
     // 한 줄: 왼쪽을 누르면 그 브랜드를 고르거나 빼고, 오른쪽 압정을 누르면 목록 맨 위에 고정하거나 푼다.
     function brandRow(j) {
@@ -22665,7 +22673,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
     // 안내하는 동안만: 고른 지역, 필터, 찜, 보너스를 풀어 둔다(지역을 골라 둔 채면 성수의 점이 하나도 안 그려진다).
     // 내 위치 따라가기도 멈춘다(켜져 있으면 위치가 잡힐 때마다 지도를 내 위치로 끌고 간다). 끝나면 둘 다 되돌린다(사용자 2026-11-27).
-    var keepS = coachKeep = JSON.stringify({ reg: S.reg, showAll: S.showAll, seen: S.seen, bonus: S.bonus, cats: S.cats, brands: S.brands, tab: S.tab, big: S.big, outlet: S.outlet, chairs: S.chairs });
+    var keepS = coachKeep = JSON.stringify({ reg: S.reg, showAll: S.showAll, seen: S.seen, bonus: S.bonus, cats: S.cats, brands: S.brands, tab: S.tab, indie: S.indie, big: S.big, outlet: S.outlet, chairs: S.chairs });   // B231 indie
     var keepFollow = follow;
     var setRet = function (c, z, reg) {
       coachCam.c = c; coachCam.z = z;
