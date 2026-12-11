@@ -6634,6 +6634,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // 위치를 한 번 받아서 카페 근처인지 확인한 뒤 ok()를 부른다. 위치는 여기서만 쓰고 저장하지 않는다.
   var visitBusy = false;
+  // 새 앱 껍데기(1.0.2부터)는 주소에 app=2를 붙여 연다. 이 기기에 적어 두고, 위치가 막혔을 때 휴대폰 설정 바로가기를 보인다(B246).
+  if (/[?&]app=2(&|$)/.test(location.search)) save('cafemap.shell', 2);
   // 위치가 막혔을 때 켜는 법(사용자 2026-11-28: 위치 허용하라는 말만 또 뜬다). 브라우저가 이 사이트의 위치를 막았다고 답할 때만 연다.
   //  흔한 까닭: 크롬의 사이트 권한이 차단, 허용 묻는 창을 여러 번 닫아 크롬이 잠시 막음, 휴대폰 위치가 꺼짐.
   // 위치를 못 받았을 때 까닭에 맞춰 알린다(B10 점검 12, 13). 1 권한 막힘은 켜는 법 창, 2 위치(GPS) 꺼짐이나 못 찾음, 그 밖(시간 초과 등)은 다시 눌러 달라고.
@@ -6645,11 +6647,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox nick'), steps = el('ol', 'gsteps');
     var ios = /iPhone|iPad|iPod/.test(navigator.userAgent), app = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
+    var shell = !ios && load('cafemap.shell') === 2;   // 설정 바로가기가 있는 앱 껍데기
     o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '위치 켜는 법');
     o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
     box.appendChild(el('h2', null, '위치가 막혀 있어요'));
     box.appendChild(el('p', 'xexp', (why || '내 위치를 보려면') + ' 위치를 허용해 주세요. 휴대폰이나 브라우저 설정에서 막혀 있어요.'));
-    var list = ios
+    var list = shell
+      ? ['아래 설정 열기를 눌러요', '권한에서 위치를 눌러요', '앱 사용 중에만 허용으로 바꾸고 돌아와요']
+      : ios
       ? ['설정에서 개인정보 보호 및 보안, 위치 서비스를 켜요', '같은 화면 아래의 Safari 웹 사이트를 사용하는 동안으로 바꿔요', '카페지도로 돌아와 다시 눌러요']
       : app
         ? ['휴대폰 설정에서 애플리케이션을 열어요', '카페지도(없으면 Chrome)를 찾아 권한, 위치를 눌러요', '앱 사용 중에만 허용으로 바꾸고 돌아와 다시 눌러요']
@@ -6665,10 +6670,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           if (why) toast('위치를 켰어요. 한 번 더 눌러 주세요'); else locGo();
         }, function (er) {
           again.disabled = false;
-          toast(er && er.code === 1 ? '폰이 더 묻지 않아요. 위 순서대로 설정에서 켜 주세요' : '위치를 받지 못했어요. 휴대폰 위치(GPS)가 켜져 있는지 봐 주세요');
+          toast(er && er.code === 1 ? (shell ? '폰이 더 묻지 않아요. 설정 열기를 눌러 켜 주세요' : '폰이 더 묻지 않아요. 위 순서대로 설정에서 켜 주세요') : '위치를 받지 못했어요. 휴대폰 위치(GPS)가 켜져 있는지 봐 주세요');
         }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 120000 });
       });
-      two.appendChild(btn('btn', '확인', function () { o.remove(); })); two.appendChild(again);
+      if (shell) {
+        // 설정 열기: 앱 껍데기의 설정 화면을 연다. 돌아오면 위치를 다시 받아 보고, 되면 창을 닫고 내 위치로 간다.
+        again.className = 'btn';
+        var back = function () {
+          if (document.hidden || !o.isConnected) return;
+          navigator.geolocation.getCurrentPosition(function () {
+            if (!o.isConnected) return;
+            o.remove(); save('cafemap.locOk', 1);
+            if (why) toast('위치를 켰어요. 한 번 더 눌러 주세요'); else locGo();
+          }, function () { /* 아직 막혀 있으면 창을 그대로 둔다 */ }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 120000 });
+        };
+        document.addEventListener('visibilitychange', back);
+        new MutationObserver(function (m, ob) { if (!o.isConnected) { document.removeEventListener('visibilitychange', back); ob.disconnect(); } }).observe(document.body, { childList: true });
+        two.appendChild(again);
+        two.appendChild(btn('btn pri', '설정 열기', function () { location.href = 'intent://settings#Intent;scheme=cafemap;package=kr.rdh.spot;end'; }));
+      } else { two.appendChild(btn('btn', '확인', function () { o.remove(); })); two.appendChild(again); }
       box.appendChild(two);
     } else box.appendChild(btn('btn pri', '확인', function () { o.remove(); }));
     o.appendChild(box); document.body.appendChild(o);
