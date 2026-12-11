@@ -2722,6 +2722,8 @@ body:has(.cmdim) #toast { z-index: 97; }
   #count, .sheet-open #count { left: calc(var(--leftW) + (100% - var(--leftW)) / 2); right: auto; top: auto; bottom: 22px; transform: translateX(-50%); }
   body.dockhome #count { display: none !important; }
   #nav { right: 14px; bottom: 22px; }
+  #navAll { position: fixed; left: calc(var(--leftW) + (100% - var(--leftW)) / 2); translate: -50% 0; bottom: 74px; border-radius: 999px; }
+  body.dockhome #navAll { bottom: 22px; }
   #ctrl { bottom: 74px; }
   .maplibregl-ctrl-bottom-left, .sheet-open .maplibregl-ctrl-bottom-left { left: auto !important; right: 8px; top: 8px !important; bottom: auto !important; }
   .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib { margin: 0; opacity: .45; padding: 0 !important; background: none !important; min-height: 16px; min-width: 16px; }
@@ -13408,9 +13410,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (dock() && cm && was && panel.classList.contains('dock') && !panel.hidden) {
         var gh = el('div', 'dghost' + (document.body.classList.contains('dockhome') ? ' home' : '')), osc = panel.querySelector('.scroll');   // 기본 목록이면 닫기 단추 자리도 똑같이 비운다
         gh.style.background = getComputedStyle(panel).backgroundColor;
-        Array.prototype.forEach.call(panel.children, function (c) { var k = c.cloneNode(true); k.removeAttribute('id'); Array.prototype.forEach.call(k.querySelectorAll('[id]'), function (x) { x.removeAttribute('id'); }); gh.appendChild(k); });
+        var st = osc ? osc.scrollTop : 0;
+        while (panel.firstChild) { var k = panel.firstChild; if (k.nodeType === 1) { k.removeAttribute('id'); Array.prototype.forEach.call(k.querySelectorAll('[id]'), function (x) { x.removeAttribute('id'); }); } gh.appendChild(k); }
         side.textContent = ''; side.appendChild(gh);
-        var gsc = gh.querySelector('.scroll'); if (osc && gsc) gsc.scrollTop = osc.scrollTop;
+        if (osc) osc.scrollTop = st;
       } else if (!cm) side.textContent = '';
     }
     if (kind === 'search' && was !== 'search') hereHalf = (!$('q').value.trim() || placeOn()) && document.activeElement !== $('q');
@@ -13529,6 +13532,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       panel.style.transition = panel.style.transform = panel.style.opacity = panel.style.transformOrigin = '';
     };
     clearTimeout(closeTimer);
+    if (dock() && (was === 'search' || panel.classList.contains('dock'))) { dockHome(); return; }   // B140 더: 닫는 사이 왼쪽 판이 비거나 흐려지며 깜빡였다
     if (mobile.matches && now !== true && !panel.hidden) {
       // 폰에서는 아래로 스르륵 내려가며 닫힌다.
       panel.classList.remove('rise');
@@ -16808,7 +16812,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (dockT) return;
     dockT = setTimeout(function () {
       dockT = 0;
-      if (!dock() || P.kind) return;
+      if (P.kind) return;
+      if (!dock()) { panel.hidden = true; return; }
       P.prev = null;
       if (S.seen === 'want') { openPanel('list'); return; }
       hereKind = 'cafe';
@@ -16911,7 +16916,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return c;
   }
   // 지금 고른 지역의 바로 아래가 동인가. 그럴 때만 전체 보기를 쓸 수 있다.
-  function canShowAll() { return S.reg >= 0 && !rLeaf[S.reg] && rKids[S.reg].length > 0 && rLeaf[rKids[S.reg][0]] === 1; }
+  //  B140 더(사용자 2026-12-11): 도 아래의 시는 구로 나뉘어 있어도(수원시 등) 시 전체 보기를 쓸 수 있다. 특별시와 광역시는 카페가 너무 많아 빼 둔다.
+  function canShowAll() {
+    if (S.reg < 0 || rLeaf[S.reg] || !rKids[S.reg].length) return false;
+    var k0 = rKids[S.reg][0];
+    if (rLeaf[k0] === 1) return true;
+    return rParent[S.reg] >= 0 && rKids[k0].length > 0 && rLeaf[rKids[k0][0]] === 1;
+  }
   function renderChips() {
     var box = $('chips'), fl = filterLabel();
     box.textContent = '';
@@ -16932,7 +16943,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 새로 오픈만 볼 때는 카페가 적어서 이미 하나씩 보이므로 이 단추를 두지 않는다.
     var all = $('navAll'), can = canShowAll() && !bonusOn('new') && !bonusOn('old');
     all.hidden = !can;
-    if (can) { all.textContent = S.showAll ? '동별로 보기' : rName[S.reg] + ' 전체 보기'; all.setAttribute('aria-pressed', String(S.showAll)); }
+    if (can) { all.textContent = S.showAll ? (rLeaf[rKids[S.reg][0]] === 1 ? '동별로 보기' : '구별로 보기') : rName[S.reg] + ' 전체 보기'; all.setAttribute('aria-pressed', String(S.showAll)); }   // 시 전체 보기를 끄면 구 이름표로
   }
   // 오른쪽 아래 단추: 뒤로와 처음부터는 지역을 골랐을 때만. 메모 단추는 B139에서 없앴다.
   //  처음부터는 지도를 전국 화면에서 조금이라도 움직였을 때도 보인다(사용자 2026-11-28: 돌리기, 확대에 더해 옮기기만 해도). 누르면 북쪽이 위인 전국으로 날아간다.
@@ -17624,7 +17635,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 이 화면 N곳(2026-11-28 사용자와 정한 시안): 어디 갈지 고르는 목록. 지금 지도에 그려진 카페만(필터와 보너스를 따른다).
   //  한 줄: 블로그 사진 작은 칸, 이름, 콘센트 결과, 대형과 새로 연 카페 표시, 내 위치에서 거리. 정렬은 단추 하나(가까운 순, 콘센트 기록 많은 순, 넓은 순).
   //  정류장, 노선, 주차장은 지도 위 표시와 카페 카드의 근처 칸에서 본다.
-  var thumbMem = {}, thumbIO = null, thumbQ = [], thumbBusy = 0;
+  var thumbMem = {}, thumbIO = null, thumbQ = [], thumbBusy = 0, thumbSeen = {};
   // 사진 찾기는 네 곳씩 차례로(목록을 열자마자 열 곳 넘게 한꺼번에 묻지 않게)
   function thumbRun() { while (thumbBusy < 4 && thumbQ.length) { var f = thumbQ.shift(); thumbBusy++; f(function () { thumbBusy--; thumbRun(); }); } }
   function outletYes(i) { var v = votes[i] || [0, 0]; return (v[0] || 0) + (myO[i] === 1 ? 1 : 0); }
@@ -17634,10 +17645,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var put = function (x) {
       // 이미 찾아 둔 사진은 줄이 화면에 붙기 전에 바로 넣는다(붙었는지 보고 거르면 정렬을 바꾼 뒤 사진이 안 나왔다, 사용자 2026-11-28)
       if (!x) return;
-      var im = document.createElement('img'); im.alt = ''; im.referrerPolicy = 'no-referrer'; im.decoding = 'async';
-      im.onload = function () { th.classList.add('on'); };
+      var im = document.createElement('img'), src = picSized(x, 'w580') || x.i || x.s; im.alt = ''; im.referrerPolicy = 'no-referrer';
+      // B140 더(사용자 2026-12-11: 누를 때마다 왼쪽 판이 깜빡인다): 한 번 띄운 사진은 목록을 다시 그릴 때 흐렸다 나타나지 않고 바로 보인다
+      if (thumbSeen[src]) { im.decoding = 'sync'; th.classList.add('on'); } else im.decoding = 'async';
+      im.onload = function () { thumbSeen[src] = 1; th.classList.add('on'); };
       im.onerror = function () { if (im.src !== x.s) im.src = x.s; else im.remove(); };
-      im.src = picSized(x, 'w580') || x.i || x.s; th.appendChild(im);
+      im.src = src; th.appendChild(im);
     };
     var c = cidOf(i);
     if (blogMem[c]) { put(blogPics(blogMem[c].p, blogMem[c].i).pics[0]); return; }
@@ -22072,7 +22085,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   $('navAll').addEventListener('click', function () {
     var b = this;
     if (navFlipT) return;   // 뒤집히는 중에 또 눌러도 한 번만
-    S.showAll = !S.showAll; closePanel(); draw();
+    S.showAll = !S.showAll; if (!(dock() && dockAuto)) closePanel(); draw();
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { renderChips(); return; }
     b.classList.remove('flipB'); b.classList.add('flipA');
     navFlipT = setTimeout(function () {
