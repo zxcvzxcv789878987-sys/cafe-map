@@ -4863,7 +4863,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   function xpPush() {
     if (!loginOn || !signedIn()) return;
-    var body = { xp: XP.xp, vis: XP.vis, vote: XP.vote, near: XP.near || {}, dong: XP.dong, dv: XP.dv || 0, fv: XP.fv || 0, fo: XP.fo || 0, mv: XP.mv || 0, md: XP.md || 0, mo: XP.mo || 0, mr: XP.mr || 0, ml: XP.ml || 0, mw: XP.mw || 0, mq: XP.mq || 0, br: XP.br || {}, mb: XP.mb || 0, log: XP.log || [], pub: XP.pub ? 1 : 0, pubs: XP.pubs || null, egg: XP.egg || {}, ega: XP.ega || {}, egs: XP.egs || {}, egp: XP.egp || {}, sp: XP.sp || 0, spl: XP.spl || [], memo: XP.memo || {}, pin: XP.pin || {}, rw: XP.rw || {}, gw: XP.gw || {}, wkr: XP.wkr || 0, hb: XP.hb || {}, ad: XP.ad || 0, adk: XP.adk || 0, mad: XP.mad || 0, pp: XP.pp || null, ppS: XP.ppS || null, seen: XP.seen || {}, t: { '.sv': 'timestamp' } };
+    var body = { xp: XP.xp, vis: XP.vis, vote: XP.vote, near: XP.near || {}, dong: XP.dong, dv: XP.dv || 0, fv: XP.fv || 0, fo: XP.fo || 0, mv: XP.mv || 0, md: XP.md || 0, mo: XP.mo || 0, mr: XP.mr || 0, ml: XP.ml || 0, mw: XP.mw || 0, mq: XP.mq || 0, br: XP.br || {}, mb: XP.mb || 0, log: XP.log || [], pub: XP.pub ? 1 : 0, pubs: XP.pubs || null, egg: XP.egg || {}, ega: XP.ega || {}, egs: XP.egs || {}, egp: XP.egp || {}, sp: XP.sp || 0, spl: XP.spl || [], memo: XP.memo || {}, pin: XP.pin || {}, rw: XP.rw || {}, gw: XP.gw || {}, wkr: XP.wkr || 0, hb: XP.hb || {}, ad: XP.ad || 0, adk: XP.adk || 0, adf: XP.adf || 0, mad: XP.mad || 0, pp: XP.pp || null, ppS: XP.ppS || null, seen: XP.seen || {}, t: { '.sv': 'timestamp' } };
     if (XP.nick) body.nick = XP.nick;
     if (XP.nickT) body.nickT = XP.nickT;
     if (XP.nickOk) body.nickOk = 1;
@@ -14433,11 +14433,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var ATT_RE = /^누적 접속 \d+일 달성$/;
   function kstDay(t) { return Math.floor((t + 32400000) / 86400000); }
   function attendNext(n) { for (var k = 0; k < ATT_GOALS.length; k++) if (ATT_GOALS[k][0] > n) return ATT_GOALS[k]; return null; }
+  // B209(사용자 2026-12-11: 11월 24일부터 왔는데 누적 접속일이 6일): 누적 접속일을 만든 12월 5일 전에 들어온 날은 세지 않았다.
+  //  계정에 날짜가 남은 것(원두 기록, 쓴 원두, 콘센트 기록 시각, 브랜드와 에그를 찾은 시각)으로 그 전에 쓴 날을 세어 한 번만 더한다(XP.adf).
+  //  앱만 열고 아무것도 안 한 날은 남은 것이 없어 못 채운다
+  function attendFill() {
+    if (XP.adf) return false;
+    XP.adf = 1;
+    var cut = kstDay(Date.UTC(2026, 11, 4, 15)), days = {}, k;   // 2026-12-05 0시(한국 시각)
+    var add = function (t) { if (typeof t === 'number' && t > 1e12) { var d = kstDay(t); if (d < cut) days[d] = 1; } };
+    (XP.log || []).concat(XP.spl || []).forEach(function (e) { if (e) add(e.t); });
+    for (k in XP.vote || {}) if (XP.vote[k]) add(XP.vote[k][3]);
+    for (k in XP.br || {}) add(XP.br[k]);
+    for (k in XP.egg || {}) add(XP.egg[k]);
+    XP.ad = (XP.ad || 0) + Object.keys(days).length;
+    return true;
+  }
   function attendTick() {
     if (!XP_ON || !loginOn || !signedIn() || !xpReady) return;
-    var d = kstDay(Date.now());
-    if (XP.adk === d) return;
-    XP.adk = d; XP.ad = (XP.ad || 0) + 1;
+    var d = kstDay(Date.now()), ch = attendFill();
+    if (XP.adk !== d) { XP.adk = d; XP.ad = (XP.ad || 0) + 1; ch = true; }
+    if (!ch) return;
     var items = [];
     ATT_GOALS.forEach(function (g) { if (g[0] <= XP.ad && g[0] > (XP.mad || 0)) items.push([g[1], '누적 접속 ' + g[0] + '일 달성']); });
     if (XP.ad > (XP.mad || 0)) XP.mad = XP.ad;
