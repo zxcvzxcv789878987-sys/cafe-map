@@ -41,11 +41,11 @@
 <meta name="color-scheme" content="light">
 <script>
 // 화면 모드(D16): 그리기 전에 어두운 화면인지 정해 둬서 밝은 화면이 번쩍 보이지 않게 한다.
-//  저장 값: 'light' 밝게, 'dark' 어둡게, 없으면 폰 설정을 따른다.
+//  저장 값: 'light' 밝게, 'dark' 어둡게, 'auto' 폰 설정 따라. 없으면 밝게(B218 사용자 2026-12-11: 처음 열 때는 밝게).
 (function () {
   var t = null;
-  try { t = JSON.parse(localStorage.getItem((/[?&]test(?:[=&]|$)/.test(location.search) ? 'test.' : '') + 'cafemap.theme')); } catch (e) { /* 저장이 막혀 있으면 폰 설정을 따른다 */ }
-  var dk = t === 'dark' || (t !== 'light' && !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches));
+  try { t = JSON.parse(localStorage.getItem((/[?&]test(?:[=&]|$)/.test(location.search) ? 'test.' : '') + 'cafemap.theme')); } catch (e) { /* 저장이 막혀 있으면 밝게 */ }
+  var dk = t === 'dark' || (t === 'auto' && !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches));
   if (dk) document.documentElement.setAttribute('data-theme', 'dark');
 })();
 </script>
@@ -4604,7 +4604,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function save(k, v) { try { localStorage.setItem(LSP + k, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저에서는 그냥 넘어간다 */ } }
   var saved = load(STORE) || {};
   // 화면 모드(D16): 'auto' 폰 설정 따라, 'light' 밝게, 'dark' 어둡게. 그리기 전에 <head>의 짧은 코드가 같은 값을 읽어 둔다.
-  var THEME = load('cafemap.theme') || 'auto', darkMq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+  var THEME = load('cafemap.theme') || 'light', darkMq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
   function isDark() { return THEME === 'dark' || (THEME === 'auto' && !!(darkMq && darkMq.matches)); }
   // 밝은 화면 색과 어두운 화면 색 중 지금 쓸 것(지도 색처럼 CSS 이름표로 못 넣는 곳에 쓴다)
   function dkc(light, dark) { return isDark() ? dark : light; }
@@ -4617,7 +4617,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (tc) tc.setAttribute('content', dk ? '#1d2025' : '#ffffff');
     themeHooks.forEach(function (f) { try { f(); } catch (e) { /* 하나가 실패해도 나머지는 바꾼다 */ } });
   }
-  function setTheme(t) { THEME = t; save('cafemap.theme', t === 'auto' ? null : t); applyTheme(); }
+  function setTheme(t) { THEME = t; save('cafemap.theme', t); applyTheme(); }   // B218 폰 설정 따라도 적어 둔다(없으면 밝게)
   if (darkMq) { if (darkMq.addEventListener) darkMq.addEventListener('change', applyTheme); else if (darkMq.addListener) darkMq.addListener(applyTheme); }
   (function () { var tc = document.querySelector('meta[name=theme-color]'); if (tc && isDark()) tc.setAttribute('content', '#1d2025'); })();
   var marks = load('cafemap.marks') || load('cafemap.v2.marks') || {};
@@ -6586,7 +6586,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     list.forEach(function (t) { steps.appendChild(el('li', null, t)); });
     box.appendChild(steps);
     box.appendChild(el('p', 'xexp', '휴대폰의 위치(GPS)가 꺼져 있어도 이 창이 떠요.'));
-    box.appendChild(btn('btn pri', '확인', function () { o.remove(); }));
+    if (app && /Android/i.test(navigator.userAgent)) {   // B217 안드로이드 앱은 웹에서 설정 화면을 열 수 없어(크롬이 막음) 폰 허용 창을 다시 띄운다
+      var two = el('div', 'two'), again = btn('btn pri', '다시 허용하기', function () {
+        again.disabled = true;
+        navigator.geolocation.getCurrentPosition(function () {
+          o.remove(); save('cafemap.locOk', 1);
+          if (why) toast('위치를 켰어요. 한 번 더 눌러 주세요'); else locGo();
+        }, function (er) {
+          again.disabled = false;
+          toast(er && er.code === 1 ? '폰이 더 묻지 않아요. 위 순서대로 설정에서 켜 주세요' : '위치를 받지 못했어요. 휴대폰 위치(GPS)가 켜져 있는지 봐 주세요');
+        }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 120000 });
+      });
+      two.appendChild(btn('btn', '확인', function () { o.remove(); })); two.appendChild(again);
+      box.appendChild(two);
+    } else box.appendChild(btn('btn pri', '확인', function () { o.remove(); }));
     o.appendChild(box); document.body.appendChild(o);
   }
   function checkNear(i, ok, done) {
