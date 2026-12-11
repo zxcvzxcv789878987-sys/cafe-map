@@ -1503,6 +1503,12 @@ if os.path.exists(places_path):
     print('지도에만 있는 브랜드 매장', dict(oc))
     print('카카오 좌표', dict(kstat))
     print('카카오 좌표로 바꾼 카페', len(new_xy), '두 줄이라 한 줄로 합친 카페', len(dups))
+# 카페로 보지 않는 브랜드(B158, 사용자 2026-12-11: 케이찹사라다는 카페음료를 팔아도 패스트푸드 성격이라 카페 지도에 띄우지 않는다).
+#  이름에 들어 있으면(띄어쓰기 무시, '케이찹사라다커피'도) 어느 단계로 들어왔든 뺀다. 폐업 목록(removed.js)에는 넣지 않는다.
+NOT_CAFE_BRANDS = ['케이찹사라다']
+not_cafe_brand = [i for i in range(len(names)) if i not in drop and any(b in names[i].replace(' ', '') for b in NOT_CAFE_BRANDS)]
+drop.update(not_cafe_brand)
+print('카페로 보지 않는 브랜드라 뺀 곳', len(not_cafe_brand), [names[i] for i in not_cafe_brand])
 if drop:
     keep = [i for i in range(len(names)) if i not in drop]
     names, lats, lngs, bidx, areas, dongs, roads, floors, in_kakao, kid, pub_lats, pub_lngs, since = (
