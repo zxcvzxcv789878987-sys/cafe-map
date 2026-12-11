@@ -10053,6 +10053,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // ================= 그리기 =================
   // 이 단계부터 카페 점이 나온다. 화면에 동 서너 개가 들어오는 정도다.
   var POINT_ZOOM = 14;
+  var farCol = null;   // B226 멀리서 그리는 점 색
   // 로고 미리 받기(사용자 2026-12-03: 작은 점이 원으로 자랄 때 컵 그림이 잠깐 보였다가 로고로 바뀌는 게 눈에 보인다).
   //  지도가 멈추면, 원으로 자랄 수 있을 만큼 가까이 본 화면(배율 12.5부터)의 브랜드 로고를 먼저 받아 둔다.
   //  앱을 켜자마자 전부 받지는 않는다(B1: 지도 바탕과 다툰다). 작은 점을 그릴 때도 받기 시작한다(아래 그리기).
@@ -11007,6 +11008,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 150곳 이하일 때 멀리서도 점으로 보여 주는 것은 필터, 찜, 보너스로 좁혔을 때만이다. 아무 조건 없이 구를 확대하다 화면 안이 150곳 아래가 되면
     // 동 이름표 대신 점이 나와 버려서(사용자 2026-11-27, 장안구에서 93곳) 조건을 붙였다.
     indiv = focus || (S.reg >= 0 && rLeaf[S.reg] === 1) || (S.showAll && canShowAll()) || z >= POINT_ZOOM || (vcIn <= 150 && (anyFilter() || S.seen === 'want' || !!S.bonus));
+    // B226(사용자 2026-12-11): 필터를 걸었으면 전국, 도처럼 멀리서도 걸린 카페를 아이콘 없이 작은 점으로만 찍는다(필터 없을 때는 지역 이름표 그대로)
+    var farDots = !indiv && !!anyFilter();
+    if (farDots) indiv = true;
     hits = [];
     focusClear();
     if (legalSel >= 0 && S.outline && !focus && legalShape(legalSel)) drawRings(legalShape(legalSel), scale, ox, oy, true);
@@ -11051,6 +11055,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         ctx.font = '600 12.5px ' + FONT; ctx.fillStyle = hot ? C.onInv : (tg.num ? C.ink3 : C.ink); ctx.fillText(tg.name, bx + 10, tg.y + .5);
         if (tg.num) { ctx.font = '750 12.5px ' + FONT; ctx.fillStyle = hot ? C.onInv : C.ink; ctx.fillText(tg.num, bx + 16 + tg.w1, tg.y + .5); }
         hits.push({ x0: bx, y0: by, x1: bx + tg.w, y1: by + tg.h, reg: tg.r });
+      }
+    } else if (farDots) {
+      // B226: 멀리서 필터로 걸린 카페를 점으로만. 종류마다 색 하나로 모아 한 번에 칠한다(아이콘, 이름, 누르기 없음). 브랜드 전부(약 4만 곳)도 폰에서 밀 수 있게
+      if (!farCol) { var cs = getComputedStyle(document.documentElement); farCol = ['--c-fr', '--c-low', '--c-ind'].map(function (v) { return cs.getPropertyValue(v).trim(); }); }
+      var fr = z < 7 ? 1.4 : z < 9 ? 1.8 : 2.4, fd = fr * 2;
+      for (var fg = 2; fg >= 0; fg--) {
+        ctx.beginPath();
+        for (k = 0; k < vcIn; k++) {
+          i = viewIdx[k]; var bi = D.brand[i], gi = bi >= 0 ? brandGroup[bi] : 2;
+          if (gi !== fg) continue;
+          px = mx[i] * scale - ox; py = my[i] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
+          ctx.rect(px - fr, py - fr, fd, fd);
+        }
+        ctx.fillStyle = farCol[fg]; ctx.fill();
       }
     } else {
       // 가까이서 볼 때: 카페 하나하나. 개인카페를 먼저 그리고 프랜차이즈를 위에 올린다.
@@ -17252,7 +17270,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (dock()) dockSync();
     var c = $('count'), txt = vcIn ? '이 화면 ' + fmt(vcIn) + '곳' : '이 화면에는 없어요';
     // 시 안으로 들어왔을 때부터 보여 준다. 전국이나 도 단위에서는 목록이 쓸모가 없다.
-    var hide = !inCity(S.reg) && S.seen !== 'want';   // 찜한 곳만 볼 때는 전국에서도 목록을 열 수 있어야 한다.
+    var hide = !inCity(S.reg) && S.seen !== 'want' && !anyFilter();   // B226 필터를 걸었으면 전국에서도 이 화면 N곳   // 찜한 곳만 볼 때는 전국에서도 목록을 열 수 있어야 한다.
     // 지도를 미는 동안 매 프레임 불리므로 바뀐 것만 넣고, 개수는 글자만 바꾼다(B2, 2026-12-03: 매번 속성을 다시 넣고 아이콘째 새로 만들어 프레임마다 배치 계산이 돌았다).
     // B215(사용자 2026-12-11): 이 화면에는 없지만 다른 곳에는 있으면 개수 단추 자리에 바로 전국, 가까운 곳 단추를 띄운다
     //  (예전 상자 A10처럼 글을 쓰지 않고 단추 둘만). 가까운 곳 거리는 지도 가운데가 1km쯤 움직일 때만 다시 잰다
