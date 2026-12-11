@@ -9929,7 +9929,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // viewIdx[0, vcIn): 화면 안 카페, [vcIn, vc): 화면 둘레(SLIDE_M) 카페. 그리기는 vc까지, 개수와 목록은 vcIn까지 쓴다.
   var viewIdx = new Int32Array(N), viewTmp = new Int32Array(N), vc = 0, vcIn = 0, indiv = false;
-  var hits = [], sel = -1, hoverI = -1, hoverPill = -1, queued = false, myLoc = null;
+  var hits = [], sel = -1, hoverI = -1, hoverPill = -1, hoverN = 0, queued = false, myLoc = null;   // hoverN: 마우스를 올린 묶음 점의 카페 수
   // 동(법정동, 읍, 면)의 경계는 regions.js(행정동)를 쓰지 않는다. legal.js와 legal/<시군구코드>.json에서 그 시군구 것을 받아 온다.
   // 받는 동안에는 없는 것으로 그리고(카페가 있는 범위), 받으면 다시 그린다.
   var lgOfReg = null, lgFail = {}, lgLoadFail = false;
@@ -11056,8 +11056,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (hoverI >= 0 && hoverI !== sel) {
         px = mx[hoverI] * scale - ox; py = my[hoverI] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
         var hr = ICON_R + 2;
-        drawDot(hoverI, px, py, hr);
-        drawLabel(clip(D.name[hoverI], 22), px + hr + 6, py, true, hr + 6);
+        if (hoverN > 1) drawLabel(clip(D.name[hoverI], 16) + ' 외 ' + (hoverN - 1), px + hr + 4, py, true, hr + 4);   // 묶음 점은 점을 그대로 두고 이름만
+        else { drawDot(hoverI, px, py, hr); drawLabel(clip(D.name[hoverI], 22), px + hr + 6, py, true, hr + 6); }
       }
     }
     if (big >= 0) {
@@ -11433,7 +11433,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   document.addEventListener('touchstart', function () { touchAt = Date.now(); }, { capture: true, passive: true });
   map.on('mousemove', function (e) {
     if (Date.now() - touchAt < 1000) return;
-    var h = hit(e.point), ni = h && h.i !== undefined ? h.i : -1, np = h && h.reg !== undefined ? h.reg : -1;
+    // 묶음 점(같은 주소에 여러 카페)에 올려도 이름표를 띄운다(B140 더, 사용자 2026-12-11: 하나짜리 점만 떴다)
+    var h = hit(e.point), ni = h && h.i !== undefined ? h.i : h && h.pile ? h.pile[0] : -1, np = h && h.reg !== undefined ? h.reg : -1;
+    hoverN = h && h.pile ? h.pile.length : 0;
     map.getCanvas().style.cursor = h || subAt(e.point) || busAt(e.point) || parkAt(e.point) || kparkAt(e.point) ? 'pointer' : '';
     if (ni !== hoverI || np !== hoverPill) { hoverI = ni; setHoverReg(np); requestDraw(); }
   });
@@ -11458,8 +11460,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function placePile(scale, ox, oy) {
     if (!pileAt) return;
     var plx = pileAt.x * scale - ox, ply = pileAt.y * scale - oy; if (RB) { rp(plx, ply); plx = RPX; ply = RPY; }
-    pileBox.style.left = plx + 'px';
-    pileBox.style.top = (ply - 18) + 'px';
+    var mc = map.getContainer();   // B140 넓은 화면은 지도가 왼쪽 판 오른쪽에서 시작한다(창이 판 폭만큼 왼쪽에 떴다)
+    pileBox.style.left = (plx + mc.offsetLeft) + 'px';
+    pileBox.style.top = (ply - 18 + mc.offsetTop) + 'px';
   }
   // ----- 버스정류장(2026-11-28) -----
   // 국토교통부 전국 정류소 목록을 0.05도 칸(가로세로 4~5km)으로 나눈 파일(bus/위도칸_경도칸.json, 데이터 만들기/bus_tiles.py)을
@@ -17132,7 +17135,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (outlet[i] === 1) { var t = el('span', 'tag'); t.appendChild(fxIcon('mi_plug')); t.title = '콘센트 좌석이 있다고 기록된 곳'; r.appendChild(t); }
     r.addEventListener('click', function () { selectCafe(i, true, from); });
     // 마우스를 올렸을 때만 지도에 이름을 띄운다. 폰에서 줄을 누르면 마우스 올림으로도 쳐서 이름표가 끝내 남았다(사용자 2026-12-03).
-    r.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'mouse') return; hoverI = i; requestDraw(); });
+    r.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'mouse') return; hoverI = i; hoverN = 0; requestDraw(); });
     r.addEventListener('pointerleave', function () { if (hoverI === i) { hoverI = -1; requestDraw(); } });
     return r;
   }
@@ -17728,7 +17731,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (dt) r.appendChild(el('span', 'hdist', dt));
     r.addEventListener('click', function () { selectCafe(i, true, 'search'); });
     // 마우스를 올렸을 때만 지도에 이름을 띄운다. 폰에서 줄을 누르면 마우스 올림으로도 쳐서 이름표가 끝내 남았다(사용자 2026-12-03).
-    r.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'mouse') return; hoverI = i; requestDraw(); });
+    r.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'mouse') return; hoverI = i; hoverN = 0; requestDraw(); });
     r.addEventListener('pointerleave', function () { if (hoverI === i) { hoverI = -1; requestDraw(); } });
     hereThumb(i, th);
     return r;
