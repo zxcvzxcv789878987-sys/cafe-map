@@ -114,6 +114,12 @@ def main():
             if '을지로입구' in nm and '시청' in nm:
                 edges.append([nm['을지로입구'], nm['시청']])
         out[ln] = {'n': nodes, 'e': edges}
+    # GTX-A(B214, 2026-12-11): 레일포털 노선정보에 없다. 국토부 TAGO 역 번호가 운정중앙 101부터 동탄 111까지 차례로 붙어 있어(MTRGXAX101, MTRSRAX111)
+    #  그 번호를 순번으로 쓴다. 서울역(106)과 수서(108) 사이는 아직 안 다녀서(2027년 상반기 개통 예정) 잇지 않는다.
+    gx = sorted((int(L[2][-3:]), i) for i, st in enumerate(SUB) for L in st[3] if L[0] == 'GTX-A' and L[2][-3:].isdigit())
+    if len(gx) >= 2:
+        out['GTX-A'] = {'n': [[i, o] for o, i in gx],
+                        'e': [[a - 1, a] for a in range(1, len(gx)) if not (gx[a - 1][0] <= 106 and gx[a][0] >= 108)]}
     body = '// 지하철 노선의 역 순서(데이터 만들기/subway_lines_build.py, 레일포털 도시철도 전체노선정보). n: [[SUBWAY 순번, 레일포털 순번]], e: 이웃한 역 짝(n의 순번)\nwindow.SUBWAY_LINES=' + \
            json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n'
     open(os.path.join(ROOT, 'subway_lines.js'), 'w', encoding='utf-8').write(body)
