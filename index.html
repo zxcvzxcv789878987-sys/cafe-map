@@ -21525,11 +21525,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  세 글자 이하 낱말은 글의 낱말 첫머리에서만 맞춘다("성수 카페"의 "수카페"를 막는다). 개인 카페 이름(whole)은 낱말 끝에서 끝나야 한다("카페 디저트"의 "카페디"를 막는다).
   function shareHay(raw) { var h = '', st = {}, en = {}; String(raw || '').split(/[\s\p{P}\p{S}_]+/u).forEach(function (t) { var n = normName(t); if (!n) return; st[h.length] = 1; h += n; en[h.length] = 1; }); return { h: h, st: st, en: en }; }
   function hayHit(H, w, whole) { var p = H.h.indexOf(w); while (p >= 0) { if (w.length > 3 || H.st[p] && (!whole || H.en[p + w.length])) return true; p = H.h.indexOf(w, p + 1); } return false; }
+  function shLet(w) { return (w.match(/[가-힣a-z]/g) || []).length >= 2; }   // 글자(한글, 영문)가 둘 이상인 이름만(카페1211의 1211을 막는다)
   function shareCands(raw) {
     var H = shareHay(raw), hay = H.h;
     if (hay.length < 3) return [];
     shareNames();
-    var bh = {}, out = [], k, m, lab;
+    var bh = {}, out = [], k, m, lab, ml;
     for (k = 0; k < N; k++) {
       if (removed[k] === 1) continue;
       var b = D.brand[k];
@@ -21539,17 +21540,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var br = normName(D.name[k].split(' ').slice(1).join('')).replace(/점$/, '');
         var bn2 = normName(D.brands[b][0]);   // 지점 이름이 브랜드 이름을 품으면(무인 스타벅스) 지점으로 보지 않는다
         m = br.length >= 2 && br.indexOf(bn2) < 0 && bn2.indexOf(br) < 0 && hayHit(H, br) ? bh[b] + br.length : 0; lab = D.name[k];
-      } else if (shNm[k].length >= 3 && hayHit(H, shNm[k], 1)) { m = shNm[k].length + 1; lab = D.name[k]; }
-      else if (shSt[k].length >= 3 && hayHit(H, shSt[k], 1)) { m = shSt[k].length; lab = D.name[k].replace(/^(카페|까페|커피)\s*|\s*(카페|커피)$/g, ''); }
+        ml = 9;
+      } else if (shNm[k].length >= 3 && shLet(shNm[k]) && hayHit(H, shNm[k], 1)) { m = shNm[k].length + 1; ml = shNm[k].length; lab = D.name[k]; }
+      else if (shSt[k].length >= 3 && shLet(shSt[k]) && hayHit(H, shSt[k], 1)) { m = shSt[k].length; ml = shSt[k].length; lab = D.name[k].replace(/^(카페|까페|커피)\s*|\s*(카페|커피)$/g, ''); }
       else continue;
-      if (m) out.push([m, k, lab]);
+      if (m) out.push([m, k, lab, 0, ml, 0]);
     }
     if (!out.length) return [];
     var ct = map.getCenter(), cx = (ct.lng + 180) / 360, cy = mercY(ct.lat);
     out.forEach(function (x) {
-      regPath(dongReg[D.dongOf[x[1]]]).split(' ').forEach(function (w) { var a = normName(w).replace(/\d*가$/, '').replace(/(특별자치시|특별자치도|특별시|광역시|도|시|군|구|읍|면|동|리)$/, ''); if (a.length >= 2 && hayHit(H, a)) x[0] += 5; });
+      regPath(dongReg[D.dongOf[x[1]]]).split(' ').forEach(function (w) { var a = normName(w).replace(/\d*가$/, '').replace(/(특별자치시|특별자치도|특별시|광역시|도|시|군|구|읍|면|동|리)$/, ''); if (a.length >= 2 && hayHit(H, a)) { x[0] += 5; x[5]++; } });
       x[3] = (mx[x[1]] - cx) * (mx[x[1]] - cx) + (my[x[1]] - cy) * (my[x[1]] - cy);
     });
+    // 세 글자 이하로 맞은 이름(프로필, 12월 같은 흔한 말)은 그 카페의 동네 이름도 글에 있어야 후보로 둔다(B254, 인스타 긴 글에서 엉뚱한 카페가 나왔다)
+    out = out.filter(function (x) { return x[4] > 3 || x[5] > 0; });
+    if (!out.length) return [];
     out.sort(function (p, q) { return q[0] - p[0] || p[3] - q[3]; });
     var top = out[0][0];   // 가장 잘 맞은 곳보다 한참 못한 후보는 뺀다("카카오 크림"의 카카오카페 같은 것)
     return out.filter(function (x) { return x[0] >= top - 4; }).slice(0, 3);
