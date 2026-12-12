@@ -21508,9 +21508,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // 글에 이름이 든 카페. 개인 카페는 이름(세 글자 이상) 또는 앞뒤의 카페, 커피를 뗀 이름, 브랜드는 브랜드 이름과 지점 이름이 둘 다 있어야 한다.
   //  긴 이름이 맞은 곳을 먼저, 글에 그 카페의 시도, 시군구, 동 이름도 있으면 더 앞에, 같으면 지금 지도 가운데서 가까운 곳을 먼저.
-  //  세 글자 이하 낱말은 글의 낱말 첫머리에서만 맞춘다("성수 카페"의 "수카페"를 막는다).
-  function shareHay(raw) { var h = '', st = {}; String(raw || '').split(/[\s\p{P}\p{S}_]+/u).forEach(function (t) { var n = normName(t); if (!n) return; st[h.length] = 1; h += n; }); return { h: h, st: st }; }
-  function hayHit(H, w) { var p = H.h.indexOf(w); while (p >= 0) { if (w.length > 3 || H.st[p]) return true; p = H.h.indexOf(w, p + 1); } return false; }
+  //  세 글자 이하 낱말은 글의 낱말 첫머리에서만 맞춘다("성수 카페"의 "수카페"를 막는다). 개인 카페 이름(whole)은 낱말 끝에서 끝나야 한다("카페 디저트"의 "카페디"를 막는다).
+  function shareHay(raw) { var h = '', st = {}, en = {}; String(raw || '').split(/[\s\p{P}\p{S}_]+/u).forEach(function (t) { var n = normName(t); if (!n) return; st[h.length] = 1; h += n; en[h.length] = 1; }); return { h: h, st: st, en: en }; }
+  function hayHit(H, w, whole) { var p = H.h.indexOf(w); while (p >= 0) { if (w.length > 3 || H.st[p] && (!whole || H.en[p + w.length])) return true; p = H.h.indexOf(w, p + 1); } return false; }
   function shareCands(raw) {
     var H = shareHay(raw), hay = H.h;
     if (hay.length < 3) return [];
@@ -21523,9 +21523,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (!(b in bh)) { var bn = normName(D.brands[b][0]); bh[b] = bn.length >= 2 && hayHit(H, bn) ? bn.length : 0; }
         if (!bh[b]) continue;
         var br = normName(D.name[k].split(' ').slice(1).join('')).replace(/점$/, '');
-        m = br.length >= 2 && hayHit(H, br) ? bh[b] + br.length : 0; lab = D.name[k];
-      } else if (shNm[k].length >= 3 && hayHit(H, shNm[k])) { m = shNm[k].length + 1; lab = D.name[k]; }
-      else if (shSt[k].length >= 3 && hayHit(H, shSt[k])) { m = shSt[k].length; lab = D.name[k].replace(/^(카페|까페|커피)\s*|\s*(카페|커피)$/g, ''); }
+        var bn2 = normName(D.brands[b][0]);   // 지점 이름이 브랜드 이름을 품으면(무인 스타벅스) 지점으로 보지 않는다
+        m = br.length >= 2 && br.indexOf(bn2) < 0 && bn2.indexOf(br) < 0 && hayHit(H, br) ? bh[b] + br.length : 0; lab = D.name[k];
+      } else if (shNm[k].length >= 3 && hayHit(H, shNm[k], 1)) { m = shNm[k].length + 1; lab = D.name[k]; }
+      else if (shSt[k].length >= 3 && hayHit(H, shSt[k], 1)) { m = shSt[k].length; lab = D.name[k].replace(/^(카페|까페|커피)\s*|\s*(카페|커피)$/g, ''); }
       else continue;
       if (m) out.push([m, k, lab]);
     }
@@ -21536,7 +21537,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       x[3] = (mx[x[1]] - cx) * (mx[x[1]] - cx) + (my[x[1]] - cy) * (my[x[1]] - cy);
     });
     out.sort(function (p, q) { return q[0] - p[0] || p[3] - q[3]; });
-    return out.slice(0, 3);
+    var top = out[0][0];   // 가장 잘 맞은 곳보다 한참 못한 후보는 뺀다("카카오 크림"의 카카오카페 같은 것)
+    return out.filter(function (x) { return x[0] >= top - 4; }).slice(0, 3);
   }
   // 이름으로 찾기: 이름에 친 글자가 든 카페, 이름이 꼭 같은 곳 먼저, 그다음 지도 가운데서 가까운 순으로 8곳.
   function shareFind(q) {
