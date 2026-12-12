@@ -5612,11 +5612,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function fxArt(k) {
     if (k.indexOf('grow:') === 0) {
       var k3 = k.slice(5), g = el('div', 'fx fxd fxg'), a = fxArt(FX_GROW[k3]), b = fxArt(k3);
-      a.classList.add('g1'); b.classList.add('g3'); g.appendChild(a); g.appendChild(b); if (fxQuiet) g.classList.add('still');   // B250
-      setTimeout(function () { g.classList.add('go'); }, 1000);
+      a.classList.add('g1'); b.classList.add('g3'); g.appendChild(a); g.appendChild(b);
+      setTimeout(function () { g.classList.add('go'); }, fxQuiet ? Math.max(0, 1000 - (performance.now() - fxT0)) : 1000);   // B250 다시 그릴 때는 처음 그린 때에 맞춰
       return g;
     }
-    var w = el('div', 'fx fxd ' + FX.cls[k]); w.innerHTML = FX.art[k].replace(/__ID__/g, String(++fxN)); if (fxQuiet) w.classList.add('still'); return w; }   // B250 다시 그릴 때는 끝난 모양
+    var w = el('div', 'fx fxd ' + FX.cls[k]); w.innerHTML = FX.art[k].replace(/__ID__/g, String(++fxN)); return w; }
   // 움직이지 않는 작은 그림(목록의 아이콘 자리): 움직임이 끝난 모양으로 바로 보인다.
   // 목록과 표 머리의 작은 그림: 창이 열릴 때 한 번 움직이고, 누르면 처음부터 다시 움직인다(줄을 누른 것으로 치지 않는다).
   function fxStill(k) {
@@ -13902,12 +13902,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 같은 카드를 다시 그릴 때(설정을 바꿨을 때 등)는 보던 스크롤 자리를 그대로 둔다.
   var lastRendered = '';
   // B250(사용자 2026-12-12) 마이를 연 채 자료(원두, 찜, 로그인 정보 등)가 늦게 와서 판을 다시 그리면 그림 움직임이 처음부터 다시 돌았다(앱을 열자마자 가면 최대 3번).
-  //  같은 마이 화면을 연 채 다시 그릴 때는 그림을 움직임이 끝난 모양으로 그린다. 판을 닫거나 다른 칸, 화면으로 가면 다음에 다시 한 번 움직인다
-  var fxQuiet = false, fxPlayed = '';
+  //  같은 마이 화면을 연 채 다시 그릴 때는 처음 그린 때부터 흐른 시간만큼 움직임을 앞으로 돌려 이어서 움직인다(끝난 모양으로 바로 그리면 움직이다 말고 깜박였다).
+  //  판을 닫거나 다른 칸, 화면으로 가면 다음에 다시 처음부터 한 번 움직인다
+  var fxQuiet = false, fxPlayed = '', fxT0 = 0;
   function renderPanel() {
     var oldSc = panel.querySelector('.scroll'), keepTop = lastRendered === P.kind && oldSc ? oldSc.scrollTop : 0;
     var fk = P.kind === 'menu' ? 'menu|' + menuTab + '|' + menuSet : '';   // B250
     fxQuiet = !!fk && fxPlayed === fk && lastRendered === P.kind; fxPlayed = fk;
+    var fxEl = performance.now() - fxT0; if (fxQuiet) panel.querySelectorAll('.fx').forEach(function (f) { f.getAnimations({ subtree: true }).forEach(function (a) { if (a.playState === 'running' && a.currentTime > 0) fxEl = Math.min(fxEl, a.currentTime); }); });   // 지금 돌고 있는 움직임의 시각 그대로 이어 간다
     lastRendered = P.kind;
     panel.textContent = '';
     if (P.kind === 'region') renderRegion();
@@ -13920,6 +13922,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     else if (P.kind === 'menu') renderMenu();
     rtTop();   // B179
     if (keepTop) { var sc2 = panel.querySelector('.scroll'); if (sc2) sc2.scrollTop = keepTop; }
+    if (!fxQuiet) fxT0 = performance.now();   // 그림 움직임은 다 그린 뒤부터 돈다
+    else { panel.querySelectorAll('.fx').forEach(function (f) { f.getAnimations({ subtree: true }).forEach(function (a) { try { a.currentTime = fxEl; } catch (e) { /* 이어 갈 수 없는 움직임은 그대로 */ } }); }); }   // B250
     fxQuiet = false;
     tabSync();
   }
