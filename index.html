@@ -21541,8 +21541,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 글에 이름이 든 카페. 개인 카페는 이름(세 글자 이상) 또는 앞뒤의 카페, 커피를 뗀 이름, 브랜드는 브랜드 이름과 지점 이름이 둘 다 있어야 한다.
   //  긴 이름이 맞은 곳을 먼저, 글에 그 카페의 시도, 시군구, 동 이름도 있으면 더 앞에, 같으면 지금 지도 가운데서 가까운 곳을 먼저.
   //  세 글자 이하 낱말은 글의 낱말 첫머리에서만 맞춘다("성수 카페"의 "수카페"를 막는다). 개인 카페 이름(whole)은 낱말 끝에서 끝나야 한다("카페 디저트"의 "카페디"를 막는다).
-  function shareHay(raw) { var h = '', st = {}, en = {}; String(raw || '').split(/[\s\p{P}\p{S}_]+/u).forEach(function (t) { var n = normName(t); if (!n) return; st[h.length] = 1; h += n; en[h.length] = 1; }); return { h: h, st: st, en: en }; }
-  function hayHit(H, w, whole) { var p = H.h.indexOf(w); while (p >= 0) { if (w.length > 3 || H.st[p] && (!whole || H.en[p + w.length])) return true; p = H.h.indexOf(w, p + 1); } return false; }
+  //  해시태그(#카페서울숲 같은 것) 안에서만 맞은 이름은 뒤로 보낸다(tg: 해시태그 안의 글자 자리).
+  function shareHay(raw) {
+    var h = '', st = {}, en = {}, tg = {};
+    String(raw || '').split(/\s+/).forEach(function (c) {
+      var tag = c.charAt(0) === '#';
+      c.split(/[\p{P}\p{S}_]+/u).forEach(function (t) { var n = normName(t); if (!n) return; st[h.length] = 1; if (tag) for (var q = 0; q < n.length; q++) tg[h.length + q] = 1; h += n; en[h.length] = 1; });
+    });
+    return { h: h, st: st, en: en, tg: tg };
+  }
+  function hayHit(H, w, whole) { var p = H.h.indexOf(w), got = 0; while (p >= 0) { if (H.st[p] ? (w.length > 3 || !whole || H.en[p + w.length]) : w.length > 3 && hayIn(H, p, w.length)) { if (!H.tg[p]) return 2; got = 1; } p = H.h.indexOf(w, p + 1); } return got; }   // 2 글에서 맞음, 1 해시태그 안에서만
+  function hayIn(H, p, n) { for (var q = p + 1; q < p + n; q++) if (H.st[q]) return false; return true; }   // 낱말 가운데서 시작했으면 그 낱말 안에서 끝나야(#성수신상카페 #서울숲카페의 카페서울숲을 막는다)
   var SH_GEN = /카페|까페|커피|coffee|cafe|caffe|에스프레소|espresso|브런치|디저트|베이커리|bakery|라떼|아이스크림|입니다/g;
   function shLet(w) { return (w.match(/[가-힣a-z]/g) || []).length >= 2; }   // 글자(한글, 영문)가 둘 이상인 이름만(카페1211의 1211을 막는다)
   function hayArea(H, a, suf) { var p = H.h.indexOf(a); while (p >= 0) { var c = H.h.charAt(p + a.length); if (H.st[p] && (H.en[p + a.length] || c === suf || c === '역')) return true; p = H.h.indexOf(a, p + 1); } return false; }
@@ -21550,7 +21559,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var H = shareHay(raw), hay = H.h;
     if (hay.length < 3) return [];
     shareNames();
-    var bh = {}, out = [], k, m, lab, ml;
+    var bh = {}, out = [], k, m, lab, ml, hh;
     for (k = 0; k < N; k++) {
       if (removed[k] === 1) continue;
       var b = D.brand[k];
@@ -21561,8 +21570,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var bn2 = normName(D.brands[b][0]);   // 지점 이름이 브랜드 이름을 품으면(무인 스타벅스) 지점으로 보지 않는다
         m = br.length >= 2 && br.indexOf(bn2) < 0 && bn2.indexOf(br) < 0 && hayHit(H, br) ? bh[b] + br.length : 0; lab = D.name[k];
         ml = 9;
-      } else if (shNm[k].length >= 3 && shLet(shNm[k]) && hayHit(H, shNm[k], 1)) { m = shNm[k].length + 1; ml = shNm[k].length; lab = D.name[k]; }
-      else if (shSt[k].length >= 3 && shLet(shSt[k]) && hayHit(H, shSt[k], 1)) { m = shSt[k].length - 1; ml = shSt[k].length; lab = D.name[k].replace(/^(카페|까페|커피)\s*|\s*(카페|커피)$/g, ''); }
+      } else if (shNm[k].length >= 3 && shLet(shNm[k]) && (hh = hayHit(H, shNm[k], 1))) { m = shNm[k].length + 1 - (hh === 1 ? 3 : 0); ml = shNm[k].length; lab = D.name[k]; }
+      else if (shSt[k].length >= 3 && shLet(shSt[k]) && (hh = hayHit(H, shSt[k], 1))) { m = shSt[k].length - 1 - (hh === 1 ? 3 : 0); ml = shSt[k].length; lab = D.name[k].replace(/^(카페|까페|커피)\s*|\s*(카페|커피)$/g, ''); }
       else continue;
       if (m) out.push([m, k, lab, 0, ml, 0]);
     }
