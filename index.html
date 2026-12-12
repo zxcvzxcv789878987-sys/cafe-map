@@ -326,6 +326,8 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 #panel[data-snap="half"] > .scroll { padding-bottom: calc(var(--snapoff, 0px) + 16px); }
 .row .rno { flex: none; min-width: 44px; height: 26px; padding: 0 8px; box-sizing: border-box; border-radius: 7px; display: grid; place-items: center; color: #fff; font-size: 13.5px; font-weight: 800; white-space: nowrap; }
 .sec { padding: 12px 16px 4px; font-size: 12px; font-weight: 650; color: var(--ink-3); letter-spacing: .03em; }
+.sec.wsec { display: flex; align-items: center; justify-content: space-between; }
+.sec .secact { border: 0; background: none; padding: 4px 0 4px 8px; margin: -4px 0; font: inherit; font-size: 13px; font-weight: 650; color: var(--pri); letter-spacing: 0; cursor: pointer; }
 .note { margin: 0; padding: 8px 16px 10px; font-size: 12.5px; color: var(--ink-3); }
 .ask { margin: 2px 14px 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--ink-2); }
 .ask .btn { flex: none; background: var(--pri); color: var(--on-pri); }
@@ -1175,6 +1177,18 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 .osh.on .oshbox { transform: none; transition: transform .42s cubic-bezier(.35, .5, .2, 1); }
 .osh:not(.on) .oshbox { transition: transform .22s cubic-bezier(.4, 0, 1, 1); }
 .oshgrab { align-self: center; width: 38px; height: 4px; border-radius: 2px; background: var(--line-2); }
+/* 위젯에 넣을 것 고르기(B246) */
+#wsheet h2 { margin: 10px 0 2px; font-size: 18px; }
+#wsheet .wsx { margin: 0 0 4px; font-size: 13px; color: var(--ink-2); }
+#wsheet .wsl { max-height: 58vh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; margin-bottom: 12px; }
+#wsheet .wsg { margin: 14px 0 0; font-size: 13px; font-weight: 700; color: var(--ink); }
+#wsheet .wsn { margin: 10px 0 0; font-size: 14px; font-weight: 700; color: var(--ink); }
+#wsheet .wsi { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; font-size: 14px; color: var(--ink); text-align: left; cursor: pointer; }
+#wsheet .wsi .no { flex: none; color: #fff; font-weight: 700; font-size: 12px; padding: 2px 7px; border-radius: 8px; }
+#wsheet .wsi .wst { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#wsheet .wsi .ck { flex: none; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--line-2); }
+#wsheet .wsi.on .ck { border-color: var(--pri); background: var(--pri) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px no-repeat; }
+#wsheet .wse { margin: 10px 0; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
 .oshbox h2 { margin: 18px 0 0; font-size: 20px; font-weight: 800; letter-spacing: -.3px; }
 .oshsub { margin: 6px 0 0; font-size: 14px; color: var(--ink-2); }
 .oshgrid { margin-top: 18px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -12080,6 +12094,85 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     nm.appendChild(el('span', 'nt', text)); w.appendChild(c); nm.appendChild(w);
     return nm;
   }
+  // ----- 홈 화면 위젯(B246, 2026-12-12 사용자: 고른 버스 노선, 지하철 도착 시간. 정류장 전체는 필요 없다) -----
+  //  위젯은 앱 껍데기(1.0.2부터)에 있다. 무엇을 넣을지는 이 고르기 창에서 찜한 정류장과 역 가운데 노선(호선과 방면)으로 고른다.
+  //  위젯에 넣기를 누르면 cafemap://widget?d=목록 으로 껍데기에 넘기고, 껍데기가 저장한 뒤 중계 서버에서 남은 시간을 받는다.
+  //  고른 것은 이 기기에도 적어 두어(cafemap.widget) 다음에 창을 열 때 체크해 둔다.
+  var WIDGET_MAX = 5;
+  function widgetPick() {
+    var old = $('wsheet'); if (old) old.remove();
+    var o = el('div', 'osh'), sh = el('div', 'oshbox'), list = el('div', 'wsl');
+    o.id = 'wsheet'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '위젯에 넣을 것');
+    var close = function () { o.classList.remove('on'); document.body.classList.remove('osh-on'); setTimeout(function () { o.remove(); }, 230); };
+    o.addEventListener('click', function (e) { if (e.target === o) close(); });
+    sh.appendChild(el('span', 'oshgrab'));
+    sh.appendChild(el('h2', null, '위젯에 넣을 것'));
+    sh.appendChild(el('p', 'wsx', '찜한 정류장과 역에서 ' + WIDGET_MAX + '개까지 골라 주세요'));
+    sh.appendChild(list);
+    var picked = {}, order = [], seen = {}, pend = 0;
+    (load('cafemap.widget') || []).forEach(function (x) { if (x && x.key) { picked[x.key] = x; order.push(x.key); } });
+    var chosen = function () { return order.filter(function (k) { return picked[k] && (seen[k] || pend > 0); }); };
+    var ok = btn('btn pri wsok', '', function () {
+      var items = chosen().map(function (k) { return picked[k]; });
+      save('cafemap.widget', items);
+      close();
+      var out = items.map(function (x) { var y = {}; Object.keys(x).forEach(function (p) { if (p !== 'key') y[p] = x[p]; }); return y; });
+      location.href = 'intent://widget?d=' + encodeURIComponent(JSON.stringify(out)) + '#Intent;scheme=cafemap;package=kr.rdh.spot;end';
+    });
+    var count = function () { var n = chosen().length; ok.textContent = n ? '위젯에 넣기 (' + n + ')' : '위젯 비우기'; };
+    var item = function (box, key, no, col, txt, make) {
+      var b = btn('wsi'), badge = el('span', 'no', no); badge.style.background = col;
+      b.appendChild(badge); b.appendChild(el('span', 'wst', txt)); b.appendChild(el('span', 'ck'));
+      var paint = function () { b.classList.toggle('on', !!picked[key]); b.setAttribute('aria-pressed', picked[key] ? 'true' : 'false'); };
+      b.addEventListener('click', function () {
+        if (picked[key]) { delete picked[key]; order = order.filter(function (k) { return k !== key; }); }
+        else {
+          if (chosen().length >= WIDGET_MAX) { toast('위젯에는 ' + WIDGET_MAX + '개까지 넣을 수 있어요'); return; }
+          picked[key] = make(); picked[key].key = key; order.push(key);
+        }
+        paint(); count();
+      });
+      seen[key] = 1; paint(); box.appendChild(b);
+    };
+    var group = function (title, n) { if (!n) return null; list.appendChild(el('div', 'wsg', title)); var g = el('div'); list.appendChild(g); return g; };
+    var gb = group('버스', busFavs.length), gs = group('지하철', subFavs.length);
+    if (!busFavs.length && !subFavs.length) list.appendChild(el('p', 'wse', '찜한 정류장이나 역이 아직 없어요. 지도에서 정류장이나 역을 누르고 이름 옆 하트를 눌러 주세요.'));
+    var stopBox = function (parent, name) { var box = el('div'), sk = skelRows(2, { inset: true }); box.appendChild(el('div', 'wsn', name)); box.appendChild(sk); parent.appendChild(box); pend++; return { box: box, done: function () { sk.remove(); pend--; count(); } }; };
+    busFavs.forEach(function (f) {
+      var b = stopBox(gb, f[2]), y = [f[2], 0, f[0], f[1], f[3], f[4], f[5]];
+      busFetch(y).then(function (d) {
+        var dir = d.d ? d.d + ' 방면' : '';
+        (d.a || []).forEach(function (z) {
+          var dz = dir || (z[5] ? z[5] + '행' : '');
+          item(b.box, 'b|' + f[4] + '|' + f[3] + '|' + (z[9] || z[0]), z[0], busColorOf(z[3]), dz, function () {
+            return { k: 'b', n: f[2], no: z[0], col: busColorOf(z[3]), dir: dz, u: 'c=' + encodeURIComponent(f[4]) + '&n=' + encodeURIComponent(f[3] || '') + '&a=' + encodeURIComponent(f[5] || ''), r: z[0], ri: z[9] || '', go: JSON.stringify({ b: f }) };
+          });
+        });
+        if (!(d.a || []).length) b.box.appendChild(el('p', 'wse', '지금 이 정류장에 오는 버스가 없어요'));
+        b.done();
+      }, function () { b.box.appendChild(el('p', 'wse', '도착 정보를 받지 못했어요')); b.done(); });
+    });
+    subFavs.forEach(function (f) {
+      var st = subOf(f); if (!st) return;
+      var b = stopBox(gs, stName(st));
+      subFetch(st).then(function (d) {
+        (d.L || []).forEach(function (Ld) {
+          var L = st[3].filter(function (q) { return q[0] === Ld.l; })[0]; if (!L) return;
+          (Ld.g || []).forEach(function (g) {
+            if (!g.h) return;
+            item(b.box, 's|' + st[2] + '|' + L[0] + '|' + g.k, L[0], L[1], g.h, function () {
+              return { k: 's', n: stName(st), no: L[0], col: L[1], dir: g.h, u: 'n=' + encodeURIComponent(st[2]) + '&l=' + encodeURIComponent(L[0] + '~' + L[2] + '~' + L[3]), dk: g.k, go: JSON.stringify({ s: [st[0], st[1], st[2]] }) };
+            });
+          });
+        });
+        b.done();
+      }, function () { b.box.appendChild(el('p', 'wse', '도착 정보를 받지 못했어요')); b.done(); });
+    });
+    sh.appendChild(ok); count();
+    o.appendChild(sh); document.body.appendChild(o); document.body.classList.add('osh-on');
+    requestAnimationFrame(function () { void o.offsetWidth; o.classList.add('on'); });
+  }
+  if (TEST) { window.testWidgetPick = widgetPick; window.testWantList = function () { resetAll(); S.seen = 'want'; changed(); openPanel('list'); }; }
   function subRow(st, onGo) {
     var row = btn('row'), body = el('span', 'body'), pin = el('span', 'pin'), nm = el('span', 'name wb');
     pin.style.setProperty('--c', 'var(--surface-2)'); pin.style.setProperty('--t', 'var(--ink-2)'); pin.appendChild(icon('subway'));
@@ -17686,7 +17779,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         tr.sort(function (p, q) { return p[3] - q[3] || p[4] - q[4]; });
       }
       if (tr.length) {
-        sc.appendChild(el('div', 'sec', '찜한 교통 ' + fmt(tr.length) + '곳'));
+        var ts = el('div', 'sec', '찜한 교통 ' + fmt(tr.length) + '곳');
+        // 홈 화면 위젯(B246)은 새 앱 껍데기(1.0.2부터, 안드로이드)에만 있으니 그때만 보인다.
+        if ((subFavs.length || busFavs.length) && (TEST || (load('cafemap.shell') === 2 && !/iPhone|iPad|iPod/.test(navigator.userAgent)))) { ts.classList.add('wsec'); ts.appendChild(btn('secact', '홈 화면 위젯', function () { widgetPick(); })); }
+        sc.appendChild(ts);
         tr.forEach(function (a) { sc.appendChild(a[2]()); });
       }
       if (parkFavs.length) {
@@ -23485,7 +23581,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     liveHoldOn(6000);
     liveFetchAt(cGo.lng !== undefined ? cGo.lng : cGo[0], cGo.lat !== undefined ? cGo.lat : cGo[1], zGo);
   })();
-  if (S.start === 'me') locStart();
+  // 위젯에서 연 경우(B246): widget=pick이면 고르기 창, wgo=이면 그 정류장이나 역 창. 이때는 내 위치로 날아가지 않는다.
+  var WGO = /[?&]wgo=([^&]*)/.exec(location.search), WPICK = /[?&]widget=pick(&|$)/.test(location.search);
+  if (WGO || WPICK) (function () {
+    var go = function () {
+      if (WPICK) { widgetPick(); return; }
+      var g = null; try { g = JSON.parse(decodeURIComponent(WGO[1])); } catch (e) { return; }
+      if (g && g.b) { var f = g.b; busFlyThen([f[1] / 1e5, f[0] / 1e5], function () { busTap(f); }); }
+      else if (g && g.s) { var st = subOf(g.s); if (st) busFlyThen([st[0] / 1e5, st[1] / 1e5], function () { subSheet(st); }); }
+    };
+    if (map.loaded()) setTimeout(go, 300); else map.once('load', function () { setTimeout(go, 300); });
+  })();
+  if (S.start === 'me' && !WGO) locStart();
   // 위치를 이미 허락해 둔 사람은 시작 위치와 상관없이 내 위치 점을 실시간으로 보여 준다(지도는 옮기지 않는다).
   //  아이폰은 허용해 두어도 권한을 "아직 안 물음"(prompt)으로 알려 줘서, 이 앱에서 위치를 받은 적이 있으면(locOk) 허용한 것으로 본다.
   else locState(function (st) { if (locLikely(st)) { startWatch(); startHeading(false); } });
