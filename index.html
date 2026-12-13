@@ -484,6 +484,7 @@ input[type=range] { width: 100%; accent-color: var(--ink); margin: 0; }
 /* B251 하차 알림: 탈것 줄의 단추와 지도 위 승차 중 창(두 정거장 전부터 빨강) */
 .trlive.ralert { margin-top: 10px; gap: 6px; padding: 0 14px 0 12px; }
 .trlive.ralert.on { background: var(--pri); color: #fff; }
+.bdbox.rpick { margin-top: 12px; }   /* B251 하차 알림 때 고르기(승차 알림 B325와 같은 라디오와 단추) */
 #ridebox { position: fixed; z-index: 30; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 12px; right: 12px; max-width: 440px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 22px; background: var(--surface); color: var(--ink); box-shadow: 0 6px 24px rgba(0, 0, 0, .16); }
 #ridebox .ric { flex: none; width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
 #ridebox .ric svg.i { width: 22px; height: 22px; }
@@ -21432,7 +21433,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return bar;
   }
   // B251(사용자 2026-12-13, 이름은 2026-12-14 하차 알림으로) 하차 알림: 길찾기 탈것 줄의 단추를 누르면 지도 위에 "OO 승차 중, 내릴 곳까지 N개 전"을 띄우고,
-  //  내릴 곳 두 정거장 전부터 빨간 "곧 하차합니다"로 바꾸며 한 번 진동한다. 폰 위치로 센다(앱에 들어가 있고 화면이 켜진 동안만).
+  //  고른 때(5분 전, 1정거장 전, 2정거장 전. 지하철은 1역 전, 2역 전)부터 빨간 "곧 하차합니다"로 바꾸며 한 번 진동한다(사용자 2026-12-14: 승차 알림처럼 때를 고르게). 폰 위치로 센다(앱에 들어가 있고 화면이 켜진 동안만).
   //  앱에서 나가거나 화면이 꺼져도 오는 알림은 다음 앱 버전(1.0.5)에서 앱 껍데기와 함께 넣는다(할 일 목록 B251).
   //  구간의 p는 타는 곳부터 내리는 곳까지 정거장 자리다(c개 정거장이면 c + 1개). 자리가 그보다 적으면 길이로 어림한다.
   //  창은 뒤로 쌓기에 넣지 않는다(타고 가는 동안 늘 떠 있는 표시라 뒤로로 닫히지 않고, 알림 끄기로만 끈다).
@@ -21441,14 +21442,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function rideMark(b) { var on = !!ride && ride.k === b._k; b.classList.toggle('on', on); b.lastChild.textContent = on ? '하차 알림 켜짐' : '하차 알림'; b.setAttribute('aria-pressed', String(on)); }
   function rideMarks() { document.querySelectorAll('.trlive.ralert').forEach(rideMark); }
   function rideBtn(g, col) {
-    var b = btn('trlive ralert', null, function () { if (ride && ride.k === b._k) rideStop(); else rideStart(g, col); });
+    var b = btn('trlive ralert', null, function () { if (ride && ride.k === b._k) rideStop(); else if (rideP && rideP.b === b) ridePickShut(); else ridePick(g, col, b); });
     b.appendChild(icon('bell')); b.appendChild(el('span')); b._k = rideKey(g); rideMark(b);
     return b;
   }
-  function rideStart(g, col) {
+  // 때 고르기: 단추 아래에 승차 알림(B325)과 같은 라디오 세 개와 "알림 받기". 고르는 동안은 폰 뒤로 한 번에 닫힌다(layerDepth, closeTop)
+  var rideP = null;
+  function rideWhen(g) { var c = g.c || 1; return [(g.sec || 0) > 330, c > 1, c > 2]; }
+  function ridePickShut() { if (!rideP) return false; var on = rideP.box.isConnected; rideP.box.remove(); rideP = null; queueHist(); return on; }
+  function ridePick(g, col, b) {
+    if (!g.p || g.p.length < 2) { toast('이 구간은 정류장 위치 정보가 없어 하차 알림을 받을 수 없어요'); return; }
+    ridePickShut();
+    var ok = rideWhen(g), M = ['m5', 's1', 's2'];
+    if (ok.indexOf(true) < 0) { rideStart(g, col, 's1'); return; }   // 한 정거장뿐인 짧은 구간은 고를 것 없이 바로
+    var S = g.m === 'S', box = el('div', 'bdbox rpick'), wh = el('div', 'wh');
+    rideP = { b: b, box: box, m: M[ok.indexOf(true)] };
+    [['m5', '5분 전'], ['s1', S ? '1역 전' : '1정거장 전'], ['s2', S ? '2역 전' : '2정거장 전']].forEach(function (w, k) {
+      var wb = btn(null, null, function () { rideP.m = w[0]; wh.querySelectorAll('button').forEach(function (x, i) { x.setAttribute('aria-checked', String(M[i] === rideP.m)); x.firstChild.classList.toggle('on', M[i] === rideP.m); }); });
+      wb.setAttribute('role', 'radio'); wb.setAttribute('aria-checked', String(rideP.m === w[0]));
+      wb.appendChild(el('span', 'rdo' + (rideP.m === w[0] ? ' on' : ''))); wb.appendChild(el('span', null, w[1])); wb.disabled = !ok[k]; wh.appendChild(wb);
+    });
+    box.appendChild(wh);
+    box.appendChild(btn('go', '알림 받기', function () { var m = rideP.m; ridePickShut(); rideStart(g, col, m); }));
+    b.parentNode.insertBefore(box, b.nextSibling);
+    queueHist();
+  }
+  function rideStart(g, col, m) {
     if (!g.p || g.p.length < 2) { toast('이 구간은 정류장 위치 정보가 없어 하차 알림을 받을 수 없어요'); return; }
     rideStop(true);
-    ride = { k: rideKey(g), g: g, nm: (g.n || [])[0] || (g.m === 'S' ? '지하철' : '버스'), off: g.b || '내리는 곳', left: null, buzz: false };
+    ride = { k: rideKey(g), g: g, m: m || 's2', nm: (g.n || [])[0] || (g.m === 'S' ? '지하철' : '버스'), off: g.b || '내리는 곳', left: null, rem: null, hit: false, buzz: false };
     var box = el('div'), ic = el('div', 'ric');
     box.id = 'ridebox'; box.setAttribute('role', 'status');
     ic.style.background = 'color-mix(in srgb, ' + col + ' 12%, transparent)'; ic.style.color = col;
@@ -21464,7 +21486,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!quiet) rideMarks();
   }
   function rideDraw() {
-    var r = ride, near = r.left != null && r.left <= 2, ic = r.box.querySelector('.ric'), tx = r.box.querySelector('.rtx'), left = r.left == null ? r.g.c : r.left;
+    var r = ride, near = r.hit, ic = r.box.querySelector('.ric'), tx = r.box.querySelector('.rtx'), left = r.left == null ? r.g.c : r.left;
     r.box.classList.toggle('near', near);
     ic.textContent = ''; ic.appendChild(icon(near ? 'bell' : r.g.m === 'S' ? 'subway' : 'bus'));
     tx.textContent = ''; tx.appendChild(el('b', null, near ? '곧 하차합니다' : r.nm + ' 승차 중'));
@@ -21480,19 +21502,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (ex * ex + ey * ey < best) { best = ex * ex + ey * ey; bj = j; bt = t; }
     }
     if (best > 700 * 700) return;   // 길에서 700m 넘게 떨어져 있으면(아직 타러 가는 중이거나 위치가 튐) 세지 않는다
-    var left;
+    var left, seg = [], tot = 0, done = 0;
+    for (k = 0; k < P.length - 1; k++) { var l = Math.hypot((P[k + 1][0] - P[k][0]) * kx, (P[k + 1][1] - P[k][1]) * ky); seg.push(l); tot += l; }
+    for (k = 0; k < bj; k++) done += seg[k];
+    done += bt * seg[bj];
     if (P.length === c + 1) left = c - bj - (bt > .85 ? 1 : 0);
-    else {
-      var seg = [], tot = 0, done = 0;
-      for (k = 0; k < P.length - 1; k++) { var l = Math.hypot((P[k + 1][0] - P[k][0]) * kx, (P[k + 1][1] - P[k][1]) * ky); seg.push(l); tot += l; }
-      for (k = 0; k < bj; k++) done += seg[k];
-      done += bt * seg[bj];
-      left = tot ? Math.ceil((tot - done) / (tot / c) - .15) : c;
-    }
+    else left = tot ? Math.ceil((tot - done) / (tot / c) - .15) : c;
     left = Math.max(0, left);
     if (r.left != null && left > r.left) return;   // 위치가 튀어 뒤로 간 것처럼 보여도 남은 정거장을 늘리지 않는다
     r.left = left;
-    if (left <= 2 && !r.buzz) { r.buzz = true; if (navigator.vibrate) navigator.vibrate([300, 150, 300]); }
+    r.rem = tot && r.g.sec ? r.g.sec * (tot - done) / tot : null;   // 5분 전: 구간 걸리는 시간을 남은 길이로 나눠 어림
+    if (!r.hit) r.hit = r.m === 'm5' ? (r.rem != null ? r.rem <= 300 : left <= 2) : left <= (r.m === 's1' ? 1 : 2);
+    if (r.hit && !r.buzz) { r.buzz = true; if (navigator.vibrate) navigator.vibrate([300, 150, 300]); }
     rideDraw();
   }
   // B170 고른 길의 세로 선. 출발, 걷기, 타는 곳(노선 아이콘 네모), 내리는 곳(노선 색 동그라미), 도착 차례로 줄을 놓는다.
@@ -25729,6 +25750,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (shutLayer('nsheet')) { if (nsp) nsPrevOpen(nsp); return true; }   // B299 검색 결과, 길찾기에서 연 창이면 그 판으로 돌아간다
     if (shutLayer('osheet')) return true;
     if (menuSubN()) { menuBack(); return true; }   // B299 설정, 위젯 설정과 그 아래 화면은 한 칸 앞으로(B297 줄을 대신함). B297 위젯 설정과 그 아래 화면은 머리 줄 < 와 같게 한 겹씩(B299 공통 뒤로가 맡게 되면 그쪽으로)
+    if (ridePickShut()) return true;   // B251 하차 알림 때 고르기
     if (rtBackOk()) { panel._rtBack(); return true; }   // B299 길찾기 경로 판은 연 카드나 창으로
     if (P.kind === 'detail' && P.prev) { cardBack(); return true; }
     if (P.kind) { closePanel(); return true; }
@@ -25763,6 +25785,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     n += ($('coach') ? 1 : 0) + on('xinfo') + (dmOpen ? 1 : 0) + ($('celeb') ? 1 : 0) + ($('lvup') ? 1 : 0) + ($('egrev') ? 1 : 0) + (loginEl && !loginEl.hidden ? 1 : 0);
     n += on('omenu') + on('bview') + on('pview') + on('rvbig') + on('nsheet') + on('osheet');
     if (rtBackOk() && !P.prev) n++;   // B299 내 위치에서 가는 경로 판 밑의 연 곳(카드, 정류장 창, 장소)
+    if (rideP && rideP.box.isConnected) n++;   // B251 하차 알림 때 고르기
     n += menuSubN();   // B299 마이 판 안의 설정, 위젯 설정과 그 아래 화면(아이폰도 센다. 탭 판 자체만 세지 않는다)
     n += on('cmpick') + on('cmsheet') + on('ssheet') + (document.querySelector('.egdim') ? 1 : 0);   // B299 커뮤니티 시트, 이스터 에그 알 열기 창
     var x9 = $('xinfo'), ns9 = $('nsheet'); if (x9 && !x9._gone && xBackBtn(x9)) n++;   // B299 창 안에서 넘어간 하위 화면(뒤로 단추가 있다)
