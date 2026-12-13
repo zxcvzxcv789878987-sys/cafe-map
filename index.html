@@ -1182,6 +1182,20 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 .osh:not(.on) .oshbox { transition: transform .22s cubic-bezier(.4, 0, 1, 1); }
 .oshgrab { align-self: center; width: 38px; height: 4px; border-radius: 2px; background: var(--line-2); }
 /* 위젯에 넣을 것 고르기(B246) */
+.wspage .wsq { display: flex; align-items: center; gap: 8px; width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 0; background: var(--surface); border-radius: 14px; color: var(--ink-3); font: inherit; font-size: 15px; text-align: left; cursor: text; }   /* B297 */
+.wspage .wsq svg { flex: none; width: 20px; height: 20px; }
+.wspage .wsq input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
+.wspage label.wsq:focus-within { box-shadow: inset 0 0 0 2px var(--pri); }
+.wspage .wsfav { margin-top: 12px; }
+.wspage .wsr { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 0; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.wspage .wsr .ic { flex: none; width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.wspage .wsr .ic svg { width: 20px; height: 20px; }
+.wspage .wsr .tx { flex: 1; min-width: 0; }
+.wspage .wsr .tx b { display: block; font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wspage .wsr .tx b.wsnb { display: flex; align-items: center; gap: 6px; }
+.wspage .wsr .tx small { display: block; margin-top: 2px; font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wspage .wsr > svg { flex: none; width: 18px; height: 18px; color: var(--ink-3); }
+.wspage .mbox > .wsr ~ .wsr { border-top: 1px solid var(--line); }
 /* B246 홈 화면 위젯 설정 */
 .wspage .wsod { display: flex; align-items: center; gap: 8px; min-height: 50px; background: var(--surface); touch-action: none; }
 .wspage .wsod.drag { position: relative; z-index: 2; box-shadow: 0 6px 18px rgba(0,0,0,.14); border-radius: 10px; }
@@ -12708,18 +12722,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var out = items.map(function (x) { var y = {}; Object.keys(x).forEach(function (q) { if (q !== 'key') y[q] = x[q]; }); return y; });
     location.href = 'intent://widget?d=' + encodeURIComponent(JSON.stringify(out)) + '&n=' + WS.n + '#Intent;scheme=cafemap;package=kr.rdh.spot;end';
   }
+  // B297(사용자 2026-12-13, 시안 확인) 위젯 설정: 기본은 정류장, 역 이름으로 찾아 넣고, 찜한 곳에서 고르기는 따로 둔다.
+  //  menuSet: w 위젯 설정, wq 정류장과 역 찾기, wr 노선(방면) 고르기, wf 찜한 정류장과 역에서 고르기. 머리 줄 < 와 뒤로는 한 겹씩(wr → wq, wq와 wf → w, w → 설정).
+  function wsIn() { return typeof menuSet === 'string' && menuSet.charAt(0) === 'w'; }
+  function wsGo(m) { menuSet = m; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; }
+  function wsBackOf(m) { return m === 'wr' ? 'wq' : m === 'wq' || m === 'wf' ? 'w' : null; }
+  function wsBack() { var to = wsBackOf(menuSet); if (to) { wsGo(to); return true; } wsFlush(); menuSet = true; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; return true; }
   function renderWidgetSet() {
-    var ws = wsLoad();
-    var h = head('홈 화면 위젯', null, function () { wsFlush(); menuSet = true; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; });
+    var ws = wsLoad(), mode = menuSet;
+    var title = mode === 'wq' ? '정류장, 역 찾기' : mode === 'wr' ? '노선 고르기' : mode === 'wf' ? '찜한 정류장과 역' : '홈 화면 위젯';
+    var h = head(title, null, wsBack);
     h.classList.add('mph', 'mphc'); h.appendChild(closeBtn()); panel.appendChild(h);
+    panel._wsBack = wsBack;   // 휴대폰 뒤로(B299 공통 뒤로 쌓기)도 머리 줄 < 와 같게 한 겹씩
     var sc = el('div', 'scroll mpage wspage'); panel.appendChild(sc);
-    var orderBox = mBox(sc, '위젯 순서', [el('div')]), ordT = orderBox.previousSibling;
-    var tg = toggleRow('오는 차 3대까지 보기', ws.n === 3, function (v) { ws.n = v ? 3 : 2; ws.dirty = true; });
-    mBox(sc, null, [tg]);
-    var pickT = el('div', 'mgt', '찜한 정류장과 역'), pickBox = el('div', 'mbox wspick'); sc.appendChild(pickT); sc.appendChild(pickBox);
-    var checks = {};
+    var checks = {}, orderBox = null, ordT = null;
     var badge = function (x) { var b = el('span', 'no', x.no); b.style.background = x.col; return b; };
     var drawOrder = function () {
+      if (!orderBox) return;
       orderBox.textContent = '';
       var keys = ws.order.filter(function (k) { return ws.picked[k]; });
       orderBox.hidden = ordT.hidden = !keys.length;
@@ -12765,31 +12784,30 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       });
       paint(); box.appendChild(b);
     };
-    if (!busFavs.length && !subFavs.length) pickBox.appendChild(el('p', 'wse', '찜한 정류장이나 역이 아직 없어요'));
     // 정류장(역)마다 지금 오는 노선을 받아 줄을 만든다. 받은 답은 이 화면을 다시 그릴 때 그대로 쓴다.
-    var stopBox = function (name, gk, fetch, fill) {
-      var box = el('div', 'wsstop'); box.appendChild(el('div', 'wsn', name)); pickBox.appendChild(box);
-      var done = function (d) { ws.got[gk] = d; if (d) fill(box, d); else box.appendChild(el('p', 'wse', '도착 정보를 받지 못했어요')); };
+    var stopBox = function (into, name, gk, fetch, fill) {
+      var box = el('div', 'wsstop'), nm = el('div', 'wsn', name); box.appendChild(nm); into.appendChild(box);
+      var done = function (d) { ws.got[gk] = d; if (d) fill(box, d, nm); else box.appendChild(el('p', 'wse', '도착 정보를 받지 못했어요')); };
       if (ws.got[gk] !== undefined) { done(ws.got[gk]); return; }
       var sk = skelRows(2, { inset: true }); box.appendChild(sk);
       fetch().then(function (d) { sk.remove(); done(d); }, function () { sk.remove(); done(null); });
     };
-    busFavs.forEach(function (f) {
+    var busLines = function (into, f) {   // f: 정류장 한 줄(bus/칸.json과 같은 모양 [위도, 경도, 이름, 번호, 도시, 정류장 번호])
       var y = [f[2], 0, f[0], f[1], f[3], f[4], f[5]];
-      stopBox(f[2], 'b|' + f[4] + '|' + f[3], function () { return busFetch(y); }, function (box, d) {
+      stopBox(into, f[2], 'b|' + f[4] + '|' + f[3], function () { return busFetch(y); }, function (box, d, nm) {
         var dir = d.d ? d.d + ' 방면' : '';
+        if (dir && mode === 'wr') nm.textContent = f[2] + ', ' + dir;
         (d.a || []).forEach(function (z) {
           var dz = dir || (z[5] ? z[5] + '행' : '');
-          item(box, 'b|' + f[4] + '|' + f[3] + '|' + (z[9] || z[0]), z[0], busColorOf(z[3]), dz, function () {
+          item(box, 'b|' + f[4] + '|' + f[3] + '|' + (z[9] || z[0]), z[0], busColorOf(z[3]), mode === 'wr' && dir ? (z[5] ? z[5] + '행' : dz) : dz, function () {
             return { k: 'b', n: f[2], no: z[0], col: busColorOf(z[3]), dir: dz, u: 'c=' + encodeURIComponent(f[4]) + '&n=' + encodeURIComponent(f[3] || '') + '&a=' + encodeURIComponent(f[5] || ''), r: z[0], ri: z[9] || '', go: JSON.stringify({ b: f }) };
           });
         });
         if (!(d.a || []).length) box.appendChild(el('p', 'wse', '지금 이 정류장에 오는 버스가 없어요'));
       });
-    });
-    subFavs.forEach(function (f) {
-      var st = subOf(f); if (!st) return;
-      stopBox(stName(st), 's|' + st[2], function () { return subFetch(st); }, function (box, d) {
+    };
+    var subLines = function (into, st) {
+      stopBox(into, stName(st), 's|' + st[2], function () { return subFetch(st); }, function (box, d) {
         (d.L || []).forEach(function (Ld) {
           var L = st[3].filter(function (q) { return q[0] === Ld.l; })[0]; if (!L) return;
           (Ld.g || []).forEach(function (g) {
@@ -12800,7 +12818,77 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           });
         });
       });
-    });
+    };
+    var goRow = function (box, ic, bg, fg, name, sub, fn) {
+      var r = btn('wsr', null, fn), c = el('span', 'ic'), t = el('span', 'tx');
+      c.style.background = bg; c.style.color = fg; c.appendChild(icon(ic)); r.appendChild(c);
+      if (typeof name === 'string') t.appendChild(el('b', null, name)); else t.appendChild(name);
+      if (sub) t.appendChild(el('small', null, sub));
+      r.appendChild(t); r.appendChild(icon('right')); box.appendChild(r); return r;
+    };
+    if (mode === 'wr') {
+      var rb = el('div', 'mbox wspick'); sc.appendChild(rb);
+      if (ws.cur && ws.cur.b) busLines(rb, ws.cur.b); else if (ws.cur && ws.cur.s) subLines(rb, ws.cur.s);
+      return;
+    }
+    if (mode === 'wf') {
+      var pickBox = el('div', 'mbox wspick'); sc.appendChild(pickBox);
+      if (!busFavs.length && !subFavs.length) pickBox.appendChild(el('p', 'wse', '찜한 정류장이나 역이 아직 없어요'));
+      busFavs.forEach(function (f) { busLines(pickBox, f); });
+      subFavs.forEach(function (f) { var st = subOf(f); if (st) subLines(pickBox, st); });
+      return;
+    }
+    if (mode === 'wq') {
+      var lab = el('label', 'wsq'), inp = el('input'), res = el('div');
+      lab.appendChild(icon('search')); inp.type = 'search'; inp.placeholder = '정류장, 역 이름으로 찾기'; inp.setAttribute('enterkeyhint', 'search'); inp.value = ws.q || '';
+      lab.appendChild(inp); sc.appendChild(lab); sc.appendChild(res);
+      var run = function () {
+        var q = (ws.q || '').trim(); res.textContent = '';
+        if (!q) return;
+        var words = q.toLowerCase().split(/\s+/).filter(Boolean), alts = words.map(wordAlts);
+        var subs = subFind(words, alts).slice(0, 6), bus = busFind(words, alts);
+        if (bus === null) {   // 정류장 색인을 받는 중
+          res.appendChild(skelRows(3, {}));
+          var ps = Object.keys(busIdxWait).map(function (k) { return busIdxWait[k]; });
+          Promise.all(ps).then(function () { if (inp.isConnected && (ws.q || '').trim() === q) run(); });
+          return;
+        }
+        var seenB = {}; bus = bus.filter(function (o) { var k = o[0] + '|' + (o[2][2] || o[2][0] + ':' + o[2][1]); if (seenB[k]) return false; seenB[k] = 1; return true; }).slice(0, 30);   // 같은 정류장이 두 도시 번호로 든 것은 하나로
+        if (!bus.length && !subs.length) { res.appendChild(el('p', 'wse', '찾는 정류장이나 역이 없어요')); return; }
+        if (subs.length) {   // 역은 몇 개뿐이라 먼저(정류장 30곳 아래에 묻히지 않게)
+          res.appendChild(el('div', 'mgt', '역')); var sb = el('div', 'mbox'); res.appendChild(sb);
+          subs.forEach(function (st) {
+            var nm = el('b', 'wsnb'); nm.appendChild(el('span', null, stName(st))); nm.appendChild(subBadges(st));
+            goRow(sb, 'subway', 'var(--surface-2)', 'var(--ink-2)', nm, null, function () { ws.cur = { s: st }; wsGo('wr'); });
+          });
+        }
+        if (bus.length) {
+          res.appendChild(el('div', 'mgt', '정류장')); var bb = el('div', 'mbox'); res.appendChild(bb);
+          bus.forEach(function (o) {
+            goRow(bb, 'bus', 'var(--surface-2)', 'var(--ink-2)', o[0], o[1] + (o[2][2] ? ', 정류장 번호 ' + o[2][2] : ''), function () {
+              var k = o[2][0], j = o[2][1];
+              busLoad([k], function () {
+                var st = (busTiles[k] || [])[j]; if (!st) { toast('정류장 정보를 불러오지 못했어요. 잠시 뒤에 다시 찾아 주세요'); return; }
+                ws.cur = { b: st }; wsGo('wr');
+              });
+            });
+          });
+        }
+      };
+      inp.addEventListener('input', function () { ws.q = inp.value; clearTimeout(ws.qt); ws.qt = setTimeout(run, 160); });
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') inp.blur(); });
+      run();
+      if (!ws.q) setTimeout(function () { if (inp.isConnected) inp.focus(); }, 60);
+      return;
+    }
+    // 위젯 설정 첫 화면: 위젯 순서, 오는 차 수, 추가하기(찾기, 찜한 곳에서 고르기)
+    orderBox = mBox(sc, '위젯 순서', [el('div')]); ordT = orderBox.previousSibling;
+    var tg = toggleRow('오는 차 3대까지 보기', ws.n === 3, function (v) { ws.n = v ? 3 : 2; ws.dirty = true; });
+    mBox(sc, null, [tg]);
+    sc.appendChild(el('div', 'mgt', '추가하기'));
+    var fq = btn('wsq', null, function () { ws.q = ''; wsGo('wq'); }); fq.appendChild(icon('search')); fq.appendChild(el('span', null, '정류장, 역 이름으로 찾기')); sc.appendChild(fq);
+    var fv = el('div', 'mbox wsfav'); sc.appendChild(fv);
+    goRow(fv, 'heart', '#fdecef', '#e8455f', '찜한 정류장과 역에서 고르기', null, function () { wsGo('wf'); });
     drawOrder();
   }
   if (TEST) { window.testWidgetPick = widgetPick; window.testWantList = function () { resetAll(); S.seen = 'want'; changed(); openPanel('list'); }; }
@@ -14667,7 +14755,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // B65 마이 정리(사용자 2026-12-05): 환경설정, 계정, 맨 아래 글씨 링크는 오른쪽 위 톱니바퀴의 설정 화면으로 옮겼다.
     //  마이는 프로필 상자와 묶음 상자 넷(내 활동, 모음, 원두, 도움말). 줄 오른쪽 숫자 글씨는 지우고 열어서만 본다.
     var accRows = loginOn ? menuAcc() : null;
-    if (menuSet === 'w') { renderWidgetSet(); return; }   // B246 홈 화면 위젯 설정
+    if (typeof menuSet === 'string' && menuSet.charAt(0) === 'w') { renderWidgetSet(); return; }   // B246 홈 화면 위젯 설정, B297 그 아래 찾기, 노선 고르기, 찜에서 고르기
     if (menuSet) { renderSettings(accRows); return; }
     var h = head('마이'), gs = btn('ib mset', null, function () { menuSet = true; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; });
     gs.setAttribute('aria-label', '설정'); gs.appendChild(icon('gear'));
@@ -25110,6 +25198,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (dmOpen) { dmOpen.top(); return true; }
     // 정류장, 역, 주차장, 노선 창과 콘센트 기록 판(72): 바깥을 누른 것과 같이 닫는다. 예전에는 지도에서 이 창만 연 채 뒤로를 누르면 앱이 꺼졌다.
     if (shutLayer('nsheet') || shutLayer('osheet')) return true;
+    if (P.kind === 'menu' && wsIn() && panel._wsBack) { panel._wsBack(); return true; }   // B297 위젯 설정과 그 아래 화면은 머리 줄 < 와 같게 한 겹씩(B299 공통 뒤로가 맡게 되면 그쪽으로)
     if (P.kind === 'detail' && P.prev) { cardBack(); return true; }
     if (P.kind) { closePanel(); return true; }
     return false;
@@ -25142,6 +25231,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (P.kind && !tabK(P.kind)) n += 1 + (P.prev && !tabK(P.prev) ? 1 : 0) + (P.sameBack ? P.sameBack.length : 0);
     n += ($('coach') ? 1 : 0) + on('xinfo') + (dmOpen ? 1 : 0) + ($('celeb') ? 1 : 0) + ($('lvup') ? 1 : 0) + ($('egrev') ? 1 : 0) + (loginEl && !loginEl.hidden ? 1 : 0);
     n += on('omenu') + on('bview') + on('pview') + on('rvbig') + on('nsheet') + on('osheet');
+    if (P.kind === 'menu' && wsIn()) n += menuSet === 'wr' ? 3 : menuSet === 'w' ? 1 : 2;   // B297 위젯 설정(설정으로), 찾기와 찜에서 고르기(위젯 설정으로), 노선 고르기(찾기로)
     if (andBack && guardOk && !exitArm) n += 1;   // B272 지도 첫 화면 칸
     return n;
   }
