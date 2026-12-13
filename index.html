@@ -12741,7 +12741,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  menuSet: w 위젯 설정, wq 정류장과 역 찾기, wr 노선(방면) 고르기, wf 찜한 정류장과 역에서 고르기. 머리 줄 < 와 뒤로는 한 겹씩(wr → wq, wq와 wf → w, w → 설정).
   function wsIn() { return typeof menuSet === 'string' && menuSet.charAt(0) === 'w'; }
   function wsGo(m) { menuSet = m; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; }
-  function wsBackOf(m) { return m === 'wr' ? 'wq' : m === 'wq' || m === 'wf' ? 'w' : null; }
+  function wsBackOf(m) { return m === 'wr' ? (WS && WS.from) || 'wq' : m === 'wq' || m === 'wf' ? 'w' : null; }
   function wsBack() { var to = wsBackOf(menuSet); if (to) { wsGo(to); return true; } wsFlush(); menuSet = true; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; return true; }
   function renderWidgetSet() {
     var ws = wsLoad(), mode = menuSet;
@@ -12851,11 +12851,24 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       return;
     }
     if (mode === 'wf') {
-      var pickBox = el('div', 'mbox wspick'); sc.appendChild(pickBox);
-      if (!busFavs.length && !subFavs.length) pickBox.appendChild(el('p', 'wse', '찜한 정류장이나 역이 아직 없어요'));
-      busFavs.forEach(function (f) { busLines(pickBox, f); });
-      subFavs.forEach(function (f) { var st = subOf(f); if (st) subLines(pickBox, st); });
-      okBtn();
+      // B308(사용자 2026-12-13) 찜이 여럿이면 모든 노선이 한꺼번에 나와 찾기 힘들다. 정류장, 역을 먼저 고르고 들어가 노선(방면)을 고른다.
+      var inW = function (pre) { return ws.order.filter(function (k) { return ws.picked[k] && k.indexOf(pre) === 0; }).length; };
+      var sub = function (a, n) { return [a, n ? '위젯에 ' + n + '개' : ''].filter(Boolean).join(', '); };
+      if (!busFavs.length && !subFavs.length) { var eb = el('div', 'mbox'); eb.appendChild(el('p', 'wse', '찜한 정류장이나 역이 아직 없어요')); sc.appendChild(eb); return; }
+      if (subFavs.length) {
+        sc.appendChild(el('div', 'mgt', '역')); var fsb = el('div', 'mbox'); sc.appendChild(fsb);
+        subFavs.forEach(function (f) {
+          var st = subOf(f); if (!st) return;
+          var nm = el('b', 'wsnb'); nm.appendChild(el('span', null, stName(st))); nm.appendChild(subBadges(st));
+          goRow(fsb, 'subway', 'var(--surface-2)', 'var(--ink-2)', nm, sub('', inW('s|' + st[2] + '|')) || null, function () { ws.cur = { s: st }; ws.from = 'wf'; wsGo('wr'); });
+        });
+      }
+      if (busFavs.length) {
+        sc.appendChild(el('div', 'mgt', '정류장')); var fbb = el('div', 'mbox'); sc.appendChild(fbb);
+        busFavs.forEach(function (f) {
+          goRow(fbb, 'bus', 'var(--surface-2)', 'var(--ink-2)', f[2], sub(f[5] ? '정류장 번호 ' + f[5] : '', inW('b|' + f[4] + '|' + f[3] + '|')) || null, function () { ws.cur = { b: f }; ws.from = 'wf'; wsGo('wr'); });
+        });
+      }
       return;
     }
     if (mode === 'wq') {
@@ -12879,7 +12892,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           res.appendChild(el('div', 'mgt', '역')); var sb = el('div', 'mbox'); res.appendChild(sb);
           subs.forEach(function (st) {
             var nm = el('b', 'wsnb'); nm.appendChild(el('span', null, stName(st))); nm.appendChild(subBadges(st));
-            goRow(sb, 'subway', 'var(--surface-2)', 'var(--ink-2)', nm, null, function () { ws.cur = { s: st }; wsGo('wr'); });
+            goRow(sb, 'subway', 'var(--surface-2)', 'var(--ink-2)', nm, null, function () { ws.cur = { s: st }; ws.from = 'wq'; wsGo('wr'); });
           });
         }
         if (bus.length) {
@@ -12889,7 +12902,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
               var k = o[2][0], j = o[2][1];
               busLoad([k], function () {
                 var st = (busTiles[k] || [])[j]; if (!st) { toast('정류장 정보를 불러오지 못했어요. 잠시 뒤에 다시 찾아 주세요'); return; }
-                ws.cur = { b: st }; wsGo('wr');
+                ws.cur = { b: st }; ws.from = 'wq'; wsGo('wr');
               });
             });
           });
