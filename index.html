@@ -12727,10 +12727,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!WS || !WS.dirty) return;
     WS.dirty = false;
     var items = WS.order.map(function (k) { return WS.picked[k]; }).filter(Boolean);
+    // B298(사용자 2026-12-13) 바뀐 게 없으면 앱에 보내지 않고, 바뀐 만큼 맞는 말을 앱 토스트로(m). 옛 앱(1.0.3까지)은 m을 모르고 늘 "위젯에 넣었어요"
+    var pk = (load('cafemap.widget') || []).map(function (x) { return x && x.key; }), nk = items.map(function (x) { return x.key; });
+    if (pk.join('|') === nk.join('|') && (load('cafemap.widgetN') === 3 ? 3 : 2) === WS.n) return;
+    var add = nk.some(function (k) { return pk.indexOf(k) < 0; }), cut = pk.some(function (k) { return nk.indexOf(k) < 0; });
+    var msg = !items.length ? '위젯을 비웠어요' : add ? '위젯에 넣었어요' : cut ? '위젯에서 뺐어요' : '위젯을 바꿨어요';
     save('cafemap.widget', items); save('cafemap.widgetN', WS.n);
-    if (TEST) return;
+    if (TEST) { window.testWsMsg = msg; return; }
     var out = items.map(function (x) { var y = {}; Object.keys(x).forEach(function (q) { if (q !== 'key') y[q] = x[q]; }); return y; });
-    location.href = 'intent://widget?d=' + encodeURIComponent(JSON.stringify(out)) + '&n=' + WS.n + '#Intent;scheme=cafemap;package=kr.rdh.spot;end';
+    location.href = 'intent://widget?d=' + encodeURIComponent(JSON.stringify(out)) + '&n=' + WS.n + '&m=' + encodeURIComponent(msg) + '#Intent;scheme=cafemap;package=kr.rdh.spot;end';
   }
   // B297(사용자 2026-12-13, 시안 확인) 위젯 설정: 기본은 정류장, 역 이름으로 찾아 넣고, 찜한 곳에서 고르기는 따로 둔다.
   //  menuSet: w 위젯 설정, wq 정류장과 역 찾기, wr 노선(방면) 고르기, wf 찜한 정류장과 역에서 고르기. 머리 줄 < 와 뒤로는 한 겹씩(wr → wq, wq와 wf → w, w → 설정).
@@ -12756,7 +12761,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var x = ws.picked[k], r = el('div', 'wsod'), hd = el('span', 'wshn');
         hd.appendChild(icon('menu')); hd.setAttribute('aria-label', '끌어서 순서 바꾸기');
         r.appendChild(hd); r.appendChild(badge(x)); r.appendChild(el('b', 'wsnm', x.n)); r.appendChild(el('span', 'wsdr', x.dir));
-        var del = btn('ib wsx', null, function () { delete ws.picked[k]; ws.order = ws.order.filter(function (q) { return q !== k; }); ws.dirty = true; drawOrder(); paintAll(); });
+        var del = btn('ib wsx', null, function () { delete ws.picked[k]; ws.order = ws.order.filter(function (q) { return q !== k; }); ws.dirty = true; drawOrder(); paintAll(); paintOk(); });
         del.setAttribute('aria-label', '위젯에서 빼기'); del.appendChild(icon('x')); r.appendChild(del);
         r.dataset.k = k; orderBox.appendChild(r);
         // 손잡이를 잡고 끌면 그 자리로 옮긴다
@@ -12772,7 +12777,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
             hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up);
             r.classList.remove('drag'); r.style.transform = '';
             var nk = [].slice.call(orderBox.children).map(function (c) { return c.dataset.k; });
-            if (nk.join('|') !== keys.join('|')) { ws.order = nk.concat(ws.order.filter(function (q) { return nk.indexOf(q) < 0; })); ws.dirty = true; drawOrder(); }
+            if (nk.join('|') !== keys.join('|')) { ws.order = nk.concat(ws.order.filter(function (q) { return nk.indexOf(q) < 0; })); ws.dirty = true; drawOrder(); paintOk(); }
           };
           hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
         });
@@ -12837,7 +12842,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       r.appendChild(t); r.appendChild(icon('right')); box.appendChild(r); return r;
     };
     // B305(사용자 2026-12-13: 버스를 고르고 누를 확인 단추가 없다) 고르는 화면 아래에 확인. 고른 것을 위젯에 보내고 위젯 설정 첫 화면으로 돌아간다.
-    var okBtn = function () { var f = el('div', 'wsok'); f.appendChild(btn('btn pri', '확인', function () { wsFlush(); wsGo('w'); })); sc.appendChild(f); };
+    var okBtn = function () { var f = el('div', 'wsok'); f.appendChild(btn('btn pri', '확인', function () { wsFlush(); wsGo('w'); })); sc.appendChild(f); return f; };
+    var paintOk = function () { var f = mode === 'w' && sc.querySelector('.wsok'); if (f) f.hidden = !ws.dirty; };   // B306 위젯 설정 첫 화면은 빼거나 순서, 차 수를 바꿨을 때만 확인
     if (mode === 'wr') {
       var rb = el('div', 'mbox wspick'); sc.appendChild(rb);
       if (ws.cur && ws.cur.b) busLines(rb, ws.cur.b); else if (ws.cur && ws.cur.s) subLines(rb, ws.cur.s);
@@ -12905,12 +12911,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var set = el('div', 'wsset'), sr = el('div', 'wssr'), seg = el('div', 'wsseg');
     seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', '위젯에 보일 오는 차 수');
     [2, 3].forEach(function (n) {
-      var b = btn(ws.n === n ? 'on' : '', n + '대', function () { if (ws.n === n) return; ws.n = n; ws.dirty = true; [].forEach.call(seg.children, function (c) { var on = c === b; c.classList.toggle('on', on); c.setAttribute('aria-checked', on ? 'true' : 'false'); }); });
+      var b = btn(ws.n === n ? 'on' : '', n + '대', function () { if (ws.n === n) return; ws.n = n; ws.dirty = true; paintOk(); [].forEach.call(seg.children, function (c) { var on = c === b; c.classList.toggle('on', on); c.setAttribute('aria-checked', on ? 'true' : 'false'); }); });
       b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', ws.n === n ? 'true' : 'false'); seg.appendChild(b);
     });
     set.appendChild(el('div', 'wssh', '위젯 설정'));
     sr.appendChild(el('span', null, '정류장마다 보일 오는 차')); sr.appendChild(seg); set.appendChild(sr); sc.appendChild(set);
-    drawOrder();
+    okBtn(); drawOrder(); paintOk();
   }
   if (TEST) { window.testWidgetPick = widgetPick; window.testWantList = function () { resetAll(); S.seen = 'want'; changed(); openPanel('list'); }; }
   function subRow(st, onGo) {
