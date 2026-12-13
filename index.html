@@ -1182,6 +1182,24 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 .osh:not(.on) .oshbox { transition: transform .22s cubic-bezier(.4, 0, 1, 1); }
 .oshgrab { align-self: center; width: 38px; height: 4px; border-radius: 2px; background: var(--line-2); }
 /* 위젯에 넣을 것 고르기(B246) */
+/* B246 홈 화면 위젯 설정 */
+.wspage .wsod { display: flex; align-items: center; gap: 8px; min-height: 50px; background: var(--surface); touch-action: none; }
+.wspage .wsod.drag { position: relative; z-index: 2; box-shadow: 0 6px 18px rgba(0,0,0,.14); border-radius: 10px; }
+.wspage .wshn { flex: none; display: flex; width: 26px; height: 34px; align-items: center; justify-content: center; color: var(--ink-3); cursor: grab; touch-action: none; }
+.wspage .wshn svg { width: 18px; height: 18px; }
+.wspage .no { flex: none; color: #fff; font-weight: 700; font-size: 12px; padding: 2px 7px; border-radius: 8px; }
+.wspage .wsnm { flex: none; font-size: 14.5px; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wspage .wsdr { flex: 1; min-width: 0; font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wspage .wsx { flex: none; width: 34px; height: 34px; color: var(--ink-3); }
+.wspage .wsstop + .wsstop { border-top: 1px solid var(--line); }
+.wspage .wsn { padding: 14px 0 2px; font-size: 14.5px; font-weight: 700; color: var(--ink); }
+.wspage .wsi { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 0; border: 0; background: none; font: inherit; font-size: 14px; color: var(--ink); text-align: left; cursor: pointer; }
+.wspage .wsi .wst { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wspage .wsi .ck { flex: none; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--line-2); }
+.wspage .wsi.on .ck { border-color: var(--pri); background: var(--pri) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px no-repeat; }
+.wspage .wse { margin: 12px 0; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
+.wspage .wspick { padding-bottom: 6px; }
+.wspage .mbox[hidden], .wspage .mgt[hidden] { display: none; }
 #wsheet h2 { margin: 10px 0 2px; font-size: 18px; }
 #wsheet .wsx { margin: 0 0 4px; font-size: 13px; color: var(--ink-2); }
 #wsheet .wsl { max-height: 58vh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; margin-bottom: 12px; }
@@ -12522,78 +12540,124 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  위젯에 넣기를 누르면 cafemap://widget?d=목록 으로 껍데기에 넘기고, 껍데기가 저장한 뒤 중계 서버에서 남은 시간을 받는다.
   //  고른 것은 이 기기에도 적어 두어(cafemap.widget) 다음에 창을 열 때 체크해 둔다.
   var WIDGET_MAX = 5;
+  // 위젯 화면(B246 더, 사용자 2026-12-13): 설정 > 홈 화면 위젯. 위는 위젯 순서(끌어서 바꾸고 ×로 뺀다), 오는 차 3대 스위치, 아래는 찜한 정류장과 역에서 고르기.
+  //  고칠 때마다 껍데기를 부르면 화면이 깜박이니, 이 화면을 떠날 때(뒤로, 닫기, 다른 탭) 한 번만 껍데기에 넘긴다(wsFlush).
+  var WS = null;
+  function widgetOk() { return TEST || (load('cafemap.shell') === 2 && !/iPhone|iPad|iPod/.test(navigator.userAgent)); }
   function widgetPick() {
-    var old = $('wsheet'); if (old) old.remove();
-    var o = el('div', 'osh'), sh = el('div', 'oshbox'), list = el('div', 'wsl');
-    o.id = 'wsheet'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '위젯에 넣을 것');
-    var close = function () { o.classList.remove('on'); document.body.classList.remove('osh-on'); setTimeout(function () { o.remove(); }, 230); };
-    o.addEventListener('click', function (e) { if (e.target === o) close(); });
-    sh.appendChild(el('span', 'oshgrab'));
-    sh.appendChild(el('h2', null, '위젯에 넣을 것'));
-    sh.appendChild(el('p', 'wsx', '찜한 정류장과 역에서 ' + WIDGET_MAX + '개까지 골라 주세요'));
-    sh.appendChild(list);
-    var picked = {}, order = [], seen = {}, pend = 0;
-    (load('cafemap.widget') || []).forEach(function (x) { if (x && x.key) { picked[x.key] = x; order.push(x.key); } });
-    var chosen = function () { return order.filter(function (k) { return picked[k] && (seen[k] || pend > 0); }); };
-    var ok = btn('btn pri wsok', '', function () {
-      var items = chosen().map(function (k) { return picked[k]; });
-      save('cafemap.widget', items);
-      close();
-      var out = items.map(function (x) { var y = {}; Object.keys(x).forEach(function (p) { if (p !== 'key') y[p] = x[p]; }); return y; });
-      location.href = 'intent://widget?d=' + encodeURIComponent(JSON.stringify(out)) + '#Intent;scheme=cafemap;package=kr.rdh.spot;end';
-    });
-    var count = function () { var n = chosen().length; ok.textContent = n ? '위젯에 넣기 (' + n + ')' : '위젯 비우기'; };
-    var item = function (box, key, no, col, txt, make) {
-      var b = btn('wsi'), badge = el('span', 'no', no); badge.style.background = col;
-      b.appendChild(badge); b.appendChild(el('span', 'wst', txt)); b.appendChild(el('span', 'ck'));
-      var paint = function () { b.classList.toggle('on', !!picked[key]); b.setAttribute('aria-pressed', picked[key] ? 'true' : 'false'); };
-      b.addEventListener('click', function () {
-        if (picked[key]) { delete picked[key]; order = order.filter(function (k) { return k !== key; }); }
-        else {
-          if (chosen().length >= WIDGET_MAX) { toast('위젯에는 ' + WIDGET_MAX + '개까지 넣을 수 있어요'); return; }
-          picked[key] = make(); picked[key].key = key; order.push(key);
-        }
-        paint(); count();
+    var sc0 = panel.querySelector('.scroll');
+    menuTab = 'me'; menuSet = 'w'; P.prev = null;
+    if (P.kind === 'menu') { renderPanel(); var s1 = panel.querySelector('.scroll'); if (s1) s1.scrollTop = 0; } else openPanel('menu');
+  }
+  function wsLoad() {
+    if (WS) return WS;
+    WS = { order: [], picked: {}, n: load('cafemap.widgetN') === 3 ? 3 : 2, dirty: false, got: {} };
+    (load('cafemap.widget') || []).forEach(function (x) { if (x && x.key && !WS.picked[x.key]) { WS.picked[x.key] = x; WS.order.push(x.key); } });
+    return WS;
+  }
+  function wsFlush() {
+    if (!WS || !WS.dirty) return;
+    WS.dirty = false;
+    var items = WS.order.map(function (k) { return WS.picked[k]; }).filter(Boolean);
+    save('cafemap.widget', items); save('cafemap.widgetN', WS.n);
+    if (TEST) return;
+    var out = items.map(function (x) { var y = {}; Object.keys(x).forEach(function (q) { if (q !== 'key') y[q] = x[q]; }); return y; });
+    location.href = 'intent://widget?d=' + encodeURIComponent(JSON.stringify(out)) + '&n=' + WS.n + '#Intent;scheme=cafemap;package=kr.rdh.spot;end';
+  }
+  function renderWidgetSet() {
+    var ws = wsLoad();
+    var h = head('홈 화면 위젯', null, function () { wsFlush(); menuSet = true; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; });
+    h.classList.add('mph', 'mphc'); h.appendChild(closeBtn()); panel.appendChild(h);
+    var sc = el('div', 'scroll mpage wspage'); panel.appendChild(sc);
+    var orderBox = mBox(sc, '위젯 순서', [el('div')]), ordT = orderBox.previousSibling;
+    var tg = toggleRow('오는 차 3대까지 보기', ws.n === 3, function (v) { ws.n = v ? 3 : 2; ws.dirty = true; });
+    mBox(sc, null, [tg]);
+    var pickT = el('div', 'mgt', '찜한 정류장과 역'), pickBox = el('div', 'mbox wspick'); sc.appendChild(pickT); sc.appendChild(pickBox);
+    var checks = {};
+    var badge = function (x) { var b = el('span', 'no', x.no); b.style.background = x.col; return b; };
+    var drawOrder = function () {
+      orderBox.textContent = '';
+      var keys = ws.order.filter(function (k) { return ws.picked[k]; });
+      orderBox.hidden = ordT.hidden = !keys.length;
+      keys.forEach(function (k) {
+        var x = ws.picked[k], r = el('div', 'wsod'), hd = el('span', 'wshn');
+        hd.appendChild(icon('menu')); hd.setAttribute('aria-label', '끌어서 순서 바꾸기');
+        r.appendChild(hd); r.appendChild(badge(x)); r.appendChild(el('b', 'wsnm', x.n)); r.appendChild(el('span', 'wsdr', x.dir));
+        var del = btn('ib wsx', null, function () { delete ws.picked[k]; ws.order = ws.order.filter(function (q) { return q !== k; }); ws.dirty = true; drawOrder(); paintAll(); });
+        del.setAttribute('aria-label', '위젯에서 빼기'); del.appendChild(icon('x')); r.appendChild(del);
+        r.dataset.k = k; orderBox.appendChild(r);
+        // 손잡이를 잡고 끌면 그 자리로 옮긴다
+        hd.addEventListener('pointerdown', function (e) {
+          e.preventDefault(); try { hd.setPointerCapture(e.pointerId); } catch (er) { /* 손가락이 이미 떨어졌다 */ } r.classList.add('drag');
+          var y0 = e.clientY, mv = function (ev) {
+            r.style.transform = 'translateY(' + (ev.clientY - y0) + 'px)';
+            var rows = [].slice.call(orderBox.children), me = rows.indexOf(r), mid = r.getBoundingClientRect().top + r.offsetHeight / 2;
+            var prev = rows[me - 1], next = rows[me + 1];
+            if (prev && mid < prev.getBoundingClientRect().top + prev.offsetHeight / 2) { orderBox.insertBefore(r, prev); y0 -= prev.offsetHeight; r.style.transform = 'translateY(' + (ev.clientY - y0) + 'px)'; }
+            else if (next && mid > next.getBoundingClientRect().top + next.offsetHeight / 2) { orderBox.insertBefore(next, r); y0 += next.offsetHeight; r.style.transform = 'translateY(' + (ev.clientY - y0) + 'px)'; }
+          }, up = function () {
+            hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up);
+            r.classList.remove('drag'); r.style.transform = '';
+            var nk = [].slice.call(orderBox.children).map(function (c) { return c.dataset.k; });
+            if (nk.join('|') !== keys.join('|')) { ws.order = nk.concat(ws.order.filter(function (q) { return nk.indexOf(q) < 0; })); ws.dirty = true; drawOrder(); }
+          };
+          hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
+        });
       });
-      seen[key] = 1; paint(); box.appendChild(b);
     };
-    var group = function (title, n) { if (!n) return null; list.appendChild(el('div', 'wsg', title)); var g = el('div'); list.appendChild(g); return g; };
-    var gb = group('버스', busFavs.length), gs = group('지하철', subFavs.length);
-    if (!busFavs.length && !subFavs.length) list.appendChild(el('p', 'wse', '찜한 정류장이나 역이 아직 없어요. 지도에서 정류장이나 역을 누르고 이름 옆 하트를 눌러 주세요.'));
-    var stopBox = function (parent, name) { var box = el('div'), sk = skelRows(2, { inset: true }); box.appendChild(el('div', 'wsn', name)); box.appendChild(sk); parent.appendChild(box); pend++; return { box: box, done: function () { sk.remove(); pend--; count(); } }; };
+    var paintAll = function () { Object.keys(checks).forEach(function (k) { checks[k](); }); };
+    var item = function (box, key, no, col, txt, make) {
+      var b = btn('wsi'), bg = el('span', 'no', no); bg.style.background = col;
+      b.appendChild(bg); b.appendChild(el('span', 'wst', txt)); b.appendChild(el('span', 'ck'));
+      var paint = function () { b.classList.toggle('on', !!ws.picked[key]); b.setAttribute('aria-pressed', ws.picked[key] ? 'true' : 'false'); };
+      checks[key] = paint;
+      b.addEventListener('click', function () {
+        if (ws.picked[key]) { delete ws.picked[key]; ws.order = ws.order.filter(function (k) { return k !== key; }); }
+        else {
+          if (ws.order.filter(function (k) { return ws.picked[k]; }).length >= WIDGET_MAX) { toast('위젯에는 ' + WIDGET_MAX + '개까지 넣을 수 있어요'); return; }
+          var x = make(); x.key = key; ws.picked[key] = x; ws.order.push(key);
+        }
+        ws.dirty = true; paint(); drawOrder();
+      });
+      paint(); box.appendChild(b);
+    };
+    if (!busFavs.length && !subFavs.length) pickBox.appendChild(el('p', 'wse', '찜한 정류장이나 역이 아직 없어요'));
+    // 정류장(역)마다 지금 오는 노선을 받아 줄을 만든다. 받은 답은 이 화면을 다시 그릴 때 그대로 쓴다.
+    var stopBox = function (name, gk, fetch, fill) {
+      var box = el('div', 'wsstop'); box.appendChild(el('div', 'wsn', name)); pickBox.appendChild(box);
+      var done = function (d) { ws.got[gk] = d; if (d) fill(box, d); else box.appendChild(el('p', 'wse', '도착 정보를 받지 못했어요')); };
+      if (ws.got[gk] !== undefined) { done(ws.got[gk]); return; }
+      var sk = skelRows(2, { inset: true }); box.appendChild(sk);
+      fetch().then(function (d) { sk.remove(); done(d); }, function () { sk.remove(); done(null); });
+    };
     busFavs.forEach(function (f) {
-      var b = stopBox(gb, f[2]), y = [f[2], 0, f[0], f[1], f[3], f[4], f[5]];
-      busFetch(y).then(function (d) {
+      var y = [f[2], 0, f[0], f[1], f[3], f[4], f[5]];
+      stopBox(f[2], 'b|' + f[4] + '|' + f[3], function () { return busFetch(y); }, function (box, d) {
         var dir = d.d ? d.d + ' 방면' : '';
         (d.a || []).forEach(function (z) {
           var dz = dir || (z[5] ? z[5] + '행' : '');
-          item(b.box, 'b|' + f[4] + '|' + f[3] + '|' + (z[9] || z[0]), z[0], busColorOf(z[3]), dz, function () {
+          item(box, 'b|' + f[4] + '|' + f[3] + '|' + (z[9] || z[0]), z[0], busColorOf(z[3]), dz, function () {
             return { k: 'b', n: f[2], no: z[0], col: busColorOf(z[3]), dir: dz, u: 'c=' + encodeURIComponent(f[4]) + '&n=' + encodeURIComponent(f[3] || '') + '&a=' + encodeURIComponent(f[5] || ''), r: z[0], ri: z[9] || '', go: JSON.stringify({ b: f }) };
           });
         });
-        if (!(d.a || []).length) b.box.appendChild(el('p', 'wse', '지금 이 정류장에 오는 버스가 없어요'));
-        b.done();
-      }, function () { b.box.appendChild(el('p', 'wse', '도착 정보를 받지 못했어요')); b.done(); });
+        if (!(d.a || []).length) box.appendChild(el('p', 'wse', '지금 이 정류장에 오는 버스가 없어요'));
+      });
     });
     subFavs.forEach(function (f) {
       var st = subOf(f); if (!st) return;
-      var b = stopBox(gs, stName(st));
-      subFetch(st).then(function (d) {
+      stopBox(stName(st), 's|' + st[2], function () { return subFetch(st); }, function (box, d) {
         (d.L || []).forEach(function (Ld) {
           var L = st[3].filter(function (q) { return q[0] === Ld.l; })[0]; if (!L) return;
           (Ld.g || []).forEach(function (g) {
             if (!g.h) return;
-            item(b.box, 's|' + st[2] + '|' + L[0] + '|' + g.k, L[0], L[1], g.h, function () {
+            item(box, 's|' + st[2] + '|' + L[0] + '|' + g.k, L[0], L[1], g.h, function () {
               return { k: 's', n: stName(st), no: L[0], col: L[1], dir: g.h, u: 'n=' + encodeURIComponent(st[2]) + '&l=' + encodeURIComponent(L[0] + '~' + L[2] + '~' + L[3]), dk: g.k, go: JSON.stringify({ s: [st[0], st[1], st[2]] }) };
             });
           });
         });
-        b.done();
-      }, function () { b.box.appendChild(el('p', 'wse', '도착 정보를 받지 못했어요')); b.done(); });
+      });
     });
-    sh.appendChild(ok); count();
-    o.appendChild(sh); document.body.appendChild(o); document.body.classList.add('osh-on');
-    requestAnimationFrame(function () { void o.offsetWidth; o.classList.add('on'); });
+    drawOrder();
   }
   if (TEST) { window.testWidgetPick = widgetPick; window.testWantList = function () { resetAll(); S.seen = 'want'; changed(); openPanel('list'); }; }
   function subRow(st, onGo) {
@@ -14312,7 +14376,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (gk && gk.dataset.kind === 'menu' && gk.dataset.tab) { var gks = gk.querySelector('.scroll'), gkt = gks ? gks.scrollTop : 0; menuTab = gk.dataset.tab; openPanel('menu'); var gks2 = panel.querySelector('.scroll'); if (gks2) gks2.scrollTop = gkt; return; }
     }
     if (!mobile.matches) dockPagesClose();   // B229(사용자 2026-12-11) 판이 닫히면 그 위에 겹쳐 뜬 마이 안의 페이지도 닫는다. 전에는 남아 있다가 검색창을 누르면 잘린 채 다시 보였다
-    menuSet = false;   // B65 다시 열면 마이부터
+    wsFlush(); menuSet = false;   // B65 다시 열면 마이부터. B246 위젯 화면을 떠나면 껍데기에 넘긴다
     hereFocusSoon();   // 장소 근처 목록을 닫으면 크게 그린 카페도 원래대로
     if (P.kind === 'detail' && routeHold && routeOn && routeInfo) {
       // 열어 본 카드를 닫으면 길 판으로 돌아간다.
@@ -14423,6 +14487,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var fxQuiet = false, fxPlayed = '', fxT0 = 0;
   function renderPanel() {
     var oldSc = panel.querySelector('.scroll'), keepTop = lastRendered === P.kind && oldSc ? oldSc.scrollTop : 0;
+    if (menuSet !== 'w' || P.kind !== 'menu' || menuTab !== 'me') wsFlush();   // B246 위젯 화면을 떠났다
     var fk = P.kind === 'menu' ? 'menu|' + menuTab + '|' + menuSet : '';   // B250
     fxQuiet = !!fk && fxPlayed === fk && lastRendered === P.kind; fxPlayed = fk;
     var fxEl = performance.now() - fxT0; if (fxQuiet) panel.querySelectorAll('.fx').forEach(function (f) { f.getAnimations({ subtree: true }).forEach(function (a) { if (a.playState === 'running' && a.currentTime > 0) fxEl = Math.min(fxEl, a.currentTime); }); });   // 지금 돌고 있는 움직임의 시각 그대로 이어 간다
@@ -14454,6 +14519,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // B65 마이 정리(사용자 2026-12-05): 환경설정, 계정, 맨 아래 글씨 링크는 오른쪽 위 톱니바퀴의 설정 화면으로 옮겼다.
     //  마이는 프로필 상자와 묶음 상자 넷(내 활동, 모음, 원두, 도움말). 줄 오른쪽 숫자 글씨는 지우고 열어서만 본다.
     var accRows = loginOn ? menuAcc() : null;
+    if (menuSet === 'w') { renderWidgetSet(); return; }   // B246 홈 화면 위젯 설정
     if (menuSet) { renderSettings(accRows); return; }
     var h = head('마이'), gs = btn('ib mset', null, function () { menuSet = true; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; });
     gs.setAttribute('aria-label', '설정'); gs.appendChild(icon('gear'));
@@ -14645,6 +14711,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     nv.appendChild(nvTabs);
     mBox(sc, '지도와 길찾기', [st, nv]);
     dragPick(stTabs); segSlide(stTabs, 'start'); dragPick(nvTabs); segSlide(nvTabs, 'nav');
+    // 홈 화면 위젯(B246, 사용자 2026-12-13): 안드로이드 앱(1.0.2부터)에서만
+    if (widgetOk()) { var wr = btn('pubrow', null, widgetPick); wr.appendChild(el('span', 'pubn', '홈 화면 위젯')); wr.appendChild(el('span', 'pubst')); wr.appendChild(icon('right')); mBox(sc, '위젯', [wr]); }
     // 개인정보: 검색 기록, 내 기록 공개(누르면 창에서 고른다, openPubSet), 숨긴 사용자(한 명이라도 있으면)
     var pr = null, hr = null, nHid = Object.keys(hiddenU).length;
     if (loginOn && signedIn() && XP_ON) {
@@ -18650,7 +18718,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (tr.length) {
         var ts = el('div', 'sec', '찜한 교통 ' + fmt(tr.length) + '곳');
         // 홈 화면 위젯(B246)은 새 앱 껍데기(1.0.2부터, 안드로이드)에만 있으니 그때만 보인다.
-        if ((subFavs.length || busFavs.length) && (TEST || (load('cafemap.shell') === 2 && !/iPhone|iPad|iPod/.test(navigator.userAgent)))) { ts.classList.add('wsec'); ts.appendChild(btn('secact', '홈 화면 위젯', function () { widgetPick(); })); }
+        if ((subFavs.length || busFavs.length) && widgetOk()) { ts.classList.add('wsec'); ts.appendChild(btn('secact', '홈 화면 위젯', function () { widgetPick(); })); }
         sc.appendChild(ts);
         tr.forEach(function (a) { sc.appendChild(a[2]()); });
       }
@@ -24653,7 +24721,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var WGO = /[?&]wgo=([^&]*)/.exec(location.search), WPICK = /[?&]widget=pick(&|$)/.test(location.search);
   if (WGO || WPICK) (function () {
     var go = function () {
-      if (WPICK) { widgetPick(); return; }
+      if (WPICK) { widgetPick(); return; }   // 설정 > 홈 화면 위젯
       var g = null; try { g = JSON.parse(decodeURIComponent(WGO[1])); } catch (e) { return; }
       if (g && g.b) { var f = g.b; busFlyThen([f[1] / 1e5, f[0] / 1e5], function () { busTap(f); }); }
       else if (g && g.s) { var st = subOf(g.s); if (st) busFlyThen([st[0] / 1e5, st[1] / 1e5], function () { subSheet(st); }); }
