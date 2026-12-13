@@ -8052,17 +8052,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   if (TEST) window.testDongMap = function () { if (!dmOpen) openDongMap(); return dmOpen && dmOpen.map; };   // 시험: 새 동네 지도를 열고 그 지도를 돌려준다
   // who: 랭킹에서 다른 사람의 지도를 볼 때 { n: 닉네임, dong: { 동: 1 } }(그 사람이 원두 기록 공개를 켰을 때만, 날짜 없음).
   //  남의 지도는 보기만 한다: 보너스 단추, 다녀온 날, 내가 기록한 카페 목록은 빼고 다녀왔는지만 보인다(사용자 2026-11-28).
-  function openDongMap(who) {
+  // back: 닫을 때 돌아갈 곳(랭킹 프로필에서 열면 그 프로필로, 사용자 2026-12-13 B282. 브랜드 도감과 같게)
+  function openDongMap(who, back) {
     if (dmOpen) return;
-    if (D.ldk && !LG) { toast('새 동네 지도를 준비하고 있어요'); legalLoad(function () { if (LG) openDongMap(who); }); return; }
+    if (D.ldk && !LG) { toast('새 동네 지도를 준비하고 있어요'); legalLoad(function () { if (LG) openDongMap(who, back); }); return; }
     var DG = who ? dongRenAll(who.dong || {}) : XP.dong;
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), wbox = el('div', 'dmbox'), box = el('div', 'dmmap'), cv = el('div', 'dmcv');
     o.id = 'dmap'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '새 동네 지도');
-    var close = function () {
+    var close = function (away) {   // away: 카페나 지역으로 넘어갈 때는 돌아가지 않는다
       if (!dmOpen) return;
       dmOpen = null;
       o.classList.add('out'); setTimeout(function () { try { dm.remove(); } catch (e) { /* 이미 지움 */ } o.remove(); }, 180);
+      if (back && away !== true) { if (o.classList.contains('xpage')) pgArm = Date.now(); back(); }   // 페이지로 열었으면 돌아간 곳도 페이지로(휴대폰 뒤로 단추로 닫아도)
     };
     // Esc와 뒤로 단추는 closeTop()이 dmOpen.top으로 처리한다.
     o.addEventListener('click', function (e) { if (e.target === o) close(); });
@@ -8324,7 +8326,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (cfs.length) {
         var cl = el('div', 'dmcl');
         cfs.slice(0, 3).forEach(function (c) {
-          var ci = btn('dmci', null, function () { close(); closePanel(); selectCafe(c.i, true); });
+          var ci = btn('dmci', null, function () { close(true); closePanel(); selectCafe(c.i, true); });
           ci.appendChild(c.first ? dmStar() : el('span', 'dmcd'));
           ci.appendChild(el('span', 'nm', D.name[c.i]));
           if (c.first) ci.appendChild(el('small', null, '도장 받은 곳'));
@@ -8335,7 +8337,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         card.appendChild(cl);
       }
       var go2 = btn('btn pri', null, function () {
-        close(); closePanel();
+        close(true); closePanel();
         // 지역 목록의 동도 법정동이라 그 동을 그대로 고른다(카페 칸 번호와 동 번호가 같다).
         if (D.legalDong || !D.ldk) goRegion(dongReg[kk]);
         else { var ro = ldRows()[kk]; if (ro >= 0) legalGo(ro); else goRegion(unitReg(kk)); }
@@ -15032,12 +15034,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     fetch(SHARE.db + '/v2/pub/' + x.u + '.json').then(function (r) { return r.ok ? r.json() : NOPE; }, function () { return NOPE; }).then(function (pb) {
       var failed = pb === NOPE; if (failed) pb = null;
       if (mine) {
-        tile('mi_map', '새 동네 지도', xpCount(XP.dong), '동', function () { openDongMap(); });
+        tile('mi_map', '새 동네 지도', xpCount(XP.dong), '동', function () { openDongMap(null, again); });
         tile('mi_dex', '브랜드 도감', dexHave(), '개', function () { openDex(-1, again); });
       } else if (pb && (pb.dg || pb.bd)) {
         var who2 = { n: nm2, dong: pb.dg || {}, br: pb.bd || {} };
-        tile('mi_map', '새 동네 지도', xpCount(who2.dong), '동', function () { openDongMap(who2); });
-        tile('mi_dex', '브랜드 도감', xpCount(who2.br), '개', function () { openDex(-1, again, who2); });
+        // 공개한 것만 단추를 놓는다(사용자 2026-12-13 B281: 하나만 켰는데 다른 하나도 0으로 보였다). 서버에는 켠 것만 올라온다
+        if (pb.dg) tile('mi_map', '새 동네 지도', xpCount(who2.dong), '동', function () { openDongMap(who2, again); });
+        if (pb.bd) tile('mi_dex', '브랜드 도감', xpCount(who2.br), '개', function () { openDex(-1, again, who2); });
       }
       lg.textContent = '';
       if (failed) { lg.appendChild(el('p', 'xnone', '원두 기록을 불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요')); return; }
@@ -17112,9 +17115,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var pubs = { p0: '느긋한 판다', p2: '졸린 고양이' }, nk = pubs[mp[1]];
         if (!nk) return null;
         if (mp[2]) return nk;
-        // 동네 지도와 도감도 공개한 사람(시험용): 수원 근처 동 몇 곳과 브랜드 열두 개
+        // 동네 지도와 도감도 공개한 사람(시험용): 수원 근처 동 몇 곳과 브랜드 열두 개. 졸린 고양이(p2)는 동네 지도만 공개(B281)
         var tdg = {}, tbd = {}; Object.keys(testDongMap()).slice(0, mp[1] === 'p0' ? 12 : 4).forEach(function (q) { tdg[q] = 1; }); D.brands.slice(0, mp[1] === 'p0' ? 12 : 5).forEach(function (q) { tbd[q[0]] = 1; });
-        return { n: nk, dg: tdg, bd: tbd, log: [{ d: '2026-11-20', a: 1000, r: '로그인' }, { d: '2026-11-21', a: 2000, r: '첫 콘센트 기록', c: '스타벅스 강남역점' }, { d: '2026-11-21', a: 500, r: '새 동네', c: '역삼1동' }, { d: '2026-11-24', a: 1000, r: '콘센트 기록', c: '투썸플레이스 역삼점' }, { d: '2026-11-24', a: 500, r: '새로 연 카페', c: '투썸플레이스 역삼점' }] };
+        return { n: nk, dg: tdg, bd: mp[1] === 'p0' ? tbd : null, log: [{ d: '2026-11-20', a: 1000, r: '로그인' }, { d: '2026-11-21', a: 2000, r: '첫 콘센트 기록', c: '스타벅스 강남역점' }, { d: '2026-11-21', a: 500, r: '새 동네', c: '역삼1동' }, { d: '2026-11-24', a: 1000, r: '콘센트 기록', c: '투썸플레이스 역삼점' }, { d: '2026-11-24', a: 500, r: '새로 연 카페', c: '투썸플레이스 역삼점' }] };
       }
       // B22 주 랭킹(시험용): 이번 주와 지난주에 시험 사람들이 모은 것. 지난주에는 나도 원두 2등, 새 동네 지도 2등(같은 등수).
       var mw = path.match(/^\/v2\/week\/(\d+)(?:\/([^/]+))?\.json$/);
