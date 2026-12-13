@@ -43,9 +43,9 @@
 // B310(사용자 2026-12-13) 공유받은 카페 링크로 앱이 켜지면 주소가 ?cafe=이름표로 온다(앱을 여는 intent 주소에는 #을 못 넣어서).
 //  그리기 전에 예전처럼 #c=이름표로 바꿔 둔다. lx=1은 앱이 없어 웹으로 넘어왔다는 표시라 지운다.
 (function () {
-  var q = new URLSearchParams(location.search), c = q.get('cafe'); if (!c && !q.has('lx')) return;
-  q.delete('cafe'); if (!q.has('lj')) q.delete('lx');
-  var rest = q.toString(), h = c && /^[0-9a-z]{1,16}$/.test(c) ? '#c=' + c : location.hash;
+  var q = new URLSearchParams(location.search), c = q.get('cafe'), pl = q.get('pl'); if (!c && !pl && !q.has('lx')) return;
+  q.delete('cafe'); q.delete('pl'); if (!q.has('lj')) q.delete('lx');   // B314 역, 정류장, 택시 승강장, 주차장 링크는 ?pl=종류위도_경도
+  var rest = q.toString(), h = c && /^[0-9a-z]{1,16}$/.test(c) ? '#c=' + c : pl && /^[sbtp][0-9]{1,8}_[0-9]{1,9}$/.test(pl) ? '#pl=' + pl : location.hash;
   try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + h); } catch (e) { /* 그대로 */ }
 })();
 </script>
@@ -920,6 +920,9 @@ button.oli { width: 100%; padding: 11px 0; margin: 0; background: none; color: v
 #nsheet .nshhd h2 { margin: 0; line-height: 1.3; }
 .nshhd h2 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -.3px; overflow-wrap: anywhere; }
 .nshhd .nfav { margin: -8px -8px -8px auto; flex: none; }
+.nshhd .nfav.wm { margin-right: -4px; }   /* B314 하트 오른쪽에 ⋮ */
+.nshhd .nmore { margin: -8px -8px -8px 0; flex: none; }
+#nsheet .nmemo .memol { margin-top: 12px; }
 .nshhd h2 .sno { margin-left: 6px; font-size: 15px; font-weight: 600; letter-spacing: 0; white-space: nowrap; }
 .nshsub { margin: 6px 0 0 34px; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); }
 .nshsub .dir { font-weight: 700; color: var(--ink); }
@@ -6411,15 +6414,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 나만의 메모 쓰기 창. done은 저장하거나 지운 뒤 부른다.
   function openMemo(i, done) {
     var old = $('xinfo'); if (old) old.remove();
-    var c = cidOf(i), cur = (XP.memo || {})[c], o = el('div'), box = el('div', 'xbox memo');
+    var pl = typeof i === 'object', c = pl ? i.key : cidOf(i), cur = (XP.memo || {})[c], o = el('div'), box = el('div', 'xbox memo');   // B314 pl: 역, 정류장 같은 곳 { key, name }
     o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '나만의 메모');
     o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
     var hd = el('div', 'xhead'), bd = el('span', 'xbadge'); bd.innerHTML = MEMO_SVG; hd.appendChild(bd); hd.appendChild(el('h2', null, '나만의 메모')); box.appendChild(hd);
-    box.appendChild(el('p', 'memonm', D.name[i]));
+    box.appendChild(el('p', 'memonm', pl ? i.name : D.name[i]));
     var ta = el('textarea', 'memota'), cnt = el('div', 'memocnt'); ta.maxLength = 80; ta.rows = 3; ta.value = cur ? cur.m : ''; ta.setAttribute('aria-label', '메모');
     var count = function () { cnt.textContent = ta.value.length + ' / 80'; }; ta.addEventListener('input', count); count();
     box.appendChild(ta); box.appendChild(cnt);
-    var finish = function (v, msg) { XP.memo = XP.memo || {}; if (v) XP.memo[c] = { m: v, t: Date.now() }; else delete XP.memo[c]; xpSave(); o.remove(); toast(msg); if (done) done(); };
+    var finish = function (v, msg) { XP.memo = XP.memo || {}; if (v) { XP.memo[c] = { m: v, t: Date.now() }; if (pl) XP.memo[c].n = i.name; } else delete XP.memo[c]; xpSave(); o.remove(); toast(msg); if (done) done(); };
     var two = el('div', 'two');
     two.appendChild(cur ? btn('btn', '지우기', function () { finish('', '메모를 지웠어요'); }) : btn('btn', '닫기', function () { o.remove(); }));
     two.appendChild(btn('btn pri', '저장', function () { var v = ta.value.trim(); finish(v, v ? '메모를 남겼어요. 나만 볼 수 있어요' : '메모를 지웠어요'); }));
@@ -12365,6 +12368,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function afterMap(fn) { if (mapUp || map.loaded()) setTimeout(fn, 300); else map.once('load', function () { setTimeout(fn, 300); }); }
   // 주소 끝에 #c=이름표가 붙어 있으면 그 카페를 바로 연다(카드의 "링크 복사"로 만든 주소).
   function openFromHash() {
+    var pm = /[#&]pl=([sbtp])([0-9]+)_([0-9]+)/.exec(location.hash);
+    if (pm) { placeOpen(pm[1], +pm[2], +pm[3]); return; }
     var m = /[#&]c=([0-9a-z]+)/.exec(location.hash);
     if (!m) return;
     var i = cidIndex()[m[1]];
@@ -12372,6 +12377,64 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   map.once('load', openFromHash);
   window.addEventListener('hashchange', openFromHash);
+  // B314(상위 방 전달, 사용자 2026-12-13): 역, 버스 정류장, 택시 승강장, 주차장 창에도 카페 카드처럼 이름 줄 끝에 ⋮ 단추(메모, 공유).
+  //  공유 주소는 중계 서버의 /s/종류위도_경도(종류 s 역, b 정류장, t 택시 승강장, p 주차장. 값은 위도*1e5, 경도*1e5).
+  //  서버가 앱 자료(subway.js, bus/, taxi/, park/)에서 이름을 찾아 미리보기를 만들고 앱의 #pl=로 넘긴다(안드로이드는 앱의 ?pl=).
+  //  메모는 같은 글자(b3750012_12702750 같은 것)를 키로 XP.memo에 둔다. 카페 이름표에는 _가 없어 섞이지 않고, 내 카페 탭 메모 목록은 지금처럼 카페만.
+  //  카카오 주차장과 카카오 승강장은 카카오 자료를 저장하지 않으니(하트도 없음) 이 단추도 두지 않는다.
+  function placeKey(p) { return p.k + p.la + '_' + p.ln; }
+  function placeOpen(k, la, ln) {
+    var ll = [ln / 1e5, la / 1e5], near = function (a, b) { return Math.abs(a - la) <= 2 && Math.abs(b - ln) <= 2; }, miss = function () { toast('그곳을 찾지 못했습니다'); };
+    if (k === 's') {
+      var st = SUBWAY.filter(function (a) { return near(a[1], a[0]); })[0];
+      if (st) busFlyThen(ll, function () { subSheet(st); }); else miss();
+      return;
+    }
+    var d = .002, keys = busKeys(ll[0] - d, ll[1] - d, ll[0] + d, ll[1] + d);
+    var tiles = k === 'b' ? busTiles : k === 'p' ? parkTiles : taxiTiles, get = k === 'b' ? busLoad : k === 'p' ? parkLoad : taxiLoad;
+    get(keys, function () {
+      var hit = null;
+      keys.forEach(function (key) { (tiles[key] || []).forEach(function (s) { if (!hit && near(s[0], s[1])) hit = s; }); });
+      if (!hit && k === 't') hit = TAXI_AIR.filter(function (s) { return near(s[0], s[1]); })[0] || null;
+      if (!hit) { miss(); return; }
+      busFlyThen(ll, function () { if (k === 'b') busTap(hit); else if (k === 'p') parkTap(hit); else taxiTap(hit); });
+    });
+  }
+  function placeShare(p) {
+    var url = BLOG_API.replace(/\/blog$/, '/s/') + placeKey(p);
+    if (navigator.share && shareSheetOk()) navigator.share({ title: p.name, url: url }).catch(function () {});
+    else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { toast('바로 열리는 링크를 복사했습니다'); }, function () { toast(url); });
+    else toast(url);
+  }
+  // hd: 창 이름 줄, fav: 그 줄의 하트(⋮는 하트 오른쪽), o: 창, get(): 지금 보이는 곳 { k, la, ln, name }(정류장은 고른 쪽이 바뀌면 o._pmSync)
+  function placeMenu(hd, fav, o, get) {
+    var memoOn = XP_ON && favOn(), memoPic = function () { var t = document.createElement('span'); t.innerHTML = MEMO_SVG; return t.firstChild; };
+    var row = el('div', 'nmemo'); row.hidden = true; hd.parentNode.insertBefore(row, hd.nextSibling);
+    var edit = function () { var p = get(); openMemo({ key: placeKey(p), name: p.name }, sync); };
+    var sync = function () {
+      row.textContent = '';
+      var me = memoOn && (XP.memo || {})[placeKey(get())];
+      row.hidden = !me; if (!me) return;
+      var ml = btn('memol', null, edit); ml.innerHTML = MEMO_SVG; ml.appendChild(el('span', null, me.m)); ml.setAttribute('aria-label', '내 메모: ' + me.m + ', 눌러서 고치기'); row.appendChild(ml);
+    };
+    var more = btn('oact omore nmore', null, function () {
+      var old = $('omenu'); if (old) { var same = old._from === more; old._close(); if (same) return; }
+      var m = el('div', 'omenu'); m.id = 'omenu'; m.setAttribute('role', 'menu'); m._from = more;
+      var close = function () { m.remove(); document.removeEventListener('pointerdown', out, true); };
+      var out = function (e) { if (!m.contains(e.target) && !more.contains(e.target)) close(); };
+      m._close = close;
+      var item = function (pic, label, fn) { var b = btn('omi', null, function () { close(); fn(); }); b.setAttribute('role', 'menuitem'); b.appendChild(pic); b.appendChild(el('span', null, label)); m.appendChild(b); };
+      if (memoOn) item(memoPic(), '메모', edit);
+      item(icon('share'), '공유', function () { placeShare(get()); });
+      var r = more.getBoundingClientRect();
+      m.style.top = Math.round(r.bottom + 4) + 'px'; m.style.right = Math.round(Math.max(8, window.innerWidth - r.right)) + 'px';
+      document.body.appendChild(m); document.addEventListener('pointerdown', out, true);
+      if (m.getBoundingClientRect().bottom > window.innerHeight - 8) m.style.top = Math.round(Math.max(8, r.top - m.offsetHeight - 4)) + 'px';
+    });
+    more.appendChild(icon('more')); more.setAttribute('aria-label', memoOn ? '메모, 공유' : '공유'); more.title = more.getAttribute('aria-label');
+    fav.classList.add('wm'); hd.appendChild(more);
+    o._pmSync = sync; sync();
+  }
   // 폰 홈 화면에 앱처럼 추가해서 쓸 수 있게, 그리고 두 번째부터 빨리 뜨게 한다(인터넷 주소로 열었을 때만).
   // B156(사용자 2026-12-11): 새 버전이 올라와도 앱이 스스로 새로고침하지 않는다. 새 버전은 앱을 껐다 다시 켜면 들어온다
   //  (sw.js가 화면 파일은 늘 서버에 먼저 묻고, 카페 자료는 뒤에서 새것을 받아 다음에 열 때 쓴다).
@@ -13096,6 +13159,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 역 찜: 이름 줄 끝의 하트(정류장, 주차장 창과 같은 자리). 찜 칩 목록에 모이고 지도 역 점에 하트가 붙는다.
     var fav = btn('oact ohw nfav', null, function () { subFavSet(st, !subFavHas(st)); fav.setAttribute('aria-pressed', String(subFavHas(st))); if (subFavHas(st)) heartBurst(fav); });   /* B144 */
     fav.appendChild(icon('heart')); fav.setAttribute('aria-label', '역 찜'); fav.setAttribute('aria-pressed', String(subFavHas(st))); hd.appendChild(fav);
+    placeMenu(hd, fav, o, function () { return { k: 's', la: st[1], ln: st[0], name: stName(st) }; });   // B314
     var lines = st[3], cur = Math.min(li || 0, lines.length - 1), seg = null;
     if (lines.length > 1) {
       // 환승역은 노선 탭. 노선 이름 앞에 노선 색 점.
@@ -22550,6 +22614,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       fav.appendChild(icon('heart')); fav.setAttribute('aria-label', '택시 승강장 찜'); fav.setAttribute('aria-pressed', String(taxiFavHas(x))); hd.appendChild(fav);
     }
     var pair = kind === 'b' && x2 ? [x, x2] : null, cur = pair && side ? 1 : 0, seg = null, segMain = [], segSub = [], dirEl = null;
+    if (fav) placeMenu(hd, fav, o, function () {   // B314 하트가 있는 곳만(카카오 자료는 없음)
+      var y = pair ? pair[cur] : x, q = y[3] || {};
+      return kind === 'b' ? { k: 'b', la: y[2], ln: y[3], name: y[0] } : kind === 'p' ? { k: 'p', la: q.y, ln: q.x, name: parkName(y[0], q.g) } : { k: 't', la: y[2], ln: y[3], name: taxiName(y[0]) };
+    });
     // 고르는 칸(사용자 2026-11-28): 굵은 글씨는 누른 정류장(카드에서 열면 가까운 정류장)과 반대편 정류장, 작은 글씨는 방면.
     var sideName = [i >= 0 ? '가까운 정류장' : '누른 정류장', '반대편 정류장'];
     // 도착 정보는 정류장마다 한 번 물어 두고(방면도 같이 온다) 쪽을 바꿀 때 다시 쓴다. 새로 보기를 누르면 다시 묻는다.
@@ -22614,6 +22682,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var secText = function (sec) { sec = Math.floor(sec); return sec <= 0 ? '곧 도착' : sec < 60 ? sec + '초' : Math.floor(sec / 60) + '분 ' + (sec % 60) + '초'; };
     var fill = function () {
       var y = pair ? pair[cur] : x, ot = pair ? pair[1 - cur] : null;
+      if (o._pmSync) o._pmSync();   // B314 고른 쪽 정류장의 메모
       if (seg) seg.querySelectorAll('button').forEach(function (sb, k) { sb.setAttribute('aria-selected', String(k === cur)); });
       cont.textContent = '';
       var sub = el('div', 'nshsub');
