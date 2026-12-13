@@ -7689,8 +7689,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return null;
   }
   function nbHave(c) { return XP[c[2]] || 0; }
-  function nbOk(k) { var f = nbInfo(k); return !!f && nbHave(f.c) >= f.n; }
-  function nbGot() { var o = []; NB_CAT.forEach(function (c) { NB_STEP.forEach(function (n, t) { if (nbHave(c) >= n) o.push(c[0] + (t + 1)); }); }); return o; }
+  // B264(사용자 2026-12-13): 잠긴 보너스의 이름표도 같이 잠근다. 오랜만의 기록(B98)은 출시 5개월까지 칸째 안 보이고(OLD_STAGE 0), 5~6개월에는 COMING SOON(1), 6개월부터 받는다(2)
+  function nbCatOn(c) { return c[0] !== 'old' || OLD_ON; }
+  function nbCats() { return NB_CAT.filter(function (c) { return c[0] !== 'old' || OLD_STAGE; }); }
+  function nbOk(k) { var f = nbInfo(k); return !!f && nbCatOn(f.c) && nbHave(f.c) >= f.n; }
+  function nbGot() { var o = []; NB_CAT.forEach(function (c) { if (nbCatOn(c)) NB_STEP.forEach(function (n, t) { if (nbHave(c) >= n) o.push(c[0] + (t + 1)); }); }); return o; }
   // 받침이 있으면 a, 없으면 b(ㄹ받침은 로를 위해 b로 본다: 으로/로)
   function nbJo(w, a, b, rIsB) { var c = (w || '').charCodeAt(w.length - 1) - 0xAC00; if (c < 0 || c > 11171) return b; var j = c % 28; return j === 0 || (rIsB && j === 8) ? b : a; }
   // 대표 이름표와 이미 알린 이름표는 이 기기에 둔다(cafemap.nb.사용자). 대표는 랭킹 칸(v2/rank/사용자/nb)에도 올려 다른 사람 랭킹에 보인다.
@@ -7730,7 +7733,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // 이름표 창: 새로 받았을 때(fresh), 내 이름표에서 눌렀을 때. 받은 것은 대표로 쓰기(대표면 빼기), 아직이면 얼마나 남았는지.
   function nbPop(k, fresh, after) {
-    var f = nbInfo(k); if (!f) return;
+    var f = nbInfo(k); if (!f || !nbCatOn(f.c)) return;
     var have = nbHave(f.c), got = have >= f.n, rep = nbRep() === k, u = f.c[3];
     var old = $('nbpop'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox nick done'), ti = el('div', 'dti');
@@ -7765,12 +7768,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     tx.appendChild(el('b', null, rep ? nbInfo(rep).name : got.length ? '받은 이름표를 눌러 골라요' : '아직 없어요'));
     top.appendChild(tx); box.appendChild(top);
     if (rep) top.addEventListener('click', function () { nbPop(rep, false, again); });
-    var sum = el('p', 'nbsum'); sum.appendChild(document.createTextNode('받은 이름표 ')); sum.appendChild(el('em', null, String(got.length))); sum.appendChild(document.createTextNode(' / ' + NB_CAT.length * NB_STEP.length)); box.appendChild(sum);
-    NB_CAT.forEach(function (c) {
-      var cat = el('div', 'nbcat'), h = el('h3', null, c[1]), row = el('div', 'nbrow'), have = nbHave(c);
-      h.appendChild(el('span', null, fmt(have) + c[3])); cat.appendChild(h);
+    var sum = el('p', 'nbsum'); sum.appendChild(document.createTextNode('받은 이름표 ')); sum.appendChild(el('em', null, String(got.length))); sum.appendChild(document.createTextNode(' / ' + nbCats().length * NB_STEP.length)); box.appendChild(sum);
+    nbCats().forEach(function (c) {
+      var on = nbCatOn(c), cat = el('div', 'nbcat'), h = el('h3', null, c[1]), row = el('div', 'nbrow'), have = on ? nbHave(c) : 0;
+      h.appendChild(on ? el('span', null, fmt(have) + c[3]) : el('em', 'soonpill', 'COMING SOON')); cat.appendChild(h);   // 잠긴 칸은 숫자 대신 알약, 그림은 흐리게, 눌러도 창이 안 뜬다
       NB_STEP.forEach(function (n, t) {
-        var k = c[0] + (t + 1), ok = have >= n, b = btn('nbcell' + (ok ? '' : ' lock'), null, function () { nbPop(k, false, again); }), a = nbArt(k, ok ? '' : 'lock');
+        var k = c[0] + (t + 1), ok = have >= n, b = btn('nbcell' + (ok ? '' : ' lock'), null, on ? function () { nbPop(k, false, again); } : null), a = nbArt(k, ok ? '' : 'lock');
+        if (!on) b.disabled = true;
         a.classList.add('ring'); if (t === 3) a.classList.add('g4');
         b.appendChild(a); b.appendChild(el('b', null, c[5][t])); b.appendChild(el('small', null, n + c[3]));
         if (k === rep) b.appendChild(el('span', 'nbme', '대표'));
@@ -7797,7 +7801,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!wrap || !f) return false;
     var ic = nbArt(f.k, 'still'); ic.classList.add('ppnb'); ic.setAttribute('role', 'img'); ic.setAttribute('aria-label', '대표 이름표 ' + f.name); wrap.appendChild(ic); return true;
   }
-  if (TEST) window.testNb = { open: openNameTags, pop: nbPop, check: nbCheck, got: nbGot };   // 시험: 이름표 창 바로 열기
+  if (TEST) window.testNb = { open: openNameTags, pop: nbPop, check: nbCheck, got: nbGot, xp: function () { return XP; } };   // 시험: 이름표 창 바로 열기
   function openTiers(back) {
     var old = $('xinfo'); if (old) old.remove();
     var lv = lvOf(XP.xp), cur = tierOf(lv), o = el('div'), box = el('div', 'xbox tiers');
