@@ -2524,10 +2524,18 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .frpill i { width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; }
 .frpill[hidden] { display: none; }
 /* 지도 위 위치 공유 그룹 사람: 캐릭터(사진) 동그라미의 가운데가 그 자리, 아래에 닉네임과 몇 분 전 */
-.frmk { position: relative; width: 0; height: 0; }
+/* B266(사용자 2026-12-13): position을 relative로 덮어쓰면 지도 표시가 앞의 표시(내 위치 70px) 아래로 밀려서, 줌아웃하면 친구가 몇 km 떨어져 보였다. 지도 라이브러리 그대로 absolute */
+.frmk { position: absolute; width: 0; height: 0; }
 .frmk .frp { position: absolute; left: 0; top: 0; width: 0; height: 0; padding: 0; background: none; }
-.frmk .frp .frav { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); box-sizing: border-box; }
-.frmk .frtag { position: absolute; top: 25px; left: 0; transform: translateX(-50%); white-space: nowrap; background: var(--surface); color: var(--ink); border-radius: 10px; padding: 3px 8px; font-size: 12.5px; font-weight: 700; box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
+/* B266 친구 아이콘: 내 위치와 같은 컵 모양에 파란 바탕, 친구 기기의 나침반 방향을 부채꼴로 */
+.frmk .frme { position: absolute; left: -35px; top: -35px; width: 70px; height: 70px; pointer-events: none; }
+.frmk .frme .cone { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .3s; }
+.frmk .frme.has-dir .cone { opacity: 1; }
+.frmk .frme .cone path { fill: rgba(49, 130, 246, .28); }
+.frmk .frme .dot { pointer-events: auto; position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: #3182F6; border: 2.5px solid #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .3); display: grid; place-items: center; }
+.frmk .frme .dot .fxs { width: 20px; height: 20px; margin-top: -1px; }
+.frmk .frme .dot circle { transition: transform .25s ease-out; }
+.frmk .frtag { position: absolute; top: 19px; left: 0; transform: translateX(-50%); white-space: nowrap; background: var(--surface); color: var(--ink); border-radius: 10px; padding: 3px 8px; font-size: 12.5px; font-weight: 700; box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
 .frmk .frtag i { font-style: normal; font-weight: 600; color: var(--ink-2); }
 #xinfo { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; padding: 18px; background: rgba(15, 20, 30, .5); }
 /* 키보드가 떠 있을 때: 창을 위에 붙이고, 글 쓰는 칸을 줄여서 보내기 단추까지 키보드 위에 보이게 한다. */
@@ -15013,7 +15021,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!/[?&]nogroup/.test(location.search)) {
       FR.grp.tg1 = { o: who.u, e: e, t: t, k: 'testkey', m: { f1: 'testkey' }, i: { f1: t, f2: t } };
       FR.grp.tg1.m[who.u] = 'testkey';
-      FR.loc = { f1: { a: c.lat + 0.0035, o: c.lng - 0.002, t: t - 180000, g: 'tg1' } };
+      FR.loc = { f1: { a: c.lat + 0.0035, o: c.lng - 0.002, t: t - 180000, g: 'tg1', h: 320 } };
     }
     FR.inv = { tg2: { f: 'f4', e: t + 6 * 3600000, k: 'k2', t: t } };
     FR.ok = true;
@@ -15049,7 +15057,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function frHereSet(g, on) { var m = load(frDevKey()) || {}; if (on) m[g] = Date.now(); else delete m[g]; save(frDevKey(), m); }
   // 서버의 내 위치가 다른 기기 것이고 이 기기가 맡은 뒤에 올라온 것이면 이 기기는 보내기를 멈춘다
   function frYield(g, p) { if (p && p.d && p.d !== frDevId && p.t > frHereAt(g)) { frHereSet(g, false); return true; } return false; }
-  var frPushAt = 0, frPushLL = null;
+  var frPushAt = 0, frPushLL = null, frSentH = null;
+  // B266 가만히 서서 몸만 돌려도 친구 화면의 부채꼴이 따라오게, 30도 넘게 돌면 5초에 한 번까지 다시 보낸다
+  function frHeadPush() { if (frSentH === null || headDeg === null) return; var dd = Math.abs(((headDeg - frSentH + 540) % 360) - 180); if (dd > 30 && Date.now() - frPushAt > 5000) frPush(true); }
   function frPush(force) {
     if (!signedIn() || !FR.ok || !lastFix || TEST) return;
     var gs = frActive().filter(frHere); if (!gs.length) return;
@@ -15057,6 +15067,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!force && frPushLL && now - frPushAt < 20000 && Math.hypot((c.longitude - frPushLL[0]) * 88000, (c.latitude - frPushLL[1]) * 111000) < 20) return;
     frPushAt = now; frPushLL = [c.longitude, c.latitude];
     var me = { a: Math.round(c.latitude * 1e5) / 1e5, o: Math.round(c.longitude * 1e5) / 1e5, t: FR_TS, d: frDevId };
+    if (headDeg !== null) me.h = Math.round(headDeg) % 360;   // B266 보는 방향(나침반이 있는 기기만)
+    frSentH = headDeg;
     // 보내기 바로 전에 서버의 내 위치를 보고, 다른 기기가 맡았으면 덮어쓰지 않는다
     Promise.all(gs.map(function (g) { return frGet('lgl/' + g + '/' + who.u).catch(function () { return null; }); })).then(function (v) {
       var b = {}, n = 0;
@@ -15082,7 +15094,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
             return;
           }
           if (!p || typeof p.a !== 'number' || frIn(FR.blk, u)) return;
-          if (!FR.loc[u] || FR.loc[u].t < p.t) FR.loc[u] = { a: p.a, o: p.o, t: p.t, g: g };
+          if (!FR.loc[u] || FR.loc[u].t < p.t) FR.loc[u] = { a: p.a, o: p.o, t: p.t, g: g, h: p.h };
         });
       });
       frMapDraw(); frPill();
@@ -15186,17 +15198,28 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   if (FR_LJ) afterMap(function () { setTimeout(function () { frJoinSheet(FR_LJ); }, 600); });
   // ----- 지도 위 그룹 사람과 위쪽 알림 -----
   var frMk = {}, frPillEl = null;
+  // B266 친구가 보는 방향: 부채꼴과 눈동자(내 위치의 applyHead, lookAt과 같게 지도가 돌아간 만큼 뺀다)
+  function frHead(m) {
+    var on = typeof m.h === 'number'; m.fm.classList.toggle('has-dir', on);
+    if (!on) return;
+    var d = (m.h - map.getBearing() + 360) % 360, r = d * Math.PI / 180;
+    m.fm.querySelector('.cone').style.transform = 'rotate(' + Math.round(d) + 'deg)';
+    m.fm.querySelectorAll('.dot circle').forEach(function (c) { c.style.transform = 'translate(' + (Math.sin(r) * 3).toFixed(2) + 'px,' + (-Math.cos(r) * 2.4).toFixed(2) + 'px)'; });
+  }
   function frMapDraw() {
+    if (!frMapDraw.rot) { frMapDraw.rot = 1; map.on('rotate', function () { Object.keys(frMk).forEach(function (u) { frHead(frMk[u]); }); }); }
     var keep = {};
     Object.keys(FR.loc).forEach(function (u) {
       var q = FR.loc[u], m = frMk[u]; keep[u] = 1;
       if (!m) {
-        var w = el('div', 'frmk'), pin = btn('frp', null, function (e) { e.stopPropagation(); openFriends({ g: FR.loc[u] && FR.loc[u].g }); }), av = el('span', 'frav'), tag = el('span', 'frtag');
-        pin.appendChild(av); pin.appendChild(tag); w.appendChild(pin);
-        m = frMk[u] = { mk: new maplibregl.Marker({ element: w, anchor: 'center' }).setLngLat([q.o, q.a]).addTo(map), tag: tag, pin: pin };
-        frPic(av, u);
+        var w = el('div', 'frmk'), pin = btn('frp', null, function (e) { e.stopPropagation(); openFriends({ g: FR.loc[u] && FR.loc[u].g }); }), fm = el('span', 'frme'), tag = el('span', 'frtag');
+        fm.innerHTML = '<svg class="cone" viewBox="0 0 84 84" aria-hidden="true"><path d="M42 42 L24 4 A40 40 0 0 1 60 4 Z"/></svg><i class="dot"></i>';
+        fm.querySelector('.dot').appendChild(fxIcon('char'));
+        fm.querySelectorAll('.dot circle').forEach(function (c) { c.setAttribute('r', '1.55'); });   // 눈 크기는 내 위치와 같게
+        pin.appendChild(fm); pin.appendChild(tag); w.appendChild(pin);
+        m = frMk[u] = { mk: new maplibregl.Marker({ element: w, anchor: 'center' }).setLngLat([q.o, q.a]).addTo(map), tag: tag, pin: pin, fm: fm };
       }
-      m.mk.setLngLat([q.o, q.a]);
+      m.mk.setLngLat([q.o, q.a]); m.h = q.h; frHead(m);
       m.tag.textContent = ''; m.tag.appendChild(document.createTextNode(frName(u) + ' ')); m.tag.appendChild(el('i', null, frAgo(q.t)));
       m.pin.setAttribute('aria-label', frName(u) + ', ' + frAgo(q.t));
     });
@@ -23560,6 +23583,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       if (!me) return;
       headShow();
       applyHead();
+      frHeadPush();   // B266
     });
   }
   // 부채꼴과 눈동자는 화면 기준 방향(나침반 방향에서 지도가 돌아간 만큼 뺀다).
