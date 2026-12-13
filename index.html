@@ -5114,12 +5114,31 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 이름표는 원래 이름으로 만든다(2026-12-02 A16: 브랜드 매장 이름 띄어쓰기를 고쳐도 찜, 기록, 카드 정보가 그대로 이어지게. D.cname {번호: 원래 이름}).
   // B1 속도: 이름표는 카페마다 한 번만 셈해 기억한다(켤 때 12만 곳을 두세 번씩 셈해서 0.2초쯤 걸렸다).
   var cidMemo = new Array(N);
-  function cidOf(i) { var c = cidMemo[i]; if (c === undefined) c = cidMemo[i] = hash36(((D.cname && D.cname[i]) || D.name[i]) + '|' + fullAddr(i)); return c; }
-  var idxOfCid = null;
+  function cidOf(i) { var c = cidMemo[i]; if (c === undefined) c = cidMemo[i] = cidNum ? cidNum[i].toString(36) : hash36(((D.cname && D.cname[i]) || D.name[i]) + '|' + fullAddr(i)); return c; }
+  // B265 켜는 속도: 이름표 색인을 숫자로 만든다. 예전에는 12만 곳의 이름과 주소를 이어 붙여 글자 이름표로 바꾸고 글자 칸에 넣어서,
+  //  느린 폰에서 켤 때 1초 가까이 멈췄다. 같은 셈(hash36)을 이어 붙이지 않고 이름, 시도와 시군구, 도로명 조각마다 이어서 하고 숫자 그대로 Map에 넣는다.
+  //  결과는 예전과 똑같다(전국 119,477곳 모두 같은 이름표, 같은 칸). ix[이름표]로 읽는 곳은 그대로 두고, 읽을 때 글자를 숫자로 바꿔 찾는다.
+  var cidNum = null, idxNum = null, idxOfCid = null;
+  function cidBuild() {
+    var dOf = D.dongOfA || D.dongOf, dn = D.dongA || D.dong, pre = D.sgg.map(function (g, k) { var sido = D.sido[sggSido[k]], sg = g[0]; return '|' + (sg === sido ? sido : sido + ' ' + sg) + ' '; });
+    var h1, h2, feed = function (t) { for (var k = 0, ch; k < t.length; k++) { ch = t.charCodeAt(k); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); } };
+    var num = new Float64Array(N), m = new Map();
+    for (var j = 0; j < N; j++) {
+      h1 = 0xdeadbeef; h2 = 0x41c6ce57;
+      feed(String((D.cname && D.cname[j]) || D.name[j])); feed(pre[dn[dOf[j]][1]]); feed(String(D.road[j]));
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      var h = num[j] = 4294967296 * (2097151 & h2) + (h1 >>> 0), o = m.get(h);
+      if (o === undefined || !(D.kid && D.kid[o]) || (D.kid && D.kid[j])) m.set(h, j);
+    }
+    cidNum = num; idxNum = m;
+  }
+  function cidAt(k) { if (typeof k !== 'string') return undefined; var n = parseInt(k, 36); return n.toString(36) === k ? idxNum.get(n) : undefined; }
   function cidIndex() {
-    if (!idxOfCid) { idxOfCid = {}; for (var j = 0; j < N; j++) { var c = cidOf(j), o = idxOfCid[c]; if (o === undefined || !(D.kid && D.kid[o]) || (D.kid && D.kid[j])) idxOfCid[c] = j; } }
+    if (!idxOfCid) { cidBuild(); idxOfCid = new Proxy({}, { get: function (t, k) { return cidAt(k); } }); }
     return idxOfCid;
   }
+  if (TEST) window.testCid = function (i) { return [cidOf(i), cidIndex()[cidOf(i)]]; };   // B265 시험: 예전 방식과 같은 이름표인지 볼 때
   // 한 카페의 기록을 모은다. 있음이 없음보다 많거나 같으면 있음, 없음이 더 많으면 없음. 기록이 없으면 모름.
   function tally(i) {
     var v = votes[i], y = (v ? v[0] : 0) + (myO[i] === 1 ? 1 : 0), n = (v ? v[1] : 0) + (myO[i] === -1 ? 1 : 0);
@@ -5240,7 +5259,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   var removed = new Uint8Array(N);
   // 공공데이터에 같은 카페(이름, 주소가 같음)가 두 번 들어 있는 곳이 있다(2026-11 기준 198쌍, 대부분 자리까지 같다).
   // 이름표가 같아 기록과 찜이 한 칸을 같이 쓰므로 지도에는 하나만 둔다(cidIndex가 고른 쪽, 카카오 장소가 있는 쪽 먼저).
-  (function () { var ix = cidIndex(); for (var j = 0; j < N; j++) if (ix[cidOf(j)] !== j) removed[j] = 1; })();
+  (function () { cidIndex(); for (var j = 0; j < N; j++) if (idxNum.get(cidNum[j]) !== j) removed[j] = 1; })();   // B265 숫자로 바로 비교(12만 곳 글자 이름표를 만들지 않게)
   (function () {
     var list = window.CAFE_REMOVED || [];
     if (!list.length) return;
@@ -10940,9 +10959,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // 땅 한가운데만 찾으면 서울을 둘러싼 경기는 북쪽 끝(연천, 포천)이, 섬이 많은 인천은 강화도가 뽑힌다.
   // 사람들이 그 지역이라고 떠올리는 곳은 사람(카페)이 모여 있는 쪽이라서 그쪽으로 당긴다.
   var anchorCache = {}, PULL = .35;
+  // B265 켜는 속도: 시도, 시군구 이름표 제자리는 셈이 무겁다(느린 폰에서 전국 화면 첫 그리기에 0.5초 넘게). 한 번 셈한 것을 이 기기에 적어 두고,
+  //  다음에 켤 때 경계 모양과 카페 수, 카페가 모인 곳이 그대로면 다시 셈하지 않는다(동은 법정동 경계를 나중에 받으므로 적지 않는다).
+  var ancStore = load('cafemap.anc') || {}, ancT = 0;
+  function ancSig(r, sh) { return [rAll[r], rAll[r] ? rCx[r] : 0, rAll[r] ? rCy[r] : 0, sh.lx, sh.ly, sh.bb.join(','), sh.rings.length].join('|'); }
   function tagAnchor(r) {
     if (anchorCache[r]) return anchorCache[r];
-    var sh = shapeOf(r), o = r * 4, out;
+    var sh = shapeOf(r), o = r * 4, out, keep = sh && !rLeaf[r], pk = keep ? regPath(r) : '', sg = keep ? ancSig(r, sh) : '', hit = keep && ancStore[pk];
+    if (hit && hit[0] === sg) return (anchorCache[r] = { x: hit[1], y: hit[2], size: hit[3] });
     if (!sh) out = { x: (rBox[o] + rBox[o + 2]) / 2, y: (rBox[o + 1] + rBox[o + 3]) / 2, size: Math.sqrt((rBox[o + 2] - rBox[o]) * (rBox[o + 3] - rBox[o + 1])) };
     else {
       var cx = rAll[r] ? rCx[r] : sh.lx, cy = rAll[r] ? rCy[r] : sh.ly, bb = sh.bb, best = null;
@@ -10971,6 +10995,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (inside && (x1 - x0) * (y1 - y0) > area) area = (x1 - x0) * (y1 - y0);
       });
       out = { x: best.x, y: best.y, size: Math.sqrt(area || bw * bh) };
+      if (keep) { ancStore[pk] = [sg, out.x, out.y, out.size]; clearTimeout(ancT); ancT = setTimeout(function () { save('cafemap.anc', ancStore); }, 4000); }
     }
     return (anchorCache[r] = out);
   }
