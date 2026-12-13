@@ -2512,6 +2512,11 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .frstrip .nm { width: 58px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .frstrip small { font-size: 11px; font-weight: 700; color: var(--ok); }
 .frstrip small.w { color: var(--ink-3); }
+.frstrip .frav.fc { box-shadow: 0 0 0 3px var(--fc); }   /* B294 지도와 같은 색 테두리, 나는 빨강 */
+/* B295 바텀 시트를 아래로 끌어 닫기. 시트 안 손길은 자바스크립트가 받고, 친구 목록은 세로, 사람 줄은 가로로만 스크롤 */
+.frshp { touch-action: none; }
+.frshp .frpick { touch-action: pan-y; }
+.frshp .frstrip { touch-action: pan-x; }
 .frstrip .frplus { display: grid; place-items: center; background: var(--surface-2); color: var(--ink-2); font-size: 28px; font-weight: 400; }
 .frshp .frsrch { background: var(--surface-2); }
 .frpick.frscr { max-height: 36vh; margin-top: 6px; }
@@ -2587,8 +2592,8 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .frmk .frme { position: absolute; left: -35px; top: -35px; width: 70px; height: 70px; pointer-events: none; }
 .frmk .frme .cone { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .3s; }
 .frmk .frme.has-dir .cone { opacity: 1; }
-.frmk .frme .cone path { fill: rgba(49, 130, 246, .28); }
-.frmk .frme .dot { pointer-events: auto; position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: #3182F6; border: 2.5px solid #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .3); display: grid; place-items: center; }
+.frmk .frme .cone path { fill: var(--fc, #3182F6); fill-opacity: .28; }   /* B294 친구마다 다른 색 */
+.frmk .frme .dot { pointer-events: auto; position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--fc, #3182F6); border: 2.5px solid #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .3); display: grid; place-items: center; }
 .frmk .frme .dot .fxs { width: 20px; height: 20px; margin-top: -1px; }
 .frmk .frme .dot circle { transition: transform .25s ease-out; }
 .frmk .frtag { position: absolute; top: 19px; left: 0; transform: translateX(-50%); white-space: nowrap; background: var(--surface); color: var(--ink); border-radius: 10px; padding: 3px 8px; font-size: 12.5px; font-weight: 700; box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
@@ -15344,6 +15349,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (TEST) { var q0 = FR.grp[g] || { o: (FR.inv[g] || {}).f || 'f4', e: e, k: k, m: {}, i: {} }; q0.m[who.u] = k; FR.grp[g] = q0; delete FR.inv[g]; return Promise.resolve(); }
     var b = {}; b['lg/' + g + '/m/' + who.u] = k; b['lgm/' + who.u + '/' + g] = e; b['lgi/' + who.u + '/' + g] = null;
     return frSend('PATCH', '', b).then(function () { return frGet('lg/' + g); }).then(function (q) {
+      if (q && Object.keys(q.m || {}).length > FR_MAX) { FR.grp[g] = q; return frLeave(g).then(function () { throw new Error('full'); }); }   // B294 들어가 보니 가득 찼으면 바로 나온다
       if (q) FR.grp[g] = q; delete FR.inv[g]; frMine(g); frPull();
     });
   }
@@ -15356,6 +15362,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       q.i = q.i || {}; us.forEach(function (u) { q.i[u] = Date.now(); });
     });
   }
+  // B294(사용자 2026-12-13, 시안 확인): 한 그룹은 나를 포함해 7명까지. 친구 여섯에게 서로 다른 색(지도 점, 보는 방향, 시트의 테두리). 나는 빨강
+  var FR_MAX = 7, FR_COLS = ['#3182F6', '#16A34A', '#F5B400', '#8B5CF6', '#EC4899', '#0EA5A4'], FR_ME = '#e5484d';
+  function frColor(g, u) {   // 그룹마다 들어온 차례로 빈 색을 준다. 이 기기에 적어 두어 다시 열어도 같은 색
+    if (who && u === who.u) return FR_ME;
+    var q = FR.grp[g]; if (!q) return FR_COLS[0];
+    var all = load('cafemap.frCol') || {}, m = all[g] || {}, ch = false;
+    Object.keys(m).forEach(function (x) { if (!frIn(q.m, x)) { delete m[x]; ch = true; } });   // 나간 사람의 색은 다시 쓴다
+    if (m[u] === undefined) {
+      var used = {}; Object.keys(m).forEach(function (x) { used[m[x]] = 1; });
+      for (var k = 0; k < FR_COLS.length; k++) if (!used[k]) break;
+      m[u] = k % FR_COLS.length; ch = true;
+    }
+    if (ch) { all[g] = m; Object.keys(all).forEach(function (x) { if (!FR.grp[x] && x !== g) delete all[x]; }); save('cafemap.frCol', all); }
+    return FR_COLS[m[u]];
+  }
+  function frJoinFail(err) { toast(err && err.message === 'full' ? '이미 ' + FR_MAX + '명이 모여서 참여할 수 없어요' : '참여하지 못했어요. 끝난 공유일 수 있어요'); }
   function frDecline(g) { delete FR.inv[g]; return frSend('DELETE', 'lgi/' + who.u + '/' + g); }
   function frLeave(g) {
     var b = {}; b['lg/' + g + '/m/' + who.u] = null; b['lgl/' + g + '/' + who.u] = null; b['lgm/' + who.u + '/' + g] = null;
@@ -15419,7 +15441,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var show = function (o, e) {
       if (!o || !e || e <= Date.now()) { toast('이미 끝난 위치 공유예요'); return; }
       if (FR.grp[lj.g] && frIn(FR.grp[lj.g].m, who.u)) { openFriends({ g: lj.g }); return; }
-      var s = el('div', 'frsh frmapsh'), p = el('div', 'frshp'), shut = function () { s.remove(); };
+      var s = el('div', 'frsh frmapsh'), p = el('div', 'frshp'), shut = function () { s.remove(); }; frSwipe(p, shut);
       s.addEventListener('click', function (ev) { if (ev.target === s) shut(); });
       p.appendChild(el('span', 'frgrab'));
       var top = el('div', 'frrow frtop'), tx = el('span', 'frtx');
@@ -15427,7 +15449,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       p.appendChild(el('p', 'frshs', frUntil(e) + ' 서로의 위치가 보여요'));   // B273 사용자 2026-12-13: 짧게
       var yes = btn('btn pri frcta', '참여하기', function () {
         yes.disabled = true;
-        frJoin(lj.g, lj.k, e).then(function () { shut(); toast('위치 공유에 참여했어요'); frPill(); }, function () { yes.disabled = false; toast('참여하지 못했어요. 초대장이 맞는지 확인해 주세요'); });
+        frJoin(lj.g, lj.k, e).then(function () { shut(); toast('위치 공유에 참여했어요'); frPill(); }, function (err) { yes.disabled = false; if (err && err.message === 'full') frJoinFail(err); else toast('참여하지 못했어요. 초대장이 맞는지 확인해 주세요'); });
       });
       p.appendChild(yes);
       p.appendChild(btn('btn frno', '괜찮아요', shut));
@@ -15465,7 +15487,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         pin.appendChild(fm); pin.appendChild(tag); w.appendChild(pin);
         m = frMk[u] = { mk: new maplibregl.Marker({ element: w, anchor: 'center' }).setLngLat([q.o, q.a]).addTo(map), tag: tag, pin: pin, fm: fm };
       }
-      m.mk.setLngLat([q.o, q.a]); m.h = q.h; frHead(m);
+      m.mk.setLngLat([q.o, q.a]); m.h = q.h; frHead(m); m.fm.style.setProperty('--fc', frColor(q.g, u));
       m.tag.textContent = ''; m.tag.appendChild(document.createTextNode(frName(u) + ' ')); m.tag.appendChild(el('i', null, frAgo(q.t)));
       m.pin.setAttribute('aria-label', frName(u) + ', ' + frAgo(q.t));
     });
@@ -15522,7 +15544,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         frJoin(a.g, iq.k, iq.e).then(function () {
           frPill(); toast('위치 공유에 참여했어요');
           var fp = $('xinfo'); if (fp && fp.querySelector('.frd') && fp.getAttribute('aria-label') === '위치 공유') openFriends({ mode: 'share' });
-        }, function () { toast('참여하지 못했어요. 끝난 공유일 수 있어요'); });
+        }, frJoinFail);
       });
     } else if (a.k === 'join') {
       frAlBox(frName(a.u) + ' 님이 위치 공유에 참여했어요', '이제 지도에서 서로의 위치가 보여요', null, '확인', function () {
@@ -15534,6 +15556,36 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     } else if (a.k === 'out') frAlBox(frName(a.u) + ' 님이 위치 공유에서 나갔어요', '남은 사람끼리는 계속 위치가 보여요', null, '확인');
     else if (a.k === 'soon') frAlBox(Math.max(1, Math.round((a.e - Date.now()) / 60000)) + '분 뒤 위치 공유가 끝나요', frClock(a.e) + '에 끝나요', null, '확인');
     else frAlBox('위치 공유가 끝났어요', '이제 서로의 위치가 보이지 않아요', null, '확인');
+  }
+  // B295 위치 공유 바텀 시트를 아래로 끌면 닫힌다(사용자 2026-12-13). 단추 위에서 시작해도 8px 넘게 내려야 끌기, 가로로 넘기거나 목록을 스크롤하면 끌지 않는다
+  function frSwipe(p, shut) {
+    var on = false, go = false, y0 = 0, x0 = 0, dy = 0, t0 = 0;
+    p.addEventListener('pointerdown', function (e) {
+      if (e.button > 0 || e.target.closest('input')) return;
+      var l = e.target.closest('.frpick'); if (l && l.scrollTop > 0) return;
+      on = true; go = false; y0 = e.clientY; x0 = e.clientX; dy = 0; t0 = e.timeStamp;
+    });
+    p.addEventListener('pointermove', function (e) {
+      if (!on) return;
+      var ny = e.clientY - y0, nx = e.clientX - x0;
+      if (!go) {
+        if (Math.abs(nx) > 8 && Math.abs(nx) > Math.abs(ny)) { on = false; return; }
+        if (ny < 8) { if (ny < -8) on = false; return; }
+        go = true; t0 = e.timeStamp; y0 = e.clientY; ny = 0;
+        try { p.setPointerCapture(e.pointerId); } catch (er) { /* 잡지 못해도 계속 */ }
+        p.style.animation = 'none'; p.style.transition = 'none';
+      }
+      dy = Math.max(0, ny); p.style.transform = 'translateY(' + dy + 'px)';
+    });
+    var end = function (e) {
+      if (!on) return; on = false; if (!go) return;
+      var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); };   // 끌고 난 뒤의 누름은 막는다
+      p.addEventListener('click', stop, { capture: true, once: true }); setTimeout(function () { p.removeEventListener('click', stop, true); }, 400);
+      var v = dy / Math.max(1, e.timeStamp - t0);
+      p.style.transition = 'transform .2s ease-out';
+      if (dy > 90 || (v > .5 && dy > 30)) { p.style.transform = 'translateY(110%)'; setTimeout(shut, 190); } else p.style.transform = '';
+    };
+    p.addEventListener('pointerup', end); p.addEventListener('pointercancel', end);
   }
   function frAlBox(title, sub, no, yes, go) {
     var o = el('div'), box = el('div', 'xbox nick done'), ti = el('div', 'dti');
@@ -15573,7 +15625,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var sheet = function (fill) {
       var s = el('div', 'frsh'), p = el('div', 'frshp'), shut = function () { s.remove(); };
       s.addEventListener('click', function (e) { if (e.target === s) shut(); });
-      p.appendChild(el('span', 'frgrab')); fill(p, shut); s.appendChild(p); o.appendChild(s);
+      p.appendChild(el('span', 'frgrab')); fill(p, shut); s.appendChild(p); o.appendChild(s); frSwipe(p, shut);
       return shut;
     };
     var person = function (u, sub) {
@@ -15647,7 +15699,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         }
         var ins = [who.u].concat(Object.keys(gq.m || {}).filter(function (u) { return u !== who.u; }));
         var wait = Object.keys(gq.i || {}).filter(function (u) { return ins.indexOf(u) < 0; });
-        p.appendChild(el('div', 'frcnt', '참여 ' + ins.length + '명' + (wait.length ? ', 초대함 ' + wait.length + '명' : '')));
+        p.appendChild(el('div', 'frcnt', '참여 ' + ins.length + '명' + (wait.length ? ', 초대함 ' + wait.length + '명' : '') + ' (최대 ' + FR_MAX + '명)'));
         var st = el('div', 'frstrip'), add = btn(null, null, function () { shut(); pickSheet(g); });
         add.appendChild(el('span', 'frav frplus', '+')); add.appendChild(el('span', 'nm', '친구 초대')); st.appendChild(add);
         ins.concat(wait).forEach(function (u) {
@@ -15655,7 +15707,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
             if (!l) return;
             var ll = [l.o, l.a]; o.remove(); if (P.kind === 'menu') closePanel(); map.flyTo({ center: ll, zoom: 16.5, duration: flyMsTo(ll, 16.5) });
           });
-          b.appendChild(frPic(el('span', 'frav'), u)); b.appendChild(el('span', 'nm', frName(u)));
+          var pa = frPic(el('span', 'frav'), u); if (inn) { pa.classList.add('fc'); pa.style.setProperty('--fc', frColor(g, u)); }
+          b.appendChild(pa); b.appendChild(el('span', 'nm', frName(u)));
           b.appendChild(el('small', inn ? null : 'w', inn ? (u !== who.u && l ? frAgo(l.t) : '참여') : '초대함'));
           b.setAttribute('aria-label', frName(u) + (inn ? ', 참여' : ', 초대함'));
           st.appendChild(b);
@@ -15672,7 +15725,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var on = {}, qq = '';
       sheet(function (p, shut) {
         p.appendChild(el('h3', null, '친구 초대하기'));
-        p.appendChild(el('p', 'frshs', '맞팔로우한 친구에게 초대가 가요'));
+        var left = FR_MAX - Object.keys(gq.m || {}).length;
+        p.appendChild(el('p', 'frshs', left > 0 ? '맞팔로우한 친구에게 초대가 가요. ' + left + '명 더 함께할 수 있어요' : '최대 ' + FR_MAX + '명이 모두 모였어요'));
         var mu = frMutual().filter(function (u) { return !frIn(FR.blk, u) && !isHid(u); });
         var sr = el('label', 'frsrch'), inp = el('input'), list = el('div', 'frpick frscr');
         sr.appendChild(icon('search')); inp.type = 'search'; inp.placeholder = '닉네임으로 찾기'; inp.setAttribute('aria-label', '닉네임으로 찾기');
@@ -15695,6 +15749,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
             var c = el('span', 'frchk' + (on[u] ? ' on' : ''));
             r.classList.add('frtap'); r.setAttribute('role', 'checkbox'); r.setAttribute('aria-checked', String(!!on[u])); r.tabIndex = 0;
             r.addEventListener('click', function () {
+              if (!on[u] && Object.keys(on).length >= left) { toast(left > 0 ? left + '명까지 더 초대할 수 있어요' : '최대 ' + FR_MAX + '명이 모두 모였어요'); return; }
               if (on[u]) delete on[u]; else on[u] = 1;
               c.classList.toggle('on', !!on[u]); r.setAttribute('aria-checked', String(!!on[u])); lab();
             });
@@ -15783,7 +15838,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (invs.length) card('초대가 왔어요', invs.map(function (g) {
           var iq = FR.inv[g], r = person(iq.f, frEndLab(iq.e)), jb = btn('frbtn', '참여', function (e) {
             e.stopPropagation(); jb.disabled = true;
-            frJoin(g, iq.k, iq.e).then(function () { draw(); frPill(); toast('위치 공유에 참여했어요'); }, function () { jb.disabled = false; toast('참여하지 못했어요. 끝난 공유일 수 있어요'); });
+            frJoin(g, iq.k, iq.e).then(function () { draw(); frPill(); toast('위치 공유에 참여했어요'); }, function (err) { jb.disabled = false; frJoinFail(err); });
           });
           r.appendChild(jb);
           r.classList.add('frtap');
