@@ -4152,6 +4152,12 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
 .mbox > button.xlink { min-height: 54px; padding: 8px 0; }
 .mbox > .switch, .mbox > .pubrow { min-height: 54px; padding: 10px 0; }
 .mbox > .mopt { padding: 14px 0; }
+/* B316 알림 창 맨 위 띠(폰 알림이 꺼져 있거나 받을 수 없는 기기일 때) */
+.ntoff { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; padding: 12px 12px 12px 16px; border-radius: 16px; background: #fff1e6; color: #c2410c; font-size: 14px; font-weight: 700; line-height: 1.4; }
+.ntoff > span { flex: 1; min-width: 0; }
+.ntoff > .btn { flex: none; background: #fff; color: var(--ink-1); }
+[data-theme="dark"] .ntoff { background: #3a2a1f; color: #fdba74; }
+[data-theme="dark"] .ntoff > .btn { background: var(--surface); }
 .mbox > .macc, .mbox > .mnick { margin: 0; padding: 12px 0; }
 .mbox > .link { align-self: stretch; margin: 0; padding: 16px 0; border-radius: 0; text-align: left; font-size: 14px; }
 .mbox .switch input:checked { background: var(--ink-2); }
@@ -9877,6 +9883,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       for (k in mine) seats[k] = 1; for (k in srvMine) seats[k] = 1;
       for (k in goneMine) gones[k] = 1;
       var aid = myA();   // 무작위 번호가 없으면 서버에 적은 기록도 없다
+      jobs.push(pushPost('sub', { t: t, all: 1, a: aid || '' }).then(function () { return { ok: true }; }, function () { return { ok: true }; }));   // B316 폰 알림 구독과 설정도 지운다
       if (aid) { for (k in seats) jobs.push(del('seats/' + k + '/' + aid)); for (k in gones) jobs.push(del('gone/' + k + '/' + aid)); }
       // 찜 수의 내 칸: 무작위 번호라 남아도 누구 것인지 모르므로, 못 지워도 계정 지우기를 막지 않는다
       if (aid) for (k in asks) if (asks[k] && asks[k][aid]) jobs.push(del('asks/' + k + '/' + aid).then(function () { return { ok: true }; }, function () { return { ok: true }; }));   // 걸어 둔 기록 부탁
@@ -9909,6 +9916,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     });
   }
   function logout() {
+    pushLogout();   // B316 이 기기 알림 구독을 서버에서 지운다
     who = null; save('cafemap.auth', null); idToken = ''; idUntil = 0;
     mine = {}; goneMine = {}; save('cafemap.seat2', mine); save('cafemap.gone', goneMine);
     // 찜도 계정에 있는 것이므로 이 기기에서는 비운다.
@@ -12865,6 +12873,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function menuSubN() {
     if (P.kind !== 'menu' || !menuSet) return 0;
     if (menuSet === true) return 1;
+    if (menuSet === 'n') return 2;   // B316 설정 > 알림
     return (menuSet === 'wr' ? 2 : menuSet === 'w' ? 0 : 1) + (wsFrom === 'set' ? 2 : wsFrom === 'want' || wsFrom === 'list' ? 1 : 0);
   }
   function menuBack() {
@@ -12875,7 +12884,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       else if (wsFrom === 'want') { menuSet = false; menuTab = 'want'; }
       else if (wsFrom === 'list') { menuSet = false; P.prev = null; openPanel('list'); return; }
       else { closePanel(); return; }
-    } else menuSet = false;
+    } else menuSet = menuSet === 'n' ? true : false;   // B316 알림 창에서는 설정으로
     renderPanel(); var s2 = panel.querySelector('.scroll'); if (s2) s2.scrollTop = 0;
   }
   function widgetPick() {
@@ -14979,6 +14988,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     //  마이는 프로필 상자와 묶음 상자 넷(내 활동, 모음, 원두, 도움말). 줄 오른쪽 숫자 글씨는 지우고 열어서만 본다.
     var accRows = loginOn ? menuAcc() : null;
     if (typeof menuSet === 'string' && menuSet.charAt(0) === 'w') { renderWidgetSet(); return; }   // B246 홈 화면 위젯 설정, B297 그 아래 찾기, 노선 고르기, 찜에서 고르기
+    if (menuSet === 'n') { renderNotif(); return; }   // B316 설정 > 알림
     if (menuSet) { renderSettings(accRows); return; }
     var h = head('마이'), gs = btn('ib mset', null, function () { menuSet = true; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; });
     gs.setAttribute('aria-label', '설정'); gs.appendChild(icon('gear'));
@@ -15130,6 +15140,77 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
     return rows;
   }
+  // ----- 폰 알림(B316, 사용자 2026-12-13 C8 1단계) -----
+  //  중계 서버(카페지도-서버 push.js)에 이 기기의 웹 푸시 구독과 켠 알림을 적어 둔다. 친구가 초대, 참여, 팔로우하거나 내 글에 댓글을 달거나
+  //  운영자가 문의에 답하면 그 앱이 서버를 부르고(pushSend), 서버가 Firebase에서 정말 그 일이 있었는지 본 뒤 받는 사람이 켠 알림만 보낸다.
+  //  처음에는 모두 꺼져 있고 토글을 켤 때 폰의 알림 허용을 묻는다. 안드로이드 앱은 알림 권한이 든 새 껍데기라야 받는다.
+  var PUSH_PUB = 'BB1EntcxDOiVnFbxymQS9WLsKJRkp1MtUMLin0oTrnPVaUBNIEUJp6MTKivGFeGh43jFn0Y18gcC1CuKndiE8gM', NT = load('cafemap.push') || {}, ntT = 0;
+  var NT_ROWS = [['위치 공유', [['inv', '초대가 왔을 때'], ['join', '친구가 참여했을 때']]], ['친구와 커뮤니티', [['fol', '나를 팔로우했을 때'], ['cmt', '내 글에 댓글이 달렸을 때']]], ['문의와 제보', [['rep', '문의에 답장이 왔을 때']]]];
+  function pushApi(p) { return BLOG_API.replace(/\/blog$/, '/push/' + p); }
+  function pushOk() { return !!window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function ntAny() { return Object.keys(NT).some(function (k) { return NT[k]; }); }
+  function ntKey() { var s = atob(PUSH_PUB.replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(s.length); for (var k = 0; k < s.length; k++) a[k] = s.charCodeAt(k); return a; }
+  function pushPost(p, b) { return fetch(pushApi(p), { method: 'POST', body: JSON.stringify(b) }).then(function (r) { return r.ok ? r.json() : null; }); }   // 글자 그대로 보내 사전 확인 요청(CORS)이 없다
+  // 서버에 구독과 켠 알림을 적는다. 토글을 바꾸면 잠깐 기다렸다 한 번에(KV 쓰기 한도). 모두 끄면 이 기기 구독을 지운다.
+  function pushSync(now) {
+    clearTimeout(ntT);
+    ntT = setTimeout(function () {
+      if (TEST || !pushOk() || !signedIn()) return;
+      var old = load('cafemap.pushEp') || '';
+      navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (s) {
+          if (!ntAny()) return (s ? s.unsubscribe().catch(function () {}) : Promise.resolve()).then(function () { return { s: null, e: old || (s ? s.endpoint : '') }; });
+          if (Notification.permission !== 'granted') return null;
+          return (s ? Promise.resolve(s) : reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: ntKey() })).then(function (s2) { return { s: s2.toJSON(), e: old && old !== s2.endpoint ? old : '' }; });
+        });
+      }).then(function (x) {
+        if (!x) return;
+        return token().then(function (t) {
+          return (NT.cmt ? ensureAnon(t).catch(function () { return ''; }) : Promise.resolve('')).then(function (a) { return pushPost('sub', { t: t, s: x.s, e: x.e, p: NT, a: a }); });
+        }).then(function (r) { if (r && r.ok) { save('cafemap.pushEp', x.s ? x.s.endpoint : ''); save('cafemap.pushAt', Date.now()); } });
+      }).catch(function () {});
+    }, now ? 0 : 800);
+  }
+  // 알림 보내기 부탁: 초대, 참여, 팔로우, 댓글, 답장을 저장한 뒤 부른다. 못 보내도 하던 일은 그대로.
+  function pushSend(k, b) {
+    if (TEST || !signedIn()) return;
+    token().then(function (t) { b.t = t; b.k = k; return pushPost('send', b); }).catch(function () {});
+  }
+  // 로그아웃: 이 기기 구독을 서버에서 지우고, 이 기기 알림 설정도 비운다(다음에 로그인하는 계정에 이어지지 않게)
+  function pushLogout() {
+    if (!ntAny() || TEST) return;
+    var ep = load('cafemap.pushEp') || '', p = NT;
+    NT = {}; save('cafemap.push', NT); save('cafemap.pushEp', '');
+    token().then(function (t) { return pushPost('sub', { t: t, s: null, e: ep, p: p }); }).catch(function () {});
+    if (pushOk()) navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) { if (s) s.unsubscribe(); }).catch(function () {});
+  }
+  function ntHow() { toast(load('cafemap.shell') ? '폰 설정 > 애플리케이션 > 카페지도 > 알림에서 켤 수 있습니다' : '주소창 왼쪽 단추 > 권한 > 알림에서 켤 수 있습니다'); }
+  function ntSet(k, v) {
+    if (!v) { delete NT[k]; save('cafemap.push', NT); pushSync(); return; }
+    if (!signedIn()) { renderPanel(); openLogin(null, 'menu'); return; }
+    var go = function (st) {
+      if (st !== 'granted') { renderPanel(); return; }   // 거절하면 토글을 되돌리고, 맨 위에 꺼져 있다는 띠가 나온다
+      NT[k] = 1; save('cafemap.push', NT); pushSync();
+    };
+    if (Notification.permission === 'default') Promise.resolve(Notification.requestPermission()).then(go, function () { go('denied'); }); else go(Notification.permission);
+  }
+  // 알림 창(설정 > 알림, 시안 2): 묶음마다 토글. 1단계는 다섯 가지만(나머지는 다음 단계에서 줄이 생긴다).
+  function renderNotif() {
+    var h = head('알림', null, menuBack);
+    h.classList.add('mph', 'mphc'); h.appendChild(closeBtn()); panel.appendChild(h);
+    var sc = el('div', 'scroll mpage'); panel.appendChild(sc);
+    var off = null;
+    if (!pushOk()) off = [/iPhone|iPad|iPod/.test(navigator.userAgent) ? '아이폰은 홈 화면에 추가한 카페지도에서만 알림을 받을 수 있습니다' : '이 브라우저는 폰 알림을 받을 수 없습니다', null];
+    else if (Notification.permission === 'denied') off = ['폰 알림이 꺼져 있어요', '폰 설정 열기'];   // 사용자 2026-12-13: 이 줄은 해요체
+    if (off) { var bar = el('div', 'ntoff'); bar.appendChild(el('span', null, off[0])); if (off[1]) bar.appendChild(btn('btn sm', off[1], ntHow)); sc.appendChild(bar); }
+    NT_ROWS.forEach(function (g) {
+      mBox(sc, g[0], g[1].map(function (r) {
+        var t = toggleRow(r[1], !off && !!NT[r[0]], function (v) { ntSet(r[0], v); });
+        if (off && !off[1]) t.querySelector('input').disabled = true;
+        return t;
+      }));
+    });
+  }
   // B65 설정 화면(마이 오른쪽 위 톱니바퀴): 화면, 지도와 길찾기, 개인정보, 계정 상자와 맨 아래 회색 글씨 링크.
   //  설정을 바꾸면 renderPanel로 다시 그려도 menuSet이 켜져 있어 이 화면이 그대로 다시 그려진다.
   function renderSettings(accRows) {
@@ -15172,6 +15253,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     dragPick(stTabs); segSlide(stTabs, 'start'); dragPick(nvTabs); segSlide(nvTabs, 'nav');
     // 홈 화면 위젯(B246, 사용자 2026-12-13): 안드로이드 앱(1.0.2부터)에서만
     if (widgetOk()) { var wr = btn('pubrow', null, widgetPick); wr.appendChild(el('span', 'pubn', '홈 화면 위젯')); wr.appendChild(el('span', 'pubst')); wr.appendChild(icon('right')); mBox(sc, '위젯', [wr]); }
+    // 폰 알림(B316, 사용자 2026-12-13 C8 시안 2): 위젯 아래 알림 줄, 누르면 알림 창(renderNotif)
+    var nr = btn('pubrow', null, function () { menuSet = 'n'; renderPanel(); var s3 = panel.querySelector('.scroll'); if (s3) s3.scrollTop = 0; });
+    nr.appendChild(el('span', 'pubn', '알림')); nr.appendChild(el('span', 'pubst')); nr.appendChild(icon('right')); mBox(sc, '알림', [nr]);
     // 개인정보: 검색 기록, 내 기록 공개(누르면 창에서 고른다, openPubSet), 숨긴 사용자(한 명이라도 있으면)
     var pr = null, hr = null, nHid = Object.keys(hiddenU).length;
     if (loginOn && signedIn() && XP_ON) {
@@ -15631,7 +15715,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // ----- 팔로우, 차단 -----
   function frFollow(u) {
     var b = {}; b['fol/' + who.u + '/' + u] = FR_TS; b['fan/' + u + '/' + who.u] = FR_TS;
-    return frSend('PATCH', '', b).then(function () { FR.fol[u] = Date.now(); });
+    return frSend('PATCH', '', b).then(function () { FR.fol[u] = Date.now(); pushSend('fol', { to: u }); });
   }
   function frUnfollow(u) {
     var b = {}; b['fol/' + who.u + '/' + u] = null; b['fan/' + u + '/' + who.u] = null;
@@ -15655,14 +15739,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return frSend('PUT', 'lg/' + g, q).then(function () { return frSend('PUT', 'lgm/' + who.u + '/' + g, end); }).then(function () {
       var b = {}; us.forEach(function (u) { b['lgi/' + u + '/' + g] = { f: who.u, e: end, k: k, t: FR_TS }; });
       return us.length ? frSend('PATCH', '', b) : null;
-    }).then(function () { FR.grp[g] = local; frMine(g); return g; });
+    }).then(function () { FR.grp[g] = local; frMine(g); if (us.length) pushSend('inv', { g: g, to: us }); return g; });   // B316 초대 알림
   }
   function frJoin(g, k, e) {
     if (TEST) { var q0 = FR.grp[g] || { o: (FR.inv[g] || {}).f || 'f4', e: e, k: k, m: {}, i: {} }; q0.m[who.u] = k; FR.grp[g] = q0; delete FR.inv[g]; return Promise.resolve(); }
     var b = {}; b['lg/' + g + '/m/' + who.u] = k; b['lgm/' + who.u + '/' + g] = e; b['lgi/' + who.u + '/' + g] = null;
     return frSend('PATCH', '', b).then(function () { return frGet('lg/' + g); }).then(function (q) {
       if (q && Object.keys(q.m || {}).length > FR_MAX) { FR.grp[g] = q; return frLeave(g).then(function () { throw new Error('full'); }); }   // B294 들어가 보니 가득 찼으면 바로 나온다
-      if (q) FR.grp[g] = q; delete FR.inv[g]; frMine(g); frPull();
+      if (q) FR.grp[g] = q; delete FR.inv[g]; frMine(g); frPull(); pushSend('join', { g: g });   // B316 참여 알림
     });
   }
   function frInvite(g, us) {   // B290 그룹 사람이 맞팔로우한 친구를 더 초대(규칙: lg/그룹/i는 그룹 사람이, lgi는 i에 있는 사람에게만)
@@ -15672,6 +15756,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     us.forEach(function (u) { a['lg/' + g + '/i/' + u] = FR_TS; b['lgi/' + u + '/' + g] = { f: who.u, e: q.e, k: q.k, t: FR_TS }; });
     return frSend('PATCH', '', a).then(function () { return frSend('PATCH', '', b); }).then(function () {
       q.i = q.i || {}; us.forEach(function (u) { q.i[u] = Date.now(); });
+      pushSend('inv', { g: g, to: us });   // B316 초대 알림
     });
   }
   // B294(사용자 2026-12-13, 시안 확인): 한 그룹은 나를 포함해 7명까지. 친구 여섯에게 서로 다른 색(지도 점, 보는 방향, 시트의 테두리). 나는 빨강
@@ -16960,7 +17045,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         if (!v) { toast('답변을 적어 주세요'); return; }
         if (sending) return; sending = true; busyText(send, '보내는 중');   /* B151 */
         fetch(SHARE.db + '/v2/fbreply/' + x.id + '.json?auth=' + tk, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ m: v, t: { '.sv': 'timestamp' } }) })
-          .then(function (r) { if (!r.ok) throw new Error('db'); toast('답변을 보냈어요'); o.remove(); openAdminFb(); })
+          .then(function (r) { if (!r.ok) throw new Error('db'); pushSend('rep', { id: x.id }); toast('답변을 보냈어요'); o.remove(); openAdminFb(); })
           .catch(function () { sending = false; send.textContent = '답변 보내기'; toast('보내지 못했어요'); });
       });
       two.appendChild(btn('btn', '뒤로', function () { o.remove(); openAdminFb(); }));
@@ -16974,7 +17059,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           var v = ta.value.trim() || '보내 주신 의견을 앱에 반영했어요. 고마워요.';
           fetch(SHARE.db + '/v2/fbreply/' + x.id + '.json?auth=' + tk, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ m: v, ok: 1, t: { '.sv': 'timestamp' } }) })
             .then(function (r) {
-              if (!r.ok) throw new Error('db');
+              if (!r.ok) throw new Error('db'); pushSend('rep', { id: x.id });
               if (TEST) { testFb().replies[x.id] = { m: v, ok: 1, t: Date.now() }; setTimeout(fbCheck, 300); }
               toast(x.u ? '반영했어요. 보낸 사람이 앱을 열면 ' + fmt(FB_XP) + ' 원두를 받아요' : '반영했어요. 로그인 안 하고 보낸 문의라 원두는 없어요');
               o.remove(); openAdminFb();
@@ -17545,7 +17630,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       var v = ta.value.trim() || CAFE_REPLY[ok];
       fetch(SHARE.db + '/v2/fbreply/' + x.id + '.json?auth=' + tk, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ m: v, ok: ok, t: { '.sv': 'timestamp' } }) })
         .then(function (r) {
-          if (!r.ok) throw new Error('db');
+          if (!r.ok) throw new Error('db'); pushSend('rep', { id: x.id });
           if (TEST) { testFb().replies[x.id] = { m: v, ok: ok, t: Date.now() }; setTimeout(fbCheck, 300); }
           toast(ok ? '반영했어요. 보낸 사람이 앱을 열면 ' + fmt(fbReward(x)) + ' 원두를 받아요' : '반영 안 함으로 답했어요');
           back();
@@ -18640,7 +18725,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var body = { p: m.p, d: m.d, a: aid, n: m.n, lv: m.lv, t: { '.sv': 'timestamp' }, x: m.x };
         if (m.pp) body.pp = m.pp;
         return fetch(SHARE.db + '/v2/cmt/' + m.id + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-          .then(function (r) { if (!r.ok) throw new Error('db'); });
+          .then(function (r) { if (!r.ok) throw new Error('db'); pushSend('cmt', { c: m.id }); });   // B316 댓글 알림
       });
     });
   }
@@ -25681,6 +25766,24 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return v;
   })();
   if (SHIN) afterMap(function () { shareIn(SHIN); });
+  // B316 폰 알림: 켜 둔 사람은 열 때 구독이 바뀌었는지 보고(폰이 구독을 새로 만들 수 있다), 바뀌었거나 일주일이 지났으면 서버에 다시 적는다.
+  if (ntAny() && pushOk()) setTimeout(function () { navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) { if (!s || s.endpoint !== load('cafemap.pushEp') || Date.now() - (load('cafemap.pushAt') || 0) > 7 * 864e5) pushSync(true); }).catch(function () {}); }, 6000);
+  // 알림을 누르면 그 화면: 위치 공유는 지도 위 공유 창, 새 팔로워는 친구 관리, 댓글은 그 글의 댓글 시트, 답장은 내 문의
+  function ntGo(go, id) {
+    if (go === 'inv' || go === 'share') openFriends({ mode: 'share', map: true });
+    else if (go === 'friends') openFriends({ mode: 'manage' });
+    else if (go === 'fb') openMyFb();
+    else if (go === 'post' && /^[0-9a-z]{8,16}$/.test(id || '')) fetch(SHARE.db + '/v2/comm/' + id + '.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (p) { if (p) { p.id = id; cmtOpen(p, null); } else toast('지워진 글입니다'); }, function () {});
+  }
+  (function () {   // 앱이 닫혀 있을 때 누르면 ?nt=로 열리고, 열려 있을 때 누르면 sw.js가 메시지를 보낸다
+    var q = new URLSearchParams(location.search), go = q.get('nt'), id = q.get('nid');
+    if (go !== null) {
+      q.delete('nt'); q.delete('nid'); var rest = q.toString();
+      try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (e) { /* 그대로 */ }
+      if (go) afterMap(function () { ntGo(go, id); });
+    }
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { var d = e.data || {}; if (d.type === 'nt') ntGo(d.go, d.id); });
+  })();
   if (S.start === 'me' && !WGO && !SHIN && !WPICK && !/[#&](pl|c)=/.test(location.hash)) locStart();   // B314 링크로 연 역, 정류장 창 뒤에서 내 위치로 날아가지 않게. B310 더: 카페 링크(#c=)도
   // 위치를 이미 허락해 둔 사람은 시작 위치와 상관없이 내 위치 점을 실시간으로 보여 준다(지도는 옮기지 않는다).
   //  아이폰은 허용해 두어도 권한을 "아직 안 물음"(prompt)으로 알려 줘서, 이 앱에서 위치를 받은 적이 있으면(locOk) 허용한 것으로 본다.
