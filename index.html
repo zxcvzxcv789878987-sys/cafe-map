@@ -2498,6 +2498,9 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .frrad button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 2px; font-size: 16px; font-weight: 650; text-align: left; background: none; color: var(--ink); }
 .frrad button::before { content: ""; flex: none; width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--line-2); }
 .frrad button.on::before { border: 6px solid var(--pri); }
+/* B289 위치 공유 알림창: 친구 페이지(#xinfo) 위에도 뜨게 따로 띄운다. 제목은 낱말 단위로 줄을 바꾼다 */
+#fral { position: fixed; inset: 0; z-index: 86; display: grid; place-items: center; padding: 18px; background: rgba(15, 20, 30, .5); }
+#fral h2 { word-break: keep-all; }
 .frbar { display: flex; align-items: center; gap: 14px; padding-left: 34px; }
 .frbar input { flex: 1; }
 .frbar b { min-width: 58px; text-align: right; font-size: 16px; }
@@ -15233,15 +15236,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function frTick() {
     if (!signedIn()) { if (FR.ok) { FR.ok = false; FR.grp = {}; FR.loc = {}; frMapDraw(); frPill(); } return; }
     if (document.hidden) return;
-    var full = !FR.ok || Date.now() - (frTick.full || 0) > 120000;   // 그룹과 초대 목록은 2분에 한 번, 위치는 20초에 한 번
+    var full = !FR.ok || Date.now() - (frTick.full || 0) > 30000;   // 그룹과 초대 목록은 30초에 한 번(B289 알림창이 늦지 않게), 위치는 20초에 한 번
     (full ? frLoad() : Promise.resolve(true)).then(function (ok) {
       if (!ok) return;
-      if (full) frTick.full = Date.now();
+      if (full) { frTick.full = Date.now(); frAlerts(); }
       frPush(); frPull();
     });
   }
   setTimeout(frTick, 2500);
-  setInterval(function () { if (FR.ok && frActive().length) frTick(); else if (Date.now() - (frTick.full || 0) > 120000) frTick(); }, 20000);
+  setInterval(function () { if (FR.ok && frActive().length) frTick(); else if (Date.now() - (frTick.full || 0) > 30000) frTick(); }, 20000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden && FR.ok) frTick(); });
   // ----- 팔로우, 차단 -----
   function frFollow(u) {
@@ -15282,7 +15285,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function frDecline(g) { delete FR.inv[g]; return frSend('DELETE', 'lgi/' + who.u + '/' + g); }
   function frLeave(g) {
     var b = {}; b['lg/' + g + '/m/' + who.u] = null; b['lgl/' + g + '/' + who.u] = null; b['lgm/' + who.u + '/' + g] = null;
-    return frSend('PATCH', '', b).then(function () { frHereSet(g, false); delete FR.grp[g]; Object.keys(FR.loc).forEach(function (u) { if (FR.loc[u].g === g) delete FR.loc[u]; }); frMapDraw(); frPill(); });
+    return frSend('PATCH', '', b).then(function () { frHereSet(g, false); delete FR.grp[g]; frAlForget(g); Object.keys(FR.loc).forEach(function (u) { if (FR.loc[u].g === g) delete FR.loc[u]; }); frMapDraw(); frPill(); });
   }
   // B273 초대장(사용자 2026-12-13, 카카오 친구위치 흐름): 폰에서는 카톡에 카드 하나(그림, 누가 초대했는지, 몇 시까지, 참여하기 단추)로 보낸다.
   //  카드 틀은 카톡이 그리고 우리는 그림과 글, 단추 이름만 정한다. 키는 지도에 쓰는 카카오 JavaScript 키(공개용). 카카오를 못 쓰면 예전처럼 링크로.
@@ -15405,6 +15408,67 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var g = gs.sort(function (a, b) { return FR.grp[b].e - FR.grp[a].e; })[0];
     frPillEl._g = g; frPillEl.hidden = false;
     frPillEl.setAttribute('aria-label', '위치 공유 중, ' + frEndLab(FR.grp[g].e));
+  }
+  // B289 위치 공유 알림창(사용자 2026-12-13, 시안 확인): 토스트 대신 확인 단추가 있는 창으로 알린다.
+  //  초대 받음(나중에, 참여하기), 상대 참여(그룹을 만든 사람에게), 상대 나감, 끝나기 10분 전, 끝남.
+  //  그룹과 초대 목록을 받을 때마다 이 기기가 지난번에 본 것과 견준다. 앱을 닫아 둔 동안 생긴 일은 다음에 열 때 하나씩 이어서 뜬다
+  var frAlQ = [];
+  function frAlKey() { return 'cafemap.frAl.' + (who && who.u || ''); }
+  function frAlForget(g) { var st = load(frAlKey()); if (st && st.grp) { delete st.grp[g]; save(frAlKey(), st); } }   // 내가 나간 그룹은 끝남 창을 띄우지 않는다
+  function frAlerts() {
+    if (!FR.ok || !who) return;
+    var now = Date.now(), st = load(frAlKey()), first = !st, ng = {}, ni = {}, ended = false;
+    st = st || { inv: {}, grp: {} };
+    Object.keys(FR.inv).forEach(function (g) { ni[g] = 1; if (!st.inv[g]) frAlQ.push({ k: 'inv', g: g }); });
+    frActive().forEach(function (g) {
+      var q = FR.grp[g], was = st.grp[g], ms = Object.keys(q.m || {}).filter(function (u) { return u !== who.u; });
+      ng[g] = { m: ms, e: q.e, w: was && was.w };
+      if (!was) return;   // 방금 만들거나 참여한 그룹은 다음부터 견준다
+      ms.forEach(function (u) { if (was.m.indexOf(u) < 0 && q.o === who.u) frAlQ.push({ k: 'join', u: u }); });
+      was.m.forEach(function (u) { if (ms.indexOf(u) < 0) frAlQ.push({ k: 'out', u: u }); });
+      if (!frNoEnd(q.e) && q.e - now <= 600000 && !was.w) { ng[g].w = 1; frAlQ.push({ k: 'soon', e: q.e }); }
+    });
+    Object.keys(st.grp).forEach(function (g) {   // 목록에서 빠진 그룹: 끝날 때가 지났으면 끝남, 아니면 잠깐 못 받은 것일 수 있어 다음에 다시 본다
+      if (ng[g]) return;
+      if (st.grp[g].e <= now + 60000) ended = true; else ng[g] = st.grp[g];
+    });
+    if (ended && !first) frAlQ.push({ k: 'end' });
+    save(frAlKey(), { inv: ni, grp: ng });
+    frAlNext();
+  }
+  function frAlNext() {
+    clearTimeout(frAlNext.t);
+    if (!frAlQ.length || $('fral')) return;
+    var x = $('xinfo');   // 다른 작은 창, 친구 페이지의 바텀 시트, 축하 창, 로그인 창이 떠 있거나 앱이 뒤에 있으면 닫힌 뒤에
+    if (document.hidden || $('celeb') || (x && x.querySelector('.done, .frsh')) || ($('login') && !$('login').hidden)) { frAlNext.t = setTimeout(frAlNext, 2000); return; }
+    var a = frAlQ.shift();
+    if (a.k === 'inv') {
+      var iq = FR.inv[a.g]; if (!iq) return frAlNext();
+      frAlBox(frName(iq.f) + ' 님이 위치 공유에 초대했어요', frUntil(iq.e) + ' 서로의 위치가 보여요', '나중에', '참여하기', function () {
+        frJoin(a.g, iq.k, iq.e).then(function () {
+          frPill(); toast('위치 공유에 참여했어요');
+          var fp = $('xinfo'); if (fp && fp.querySelector('.frd') && fp.getAttribute('aria-label') === '위치 공유') openFriends({ mode: 'share' });
+        }, function () { toast('참여하지 못했어요. 끝난 공유일 수 있어요'); });
+      });
+    } else if (a.k === 'join') {
+      frAlBox(frName(a.u) + ' 님이 위치 공유에 참여했어요', '이제 지도에서 서로의 위치가 보여요', null, '확인', function () {
+        var l = FR.loc[a.u]; if (!l) return;
+        var ll = [l.o, l.a], fp = $('xinfo'); if (fp && fp.querySelector('.frd')) fp.remove();
+        if (P.kind === 'menu') closePanel();
+        map.flyTo({ center: ll, zoom: 16.5, duration: flyMsTo(ll, 16.5) });
+      });
+    } else if (a.k === 'out') frAlBox(frName(a.u) + ' 님이 위치 공유에서 나갔어요', '남은 사람끼리는 계속 위치가 보여요', null, '확인');
+    else if (a.k === 'soon') frAlBox(Math.max(1, Math.round((a.e - Date.now()) / 60000)) + '분 뒤 위치 공유가 끝나요', frClock(a.e) + '에 끝나요', null, '확인');
+    else frAlBox('위치 공유가 끝났어요', '이제 서로의 위치가 보이지 않아요', null, '확인');
+  }
+  function frAlBox(title, sub, no, yes, go) {
+    var o = el('div'), box = el('div', 'xbox nick done'), ti = el('div', 'dti');
+    var end = function () { if (o.isConnected) o.remove(); setTimeout(frAlNext, 300); };
+    o.id = 'fral'; o.setAttribute('role', 'alertdialog'); o.setAttribute('aria-label', title);
+    ti.appendChild(fxArt('mi_friend')); box.appendChild(ti); box.appendChild(el('h2', null, title)); box.appendChild(el('p', 'xexp', sub));
+    var ok = btn('btn pri', yes, function () { end(); if (go) go(); });
+    if (no) { var two = el('div', 'two'); two.appendChild(btn('btn', no, end)); two.appendChild(ok); box.appendChild(two); } else box.appendChild(ok);
+    o.appendChild(box); document.body.appendChild(o); setTimeout(function () { if (o.isConnected) ok.focus(); }, 50);
   }
   // ----- 마이의 친구 줄과 친구 페이지 -----
   function frRow() {
