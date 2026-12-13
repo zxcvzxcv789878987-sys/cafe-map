@@ -2522,9 +2522,11 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .frsh.frmapsh { position: fixed; z-index: 90; }
 .frinvt { white-space: normal !important; word-break: keep-all; font-size: 18px !important; line-height: 1.35; }
 .frshp .frno { margin-top: 10px; background: var(--surface-2); color: var(--ink); }
-.frpill { position: fixed; top: 120px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 8px; white-space: nowrap; background: #14171c; color: #fff; border-radius: 20px; padding: 8px 14px; font-size: 14px; font-weight: 700; box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
-.frpill i { width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; }
-.frpill[hidden] { display: none; }
+/* B273 위치 공유 중 표시(사용자 2026-12-13: 위에 계속 떠 있는 띠가 거슬림): 내 위치 단추 위 둥근 단추와 초록 점. 누르면 그룹 창 */
+#ctrl .frmapbtn { position: relative; }
+.frmapbtn svg { width: 24px; height: 24px; }
+.frmapbtn i { position: absolute; top: 4px; right: 4px; width: 11px; height: 11px; border-radius: 50%; background: #22c55e; border: 2px solid var(--surface); }
+.frmapbtn[hidden] { display: none; }
 /* 지도 위 위치 공유 그룹 사람: 캐릭터(사진) 동그라미의 가운데가 그 자리, 아래에 닉네임과 몇 분 전 */
 /* B266(사용자 2026-12-13): position을 relative로 덮어쓰면 지도 표시가 앞의 표시(내 위치 70px) 아래로 밀려서, 줌아웃하면 친구가 몇 km 떨어져 보였다. 지도 라이브러리 그대로 absolute */
 .frmk { position: absolute; width: 0; height: 0; }
@@ -15186,17 +15188,56 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var b = {}; b['lg/' + g + '/m/' + who.u] = null; b['lgl/' + g + '/' + who.u] = null; b['lgm/' + who.u + '/' + g] = null;
     return frSend('PATCH', '', b).then(function () { frHereSet(g, false); delete FR.grp[g]; Object.keys(FR.loc).forEach(function (u) { if (FR.loc[u].g === g) delete FR.loc[u]; }); frMapDraw(); frPill(); });
   }
+  // B273 초대장(사용자 2026-12-13, 카카오 친구위치 흐름): 폰에서는 카톡에 카드 하나(그림, 누가 초대했는지, 몇 시까지, 참여하기 단추)로 보낸다.
+  //  카드 틀은 카톡이 그리고 우리는 그림과 글, 단추 이름만 정한다. 키는 지도에 쓰는 카카오 JavaScript 키(공개용). 카카오를 못 쓰면 예전처럼 링크로.
+  var kakaoP = null;
+  function kakaoSdk() {
+    if (kakaoP) return kakaoP;
+    var key = (window.CAFE_KAKAO || {}).js;
+    kakaoP = !key ? Promise.reject() : new Promise(function (ok, no) {
+      var sc = document.createElement('script');
+      sc.src = 'https://t1.kakaocdn.net/kakao_js_sdk/2.8.3/kakao.min.js'; sc.crossOrigin = 'anonymous';
+      sc.onload = function () { try { if (!Kakao.isInitialized()) Kakao.init(key); ok(Kakao); } catch (e) { no(e); } };
+      sc.onerror = no; document.head.appendChild(sc);
+    });
+    kakaoP.catch(function () { kakaoP = null; });
+    return kakaoP;
+  }
   function frInviteLink(g) {
     var q = FR.grp[g]; if (!q) return;
     var url = location.origin + location.pathname + '?lj=' + g + '.' + q.k, nm = XP.nick || '친구';
-    var text = nm + ' 님이 카페지도 위치 공유에 초대했어요. ' + frClock(q.e) + '까지 서로의 위치가 보여요';
-    if (navigator.share && mobile.matches) navigator.share({ title: '위치 공유 초대', text: text, url: url }).catch(function () {});
-    else if (navigator.clipboard) navigator.clipboard.writeText(text + '\n' + url).then(function () { toast('초대장 링크를 복사했어요'); }, function () { toast('복사하지 못했어요'); });
+    var title = nm + ' 님이 위치 공유에 초대했어요', desc = frClock(q.e) + '까지 서로의 위치가 보여요';
+    var text = nm + ' 님이 카페지도 위치 공유에 초대했어요. ' + desc;
+    var plain = function () {
+      if (navigator.share && mobile.matches) navigator.share({ title: '위치 공유 초대', text: text, url: url }).catch(function () {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(text + '\n' + url).then(function () { toast('초대장 링크를 복사했어요'); }, function () { toast('복사하지 못했어요'); });
+    };
+    if (!mobile.matches) { plain(); return; }
+    var link = { mobileWebUrl: url, webUrl: url };
+    kakaoSdk().then(function (K) {
+      K.Share.sendDefault({
+        objectType: 'feed',
+        content: { title: title, description: desc, imageUrl: new URL('og.png', location.href).href, imageWidth: 1024, imageHeight: 500, link: link },
+        buttons: [{ title: '참여하기', link: link }]
+      });
+    }).catch(plain);
   }
   // 초대장 링크로 연 경우: 주소의 lj를 지우고, 로그인한 뒤 참여 창을 띄운다
+  //  B273 카톡 안 브라우저면(구글 로그인이 막힘) 안드로이드는 카페지도 앱으로(intent, 앱이 없으면 lx=1로 돌아와 크롬으로), 아이폰은 사파리로 넘긴다.
+  //  넘어가면(화면이 가려지면) 카톡 안 페이지에는 참여 창을 띄우지 않는다. 못 넘어가면 그대로 이 페이지에서 참여 창.
+  var frGone = false;
   var FR_LJ = (function () {
     var q = new URLSearchParams(location.search), v = q.get('lj'); if (!v) return null;
-    q.delete('lj'); var rest = q.toString();
+    var ua = navigator.userAgent, lx = q.get('lx');
+    if (/KAKAOTALK/i.test(ua) && /^[0-9a-z.]{9,49}$/.test(v)) {
+      var https = location.origin + location.pathname + '?lj=' + v, ext = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(https);
+      document.addEventListener('visibilitychange', function () { if (document.hidden) frGone = true; });
+      if (/Android/i.test(ua) && !lx) {
+        location.href = 'intent://' + location.host + location.pathname + '?lj=' + v + '#Intent;scheme=https;package=kr.rdh.spot;S.browser_fallback_url=' + encodeURIComponent(https + '&lx=1') + ';end';
+        setTimeout(function () { if (!frGone) location.href = ext; }, 1500);
+      } else location.href = ext;
+    }
+    q.delete('lj'); q.delete('lx'); var rest = q.toString();
     try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (e) { /* 그대로 */ }
     var m = /^([0-9a-z]{4,24})\.([0-9a-z]{4,24})$/.exec(v); return m ? { g: m[1], k: m[2] } : null;
   })();
@@ -15210,7 +15251,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       p.appendChild(el('span', 'frgrab'));
       var top = el('div', 'frrow frtop'), tx = el('span', 'frtx');
       top.appendChild(frPic(el('span', 'frav'), o)); tx.appendChild(el('b', 'frinvt', frName(o) + ' 님이 위치 공유에 초대했어요')); top.appendChild(tx); p.appendChild(top);
-      p.appendChild(el('p', 'frshs', '참여하면 ' + frClock(e) + '까지 그룹 사람끼리 서로의 정확한 위치가 보여요. 언제든 나갈 수 있어요.'));
+      p.appendChild(el('p', 'frshs', frClock(e) + '까지 서로의 위치가 보여요'));   // B273 사용자 2026-12-13: 짧게
       var yes = btn('btn pri frcta', '참여하기', function () {
         yes.disabled = true;
         frJoin(lj.g, lj.k, e).then(function () { shut(); toast('위치 공유에 참여했어요'); frPill(); }, function () { yes.disabled = false; toast('참여하지 못했어요. 초대장이 맞는지 확인해 주세요'); });
@@ -15227,7 +15268,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     };
     if (loginOn && !signedIn()) openLogin(go, 'lshare'); else go();
   }
-  if (FR_LJ) afterMap(function () { setTimeout(function () { frJoinSheet(FR_LJ); }, 600); });
+  if (FR_LJ) afterMap(function () { setTimeout(function () { if (!frGone) frJoinSheet(FR_LJ); }, 600); });
   // ----- 지도 위 그룹 사람과 위쪽 알림 -----
   var frMk = {}, frPillEl = null;
   // B266 친구가 보는 방향: 부채꼴과 눈동자(내 위치의 applyHead, lookAt과 같게 지도가 돌아간 만큼 뺀다)
@@ -15257,16 +15298,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     });
     Object.keys(frMk).forEach(function (u) { if (!keep[u]) { frMk[u].mk.remove(); delete frMk[u]; } });
   }
-  function frPill() {   // 공유 중이면 검색 줄 아래에 '위치 공유 중, 오후 3:20까지'. 누르면 그룹 창
+  function frPill() {   // B273 공유 중이면 내 위치 단추 위에 둥근 단추(초록 점). 누르면 그룹 창. 예전 위쪽 띠는 뺐다
     var gs = signedIn() && FR.ok ? frActive() : [];
     if (!gs.length) { if (frPillEl) frPillEl.hidden = true; return; }
-    if (!frPillEl) { frPillEl = btn('frpill', null, function () { openFriends({ g: frPillEl._g }); }); document.body.appendChild(frPillEl); }
-    var g = gs.sort(function (a, b) { return FR.grp[b].e - FR.grp[a].e; })[0], bar = $('bar'), r = bar && bar.getBoundingClientRect();
-    frPillEl._g = g; frPillEl.hidden = false; frPillEl.textContent = '';
-    frPillEl.appendChild(el('i')); frPillEl.appendChild(document.createTextNode('위치 공유 중, ' + frClock(FR.grp[g].e) + '까지'));
-    if (r && r.height) { frPillEl.style.top = Math.round(r.bottom + 8) + 'px'; frPillEl.style.left = Math.round(r.left + r.width / 2) + 'px'; }
+    if (!frPillEl) {
+      frPillEl = btn('cbtn frmapbtn', null, function () { openFriends({ g: frPillEl._g }); });
+      frPillEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 13.6c2.6.2 4.5 2.1 4.5 4.9"/></svg><i></i>';
+      var c = $('ctrl'); if (c) c.insertBefore(frPillEl, c.firstChild); else document.body.appendChild(frPillEl);
+    }
+    var g = gs.sort(function (a, b) { return FR.grp[b].e - FR.grp[a].e; })[0];
+    frPillEl._g = g; frPillEl.hidden = false;
+    frPillEl.setAttribute('aria-label', '위치 공유 중, ' + frClock(FR.grp[g].e) + '까지');
   }
-  window.addEventListener('resize', function () { if (frPillEl && !frPillEl.hidden) frPill(); });
   // ----- 마이의 친구 줄과 친구 페이지 -----
   function frRow() {
     if (!signedIn()) return null;
@@ -15360,6 +15403,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         });
         p.appendChild(list);
         p.appendChild(btn('btn pri frcta', '초대장 보내기', function () { frInviteLink(g); }));
+        if (mobile.matches) kakaoSdk().catch(function () {});
         p.appendChild(btn('frlk red frout', '나가기', function () { frLeave(g).then(function () { shut(); draw(); toast('위치 공유에서 나갔어요'); }, fail); }));
       });
     };
