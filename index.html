@@ -12614,6 +12614,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  검색이나 찜으로 날아갈 때(정류장, 역, 주차장 모두 이 함수): 날아가기 전에 도착할 자리 둘레의 정류장과 주차장 자료를 받아 지도에 그려 둔다.
   //  전에는 도착한 뒤에 화면의 자료를 전부 받고서야 그려서 표시가 늦게 떴다(사용자 2026-11-29). 받는 데 0.6초가 넘으면 기다리지 않고 날아간다.
   function busFlyThen(ll, open) {
+    var pk = P.kind ? { k: P.kind, tab: menuTab } : pvShut && Date.now() - pvShut.t < 500 ? pvShut : {};   // B299 뒤로 돌아갈 판
+    var pv = pk.k === 'search' && srchQ ? { kind: 'search', q: srchQ } : pk.k === 'menu' && pk.tab === 'route' ? { kind: 'menu', tab: 'route' } : null;
+    if (pv) { var open0 = open; open = function () { open0(); var ns = $('nsheet'); if (ns) { ns._nsPrev = pv; queueHist(); } }; }
     nearPt = { x: (ll[0] + 180) / 360, y: mercY(ll[1]) }; refilter(); renderChips();   // B278 검색한 역, 정류장, 주차장 자리도 경계 근처면 옆 동까지
     var d = .006, keys = busKeys(ll[0] - d, ll[1] - d, ll[0] + d, ll[1] + d), left = 2, started = false;
     var go0 = function () { if (started) return; started = true; busFlyNow(ll, open); };
@@ -12713,8 +12716,29 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  고칠 때마다 껍데기를 부르면 화면이 깜박이니, 이 화면을 떠날 때(뒤로, 닫기, 다른 탭) 한 번만 껍데기에 넘긴다(wsFlush).
   var WS = null;
   function widgetOk() { return TEST || (load('cafemap.shell') === 2 && !/iPhone|iPad|iPod/.test(navigator.userAgent)); }
+  // B299(사용자 2026-12-13: 환경설정, 위젯 설정에서 뒤로 밀면 한 칸 뒤가 아니라 바로 지도로 감). 설정과 위젯 설정은 마이 판 안에서 내용만 바뀌어서
+  //  뒤로 쌓기(layerDepth)가 마이 판 한 칸으로만 셌다. 이제 마이 판 안의 단계도 한 칸씩 세고(menuSubN), 뒤로는 한 칸만 되돌린다(menuBack).
+  //  위젯 설정은 연 곳으로 돌아간다: 설정에서 열면 설정, 찜 목록에서 열면 찜 목록, 위젯을 눌러 앱을 바로 열었으면 뒤로가 곧 지도(B296).
+  var wsFrom = null;
+  function menuSubN() {
+    if (P.kind !== 'menu' || !menuSet) return 0;
+    if (menuSet === true) return 1;
+    return (menuSet === 'wr' ? 2 : menuSet === 'w' ? 0 : 1) + (wsFrom === 'set' ? 2 : wsFrom === 'want' || wsFrom === 'list' ? 1 : 0);
+  }
+  function menuBack() {
+    if (wsIn()) {
+      var to = wsBackOf(menuSet); if (to) { wsGo(to); return; }
+      wsFlush();
+      if (wsFrom === 'set') menuSet = true;
+      else if (wsFrom === 'want') { menuSet = false; menuTab = 'want'; }
+      else if (wsFrom === 'list') { menuSet = false; P.prev = null; openPanel('list'); return; }
+      else { closePanel(); return; }
+    } else menuSet = false;
+    renderPanel(); var s2 = panel.querySelector('.scroll'); if (s2) s2.scrollTop = 0;
+  }
   function widgetPick() {
     var sc0 = panel.querySelector('.scroll');
+    if (!wsIn() || P.kind !== 'menu') wsFrom = P.kind === 'list' && S.seen === 'want' ? 'list' : P.kind !== 'menu' ? null : menuSet === true ? 'set' : menuTab === 'want' ? 'want' : null;   // B299 어디서 열었나
     menuTab = 'me'; menuSet = 'w'; P.prev = null;
     if (P.kind === 'menu') { renderPanel(); var s1 = panel.querySelector('.scroll'); if (s1) s1.scrollTop = 0; } else openPanel('menu');
   }
@@ -12743,7 +12767,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function wsIn() { return typeof menuSet === 'string' && menuSet.charAt(0) === 'w'; }
   function wsGo(m) { menuSet = m; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; }
   function wsBackOf(m) { return m === 'wr' ? (WS && WS.from) || 'wq' : m === 'wq' || m === 'wf' ? 'w' : null; }
-  function wsBack() { var to = wsBackOf(menuSet); if (to) { wsGo(to); return true; } wsFlush(); menuSet = true; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; return true; }
+  function wsBack() { menuBack(); return true; }   // B299 휴대폰 뒤로와 같은 길(위젯 설정 첫 화면은 연 곳으로)
   function renderWidgetSet() {
     var ws = wsLoad(), mode = menuSet;
     var title = mode === 'wq' ? '정류장, 역 찾기' : mode === 'wr' ? '노선 고르기' : mode === 'wf' ? '찜한 정류장과 역' : '홈 화면 위젯';
@@ -12985,6 +13009,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var old = $('nsheet'), was = !!old && old.classList.contains('on'); if (old) old.remove();
     var o = el('div', 'osh'), sh = el('div', 'oshbox');
     o.id = 'nsheet'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '지하철역');
+    if (old && old._nsPrev) o._nsPrev = old._nsPrev;   // B299 창을 바꿔 끼워도 돌아갈 판은 이어 간다
     var close = function () { o.classList.remove('on'); document.body.classList.remove('osh-on'); sh.style.transform = ''; setTimeout(function () { o.remove(); }, 230); };
     o.addEventListener('click', function (e) { if (e.target === o) close(); });
     sh.appendChild(el('span', 'oshgrab'));
@@ -13247,6 +13272,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var old = $('nsheet'), was = !!old && old.classList.contains('on'); if (old) old.remove();
     var o = el('div', 'osh'), sh = el('div', 'oshbox rsheet');
     o.id = 'nsheet'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', line + ' 노선');
+    if (old && old._nsPrev) o._nsPrev = old._nsPrev;   // B299 창을 바꿔 끼워도 돌아갈 판은 이어 간다
     var close = function () { o.classList.remove('on'); document.body.classList.remove('osh-on'); setTimeout(function () { o.remove(); }, 230); };
     var back = function () { subSheet(st, li, ci); };
     o.addEventListener('click', function (e) { if (e.target === o) close(); });
@@ -13768,6 +13794,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var old = $('nsheet'), was = !!old && old.classList.contains('on'); if (old) old.remove();
     var o = el('div', 'osh'), sh = el('div', 'oshbox rsheet');
     o.id = 'nsheet'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', z[0] + '번 노선');
+    if (old && old._nsPrev) o._nsPrev = old._nsPrev;   // B299 창을 바꿔 끼워도 돌아갈 판은 이어 간다
     var close = function () { o.classList.remove('on'); document.body.classList.remove('osh-on'); setTimeout(function () { o.remove(); }, 230); };
     o.addEventListener('click', function (e) { if (e.target === o) close(); });
     sh.appendChild(el('span', 'oshgrab'));
@@ -14644,8 +14671,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   // now: 움직임 없이 바로 닫는다(끌어내려 닫을 때는 이미 내려가 있다).
   var routeHold = false;   // 길찾기 중에 카페 카드를 열어 본 상태(길은 지도에 그대로)
+  var pvShut = null, srchQ = '';   // B299 방금 닫은 판(검색 줄을 누르면 판을 닫은 뒤에 창을 연다)
   function closePanel(now) {
     if (!P.kind) return;
+    pvShut = { k: P.kind, tab: menuTab, t: Date.now() };
     fxPlayed = '';   // B250 다음에 열면 그림이 다시 한 번 움직인다
     // B236 넓은 화면에서 찜, 마이를 연 채 연 칩 메뉴(필터, 보너스 카페, 지역)를 닫으면 지도 탭이 아니라 그 페이지로 돌아간다(보던 스크롤 그대로)
     if (dock() && (P.kind === 'region' || P.kind === 'filter' || P.kind === 'bonus')) {
@@ -14951,7 +14980,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   // B65 설정 화면(마이 오른쪽 위 톱니바퀴): 화면, 지도와 길찾기, 개인정보, 계정 상자와 맨 아래 회색 글씨 링크.
   //  설정을 바꾸면 renderPanel로 다시 그려도 menuSet이 켜져 있어 이 화면이 그대로 다시 그려진다.
   function renderSettings(accRows) {
-    var h = head('설정', null, function () { menuSet = false; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; });
+    var h = head('설정', null, menuBack);   // B299
     h.classList.add('mph', 'mphc'); h.appendChild(closeBtn()); panel.appendChild(h);   // B137 제목은 가운데(다른 페이지 제목과 같게)
     var sc = el('div', 'scroll mpage'); panel.appendChild(sc);
     // 화면 모드(D16, 2026-12-04). 처음에는 폰 설정을 따른다.
@@ -20376,7 +20405,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (mypSet) { renderMypFind(); return; }   // 내 장소 등록 중(B32)
     if (placeOn() && document.activeElement !== $('q')) { renderHere(); return; }   // 장소를 고른 뒤: 그 장소 근처 카페
     var words = $('q').value.toLowerCase().split(/\s+/).filter(Boolean), k, w, ok;
-    if (!words.length) { if (searchGuide) renderGuide(); else renderHere(); return; }   // 아무것도 안 쳤으면: 검색창을 눌러 연 것은 안내 판, 이 화면 N곳으로 연 것은 목록
+    if (!words.length) { if (searchGuide) renderGuide(); else renderHere(); return; }
+    srchQ = $('q').value;   // B299 검색 결과에서 역 창을 열었다가 뒤로 오면 이 검색어로 다시 보인다   // 아무것도 안 쳤으면: 검색창을 눌러 연 것은 안내 판, 이 화면 N곳으로 연 것은 목록
     // "연남동 카페", "강남역 근처"처럼 뒤에 붙인 흔한 낱말은 빼고 찾는다. 그 낱말만 쳤으면 그대로 찾는다(B10 점검 8: 지역이 안 나왔다).
     var core = words.filter(function (x) { return !SEARCH_FILLER[x]; });
     if (core.length && core.length < words.length) words = core;
@@ -22340,6 +22370,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var old = $('nsheet'), was = !!old && old.classList.contains('on'); if (old) old.remove();   // was: 열려 있던 창을 바꿔 끼우면 다시 올라오지 않게
     var o = el('div', 'osh'), sh = el('div', 'oshbox');
     o.id = 'nsheet'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', kind === 'b' ? '버스 정류장' : kind === 't' ? '택시 승강장' : '주차장');
+    if (old && old._nsPrev) o._nsPrev = old._nsPrev;   // B299 창을 바꿔 끼워도 돌아갈 판은 이어 간다
     parkSelSet(kind === 'p' && !(x[3] || {}).kk ? parkKeyOf(parkRow(x)) : null);
     var close = function () { if (kind === 'p') parkSelSet(null); o.classList.remove('on'); document.body.classList.remove('osh-on'); sh.style.transform = ''; setTimeout(function () { o.remove(); }, 230); };
     o.addEventListener('click', function (e) { if (e.target === o) close(); });
@@ -25222,6 +25253,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (e._close) e._close(); else e.click();
     return true;
   }
+  // B299 창 안에서 넘어간 하위 화면의 뒤로 단추(맨 위 < X 줄에 새로 단 단추는 빼고 원래 단추를 찾는다)
+  function xBackBtn(x) {
+    var bx = x && x.querySelector('.xbox'); if (!bx) return null;
+    return [].filter.call(bx.querySelectorAll('button'), function (b) { return b.textContent.replace(/\s+/g, '') === '뒤로' && !b.closest('.xmbar, .xpghd'); })[0] || bx.querySelector('.psbar button[aria-label="뒤로"]') || null;
+  }
+  function nsPrevOpen(pv) {   // B299 역, 정류장 창을 연 판으로 돌아간다
+    if (pv.kind === 'search') { $('q').value = pv.q || ''; $('qClear').hidden = !pv.q; searchGuide = false; syncSearchBox(); openPanel('search'); }
+    else { menuTab = pv.tab; menuSet = false; openPanel('menu'); }
+  }
   function closeTop() {
     if (loginEl && !loginEl.hidden) { closeLogin(); return true; }   // 로그인 창은 다른 창 위에 뜨므로 먼저 닫는다
     var ch = $('coach'); if (ch) { if (ch.coachDone) ch.coachDone(); else ch.remove(); return true; }
@@ -25232,6 +25272,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var x = $('xinfo'); if (x && x._gone) x = null;   // 밀려 나가는 중인 페이지는 건너뛴다
     if (x && x._pgBack) { x._pgBack(); return true; }   // B91 페이지로 연 창은 맨 위 < 단추와 같게
     if (x) {
+      var xb = xBackBtn(x), x0 = x.querySelector('.xbox > *');   // B299 창 안의 하위 화면이면 앞 화면으로
+      if (xb) { xb.click(); if (!x.isConnected || x.querySelector('.xbox > *') !== x0) return true; }
       x.click();   // 바깥(어두운 곳)을 누른 것과 같다
       if (x.isConnected && !pressClose(x)) x.remove();
       return true;
@@ -25240,8 +25282,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (shutLayer('bview') || shutLayer('pview') || shutLayer('rvbig')) return true;
     if (dmOpen) { dmOpen.top(); return true; }
     // 정류장, 역, 주차장, 노선 창과 콘센트 기록 판(72): 바깥을 누른 것과 같이 닫는다. 예전에는 지도에서 이 창만 연 채 뒤로를 누르면 앱이 꺼졌다.
-    if (shutLayer('nsheet') || shutLayer('osheet')) return true;
-    if (P.kind === 'menu' && wsIn() && panel._wsBack) { panel._wsBack(); return true; }   // B297 위젯 설정과 그 아래 화면은 머리 줄 < 와 같게 한 겹씩(B299 공통 뒤로가 맡게 되면 그쪽으로)
+    var ns = $('nsheet'), rb = ns && !ns._gone && ns.querySelector('.rback');
+    if (rb) { rb.click(); return true; }   // B299 노선 화면이면 역이나 정류장으로
+    var nsp = ns && !ns._gone && ns._nsPrev;
+    if (shutLayer('nsheet')) { if (nsp) nsPrevOpen(nsp); return true; }   // B299 검색 결과, 길찾기에서 연 창이면 그 판으로 돌아간다
+    if (shutLayer('osheet')) return true;
+    if (menuSubN()) { menuBack(); return true; }   // B299 설정, 위젯 설정과 그 아래 화면은 한 칸 앞으로(B297 줄을 대신함)   // B297 위젯 설정과 그 아래 화면은 머리 줄 < 와 같게 한 겹씩(B299 공통 뒤로가 맡게 되면 그쪽으로)
     if (P.kind === 'detail' && P.prev) { cardBack(); return true; }
     if (P.kind) { closePanel(); return true; }
     return false;
@@ -25274,7 +25320,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (P.kind && !tabK(P.kind)) n += 1 + (P.prev && !tabK(P.prev) ? 1 : 0) + (P.sameBack ? P.sameBack.length : 0);
     n += ($('coach') ? 1 : 0) + on('xinfo') + (dmOpen ? 1 : 0) + ($('celeb') ? 1 : 0) + ($('lvup') ? 1 : 0) + ($('egrev') ? 1 : 0) + (loginEl && !loginEl.hidden ? 1 : 0);
     n += on('omenu') + on('bview') + on('pview') + on('rvbig') + on('nsheet') + on('osheet');
-    if (P.kind === 'menu' && wsIn()) n += menuSet === 'wr' ? 3 : menuSet === 'w' ? 1 : 2;   // B297 위젯 설정(설정으로), 찾기와 찜에서 고르기(위젯 설정으로), 노선 고르기(찾기로)
+    n += menuSubN();   // B299 마이 판 안의 설정, 위젯 설정과 그 아래 화면(아이폰도 센다. 탭 판 자체만 세지 않는다)
+    n += on('cmpick') + on('cmsheet') + on('ssheet');   // B299 커뮤니티 시트
+    var x9 = $('xinfo'), ns9 = $('nsheet'); if (x9 && !x9._gone && xBackBtn(x9)) n++;   // B299 창 안에서 넘어간 하위 화면(뒤로 단추가 있다)
+    if (ns9 && !ns9._gone) n += (ns9.querySelector('.rback') ? 1 : 0) + (ns9._nsPrev ? 1 : 0);   // B299 역, 정류장 창의 노선 화면, 검색이나 길찾기에서 연 창
     if (andBack && guardOk && !exitArm) n += 1;   // B272 지도 첫 화면 칸
     return n;
   }
