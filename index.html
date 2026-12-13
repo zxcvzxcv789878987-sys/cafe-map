@@ -2515,6 +2515,8 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .frst.w { color: var(--ink-3); }
 .frlive::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; }
 .frshp .frout { margin-top: 8px; border-top: 0; }
+.frother { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; font-weight: 650; }
+.frother span { flex: 1; min-width: 0; word-break: keep-all; }
 .frsh.frmapsh { position: fixed; z-index: 90; }
 .frinvt { white-space: normal !important; word-break: keep-all; font-size: 18px !important; line-height: 1.35; }
 .frshp .frno { margin-top: 10px; background: var(--surface-2); color: var(--ink); }
@@ -15026,7 +15028,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       Object.keys(inv).forEach(function (g) { var q = inv[g]; if (q && q.e > now && !frIn(mine, g)) FR.inv[g] = q; else gone['lgi/' + who.u + '/' + g] = null; });
       var live = Object.keys(mine).filter(function (g) {
         if (mine[g] > now) return true;
-        gone['lgm/' + who.u + '/' + g] = null; gone['lgl/' + g] = null; gone['lg/' + g] = null;   // 끝난 그룹은 위치와 그룹째 치운다(규칙이 끝난 그룹만 아무나 지우게 한다)
+        gone['lgm/' + who.u + '/' + g] = null; gone['lgl/' + g] = null; gone['lg/' + g] = null; frHereSet(g, false);   // 끝난 그룹은 위치와 그룹째 치운다(규칙이 끝난 그룹만 아무나 지우게 한다)
         return false;
       });
       if (Object.keys(gone).length) frSend('PATCH', '', gone).catch(function () {});
@@ -15037,16 +15039,33 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }).catch(function () { return false; });
   }
   // ----- 내 위치 올리기와 그룹 사람 위치 받기 -----
+  // B269(사용자 2026-12-13): 아이폰으로 참여했는데 같은 계정의 태블릿도 그룹에 위치를 올려서, 친구에게 태블릿이 있는 예전 자리가 보였다.
+  //  위치는 그룹을 만들거나 참여한 기기(이 기기 기억 cafemap.lgDev.사용자)에서만 보내고, 보낼 때 기기 표시(d)를 붙인다.
+  //  다른 기기에서 '이 기기에서 보내기'를 누르면 그 기기의 d가 올라오고, 이 기기는 그것을 보고 보내기를 멈춘다.
+  var frDevId = load('cafemap.devId'); if (!frDevId) { frDevId = frRand(12); save('cafemap.devId', frDevId); }
+  function frDevKey() { return 'cafemap.lgDev.' + (who && who.u || ''); }
+  function frHereAt(g) { var m = load(frDevKey()) || {}; return m[g] || 0; }   // 이 기기가 이 그룹 보내기를 맡은 때
+  function frHere(g) { return frHereAt(g) > 0; }
+  function frHereSet(g, on) { var m = load(frDevKey()) || {}; if (on) m[g] = Date.now(); else delete m[g]; save(frDevKey(), m); }
+  // 서버의 내 위치가 다른 기기 것이고 이 기기가 맡은 뒤에 올라온 것이면 이 기기는 보내기를 멈춘다
+  function frYield(g, p) { if (p && p.d && p.d !== frDevId && p.t > frHereAt(g)) { frHereSet(g, false); return true; } return false; }
   var frPushAt = 0, frPushLL = null;
   function frPush(force) {
     if (!signedIn() || !FR.ok || !lastFix || TEST) return;
-    var gs = frActive(); if (!gs.length) return;
+    var gs = frActive().filter(frHere); if (!gs.length) return;
     var c = lastFix.p.coords, now = Date.now();
     if (!force && frPushLL && now - frPushAt < 20000 && Math.hypot((c.longitude - frPushLL[0]) * 88000, (c.latitude - frPushLL[1]) * 111000) < 20) return;
     frPushAt = now; frPushLL = [c.longitude, c.latitude];
-    var b = {}, me = { a: Math.round(c.latitude * 1e5) / 1e5, o: Math.round(c.longitude * 1e5) / 1e5, t: FR_TS };
-    gs.forEach(function (g) { b['lgl/' + g + '/' + who.u] = me; });
-    frSend('PATCH', '', b).catch(function () { frPushAt = 0; });
+    var me = { a: Math.round(c.latitude * 1e5) / 1e5, o: Math.round(c.longitude * 1e5) / 1e5, t: FR_TS, d: frDevId };
+    // 보내기 바로 전에 서버의 내 위치를 보고, 다른 기기가 맡았으면 덮어쓰지 않는다
+    Promise.all(gs.map(function (g) { return frGet('lgl/' + g + '/' + who.u).catch(function () { return null; }); })).then(function (v) {
+      var b = {}, n = 0;
+      gs.forEach(function (g, k) { if (frYield(g, v[k])) return; b['lgl/' + g + '/' + who.u] = me; n++; });
+      if (!n) return null;
+      return frSend('PATCH', '', b).catch(function () {   // 기기 표시 칸이 든 규칙을 아직 게시하지 않았으면 예전 모양으로 보낸다
+        Object.keys(b).forEach(function (k) { b[k] = { a: me.a, o: me.o, t: FR_TS }; }); return frSend('PATCH', '', b);
+      });
+    }).catch(function () { frPushAt = 0; });
   }
   function frPull() {
     if (TEST) { frMapDraw(); frPill(); return Promise.resolve(); }
@@ -15058,7 +15077,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
         var all = v[k] || {}, q = FR.grp[g];
         Object.keys(all).forEach(function (u) {
           var p = all[u];
-          if (u === who.u || !p || typeof p.a !== 'number' || frIn(FR.blk, u)) return;
+          if (u === who.u) {   // 내 위치: 다른 기기가 맡았으면 이 기기는 멈춘다. 이번 판 전에 든 그룹(기기 표시 없음)은 지금 위치를 받는 기기가 맡는다
+            if (frHere(g)) frYield(g, p); else if (p && !p.d && lastFix && Date.now() - lastFix.t < 120000) frHereSet(g, true);
+            return;
+          }
+          if (!p || typeof p.a !== 'number' || frIn(FR.blk, u)) return;
           if (!FR.loc[u] || FR.loc[u].t < p.t) FR.loc[u] = { a: p.a, o: p.o, t: p.t, g: g };
         });
       });
@@ -15095,7 +15118,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   function frUnblock(u) { return frSend('DELETE', 'blk/' + who.u + '/' + u).then(function () { delete FR.blk[u]; }); }
   // ----- 그룹 만들기, 참여, 나가기, 초대장 -----
-  function frMine(g) { frPushAt = 0; if (lastFix) frPush(true); else startWatch(); }   // 새로 든 그룹에 내 위치를 바로 올린다(위치를 아직 안 받았으면 받기 시작)
+  function frMine(g) { frHereSet(g, true); frPushAt = 0; if (lastFix) frPush(true); else startWatch(); }   // 새로 든 그룹에 내 위치를 바로 올린다(위치를 아직 안 받았으면 받기 시작)
   function frCreate(us, end) {
     var g = frRand(16), k = frRand(16), q = { o: who.u, e: end, t: FR_TS, k: k, m: {}, i: {} };
     q.m[who.u] = k; us.forEach(function (u) { q.i[u] = FR_TS; });
@@ -15117,7 +15140,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function frDecline(g) { delete FR.inv[g]; return frSend('DELETE', 'lgi/' + who.u + '/' + g); }
   function frLeave(g) {
     var b = {}; b['lg/' + g + '/m/' + who.u] = null; b['lgl/' + g + '/' + who.u] = null; b['lgm/' + who.u + '/' + g] = null;
-    return frSend('PATCH', '', b).then(function () { delete FR.grp[g]; Object.keys(FR.loc).forEach(function (u) { if (FR.loc[u].g === g) delete FR.loc[u]; }); frMapDraw(); frPill(); });
+    return frSend('PATCH', '', b).then(function () { frHereSet(g, false); delete FR.grp[g]; Object.keys(FR.loc).forEach(function (u) { if (FR.loc[u].g === g) delete FR.loc[u]; }); frMapDraw(); frPill(); });
   }
   function frInviteLink(g) {
     var q = FR.grp[g]; if (!q) return;
@@ -15263,6 +15286,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       sheet(function (p, shut) {
         p.appendChild(el('h3', null, '위치 공유 중'));
         p.appendChild(el('p', 'frshs frlive', frClock(gq.e) + '까지 그룹 사람끼리 정확한 위치가 보여요'));
+        if (!frHere(g) && !TEST) {   // B269 같은 계정의 다른 기기에서 참여한 그룹
+          var oth = el('div', 'frother'); oth.appendChild(el('span', null, '내 위치는 다른 기기에서 보내고 있어요'));
+          oth.appendChild(btn('frbtn', '이 기기에서 보내기', function () { frMine(g); shut(); toast('이 기기에서 내 위치를 보내요'); }));
+          p.appendChild(oth);
+        }
         var us = [who.u].concat(Object.keys(gq.m || {}).filter(function (u) { return u !== who.u; }));
         Object.keys(gq.i || {}).forEach(function (u) { if (us.indexOf(u) < 0) us.push(u); });
         var list = el('div', 'frpick');
@@ -23489,7 +23517,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   }
   var lastFix = null;      // 실시간으로 받은 마지막 위치와 받은 때. 단추를 누르면 이것으로 바로 간다.
   var locWait = null;      // 내 위치 단추가 새 위치를 기다리는 중이면 받을 곳. 실시간 위치가 먼저 오면 그것을 넘긴다
+  // B269(사용자 2026-12-13, 태블릿 앱): 안드로이드 앱의 위치 위임이 예전에 받아 둔 위치를 새 위치처럼 넘겨서, 내 위치 단추가 옛 자리로만 가고(반응 없어 보임)
+  //  위치 공유에도 옛 자리가 올라갔다. 위치를 잰 때(p.timestamp)가 5분보다 오래된 것은 새 위치로 치지 않는다(기기 시계가 앞서 있는 경우는 그대로 받는다).
+  function fixOld(p) { return !!(p && p.timestamp && Date.now() - p.timestamp > 300000); }
   function onFix(p) {
+    if (fixOld(p)) return;
     if (routeOn && routeLine) eggOffroute(p);
     eggStay(p);
     if (locWait) { var lw = locWait; locWait = null; lw(p); return; }
@@ -23662,7 +23694,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     //   2) 없으면 1.5초만 새 위치를 기다리고, 그래도 안 오면 이 기기에 적어 둔 지난 위치로 먼저 간다(위치를 받은 적이 있는 기기만).
     //  새 위치는 단추로 부른 것이든 실시간 위치든 먼저 오는 것을 쓴다(locWait).
     var went = false, oldT = 0;
-    var first = function (p) { locWait = null; clearTimeout(oldT); if (went) { fixUp(p); return; } went = true; gotHere(p); };
+    var first = function (p) {
+      locWait = null; clearTimeout(oldT);
+      if (fixOld(p)) { if (!went) { went = true; gotHere(p, true); } if (!quiet) toast('지금 위치를 받지 못해서 지난 위치를 보여 드려요. 휴대폰 위치가 켜져 있는지 확인해 주세요'); return; }   // B269
+      if (went) { fixUp(p); return; } went = true; gotHere(p);
+    };
     if (lastFix && !done) { went = true; gotHere(lastFix.p, true); }
     else if (!done && !quiet && load('cafemap.locOk')) {
       var lm = load('cafemap.lastMe');
@@ -23673,7 +23709,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     //  권한이 꺼짐(1)이면 그렇게 알리고, 실내라 GPS가 늦거나(3 시간 초과) 못 찾으면(2) 정확도를 낮춰 한 번 더 받는다.
     var fail = function (er) {
       locWait = null; clearTimeout(oldT);
-      if (went && !(er && er.code === 1)) return;   // 아는 위치로 이미 갔으면 새 위치를 못 받아도 그대로 둔다
+      if (went && !(er && er.code === 1)) { if (!quiet) toast('지금 위치를 새로 받지 못했어요. 휴대폰 위치가 켜져 있는지 확인해 주세요'); return; }   // 아는 위치로 이미 갔으면 그대로 두고 알린다(B269: 전에는 아무 말이 없어 단추가 안 듣는 것처럼 보였다)
       setFollow(false);
       if (quiet) return;      // 앱을 열 때는 막혀 있어도 묻지 않는다(열 때마다 뜨지 않게)
       if (er && er.code === 1) { save('cafemap.locOk', 0); locDenied(); }
