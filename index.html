@@ -24666,16 +24666,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  그 사진이 맨 처음 지도였다. 이제는 겹마다 한 칸씩 쌓아(겹 수는 layerDepth), 밑에 깔리는 사진이 바로 아래 화면이 된다.
   //  칸은 새 겹이 그려지기 전에 쌓는다(사진이 새 겹 없는 화면이 되게). 브라우저가 밀기 움직임을 이미 보여 줬으면(hasUAVisualTransition) 우리 닫는 움직임은 건너뛴다.
   var histN = 0, histSkip = 0, histSkipT = 0, histHash = '', histQ = false, uaBack = false;
+  // B272(사용자 2026-12-13: 안드로이드에서 뒤로가기를 하면 앱이 아예 나가짐). 안드로이드만:
+  //  1) 탭 판(마이, 길찾기, 커뮤니티, 찜)도 뒤로로 닫혀 지도로 돌아온다(아이폰은 B134대로 탭 판에 뒤로가 없다).
+  //  2) 지도 첫 화면에도 기록 칸을 하나 깔아 두고, 뒤로를 누르면 '한 번 더 누르면 종료돼요'. 2초 안에 또 누르면 나간다(네이버 앱처럼, 사용자가 고름).
+  //  크롬은 사용자가 누르지 않은 때 쌓은 칸을 뒤로에서 건너뛰므로, 첫 화면 칸은 화면을 한 번 누른 뒤에 쌓는다.
+  var andBack = /Android/i.test(navigator.userAgent), exitArm = false, exitT = 0, guardOk = false;
+  if (andBack) document.addEventListener('pointerdown', function () { if (!guardOk && !exitArm) { guardOk = true; queueHist(); } }, true);
   // 새로고침하면 지난번에 쌓아 둔 칸의 표시가 남아 있다. 지금 칸은 원래 칸으로 되돌려 둔다.
   try { if (history.state && history.state.cmLayer) history.replaceState(null, ''); } catch (e) { /* 그냥 둔다 */ }
   function layerDepth() {   // 뒤로를 몇 번 눌러야 다 닫히는지 어림(겹 하나에 한 번, 카드의 돌아갈 곳도 한 번씩)
     var on = function (id) { var e = $(id); return !!e && !e._gone ? 1 : 0; }, n = 0;
     // B134(사용자 2026-12-06: 지도, 길찾기, 찜, 마이는 같은 자리의 탭이니 뒤로가 없어야): 탭 판(마이, 길찾기, 커뮤니티는 menu, 찜은 찜 목록)은 세지 않는다.
     //  탭 판에서 연 카드나 페이지부터 한 칸씩. 그래서 탭에서 밀어 뒤로 가도 지도가 나오지 않는다(지도 탭처럼 휴대폰 뒤로는 앱을 끈다).
-    var tabK = function (k) { return k === 'menu' || (k === 'list' && S.seen === 'want'); };
+    var tabK = function (k) { return !andBack && (k === 'menu' || (k === 'list' && S.seen === 'want')); };   // B272 안드로이드는 탭 판도 한 칸
     if (P.kind && !tabK(P.kind)) n += 1 + (P.prev && !tabK(P.prev) ? 1 : 0) + (P.sameBack ? P.sameBack.length : 0);
     n += ($('coach') ? 1 : 0) + on('xinfo') + (dmOpen ? 1 : 0) + ($('celeb') ? 1 : 0) + ($('lvup') ? 1 : 0) + ($('egrev') ? 1 : 0) + (loginEl && !loginEl.hidden ? 1 : 0);
     n += on('omenu') + on('bview') + on('pview') + on('rvbig') + on('nsheet') + on('osheet');
+    if (andBack && guardOk && !exitArm) n += 1;   // B272 지도 첫 화면 칸
     return n;
   }
   function syncHist() {
@@ -24696,7 +24703,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     histN = nd;
     uaBack = !!e.hasUAVisualTransition || swGone;   // 브라우저가 밀기 움직임을 이미 보여 줌, 또는 우리 밀기로 이미 걷음(B134)
     if (uaBack) { document.body.classList.add('uaback'); setTimeout(function () { document.body.classList.remove('uaback'); }, 400); }
-    closeTop();
+    if (!closeTop() && andBack) {   // B272 닫을 것이 없는 지도 첫 화면: 알리고 2초 동안은 칸을 다시 깔지 않는다(또 누르면 나감)
+      exitArm = true; guardOk = false; toast('한 번 더 누르면 종료돼요');
+      clearTimeout(exitT); exitT = setTimeout(function () { exitArm = false; }, 2000);
+    }
     uaBack = false; swGone = false;
     queueHist();   // 겹 수와 칸 수를 다시 맞춘다(더 닫혔으면 칸을 빼고, 그대로면 다시 쌓는다)
   });
