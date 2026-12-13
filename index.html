@@ -6254,6 +6254,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       }).then(function (r) {
         if (!r.ok) throw new Error('db');
         if (rec) goneDec[k] = { d: 1, t: Date.now(), o: 1 }; else delete goneDec[k];
+        if (rec) pushSend('gone', { c: k });   // B319 제보한 사람과 찜한 사람에게 폰 알림
         recountGone(); refilter(); requestDraw();
         o.remove(); toast(rec ? '지도에서 뺐어요' : '지도에 다시 넣었어요');
         if (P.kind === 'detail' && P.cafe === i) renderPanel();
@@ -9386,7 +9387,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     setTimeout(function () {
       token().then(function (t) {
         return Promise.all(ids.map(function (u) { return fetch(SHARE.db + '/v2/asks/' + k + '/' + u + '.json?auth=' + encodeURIComponent(t), { method: 'DELETE' }).then(function (r) { return r.ok; }, function () { return false; }); }));
-      }).then(function (oks) { if (!oks.every(Boolean) && n < 4) askDrop(k, ids, n + 1); }, function () { if (n < 4) askDrop(k, ids, n + 1); });
+      }).then(function (oks) { if (oks.every(Boolean)) pushSend('ask', { c: k, w: 0, to: ids }); else if (n < 4) askDrop(k, ids, n + 1); }, function () { if (n < 4) askDrop(k, ids, n + 1); });
     }, 2500 * (n + 1));
   }
   // 앱을 열 때: 내가 건 부탁이 누군가의 기록으로 끝났으면 알리고, 30일이 지난 것은 계속 걸어 둘지 묻는다. 창이 떠 있으면 조금 뒤에.
@@ -9712,7 +9713,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       setTimeout(function () {
         token().then(function (t) {
           return Promise.all(ids.map(function (x) { return fetch(SHARE.db + '/v2/' + K.node + '/' + k + '/' + x + '.json?auth=' + encodeURIComponent(t), { method: 'DELETE' }).then(function (r) { return r.ok; }, function () { return false; }); }));
-        }).then(function (oks) { if (!oks.every(Boolean) && n < 4) A.drop(k, ids, n + 1); }, function () { if (n < 4) A.drop(k, ids, n + 1); });
+        }).then(function (oks) { if (oks.every(Boolean)) pushSend('ask', { c: k, w: K.p, to: ids }); else if (n < 4) A.drop(k, ids, n + 1); }, function () { if (n < 4) A.drop(k, ids, n + 1); });
       }, 1500 * (n + 1));
     };
     // 앱을 열 때: 내가 건 부탁을 누가 해내고 받아 갔으면 알리고, 30일이 지난 것은 계속 걸어 둘지 묻는다(기록 부탁 알림 뒤에).
@@ -15145,7 +15146,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  운영자가 문의에 답하면 그 앱이 서버를 부르고(pushSend), 서버가 Firebase에서 정말 그 일이 있었는지 본 뒤 받는 사람이 켠 알림만 보낸다.
   //  처음에는 모두 꺼져 있고 토글을 켤 때 폰의 알림 허용을 묻는다. 안드로이드 앱은 알림 권한이 든 새 껍데기라야 받는다.
   var PUSH_PUB = 'BB1EntcxDOiVnFbxymQS9WLsKJRkp1MtUMLin0oTrnPVaUBNIEUJp6MTKivGFeGh43jFn0Y18gcC1CuKndiE8gM', NT = load('cafemap.push') || {}, ntT = 0;
-  var NT_ROWS = [['위치 공유', [['inv', '초대가 왔을 때'], ['join', '친구가 참여했을 때']]], ['친구와 커뮤니티', [['fol', '나를 팔로우했을 때'], ['cmt', '내 글에 댓글이 달렸을 때']]], ['문의와 제보', [['rep', '문의에 답장이 왔을 때']]]];
+  var NT_ROWS = [['위치 공유', [['inv', '초대가 왔을 때'], ['join', '친구가 참여했을 때'], ['end', '끝나기 10분 전']]], ['친구와 커뮤니티', [['fol', '나를 팔로우했을 때'], ['cmt', '내 글에 댓글이 달렸을 때'], ['ask', '내 부탁을 누가 들어줬을 때']]], ['문의와 제보', [['rep', '문의에 답장이 왔을 때'], ['gone', '내 제보가 지도에 반영됐을 때']]], ['찜과 동네', [['wgone', '찜한 카페가 문을 닫았을 때']]]];   // B319 2단계 네 줄
   function pushApi(p) { return BLOG_API.replace(/\/blog$/, '/push/' + p); }
   function pushOk() { return !!window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
   function ntAny() { return Object.keys(NT).some(function (k) { return NT[k]; }); }
@@ -15166,7 +15167,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
       }).then(function (x) {
         if (!x) return;
         return token().then(function (t) {
-          return (NT.cmt ? ensureAnon(t).catch(function () { return ''; }) : Promise.resolve('')).then(function (a) { return pushPost('sub', { t: t, s: x.s, e: x.e, p: NT, a: a }); });
+          return (NT.cmt || NT.ask || NT.gone || NT.wgone ? ensureAnon(t).catch(function () { return ''; }) : Promise.resolve('')).then(function (a) { return pushPost('sub', { t: t, s: x.s, e: x.e, p: NT, a: a }); });
         }).then(function (r) { if (r && r.ok) { save('cafemap.pushEp', x.s ? x.s.endpoint : ''); save('cafemap.pushAt', Date.now()); } });
       }).catch(function () {});
     }, now ? 0 : 800);
@@ -15194,7 +15195,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     };
     if (Notification.permission === 'default') Promise.resolve(Notification.requestPermission()).then(go, function () { go('denied'); }); else go(Notification.permission);
   }
-  // 알림 창(설정 > 알림, 시안 2): 묶음마다 토글. 1단계는 다섯 가지만(나머지는 다음 단계에서 줄이 생긴다).
+  // 알림 창(설정 > 알림, 시안 2): 묶음마다 토글. 1단계 다섯 가지, 2단계(B319) 네 가지. 동네 새 카페, 랭킹, 버스와 지하철은 다음 단계에서 줄이 생긴다.
   function renderNotif() {
     var h = head('알림', null, menuBack);
     h.classList.add('mph', 'mphc'); h.appendChild(closeBtn()); panel.appendChild(h);
@@ -15739,7 +15740,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     return frSend('PUT', 'lg/' + g, q).then(function () { return frSend('PUT', 'lgm/' + who.u + '/' + g, end); }).then(function () {
       var b = {}; us.forEach(function (u) { b['lgi/' + u + '/' + g] = { f: who.u, e: end, k: k, t: FR_TS }; });
       return us.length ? frSend('PATCH', '', b) : null;
-    }).then(function () { FR.grp[g] = local; frMine(g); if (us.length) pushSend('inv', { g: g, to: us }); return g; });   // B316 초대 알림
+    }).then(function () { FR.grp[g] = local; frMine(g); if (us.length) pushSend('inv', { g: g, to: us }); pushSend('end', { g: g }); return g; });   // B316 초대 알림
   }
   function frJoin(g, k, e) {
     if (TEST) { var q0 = FR.grp[g] || { o: (FR.inv[g] || {}).f || 'f4', e: e, k: k, m: {}, i: {} }; q0.m[who.u] = k; FR.grp[g] = q0; delete FR.inv[g]; return Promise.resolve(); }
@@ -15777,6 +15778,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function frJoinFail(err) { toast(err && err.message === 'full' ? '이미 ' + FR_MAX + '명이 모여서 참여할 수 없어요' : '참여하지 못했어요. 끝난 공유일 수 있어요'); }
   function frDecline(g) { delete FR.inv[g]; return frSend('DELETE', 'lgi/' + who.u + '/' + g); }
   function frLeave(g) {
+    pushSend('bye', { g: g });   // B319 끝나기 10분 전 알림 목록에서 나를 뺀다
     var b = {}; b['lg/' + g + '/m/' + who.u] = null; b['lgl/' + g + '/' + who.u] = null; b['lgm/' + who.u + '/' + g] = null;
     return frSend('PATCH', '', b).then(function () { frHereSet(g, false); delete FR.grp[g]; frAlForget(g); Object.keys(FR.loc).forEach(function (u) { if (FR.loc[u].g === g) delete FR.loc[u]; }); frMapDraw(); frPill(); });
   }
@@ -17252,6 +17254,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
           .then(function (r) {
             if (!r.ok) throw new Error('db');
             if (rec) goneDec[x.k] = { d: d, t: Date.now(), m: rec.m }; else delete goneDec[x.k];
+            if (rec && d === 1) pushSend('gone', { c: x.k });   // B319 제보한 사람과 찜한 사람에게 폰 알림
             if (TEST) { if (rec) testGone().dec[x.k] = goneDec[x.k]; else delete testGone().dec[x.k]; setTimeout(goneReward, 300); }
             recountGone(); refilter(); requestDraw();
             toast(rec ? goneSay(x.w, d)[0] : '결정을 되돌렸어요');
@@ -25773,6 +25776,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (go === 'inv' || go === 'share') openFriends({ mode: 'share', map: true });
     else if (go === 'friends') openFriends({ mode: 'manage' });
     else if (go === 'fb') openMyFb();
+    else if (go === 'cafe' && /^[0-9a-z]{1,12}$/.test(id || '')) { var ci = cidIndex()[id]; if (ci !== undefined) selectCafe(ci, true, null); }   // B319 부탁 완료, 제보 반영
+    else if (go === 'want') { var wt = document.querySelector('#tabbar [data-tab="want"]'); if (wt) wt.click(); }   // B319 찜한 카페 폐업
     else if (go === 'post' && /^[0-9a-z]{8,16}$/.test(id || '')) fetch(SHARE.db + '/v2/comm/' + id + '.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (p) { if (p) { p.id = id; cmtOpen(p, null); } else toast('지워진 글입니다'); }, function () {});
   }
   (function () {   // 앱이 닫혀 있을 때 누르면 ?nt=로 열리고, 열려 있을 때 누르면 sw.js가 메시지를 보낸다
