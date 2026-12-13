@@ -9840,7 +9840,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     // 환경설정에서 지역 경계를 껐으면 지역으로 자르지 않는다(보이지 않는 선 밖의 카페가 사라지면 이상하다).
     // 장소 근처 카페 찾기(A35) 중에는 동 경계로 자르지 않는다(경계에 걸친 장소는 길 건너 카페가 빠졌다, 사용자 2026-12-03).
     var nearAll = !!place && $('q').value === place.name;
-    for (k = 0; k < regMask.length; k++) { regMask[k] = S.reg < 0 || !S.outline || nearAll ? 1 : 0; for (r = dongReg[k]; r >= 0 && !regMask[k]; r = rParent[r]) if (r === S.reg) regMask[k] = 1; }
+    var nb = nearMask();   // B278 검색한 곳이나 내 위치가 경계 근처면 옆 동도
+    for (k = 0; k < regMask.length; k++) { regMask[k] = S.reg < 0 || !S.outline || nearAll ? 1 : 0; for (r = dongReg[k]; r >= 0 && !regMask[k]; r = rParent[r]) if (r === S.reg) regMask[k] = 1; if (nb && !regMask[k] && nb[dongReg[k]]) regMask[k] = 1; }
     if (fast) {
       var n2 = 0, dof = D.dongOf;
       for (i = 0; i < N; i++) { pass[i] = fpass[i] && regMask[dof[i]] ? 1 : 0; n2 += pass[i]; }
@@ -10625,6 +10626,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     for (var r = 0; r < NR; r++) if (rLeaf[r] && shapeCache[r] === undefined) delete anchorCache[r];
     layoutCache = {};
     requestDraw();
+    if (nearWait) { nearWait = false; refilter(); renderChips(); }   // B278 옆 동 경계가 막 왔다
   }
   function shapeOf(r) {
     if (shapeCache[r] !== undefined) return shapeCache[r];
@@ -10713,6 +10715,54 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     }
     return inside;
   }
+  function edgeDist(sh, x, y) {   // 경계선까지의 거리(B278에서 밖으로 꺼냄)
+    var m = Infinity, bl = shapeBlocks(sh);
+    for (var k = 0; k < sh.rings.length; k++) {
+      var a = sh.rings[k], B = bl[k];
+      for (var b = 0; b < B.length; b += 6) {
+        var gx = x < B[b + 2] ? B[b + 2] - x : x > B[b + 4] ? x - B[b + 4] : 0, gy = y < B[b + 3] ? B[b + 3] - y : y > B[b + 5] ? y - B[b + 5] : 0;
+        if (gx * gx + gy * gy >= m) continue;   // 토막 둘레 네모까지도 지금 가장 가까운 거리보다 멀다
+        for (var i = B[b], j = i === 0 ? a.length - 2 : i - 2; i < B[b + 1]; j = i, i += 2) {
+          var ex = a[i] - a[j], ey = a[i + 1] - a[j + 1], L = ex * ex + ey * ey, t = L ? ((x - a[j]) * ex + (y - a[j + 1]) * ey) / L : 0;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          var dx = x - a[j] - t * ex, dy = y - a[j + 1] - t * ey, d = dx * dx + dy * dy;
+          if (d < m) m = d;
+        }
+      }
+    }
+    return Math.sqrt(m);
+  }
+  // B278(사용자 2026-12-13): 강남역처럼 동 경계에 걸친 곳을 검색하거나 경계 근처에 서 있으면, 고른 동 하나만 보여서 길 건너 옆 동 카페가 빠졌다.
+  //  검색한 곳(nearPt)과 내 위치(myLoc)에서 300m 안에 경계가 닿는 옆 동은 같이 보여 준다. 고른 동이 그 동들 가운데 하나일 때만 그렇다.
+  //  검색한 곳은 검색을 지워도 남고, 지역을 직접 고르면 지운다. 화면 전체를 보려면 환경설정에서 지역 경계를 끈다(사용자가 정함).
+  var NEAR_M = 300, nearPt = null, nearC = {}, nearWait = false;
+  function nearLeaves(x, y) {
+    var key = Math.round(x * 2e6) + ',' + Math.round(y * 2e6);   // 15m쯤 되는 칸마다 한 번만 잰다
+    if (nearC[key]) return nearC[key];
+    var lat = 360 / Math.PI * Math.atan(Math.exp((0.5 - y) * 2 * Math.PI)) - 90;
+    var lim = NEAR_M / (40075016.686 * Math.cos(lat * Math.PI / 180)), here = leafAt(x, y), out = {}, miss = false;
+    if (here >= 0 && rLeaf[here]) {
+      out[here] = 1;
+      for (var r = 0; r < NR; r++) {
+        if (r === here || !rLeaf[r] || !rAll[r]) continue;
+        var o = r * 4;
+        if (x < rBox[o] - lim || x > rBox[o + 2] + lim || y < rBox[o + 1] - lim || y > rBox[o + 3] + lim) continue;
+        var sh = shapeOf(r);
+        if (!sh) { miss = true; continue; }   // 경계 자료를 아직 못 받았다(다음에 다시 잰다)
+        if (edgeDist(sh, x, y) <= lim) out[r] = 1;
+      }
+    }
+    if (miss) { nearWait = true; return out; }   // 경계 자료가 오면(legalArrived) 다시 거른다
+    if (Object.keys(nearC).length > 40) nearC = {};
+    return (nearC[key] = out);
+  }
+  function nearMask() {
+    if (S.reg < 0 || !rLeaf[S.reg] || !S.outline) return null;
+    var m = null, add = function (pt) { if (!pt) return; var st = nearLeaves(pt.x, pt.y); if (!st[S.reg]) return; m = m || {}; for (var k in st) m[k] = 1; };
+    add(nearPt); add(myLoc);
+    return m;
+  }
+  if (TEST) window.testNearDong = function () { var nm = function (o) { return o ? Object.keys(o).map(function (r) { return rName[r]; }).join(',') : '-'; }; return 'reg ' + rName[S.reg] + ' me ' + (myLoc ? nm(nearLeaves(myLoc.x, myLoc.y)) : '-') + ' pt ' + (nearPt ? nm(nearLeaves(nearPt.x, nearPt.y)) : '-') + ' mask ' + nm(nearMask()); };   // 시험
   // 마우스를 올린 지역의 범위를 그린다. 경계 자료가 있으면 실제 경계선, 없으면 그 지역 카페 자리를 이어 칠한다.
   function drawExtent(r, z, scale, ox, oy, x0, x1, y0, y1) {
     var sh = shapeOf(r), i, k, px, py;
@@ -10751,23 +10801,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     if (!sh) out = { x: (rBox[o] + rBox[o + 2]) / 2, y: (rBox[o + 1] + rBox[o + 3]) / 2, size: Math.sqrt((rBox[o + 2] - rBox[o]) * (rBox[o + 3] - rBox[o + 1])) };
     else {
       var cx = rAll[r] ? rCx[r] : sh.lx, cy = rAll[r] ? rCy[r] : sh.ly, bb = sh.bb, best = null;
-      var edge = function (x, y) {   // 경계선까지의 거리
-        var m = Infinity, bl = shapeBlocks(sh);
-        for (var k = 0; k < sh.rings.length; k++) {
-          var a = sh.rings[k], B = bl[k];
-          for (var b = 0; b < B.length; b += 6) {
-            var gx = x < B[b + 2] ? B[b + 2] - x : x > B[b + 4] ? x - B[b + 4] : 0, gy = y < B[b + 3] ? B[b + 3] - y : y > B[b + 5] ? y - B[b + 5] : 0;
-            if (gx * gx + gy * gy >= m) continue;   // 토막 둘레 네모까지도 지금 가장 가까운 거리보다 멀다
-            for (var i = B[b], j = i === 0 ? a.length - 2 : i - 2; i < B[b + 1]; j = i, i += 2) {
-              var ex = a[i] - a[j], ey = a[i + 1] - a[j + 1], L = ex * ex + ey * ey, t = L ? ((x - a[j]) * ex + (y - a[j + 1]) * ey) / L : 0;
-              t = t < 0 ? 0 : t > 1 ? 1 : t;
-              var dx = x - a[j] - t * ex, dy = y - a[j + 1] - t * ey, d = dx * dx + dy * dy;
-              if (d < m) m = d;
-            }
-          }
-        }
-        return Math.sqrt(m);
-      };
+      var edge = function (x, y) { return edgeDist(sh, x, y); };   // 경계선까지의 거리
       var scan = function (x0, y0, x1, y1, n) {
         for (var p = 0; p <= n; p++) for (var q = 0; q <= n; q++) {
           var x = x0 + (x1 - x0) * p / n, y = y0 + (y1 - y0) * q / n;
@@ -12445,6 +12479,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   //  검색이나 찜으로 날아갈 때(정류장, 역, 주차장 모두 이 함수): 날아가기 전에 도착할 자리 둘레의 정류장과 주차장 자료를 받아 지도에 그려 둔다.
   //  전에는 도착한 뒤에 화면의 자료를 전부 받고서야 그려서 표시가 늦게 떴다(사용자 2026-11-29). 받는 데 0.6초가 넘으면 기다리지 않고 날아간다.
   function busFlyThen(ll, open) {
+    nearPt = { x: (ll[0] + 180) / 360, y: mercY(ll[1]) }; refilter(); renderChips();   // B278 검색한 역, 정류장, 주차장 자리도 경계 근처면 옆 동까지
     var d = .006, keys = busKeys(ll[0] - d, ll[1] - d, ll[0] + d, ll[1] + d), left = 2, started = false;
     var go0 = function () { if (started) return; started = true; busFlyNow(ll, open); };
     var one = function () { if (--left <= 0) go0(); };
@@ -19812,6 +19847,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     setFollow(false);
     var ll = [x.lng, x.lat], z = Math.max(map.getZoom(), 16), dur = flyMsTo(ll, z), H = map.getContainer().clientHeight;
     // 다른 동을 골라 둔 채라면 지역을 그 장소의 동으로 바꾼다(카페를 찾아갈 때와 같이). 안 바꾸면 고른 동 밖이라 카페가 0곳으로 나온다.
+    nearPt = { x: (x.lng + 180) / 360, y: mercY(x.lat) };   // B278
     if (S.reg >= 0) { var pr = regionFor((x.lng + 180) / 360, mercY(x.lat), z); if (pr !== S.reg) { S.reg = pr; S.showAll = false; hoverPill = -1; persist(); } }
     refilter(); renderChips();
     liveHoldOn(dur + 1000);
@@ -20126,7 +20162,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
   function setRegion(r, fly) {
     // 지역을 고르거나 처음부터, 전국 지도로 가면 내 위치 따라가기를 끈다. 안 그러면 위치가 들어올 때마다 지도가 내 위치로 끌려온다(사용자 2026-11-28 버그).
     setFollow(false);
-    legalSel = -1;
+    legalSel = -1; nearPt = null;   // B278
     S.reg = r; hoverPill = -1; S.showAll = false; sel = -1;
     changed();
     if (fly && r >= 0) zoomToRegion(r);
@@ -23657,6 +23693,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 여�
     var ll = [p.coords.longitude, p.coords.latitude];
     meMarker(ll);
     myLoc = { x: (ll[0] + 180) / 360, y: mercY(ll[1]) };
+    if (S.reg >= 0 && rLeaf[S.reg] && S.outline) { var nk = Object.keys(nearLeaves(myLoc.x, myLoc.y)).join(); if (nk !== onFix.nk) { var had = onFix.nk !== undefined; onFix.nk = nk; if (had) { refilter(); renderChips(); } } }   // B278
     frPush();   // B263 위치 공유 그룹에 들어 있으면 그룹에 올린다(20초에 한 번이나 20m 넘게 움직였을 때)
     // 다음에 켤 때 내 위치 캐릭터를 먼저 둘 자리. 전국이나 마지막 본 곳 시작에서도 적어 둔다(1분에 한 번만).
     if (!onFix.saved || Date.now() - onFix.saved > 60000) { onFix.saved = Date.now(); save('cafemap.lastMe', [Math.round(ll[0] * 1e5) / 1e5, Math.round(ll[1] * 1e5) / 1e5]); save('cafemap.locOk', 1); }
