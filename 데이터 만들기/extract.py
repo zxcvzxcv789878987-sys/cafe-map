@@ -2,7 +2,9 @@
 # 업종이 빵/도넛인 가게는 bread_raw.csv로 따로 저장한다. build.py가 그중 카카오맵이 카페로 분류한 곳만 카페로 더한다.
 # 그리고 모든 업종의 가게에서 건물마다 한 줄씩(도로명주소, 시도, 시군구, 행정동, 좌표) 뽑아 buildings.csv로 저장한다.
 # 인허가 자료에는 행정동과 위경도가 없어서, 최근 문 연 카페를 인허가 자료에서 더할 때 이 표에서 같은 건물을 찾아 붙인다.
-import zipfile, sys, io, csv, collections
+# 술집, 고깃집, 분식집처럼 카페가 아닌 것이 분명한 업종의 가게는 not_cafe_raw.csv(도로명주소, 상호명, 소분류)로 따로 저장한다.
+# build.py 3-1이 이름에 카페 말이 없는 인허가 가게를 더할 때, 상가정보에 같은 이름이 이런 업종으로 있으면 넣지 않는다(B318).
+import zipfile, sys, io, csv, collections, re
 
 zpath, outdir = sys.argv[1], sys.argv[2]
 z = zipfile.ZipFile(zpath)
@@ -15,6 +17,10 @@ cat = collections.Counter()
 total = 0
 bkeep = ['도로명주소', '시도명', '시군구명', '행정동명', '경도', '위도']
 seen = set()
+NOT_CAFE = re.compile(r'주점|호프|맥주|유흥|구이|찜|분식|치킨|족발|보쌈|횟집|회/|탕|찌개|중국집|국수|냉면|오락|노래|숙박|모텔|여관|펜션|당구|PC|헬스|미용|네일|마사지|부동산')
+nout = open(f'{outdir}/not_cafe_raw.csv', 'w', encoding='utf-8', newline='')
+nw = csv.writer(nout)
+nw.writerow(['도로명주소', '상호명', '상권업종소분류명'])
 with open(f'{outdir}/cafes_raw.csv', 'w', encoding='utf-8', newline='') as out, open(f'{outdir}/buildings.csv', 'w', encoding='utf-8', newline='') as bout, open(f'{outdir}/bread_raw.csv', 'w', encoding='utf-8', newline='') as brout:
     w = csv.writer(out)
     w.writerow(keep)
@@ -38,6 +44,8 @@ with open(f'{outdir}/cafes_raw.csv', 'w', encoding='utf-8', newline='') as out, 
                 bw.writerow([row[i].strip() for i in bidx])
             if row[i_mid].strip() == '비알코올' or '카페' in row[idx['상권업종소분류명']]:
                 cat[(row[i_mid].strip(), row[idx['상권업종소분류명']].strip())] += 1
+            if NOT_CAFE.search(row[idx['상권업종소분류명']]):
+                nw.writerow([row[idx['도로명주소']].strip(), row[idx['상호명']].strip(), row[idx['상권업종소분류명']].strip()])
             if row[idx['상권업종소분류명']].strip() == '빵/도넛':
                 brw.writerow([row[idx[k]].strip() for k in keep])
                 continue
@@ -47,6 +55,7 @@ with open(f'{outdir}/cafes_raw.csv', 'w', encoding='utf-8', newline='') as out, 
             w.writerow([row[idx[k]].strip() for k in keep])
             cnt[row[idx['상호명']].replace(' ', '')] += 1
 
+nout.close()
 with open(f'{outdir}/top_names.txt', 'w', encoding='utf-8') as o:
     o.write(f'total cafes {total}\n')
     for k, v in cat.most_common():

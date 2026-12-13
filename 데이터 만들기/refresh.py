@@ -88,7 +88,7 @@ atch = re.search(r'"atchFileId"\s*:\s*"([^"]+)"', json.dumps(info))
 if not atch:
     stop('상가정보 파일 번호(atchFileId)를 받지 못했다.')
 zip_path = os.path.join(WORK, 'sangga.zip')
-if state.get('sangga') == atch.group(1) and os.path.exists(zip_path) and os.path.exists(os.path.join(WORK, 'cafes_raw.csv')) and os.path.exists(os.path.join(WORK, 'buildings.csv')):
+if state.get('sangga') == atch.group(1) and os.path.exists(zip_path) and os.path.exists(os.path.join(WORK, 'cafes_raw.csv')) and os.path.exists(os.path.join(WORK, 'buildings.csv')) and os.path.exists(os.path.join(WORK, 'not_cafe_raw.csv')):
     say('   지난번과 같은 파일이라 다시 받지 않는다.')
 else:
     n = download('https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId=%s&fileDetailSn=1' % atch.group(1), zip_path)

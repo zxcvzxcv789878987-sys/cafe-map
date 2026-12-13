@@ -597,6 +597,47 @@ if os.path.exists(places_path):
     ADD_WORD = re.compile(r'카페|까페|커피|coffee|cafe|로스터|로스터리|에스프레소|브루잉', re.I)
     ADD_NOT = re.compile(r'호프|포차|부동산|공인중개|당구|노래|pc방|피씨방|편의점|만화|키즈|보드|스터디|독서실|웨딩|뷔페|학원|네일|식당|주점|술|룸카페|사주|타로|라이브|김밥|분식', re.I)
     KBAD = re.compile(r'사주카페|라이브카페|보드카페|만화방|만화카페|키즈카페|유아')
+    # B318(사용자 2026-12-14: 수원 권선구 오렌지베이글이 빠졌다). 이름에 카페 말이 없는 인허가 가게도 넣되, 다음을 모두 지킬 때만 넣는다.
+    #   (1) 업태가 한식, 분식, 호프처럼 카페가 아닌 것이 분명하지 않다(LOOSE_LIC_NOT).
+    #   (2) 카카오 카페 목록의 같은 도로명주소에 이름이 비슷한 카페가 있다(120m 안은 보지 않는다).
+    #   (3) 업태가 커피숍, 다방, 전통찻집, 까페가 아니면 더 거른다. 카카오 분류가 세부 없이 '테마카페'만인 곳(RC카장, 공연장 같은 곳이 섞였다)과
+    #       상가정보에 같은 이름이 술집, 고깃집, 분식집 같은 업종으로 있는 곳(작업/not_cafe_raw.csv, extract.py가 만든다)은 넣지 않는다.
+    #   표본 200곳을 카카오맵 가게 화면으로 하나씩 확인해 정한 규칙이다(2026-12-14).
+    LOOSE_LIC_NOT = re.compile(r'한식|분식|중국식|일식|패밀리|외국음식|식육|횟집|뷔페|냉면|탕류|김밥|정종|복어|호프|통닭|감성주점|라이브|편의점|패스트푸드|키즈|유흥|단란')
+    CAFE_LIC = re.compile(r'커피숍|다방|전통찻집|까페')
+    #   (4) 인허가 이름이나 카카오 이름에 캠핑, 농원, 비스트로, 캔들, LP 같은 말이 들면 넣지 않는다(표본에서 캠핑장, 과일 농원, 레스토랑, 양초 공방, LP바가 섞였다).
+    LOOSE_NAME_NOT = re.compile(r'캠핑|농원|농장|비스트로|bistro|캔들|공방|lp|펍|pub|\bbar\b|와인|다이닝|레스토랑|키친|식당', re.I)
+    not_cafe = None
+    ncp = os.path.join(workdir, 'not_cafe_raw.csv')
+    if os.path.exists(ncp):
+        not_cafe = collections.defaultdict(list)
+        with open(ncp, encoding='utf-8', newline='') as f:
+            r3 = csv.reader(f)
+            next(r3)
+            for row in r3:
+                kk = addr_key(row[0])
+                if kk:
+                    not_cafe[kk].append(norm(row[1]))
+    else:
+        print('작업/not_cafe_raw.csv가 없어 이름에 카페 말이 없는 인허가 가게는 더하지 않는다(extract.py를 다시 돌릴 것)')
+
+    # 표본 200곳(2026-12-14)을 뽑은 무리와 똑같은 조건만 쓴다. 카카오 이름 앞 세 글자(띄어쓰기, 괄호 뺌)가 인허가 이름에 들어 있어야 하고,
+    #  카카오 분류가 다방, 키즈카페, 보드카페, 라이브카페 같은 곳은 뺀다. 이름 앞뒤 말만 다른 곳(인허가 '나인원카츠', 카카오 '카페나인원')과
+    #  다방까지 넓혀 60곳을 더 보니 맞음이 72%에 그쳤다(틀림 5, 판단 못 함 12, 그중 다방 7).
+    LOOSE_CAT_NOT = re.compile('키즈카페|보드카페|만화|사주카페|라이브카페|다방|방탈출|룸카페|멀티방|노래|PC방|스터디')
+
+    def loose_nm(x):
+        return re.sub(r'[\s()]', '', x).lower()
+
+    def loose_same(raw, pid):
+        n0 = loose_nm(places[pid][0])[:3]
+        return bool(n0) and n0 in loose_nm(raw) and not LOOSE_CAT_NOT.search(places[pid][5] or '')
+
+    def not_cafe_same(k, n):
+        nn = norm(n)
+        if len(nn) < 2:
+            return False
+        return any(x and (x == nn or (len(x) >= 2 and (x in nn or nn in x))) for x in not_cafe.get(k, ()))
     GS = 0.002
 
     def cell(la, ln):
@@ -637,9 +678,14 @@ if os.path.exists(places_path):
                 continue
             raw = c[5]
             b = brand_of(raw.replace(' ', ''))
-            if not (b >= 0 or ADD_WORD.search(raw)) or (b < 0 and ADD_NOT.search(raw)):
+            if b < 0 and ADD_NOT.search(raw):
                 continue
-            cands.append((k, j, c, b))
+            loose = False
+            if not (b >= 0 or ADD_WORD.search(raw)):
+                if not_cafe is None or LOOSE_LIC_NOT.search(c[3] or ''):
+                    continue
+                loose = True
+            cands.append((k, j, c, b, loose))
     need_b = set(x[0] for x in cands)
     bld2 = {}
     with open(os.path.join(workdir, 'buildings.csv'), encoding='utf-8', newline='') as f:
@@ -651,8 +697,9 @@ if os.path.exists(places_path):
                 bld2[kk] = row
     add = collections.Counter()
     ROADPART = re.compile(r'(\S+(?:로|길))\s+((?:지하)?\d+(?:-\d+)?)')
-    why31 = {}     # 3-1에서 인허가 줄마다 넣지 않은 까닭(3-3 보고에 쓴다)
-    for k, j, c, b in cands:
+    why31 = {}     # 3-1에서 인허가 줄마다 넣지 않은 이유(3-3 보고에 쓴다)
+    loose_rows = []   # B318 규칙으로 더한 줄(작업/loose_added.tsv에 적어 사람이 볼 수 있게 한다)
+    for k, j, c, b, loose in cands:
         raw, n = c[5], c[0]
         row = bld2.get(k)
         if row:
@@ -680,8 +727,14 @@ if os.path.exists(places_path):
             return similar(n, it[3])
         hit = None
         same_addr = [it for it in kaddr.get(k, ()) if fit(it) >= 0.6]
+        if loose:
+            # 카페 말이 없는 가게는 카카오 이름 앞 세 글자가 인허가 이름에 들어 있어야 한다(위 loose_same).
+            same_addr = [it for it in same_addr if loose_same(raw, it[2])]
         if same_addr:
             hit = min(same_addr, key=lambda it: (it[2] in taken, -fit(it)))
+        elif loose:
+            add['카페 말 없음, 같은 주소 카카오 카페 없음'] += 1; why31[(k, j)] = '카페 말 없음, 같은 주소 카카오 카페 없음'
+            continue
         else:
             best = None
             for it in near(kgrid, pla, pln, 120):
@@ -693,6 +746,16 @@ if os.path.exists(places_path):
         if hit and hit[2] in taken:
             add['카카오 장소가 이미 지도에 있음'] += 1; why31[(k, j)] = '카카오 장소가 이미 지도에 있음'
             continue
+        if loose and LOOSE_NAME_NOT.search(raw + ' ' + places[hit[2]][0]):
+            add['카페 말 없음, 이름에 캠핑 농원 비스트로 등'] += 1; why31[(k, j)] = '카페 말 없음, 이름에 캠핑 농원 비스트로 등'
+            continue
+        if loose and not CAFE_LIC.search(c[3] or ''):
+            if places[hit[2]][5].strip() == '음식점 > 카페 > 테마카페':
+                add['카페 말 없음, 카카오 분류가 테마카페뿐'] += 1; why31[(k, j)] = '카페 말 없음, 카카오 분류가 테마카페뿐'
+                continue
+            if not_cafe_same(k, raw):
+                add['카페 말 없음, 상가정보에 술집 등으로 있음'] += 1; why31[(k, j)] = '카페 말 없음, 상가정보에 술집 등으로 있음'
+                continue
         # 이미 지도에 있는가(앞에서 더한 줄도 have에 들어 있다)
         #  이름이 비슷해도 브랜드가 다르거나 한쪽만 브랜드면 다른 가게다('테라로사 예술의전당지점'과 '공차 예술의전당점'처럼 지점 이름만 같은 곳).
         #  카카오에서 찾은 매장은 카카오에서 확인된 다른 줄과 겹치지 않는다(카카오 장소가 다르면 다른 가게다. 200m 안에 같은 브랜드가 둘 있는 곳이 빠지지 않게).
@@ -740,12 +803,18 @@ if os.path.exists(places_path):
         if hit:
             taken.add(hit[2]); kid.append(int(hit[2])); in_kakao.append(1)
             lats.append(round(hit[0] * 1e5)); lngs.append(round(hit[1] * 1e5))
-            add['브랜드, 카카오로 확인' if b >= 0 else '이름, 카카오로 확인'] += 1
+            add['브랜드, 카카오로 확인' if b >= 0 else '카페 말 없음, 카카오 같은 주소로 확인' if loose else '이름, 카카오로 확인'] += 1
+            if loose:
+                loose_rows.append((hit[2], disp, c[3], c[6]))
         else:
             kid.append(0); in_kakao.append(0); lats.append(round(pla * 1e5)); lngs.append(round(pln * 1e5))
             add['브랜드, 카카오에 없지만 넣음'] += 1; why31[(k, j)] = '브랜드, 카카오에 없지만 넣음'
         have[cell(pla, pln)].append((pla, pln, len(names) - 1, n))
     print('인허가에서 더한 카페(3-1)', dict(add))
+    with open(os.path.join(workdir, 'loose_added.tsv'), 'w', encoding='utf-8') as f:
+        f.write('카카오 장소 번호\t인허가 이름\t업태\t도로명주소\n')
+        for r in loose_rows:
+            f.write('\t'.join(str(x) for x in r) + '\n')
 
     # 3-2. 카카오가 체인으로 분류한 카페는 상호명이 달라도 그 브랜드로 본다(예: 공공데이터에는 "요거트아이스크림의정석 OO점"으로만 있는 요아정).
     bname = {re.sub(r'[^0-9a-z가-힣]', '', n.lower()): j for j, (n, _, _) in enumerate(BRANDS)}
@@ -1512,6 +1581,32 @@ if os.path.exists(places_path):
     print('지도에만 있는 브랜드 매장', dict(oc))
     print('카카오 좌표', dict(kstat))
     print('카카오 좌표로 바꾼 카페', len(new_xy), '두 줄이라 한 줄로 합친 카페', len(dups))
+# B318: 이름에 카페 말이 없어 카카오로 확인해 더한 가게(3-1 loose_rows)는 그 도로명주소에 지도의 다른 카페가 없을 때만 둔다.
+#  표본 200곳은 이런 주소에서만 뽑았다. 다른 카페가 있는 건물(백화점, 호텔, 대학)까지 넓혀 60곳을 더 보니 맞음이 72%에 그쳤다
+#  (호텔 레스토랑, 그림책 교실, 돈가스집, 반려견 놀이방이 카페로 잡혔다). 2026-12-14
+if 'loose_rows' in globals() and loose_rows:
+    _isd = {v: k for k, v in sido_ix.items()}
+    _isg = {v: k for k, v in sgg_ix.items()}
+    _idn = {v: k for k, v in dong_ix.items()}
+
+    def _rk(i):
+        gi, _dn = _idn[dongs[i]]
+        si, sg = _isg[gi]
+        sd = _isd[si]
+        r0 = roads[i]
+        return addr_key(r0 if r0.startswith(sd) else sd + ' ' + ('' if sg == sd else sg + ' ') + r0)
+    _lk = {str(r[0]) for r in loose_rows}
+    _is_loose = [str(kid[i]) in _lk for i in range(len(names))]
+    _others = collections.Counter(_rk(i) for i in range(len(names)) if i not in drop and not _is_loose[i])
+    _crowd = [i for i in range(len(names)) if i not in drop and _is_loose[i] and _rk(i) and _others[_rk(i)] > 0]
+    drop.update(_crowd)
+    _gone = {str(kid[i]) for i in _crowd}
+    with open(os.path.join(workdir, 'loose_added.tsv'), 'w', encoding='utf-8') as f:
+        f.write('카카오 장소 번호\t인허가 이름\t업태\t도로명주소\n')
+        for r in loose_rows:
+            if str(r[0]) not in _gone:
+                f.write('\t'.join(str(x) for x in r) + '\n')
+    print('카페 말 없이 더한 가게 가운데 같은 주소에 다른 카페가 있어 뺀 곳', len(_crowd), '남은 곳', len(loose_rows) - len(_crowd))
 # 카페로 보지 않는 브랜드(B158, 사용자 2026-12-11: 케이찹사라다는 카페음료를 팔아도 패스트푸드 성격이라 카페 지도에 띄우지 않는다).
 #  이름에 들어 있으면(띄어쓰기 무시, '케이찹사라다커피'도) 어느 단계로 들어왔든 뺀다. 폐업 목록(removed.js)에는 넣지 않는다.
 NOT_CAFE_BRANDS = ['케이찹사라다']
