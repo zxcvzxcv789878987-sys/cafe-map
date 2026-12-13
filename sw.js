@@ -46,3 +46,19 @@ self.addEventListener('fetch', e => {
     return r;
   }).catch(() => caches.match(e.request)));
 });
+// 폰 알림(B316, 사용자 2026-12-13 C8 1단계): 중계 서버(카페지도-서버 push.js)가 보낸 알림을 띄운다.
+//  누르면 열려 있는 앱을 앞으로 가져와 그 화면(위치 공유, 친구, 댓글, 문의함)을 열고, 앱이 닫혀 있으면 ?nt=로 앱을 연다.
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = {}; }
+  e.waitUntil(self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, icon: 'icon-192.png', data: { go: d.go || '', id: d.id || '' } }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const d = e.notification.data || {};
+  const url = new URL('./?nt=' + encodeURIComponent(d.go || '') + (d.id ? '&nid=' + encodeURIComponent(d.id) : ''), self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    for (const c of cs) if (c.url.indexOf(self.registration.scope) === 0) { c.postMessage({ type: 'nt', go: d.go, id: d.id }); return c.focus(); }
+    return self.clients.openWindow(url);
+  }));
+});
