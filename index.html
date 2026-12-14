@@ -13887,7 +13887,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function routeFetch(rq) {
     var c = routePre[rq];
     if (c && Date.now() - c.t < 20000) return c.p;
-    var p = fetch(rq).then(function (r) { if (!r.ok) throw new Error('route'); return r.json(); });
+    var p = fetch(rq).then(function (r) { if (!r.ok) throw new Error('route'); return r.json(); }).then(function (j) { if (j) j.vt = Date.now(); return j; });   // B352 버스 위치를 받은 시각
     p.catch(function () { delete routePre[rq]; });
     routePre[rq] = { t: Date.now(), p: p };
     // 노선 선을 실제 도로에 맞추는 중(lp)이면 2초 뒤 길게 기다리며 다시 받아, 맞춘 선으로 바꿔 그린다.
@@ -13897,6 +13897,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       setTimeout(function () {
         fetch(rq + '&lw=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (e) {
           if (!e || e.lp || !e.l || e.l.length < 2) return;
+          e.vt = Date.now();
           routePre[rq] = { t: Date.now(), p: Promise.resolve(e) };
           routeLineSwap(rq, e.l, e.lr);
         }, function () {});
@@ -13969,8 +13970,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var T = trackMake(d), G = T.G, idx = {}, mk = {}, arr = { t1: -1, t2: -1, st: 0, t0: 0 };
         G.seqs.forEach(function (s, k) { idx[s] = k; });
         var meIdx = idx[me] != null ? idx[me] : -1;
-        trackUpdate(T, d.v || (d.b || []).map(function (s) { return [s, 0, 0, '']; }));
-        if (d.vp) fetch(rq + '&p=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (e) { if (e && e.v && list.isConnected) trackUpdate(T, e.v); }, function () {});   // B154 서버가 버스 위치를 늦게 받으면(vp) 위치 없이 먼저 오므로 15초를 기다리지 않고 바로 다시 묻는다
+        trackUpdate(T, d.v || (d.b || []).map(function (s) { return [s, 0, 0, '']; }), d.vt);
+        var posNow = function () { fetch(rq + '&p=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (e) { if (e && e.v && list.isConnected) { d.v = e.v; d.vt = Date.now(); trackUpdate(T, e.v, d.vt); } }, function () {}); };   // 지도로 노선보기도 이 위치에서 시작한다(B352)
+        if (d.vp || Date.now() - (d.vt || 0) > 4000) posNow();   // B154 서버가 버스 위치를 늦게 받으면(vp) 위치 없이 먼저 오므로 15초를 기다리지 않고 바로 다시 묻는다
         var yc = null, rowY = function () { yc = G.seqs.map(function (s) { var r = rowEl[s]; return r ? r.offsetTop + r.offsetHeight / 2 : 0; }); };
         var askArr = function (fresh) {
           busFetch(y, fresh).then(function (dd) {
@@ -13989,8 +13991,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           var keys = Object.keys(T.B), up = [];
           keys.forEach(function (k) {
             var o = T.B[k], i0 = idx[o.seq]; if (i0 == null) return;
-            var i1 = Math.min(i0 + 1, G.seqs.length - 1), a = G.seqAt[G.seqs[i0]], b = G.seqAt[G.seqs[i1]];
-            var f = b > a ? Math.max(0, Math.min(1, (o.pos - a) / (b - a))) : 0, yy = yc[i0] + (yc[i1] - yc[i0]) * f;
+            var iy = i0; while (iy > 0 && G.seqAt[G.seqs[iy]] > o.pos) iy--;   // B352 순번이 바뀌어도 그림은 지금 자리(pos)를 따라 미끄러진다(전에는 다음 줄로 뛰었다)
+            var i1 = Math.min(iy + 1, G.seqs.length - 1), a = G.seqAt[G.seqs[iy]], b = G.seqAt[G.seqs[i1]];
+            var f = b > a ? Math.max(0, Math.min(1, (o.pos - a) / (b - a))) : 0, yy = yc[iy] + (yc[i1] - yc[iy]) * f;
             var m = mk[k];
             if (!m) {
               m = mk[k] = { ic: busMark(col, '', 'rvbus'), tag: el('div', 'rvtag') };
@@ -14033,7 +14036,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var tick = setInterval(function () {
           if (!list.isConnected) { clearInterval(tick); return; }
           if (document.hidden) return;   // 화면이 꺼져 있으면 묻지 않는다(B10 점검 22)
-          fetch(rq + '&p=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (e) { if (e && e.v) trackUpdate(T, e.v); }, function () {});
+          posNow();
           if (hasStop) askArr(true);
         }, 15000);
       })
@@ -14368,8 +14371,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 버스 위치 셈(지도와 노선 창이 같이 쓴다). T = { G: 노선 모양, B: { 차 번호: 버스 } }.
   //  trackUpdate: 새로 받은 위치(v)를 넣는다. trackStep: 지금 시각의 자리(o.pos, 노선 선 위 m)를 셈한다.
   function trackMake(d) { return { G: routeGeoMake(d), B: {} }; }
-  function trackUpdate(T, v) {
-    var G = T.G, now = performance.now(), seen = {};
+  // B352(사용자 2026-12-15: 노선을 보면 처음에 버스가 부스터 쓰듯 노선을 따라 빨리 간다) 버스는 앞 위치에서 새 위치까지 15초(경기는 2초)에 걸쳐 미끄러진다.
+  //  노선 창을 한참 보다 지도로 노선보기를 열면 창을 열 때 받은 옛 위치에서 시작해, 첫 갱신 때 1분 넘게 간 거리를 15초에 가서 5배쯤 빨랐다.
+  //  at(위치를 받은 시각)을 주면 앞 자료와 20초 넘게 벌어진 자료는(15초마다 받으니 한 번 건너뛴 것) 미끄러지지 않고 바로 그 자리에 둔다. 갱신(15초마다)만 부드럽게 간다.
+  function trackUpdate(T, v, at) {
+    var G = T.G, now = performance.now(), seen = {}, jump = !!at && !!T.at && at - T.at > 20000;
+    if (at) T.at = at;
     (v || []).forEach(function (b, k) {
       var seq = b[0], base = G.seqAt[seq];
       if (base == null) return;
@@ -14381,7 +14388,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var key = b[3] || 'n' + k; seen[key] = 1;
       var o = T.B[key];
       if (!o) { T.B[key] = { plate: b[3] || '', pos: tgt, from: tgt, to: tgt, t0: now, dur: 1, gps: gps, seq: seq, base: tgt }; return; }
-      if (seq !== o.seq && tgt < o.pos - 30 && !gps) { o.pos = o.from = o.to = tgt; }   // 회차 등으로 뒤로 크게 바뀌면 그 자리로
+      if (jump || (seq !== o.seq && tgt < o.pos - 30 && !gps)) { o.pos = o.from = o.to = tgt; }   // 회차 등으로 뒤로 크게 바뀌면 그 자리로, 오래된 자리에서 오면(B352) 그 자리로
       o.from = o.pos; o.t0 = now; o.gps = gps;
       if (gps) { o.to = tgt; o.dur = 15000; }
       else if (seq !== o.seq) { o.to = Math.max(o.pos, tgt); o.dur = 2000; }
@@ -14418,9 +14425,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (plate) e.appendChild(el('b', 'rbuslb', plate));
     return e;
   }
-  function routeBusDraw(d, v, col) {
+  function routeBusDraw(d, v, col, at) {
     var T = routeGeo || (routeGeo = trackMake(d));
-    trackUpdate(T, v);
+    trackUpdate(T, v, at);
     Object.keys(T.B).forEach(function (k) {
       if (!routeBusMk[k]) { var be = busMark(col, T.B[k].plate, 'rbus', true, d.ic); routeBusMk[k] = { m: new maplibregl.Marker({ element: be }).setLngLat(T.G.at(T.B[k].pos)).addTo(map), at: -1, fan: be._fan, deg: null }; }
     });
@@ -14489,11 +14496,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     ['lm-taxi', 'lm-taxi-air'].forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none'); });
     if (map.getLayer('lm-kparking')) map.setLayoutProperty('lm-kparking', 'visibility', 'none');
     // 버스 실시간 위치: 처음 받은 자리를 그리고 15초마다 위치만 다시 묻는다(서버도 15초 기억).
-    routeBusDraw(d, d.v || (d.b || []).map(function (s) { return [s, 0, 0, '']; }), col);
-    if (d.vp && d.rq) fetch(d.rq + '&p=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (e) { if (e && e.v && routeBar) routeBusDraw(d, e.v, col); }, function () {});   // B154 위치가 늦게 오면(vp) 바로 다시 묻는다
+    routeBusDraw(d, d.v || (d.b || []).map(function (s) { return [s, 0, 0, '']; }), col, d.vt);
+    var posNow = function () { fetch(d.rq + '&p=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (e) { if (e && e.v && routeBar && routeMapD === d) { d.v = e.v; d.vt = Date.now(); routeBusDraw(d, e.v, col, d.vt); } }, function () {}); };
+    if (d.rq && (d.vp || Date.now() - (d.vt || 0) > 4000)) posNow();   // B352 노선 창에서 받은 위치가 4초 넘었으면 바로 새로 받아 그 자리에 둔다   // B154 위치가 늦게 오면(vp) 바로 다시 묻는다
     if (d.rq) routeBusTick = setInterval(function () {
       if (document.hidden) return;   // 화면이 꺼져 있으면 묻지 않는다(B10 점검 22)
-      fetch(d.rq + '&p=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (e) { if (e && e.v && routeBar) routeBusDraw(d, e.v, col); }, function () {});
+      posNow();
     }, 15000);
     // 차량 번호: 정류장 이름처럼 확대하면(14부터) 버스 위에 보인다(사용자 2026-11-28).
     routeZoomFn = function () { document.body.classList.toggle('rbus-lab', map.getZoom() >= 14); };
