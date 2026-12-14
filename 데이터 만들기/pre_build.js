@@ -4,6 +4,8 @@
 // 셈은 index.html에서 그 함수를 그대로 잘라 와서 돌린다. 앱의 셈을 고쳐도 이 파일은 고칠 필요가 없고 결과가 앱과 똑같다.
 // 앱은 pre.js의 지문(preFp)이 지금 cafes.js와 맞을 때만 쓰고, 안 맞으면 전처럼 켤 때 셈한다. 그래서 cafes.js를 바꾼 뒤에는 이것을 다시 돌려야 빨라진다.
 //   3. 폐업 목록(removed.js)의 이름표마다 카페 번호(B346). removed.js에 이름표를 더한 뒤 이것을 다시 돌리지 않아도 앱은 새 이름표만 따로 찾는다(조금 느릴 뿐).
+//   4. 지하철역 아이콘을 노선 위로 맞춘 자리(index.html의 stSnapAll, B357). subway.js나 landmarks.js를 다시 만든 뒤에도 이것을 돌린다.
+//      돌리지 않으면 앱은 지문(stFp)이 달라 전처럼 켤 때 셈한다(조금 느릴 뿐).
 // 사용법: node "데이터 만들기/pre_build.js" [cafes.js] [index.html] [pre.js] [removed.js]   (refresh.py가 카페 자료를 다 만든 뒤 부른다)
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -73,6 +75,15 @@ if (worst > 1e-12) throw new Error('자리가 어긋남: ' + worst);
 let pf = 0, mf = 0;
 const pileD = pile.map(q => { const r = [q[0] - pf]; pf = q[0]; for (let j = 1; j < q.length; j++) r.push(q[j] - q[j - 1]); return r; });
 const mvD = []; for (let k = 0; k < mv.length; k += 3) { mvD.push(mv[k] - mf, mv[k + 1], mv[k + 2]); mf = mv[k]; }
-const body = JSON.stringify({ v: +vm1[1], n: N, fp: o.fp, mv: mvD, pile: pileD, dup: dup, rm: rm });
+// 지하철역 아이콘 자리: 앱과 같은 함수로 셈해서, 역 좌표에서 옮긴 만큼을 1e-9도 단위 정수로 적는다(옮기지 않은 역은 0)
+const win = {};
+vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'subway.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'landmarks.js'), 'utf8'), { window: win });
+const stBox = { SUBWAY: win.SUBWAY, LM: win.LANDMARKS, out: null };
+vm.runInNewContext(['var window = {}, stSnapAt = null;', line('  function dec('), line('  function stHex('), fn('stFp'), fn('stSnapAll'), 'out = { at: stSnapAll(), fp: stFp() };'].join('\n'), stBox);
+const stAt = stBox.out.at.map((q, k) => q[2] < 0 ? 0 : [Math.round((q[0] - win.SUBWAY[k][0] / 1e5) * 1e9), Math.round((q[1] - win.SUBWAY[k][1] / 1e5) * 1e9), Math.round(q[2] * 10)]);
+let stWorst = 0;
+stAt.forEach((q, k) => { const a = win.SUBWAY[k], z = stBox.out.at[k], d = q ? [a[0] / 1e5 + q[0] / 1e9, a[1] / 1e5 + q[1] / 1e9] : [a[0] / 1e5, a[1] / 1e5]; if (!q && z[2] >= 0) throw new Error('역 자리가 어긋남: ' + k); stWorst = Math.max(stWorst, Math.abs(d[0] - z[0]), Math.abs(d[1] - z[1])); });
+if (stWorst > 1e-8) throw new Error('역 자리가 어긋남: ' + stWorst);
+const body = JSON.stringify({ v: +vm1[1], n: N, fp: o.fp, mv: mvD, pile: pileD, dup: dup, rm: rm, st: { fp: stBox.out.fp, at: stAt } });
 fs.writeFileSync(outPath, '// 앱이 켤 때 하던 셈을 미리 해 둔 것(B337). 데이터 만들기/pre_build.js가 cafes.js와 index.html로 만든다. 손으로 고치지 않는다.\nwindow.CAFE_PRE=' + body + ';\n');
-console.log('pre.js: 카페 ' + N + '곳, 묶음 ' + pile.length + '개, 옮긴 자리 ' + mv.length / 3 + '곳, 겹친 카페 ' + dup.length + '곳, 폐업 목록 ' + Object.keys(rm).length + '개(자료에 없음 ' + Object.values(rm).filter(j => j < 0).length + '), 가장 큰 자리 차이 ' + worst.toExponential(1) + ', ' + Math.round(body.length / 1024) + 'KB');
+console.log('pre.js: 카페 ' + N + '곳, 묶음 ' + pile.length + '개, 옮긴 자리 ' + mv.length / 3 + '곳, 겹친 카페 ' + dup.length + '곳, 폐업 목록 ' + Object.keys(rm).length + '개(자료에 없음 ' + Object.values(rm).filter(j => j < 0).length + '), 가장 큰 자리 차이 ' + worst.toExponential(1) + ', 옮긴 역 ' + stAt.filter(q => q).length + '곳(가장 큰 차이 ' + stWorst.toExponential(1) + '), ' + Math.round(body.length / 1024) + 'KB');

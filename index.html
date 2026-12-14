@@ -4711,6 +4711,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     im.src = u;
     return (brandImg[j] = im);
   }
+  // B357 작은 점의 로고는 그리기를 마친 뒤 쉴 때 받기 시작한다(켤 때 첫 그리기에서 로고 그림 수십 개를 만드느라 태블릿에서 약 60ms 멈췄다).
+  var brandQ = null;
+  function brandSoon(j) {
+    if (j in brandImg) return;
+    if (!brandQ) {
+      brandQ = [];
+      var go = function () { var q = brandQ; brandQ = null; q.forEach(function (b) { brandIm(b); }); };
+      if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 1000 }); else setTimeout(go, 200);
+    }
+    brandQ.push(j);
+  }
   // 오래 앉아 있기 좋은 편인 브랜드에 주는 가산점
   var LAP_BONUS = { '스타벅스': 15, '투썸플레이스': 15, '할리스': 20, '탐앤탐스': 15, '커피빈': 10, '엔제리너스': 10, '파스쿠찌': 10, '카페베네': 10, '드롭탑': 10, '폴바셋': 5 };
   var PYEONG = 3.3058;
@@ -10188,9 +10199,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  갈아타는 역은 두 노선이 만나는 점(50m 안)에, 없으면 가장 가까운 노선 위에(홍대입구처럼 만나는 점이 멀면 역에서 벗어난다). 120m보다 멀면 그림 선이 모자란 곳이라 그대로 둔다.
   //  지도 아이콘 자리만 바꾼다. 역 창, 길찾기, 거리는 공식 좌표 그대로.
   var stSnapAt = null;
+  // B357 역 자리 지문: 역과 노선 자료, 자리를 맞추는 셈(stSnapAll, dec, stHex)이 pre.js를 만들 때와 같은지 본다.
+  function stFp() {
+    var h = 0, q, src = (String(stSnapAll) + String(dec) + String(stHex)).replace(/\r/g, '');
+    for (q = 0; q < src.length; q++) h = (h * 31 + src.charCodeAt(q)) | 0;
+    SUBWAY.forEach(function (a) { h = (h * 31 + a[0]) | 0; h = (h * 31 + a[1]) | 0; a[3].forEach(function (L) { for (var c = 0; c < L[1].length; c++) h = (h * 31 + L[1].charCodeAt(c)) | 0; }); });
+    LM.lines.forEach(function (l) { for (q = 0; q < l.c.length; q++) h = (h * 31 + l.c.charCodeAt(q)) | 0; l.g.forEach(function (g) { h = (h * 31 + g.length) | 0; for (var c = 0; c < g.length; c++) h = (h * 31 + g[c]) | 0; }); });
+    return h;
+  }
   function stHex(h) { return [parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)]; }
   function stSnapAll() {
     if (stSnapAt) return stSnapAt;
+    // B357 켜는 속도: 이 셈(태블릿 약 30ms)은 pre_build.js가 pre.js에 미리 해 둔다. 역, 노선 자료나 이 셈이 바뀌면(지문이 다르면) 전처럼 여기서 한다.
+    //  PRE는 아래 바탕 미리보기(?pre)가 같은 이름으로 다시 쓰므로 켠 뒤에는 window.CAFE_PRE를 직접 본다.
+    var ps = window.CAFE_PRE && window.CAFE_PRE.st;
+    if (ps && ps.fp === stFp()) return (stSnapAt = SUBWAY.map(function (a, k) { var q = ps.at[k]; return q ? [a[0] / 1e5 + q[0] / 1e9, a[1] / 1e5 + q[1] / 1e9, q[2] / 10] : [a[0] / 1e5, a[1] / 1e5, -1]; }));
     var C = .01, grid = {}, kx = 88200, ky = 111000;   // 칸은 약 1km. 경도 1도 약 88km(위도 37도 쯤), 위도 1도 111km
     LM.lines.forEach(function (l) {
       var col = stHex(l.c);
@@ -11471,10 +11494,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function stBoxes() {
     var z = map.getZoom(); if (z < 13.5 || !SUBWAY.length) return [];
     var at = stSnapAll(), bd = map.getBounds(), s = z >= 17 ? 1.1 : .9 + (z - 13.5) / 3.5 * .2, out = [];
-    if (!stWs) stWs = SUBWAY.map(function (a) { return stParts(stImgId(a, 0).slice(3)).W; });
+    if (!stWs) stWs = [];   // B357 너비는 화면에 든 역만 처음 쓸 때 잰다(전에는 켤 때 전국 역 946곳을 다 재느라 태블릿에서 약 30ms)
     for (var k = 0; k < at.length; k++) {
       if (!bd.contains([at[k][0], at[k][1]])) continue;
-      var p = map.project([at[k][0], at[k][1]]), w = Math.max(stWs[k] * s, stName(SUBWAY[k]).length * 13) + 4, h = (ST_H + ST_P * 2) * s;
+      var p = map.project([at[k][0], at[k][1]]), w = Math.max((stWs[k] || (stWs[k] = stParts(stImgId(SUBWAY[k], 0).slice(3)).W)) * s, stName(SUBWAY[k]).length * 13) + 4, h = (ST_H + ST_P * 2) * s;
       out.push([p.x - w / 2, p.y - h / 2 - 2, w, h + 20]);
     }
     return out;
@@ -11746,7 +11769,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (tp0 && (tp0[0] !== i || thinOn[i])) continue;
         px = mx[i] * scale - ox; py = my[i] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
         if (px < -M - 24 || px > W + M + 24 || py < -M - 24 || py > H + M + 24) continue;   // 캔버스 밖
-        if (grp[i] !== 2) brandIm(D.brand[i]);   // 원으로 자라기 전에 로고를 받아 둔다
+        if (grp[i] !== 2) brandSoon(D.brand[i]);   // 원으로 자라기 전에 로고를 받아 둔다(B357 이번 그리기가 끝난 뒤에)
         var shk = dotShrink(i, now0);
         if (shk > 0) {   // 원이었다가 줄어드는 중
           var sr = THIN_DOT + (r - THIN_DOT) * shk;
