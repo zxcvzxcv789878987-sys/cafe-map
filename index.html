@@ -9643,12 +9643,37 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!signedIn()) return;
     confirmDelete(deleteAccountNow);
   }
+  // 계정 삭제 때 더 지울 것(사용자 2026-12-15): 역, 정류장, 주차장, 택시 승강장 찜, 주간 랭킹의 내 칸, 위치 공유의 내 위치와 내가 만든 방, 남의 팔로우 목록에 든 내 칸.
+  //  읽어야 지울 곳을 아는 것(내가 든 방, 팔로우, 주간 랭킹의 주)을 먼저 읽는다. 아래 deleteAccountNow가 lgm, fol, fan을 지우기 전에 부른다.
+  //  하나가 실패해도 계정 지우기는 막지 않는다(찜 수의 내 칸과 같은 방식). 내가 보낸 초대(lgi/친구)는 규칙상 받은 사람만 지울 수 있어 남지만, 방을 지우면 열리지 않는다.
+  function acctExtraDel(t) {
+    var a = encodeURIComponent(t), base = SHARE.db + '/v2/', u = who.u;
+    var get = function (path, q) { return fetch(base + path + '.json?auth=' + a + (q || '')).then(function (r) { return r.ok ? r.json() : null; }, function () { return null; }); };
+    var del = function (path) { return fetch(base + path + '.json?auth=' + a, { method: 'DELETE' }).then(function (r) { return r.ok; }, function () { return false; }); };
+    return Promise.all([get('lgm/' + u), get('fol/' + u), get('fan/' + u), get('week', '&shallow=true')]).then(function (r) {
+      var jobs = [del('favx/' + u)];
+      Object.keys(frReqs()).forEach(function (g) { jobs.push(del('lg/' + g + '/r/' + u)); });   // 링크로 보내 두고 수락을 기다리는 참여 요청
+      Object.keys(r[0] || {}).forEach(function (g) {
+        pushSend('bye', { g: g });   // 끝나기 10분 전 알림 목록에서도 뺀다
+        jobs.push(get('lg/' + g + '/o').then(function (o) {
+          var b = {}; b['lgl/' + g + '/' + u] = null; b['lg/' + g + '/m/' + u] = null;
+          return fetch(base + '.json?auth=' + a, { method: 'PATCH', body: JSON.stringify(b) }).then(function () {
+            return o === u ? del('lg/' + g).then(function () { return del('lgl/' + g); }) : true;   // 내가 만든 방은 방과 모두의 위치까지
+          }, function () { return false; });
+        }));
+      });
+      Object.keys(r[1] || {}).forEach(function (x) { jobs.push(del('fan/' + x + '/' + u)); });
+      Object.keys(r[2] || {}).forEach(function (x) { jobs.push(del('fol/' + x + '/' + u)); });
+      Object.keys(r[3] || {}).forEach(function (w) { jobs.push(del('week/' + w + '/' + u)); });
+      return Promise.all(jobs);
+    });
+  }
   function deleteAccountNow() {
     if (!signedIn()) return;
     var cleared = false;
     clearTimeout(xpTimer);   // 곧 올라갈 원두 기록이 지운 뒤에 다시 생기지 않게
     toast('계정을 지우는 중이에요');
-    token().then(function (t) {
+    token().then(function (t) { return acctExtraDel(t).then(function () { return t; }, function () { return t; }); }).then(function (t) {
       var a = encodeURIComponent(t), base = SHARE.db + '/v2/', jobs = [], k, del = function (path) { return fetch(base + path + '.json?auth=' + a, { method: 'DELETE' }); };
       // 기록과 신고: 이 기기에 있는 것과 서버에서 받아 둔 내 것을 모두 지운다(다른 기기에서 한 것까지).
       var seats = {}, gones = {};
@@ -15605,7 +15630,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var full = !FR.ok || Date.now() - (frTick.full || 0) > 30000;   // 그룹과 초대 목록은 30초에 한 번(B289 알림창이 늦지 않게), 위치는 20초에 한 번
     (full ? frLoad() : Promise.resolve(true)).then(function (ok) {
       if (!ok) return;
-      if (full) { frTick.full = Date.now(); frAlerts(); }
+      if (full) { frTick.full = Date.now(); frAlerts(); frReqCheck(); }
       frPush(); frPull();
     });
   }
@@ -15673,6 +15698,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     if (ch) { all[g] = m; Object.keys(all).forEach(function (x) { if (!FR.grp[x] && x !== g) delete all[x]; }); save('cafemap.frCol', all); }
     return FR_COLS[m[u]];
+  }
+  // 링크로 들어오는 사람의 참여 요청(사용자 2026-12-15, 맞팔로우가 아니면 만든 사람이 수락). lg/그룹/r/나에 열쇠를 남기고, 만든 사람이 수락하면 lg/그룹/ok/나가 생긴다.
+  //  요청은 이 기기에 적어 두고 30초마다(frTick) 본다. ok가 있으면 참여하고, 요청이 지워졌는데 ok가 없으면 거절된 것
+  var frReqSeen = {};
+  function frReqs() { return load('cafemap.frReq') || {}; }
+  function frReqSend(g, k, e, o) {
+    var done = function () { var R = frReqs(); R[g] = { k: k, e: e, o: o }; save('cafemap.frReq', R); toast(frName(o) + ' 님이 수락하면 위치 공유에 참여해요'); };
+    if (TEST) { done(); return Promise.resolve(); }
+    return frSend('PUT', 'lg/' + g + '/r/' + who.u, k).then(function () { done(); pushSend('req', { g: g }); });
+  }
+  function frReqCheck() {
+    var R = frReqs(); if (TEST || !signedIn()) return;
+    Object.keys(R).forEach(function (g) {
+      var q = R[g], drop = function () { var R2 = frReqs(); delete R2[g]; save('cafemap.frReq', R2); };
+      if (!(q.e > Date.now())) { drop(); return; }
+      frGet('lg/' + g + '/ok/' + who.u).then(function (ok) {
+        if (ok) return frJoin(g, q.k, q.e).then(function () { drop(); frPill(); frAlQ.push({ k: 'reqok', u: q.o }); frAlNext(); });
+        return frGet('lg/' + g + '/r/' + who.u).then(function (r) { if (!r) { drop(); frAlQ.push({ k: 'reqno' }); frAlNext(); } });
+      }).catch(function () {});
+    });
   }
   function frJoinFail(err) { toast(err && err.message === 'full' ? '이미 ' + FR_MAX + '명이 모여서 참여할 수 없어요' : '참여하지 못했어요. 끝난 공유일 수 있어요'); }
   function frDecline(g) { delete FR.inv[g]; return frSend('DELETE', 'lgi/' + who.u + '/' + g); }
@@ -15747,8 +15792,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var top = el('div', 'frrow frtop'), tx = el('span', 'frtx');
       top.appendChild(frPic(el('span', 'frav'), o)); tx.appendChild(el('b', 'frinvt', frName(o) + ' 님이 위치 공유에 초대했어요')); top.appendChild(tx); p.appendChild(top);
       p.appendChild(el('p', 'frshs', frUntil(e) + ' 서로의 위치가 보여요'));   // B273 사용자 2026-12-13: 짧게
-      var yes = btn('btn pri frcta', '참여하기', function () {
+      var ask = o !== who.u && !FR.inv[lj.g];   // 맞팔로우로 초대받지 않았으면 참여 요청
+      var yes = btn('btn pri frcta', ask ? '참여 요청' : '참여하기', function () {
         yes.disabled = true;
+        if (ask) { frReqSend(lj.g, lj.k, e, o).then(shut, function () { yes.disabled = false; toast('참여를 요청하지 못했어요. 끝난 공유일 수 있어요'); }); return; }   // 사용자 2026-12-15: 맞팔로우로 초대받지 않았으면 만든 사람이 수락해야 들어온다
         frJoin(lj.g, lj.k, e).then(function () { shut(); toast('위치 공유에 참여했어요'); frPill(); }, function (err) { yes.disabled = false; if (err && err.message === 'full') frJoinFail(err); else toast('참여하지 못했어요. 초대장이 맞는지 확인해 주세요'); });
       });
       p.appendChild(yes);
@@ -15828,6 +15875,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (ng[g]) return;
       if (st.grp[g].e <= now + 60000) ended = true; else ng[g] = st.grp[g];
     });
+    frActive().forEach(function (g) {   // 내가 만든 그룹의 참여 요청(사용자 2026-12-15)
+      var q = FR.grp[g]; if (q.o !== who.u) return;
+      Object.keys(q.r || {}).forEach(function (u) { if (!frReqSeen[g + '/' + u] && !frIn(FR.blk, u)) { frReqSeen[g + '/' + u] = 1; frAlQ.push({ k: 'req', g: g, u: u }); } });
+    });
     if (ended && !first) frAlQ.push({ k: 'end' });
     save(frAlKey(), { inv: ni, grp: ng });
     frAlNext();
@@ -15853,7 +15904,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (P.kind === 'menu') closePanel();
         map.flyTo({ center: ll, zoom: 16.5, duration: flyMsTo(ll, 16.5) });
       });
-    } else if (a.k === 'out') frAlBox(frName(a.u) + ' 님이 위치 공유에서 나갔어요', '남은 사람끼리는 계속 위치가 보여요', null, '확인');
+    } else if (a.k === 'req') {
+      var rq = FR.grp[a.g]; if (!rq || !frIn(rq.r, a.u)) return frAlNext();
+      frAlBox(frName(a.u) + ' 님이 위치 공유 참여를 요청했어요', '', '거절', '수락', function () {
+        if (Object.keys(rq.m || {}).length >= FR_MAX) { toast('이미 ' + FR_MAX + '명이 모여서 더 참여할 수 없어요'); return; }
+        var b = {}; b['lg/' + a.g + '/ok/' + a.u] = FR_TS; b['lg/' + a.g + '/r/' + a.u] = null;
+        frSend('PATCH', '', b).then(function () { delete rq.r[a.u]; toast(frName(a.u) + ' 님의 참여를 수락했어요'); }, function () { toast('수락하지 못했어요. 잠시 뒤 다시 해 주세요'); });
+      }, function () { frSend('DELETE', 'lg/' + a.g + '/r/' + a.u).then(function () { delete rq.r[a.u]; }, function () {}); });
+    } else if (a.k === 'reqok') frAlBox(frName(a.u) + ' 님이 위치 공유 참여를 수락했어요', '', null, '확인');
+    else if (a.k === 'reqno') frAlBox('위치 공유 참여 요청이 거절됐어요', '', null, '확인');
+    else if (a.k === 'out') frAlBox(frName(a.u) + ' 님이 위치 공유에서 나갔어요', '남은 사람끼리는 계속 위치가 보여요', null, '확인');
     else if (a.k === 'soon') frAlBox(Math.max(1, Math.round((a.e - Date.now()) / 60000)) + '분 뒤 위치 공유가 끝나요', '', null, '확인');
     else frAlBox('위치 공유가 끝났어요', '', null, '확인');
   }
@@ -15887,13 +15947,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     p.addEventListener('pointerup', end); p.addEventListener('pointercancel', end);
   }
-  function frAlBox(title, sub, no, yes, go) {
+  function frAlBox(title, sub, no, yes, go, noGo) {
     var o = el('div'), box = el('div', 'xbox nick done'), ti = el('div', 'dti');
     var end = function () { if (o.isConnected) o.remove(); setTimeout(frAlNext, 300); };
     o.id = 'fral'; o.setAttribute('role', 'alertdialog'); o.setAttribute('aria-label', title);
     ti.appendChild(fxArt('mi_friend')); box.appendChild(ti); box.appendChild(el('h2', null, title)); if (sub) box.appendChild(el('p', 'xexp', sub));   // 둘째 줄은 다른 정보가 있을 때만(B(마지막) 말투)
     var ok = btn('btn pri', yes, function () { end(); if (go) go(); });
-    if (no) { var two = el('div', 'two'); two.appendChild(btn('btn', no, end)); two.appendChild(ok); box.appendChild(two); } else box.appendChild(ok);
+    if (no) { var two = el('div', 'two'); two.appendChild(btn('btn', no, function () { end(); if (noGo) noGo(); })); two.appendChild(ok); box.appendChild(two); } else box.appendChild(ok);
     o.appendChild(box); document.body.appendChild(o); setTimeout(function () { if (o.isConnected) ok.focus(); }, 50);
   }
   // ----- 마이의 친구 줄과 친구 페이지 -----
