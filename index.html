@@ -12441,7 +12441,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     busSnapGrid = { g: grid, n: n };
     return busSnapGrid;
   }
-  function busSnapAt(key, s) {
+  function busSnapAt(key, s, any) {   // any: 출구(B345)처럼 큰길, 골목 가리지 않고 가장 가까운 길에 붙인다
     if (busSnap[key]) return busSnap[key];
     var lng = s[1] / 1e5, lat = s[0] / 1e5;
     // 길 자료가 다 들어온 뒤(지도가 멈추고 다 그린 idle)에만 붙인다. 화면 밖 정류장은 화면에 들어온 뒤에.
@@ -12460,7 +12460,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     //  골목 바로 위(4m 안)에 있고 큰길은 12m 넘게 떨어졌으면 골목(마을버스 정류장 등). 큰길이 30m 안에 없으면 골목(20m 안).
     var mj = best[0], mn = best[1];
     if (TEST) (window.busSnapDbg = window.busSnapDbg || {})[key] = { mj: mj, mn: mn, n: R.n };
-    best = mj && mj.gap <= 30 && !(mn && mn.gap < 4 && mj.gap > 12) ? mj : mn && mn.gap <= 20 ? mn : null;
+    best = any ? ((mj && (!mn || mj.gap <= mn.gap)) ? mj : mn) : mj && mj.gap <= 30 && !(mn && mn.gap < 4 && mj.gap > 12) ? mj : mn && mn.gap <= 20 ? mn : null;
+    if (any && best && best.gap > 30) best = null;
     var at = [lng, lat];
     if (best && best.d > .5) {   // 길 밖이면 가장자리로 당기고, 그린 길 안에 들어가 있으면 정류장 쪽 가장자리로 내보낸다(카카오처럼 늘 길가)
       var f = (best.d - best.w) / best.d;   // 정류장에서 길 가운데 쪽으로 이만큼 옮긴다
@@ -12498,13 +12499,27 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   if (TEST) window.testBus = function () { var sc = map.getSource('lm-busstops'); return { z: map.getZoom(), layer: !!map.getLayer('lm-bus'), src: !!sc, same: sc === busSrc, n: busFC.features.length, keys: busKeyStr, img: map.hasImage('ic-bus') }; };
   // 지도 모양을 다시 입히면(setStyle) 자료 칸이 새로 생기므로 받아 둔 정류장을 다시 넣는다.
   // B345 출구 번호는 처음 15.8단계 넘게 확대할 때 한 번 받는다(약 100KB). 지도 모양을 다시 읽으면(밝기 바꿈) 받아 둔 것을 다시 넣는다.
-  var exitFC = null, exitReq = 0, exitSrc = null;
+  // B345 이어서(사용자 2026-12-15 "길 한가운데에 출구를 그려 놨네, 길에 붙여야지"): 출구도 버스 정류장처럼 지도에 그린 길 가장자리에 붙인다(busSnapAt).
+  //  OpenStreetMap 출구는 실제 인도 위인데, 우리 지도는 길을 정한 폭으로 굵게 그려서 큰길 옆 출구가 차도 한가운데에 찍혔다.
+  //  가장 가까운 길(30m 안)의 그린 가장자리로 옮기고, 길 자료가 들어와 붙인 출구만 그린다(옮겨 다니지 않게).
+  var exitFC = null, exitReq = 0, exitSrc = null, exitAt = {};
   function exitPut() { var sc = map.getSource('lm-exits'); if (sc && exitFC && sc !== exitSrc) { exitSrc = sc; sc.setData(exitFC); } }
+  function exitSnapRun() {
+    var E = window.SUBWAY_EXITS; if (!E || map.getZoom() < 15.8) return;
+    var b = map.getBounds(), w = b.getWest(), e = b.getEast(), so = b.getSouth(), no = b.getNorth(), got = 0;
+    busSnapNow = true;
+    try { for (var i = 0; i < E.length; i++) { if (exitAt[i]) continue; var lng = E[i][0] / 1e5, lat = E[i][1] / 1e5; if (lng < w || lng > e || lat < so || lat > no) continue; var at = busSnapAt('x' + i, [E[i][1], E[i][0]], true); if (at) { exitAt[i] = at; got++; } } }
+    finally { busSnapNow = false; busSnapGrid = null; }
+    if (!got) return;
+    var f = []; for (var k in exitAt) f.push({ type: 'Feature', properties: { r: E[k][2] }, geometry: { type: 'Point', coordinates: exitAt[k] } });
+    exitFC = { type: 'FeatureCollection', features: f }; exitSrc = null; exitPut();
+  }
+  map.on('idle', exitSnapRun);
   function exitLoad() {
     if (exitFC) return exitPut();
     if (exitReq || map.getZoom() < 15.8) return;
     exitReq = 1; var sc = document.createElement('script'); sc.src = 'subway_exits.js';
-    sc.onload = function () { exitFC = { type: 'FeatureCollection', features: (window.SUBWAY_EXITS || []).map(function (e) { return { type: 'Feature', properties: { r: e[2] }, geometry: { type: 'Point', coordinates: [e[0] / 1e5, e[1] / 1e5] } }; }) }; exitPut(); };
+    sc.onload = function () { exitFC = { type: 'FeatureCollection', features: [] }; exitPut(); exitSnapRun(); };
     sc.onerror = function () { exitReq = 0; sc.remove(); };
     document.head.appendChild(sc);
   }
