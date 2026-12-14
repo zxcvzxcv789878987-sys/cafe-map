@@ -21745,15 +21745,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!s0) return;   // 정류장 자료가 이미 있으면 판에 붙기 전에 불리므로 붙었는지는 도착을 받은 뒤에 본다
       busFetch(busTuple(s0)).then(function (d) {
         if (!rn.isConnected || !d || d.err || !d.a) return;
-        var gone = (Date.now() - d.t0) / 1000;
-        var mins = function (sec, soon) { sec -= gone; return soon || sec < 60 ? '곧 도착' : Math.round(sec / 60) + '분'; };
         Array.prototype.forEach.call(rn.children, function (r1) {
           var z = d.a.filter(function (q) { return nm(q[0]) === nm(r1._n); }).sort(function (a, b) { return (a[1] < 0 ? 1e9 : a[1]) - (b[1] < 0 ? 1e9 : b[1]); })[0], tm = r1.lastChild;
           if (!z) return;
           tm.textContent = '';
           if (z[1] < 0) { if (z[7]) tm.appendChild(el('i', null, z[7])); return; }
-          tm.appendChild(el('span', null, mins(z[1], z[2] === 1)));
-          if (z[4] > 0) tm.appendChild(el('span', null, mins(z[4])));
+          tm.appendChild(z[2] === 1 ? el('span', null, '곧 도착') : trTime(z[1], d.t0));   // B367 초까지, 1초마다 줄어든다
+          if (z[4] > 0) tm.appendChild(trTime(z[4], d.t0));
         });
       }, function () {});
     });
@@ -21761,19 +21759,34 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B360(사용자 2026-12-15: 지하철도 남은 시간 두 대) 타는 역의 도착 정보(역 창과 같은 subFetch)에서 이 호선의 다음 역 방면만 골라
   //  다음 두 열차 시간을 호선 옆에 적는다. 구간 자리 p의 둘째가 다음 역이다. 실시간이 없으면 시간표 예정으로, 방면을 못 가리면 비워 둔다.
   function trSubArr(g, rn) {
-    var sn = subNearest(g.p[0], 700), nx = subNearest(g.p[1], 700);
-    if (!sn || !nx || nx[0] === sn[0]) return;
+    var sn = subNearest(g.p[0], 700), nx = null;
+    if (!sn) return;
+    // B367 다음 역: 구간 점을 따라가며 타는 역이 아닌 첫 역. 카카오 길은 점이 선로 모양이라 둘째 점이 아직 타는 역 옆이었다(그래서 지하철 시간이 안 떴다)
+    for (var k = 1; k < g.p.length && !nx; k++) { var q = subNearest(g.p[k], 300); if (q && q[0] !== sn[0]) nx = q; }
+    if (!nx) return;
     var L = sn[0][3].filter(function (x) { return fastLine(x[0]) === fastLine((g.n || [])[0]); })[0];
     if (!L) return;
     subFetch(sn[0]).then(function (d) {
       if (!rn.isConnected || !d || !d.L) return;
       var ln = d.L.filter(function (x) { return x.l === L[0]; })[0];
       var gd = ln && (ln.g || []).filter(function (q) { return String(q.h || '').indexOf(nx[0][2]) === 0; })[0];
-      var t = gd ? (gd.t && gd.t.length ? gd.t : gd.m || []).slice(0, 2) : [], tm = rn.firstChild && rn.firstChild.lastChild, gone = (Date.now() - d.t0) / 1000;
+      var t = gd ? (gd.t && gd.t.length ? gd.t : gd.m || []).slice(0, 2) : [], tm = rn.firstChild && rn.firstChild.lastChild;
       if (!tm || !t.length) return;
       tm.textContent = '';
-      t.forEach(function (z) { var sec = z[0] - gone; tm.appendChild(el('span', null, sec < 60 ? '곧 도착' : Math.round(sec / 60) + '분')); });
+      t.forEach(function (z) { tm.appendChild(trTime(z[0], d.t0)); });   // B367
     }, function () {});
+  }
+  // B367(사용자 2026-12-15: 정류장 창처럼 초까지 실시간으로 줄어들게) 남은 시간 칸. 도착할 때를 적어 두고 1초마다 다시 쓴다. 칸이 다 사라지면 멈춘다.
+  var trTk = 0;
+  function trSec(sec) { sec = Math.floor(sec); return sec <= 0 ? '곧 도착' : sec < 60 ? sec + '초' : Math.floor(sec / 60) + '분 ' + (sec % 60) + '초'; }
+  function trTime(sec, t0) {
+    var at = t0 + sec * 1000, s = el('span', null, trSec((at - Date.now()) / 1000)); s.dataset.at = String(at);
+    if (!trTk) trTk = setInterval(function () {
+      var a = document.querySelectorAll('.trno .tm [data-at]');
+      if (!a.length) { clearInterval(trTk); trTk = 0; return; }
+      a.forEach(function (x) { x.textContent = trSec((+x.dataset.at - Date.now()) / 1000); });
+    }, 1000);
+    return s;
   }
   function trMin(sec) { var m = Math.max(1, Math.round(sec / 60)); return m >= 60 ? Math.floor(m / 60) + '시간' + (m % 60 ? ' ' + (m % 60) + '분' : '') : m + '분'; }
   function trFare(f) { return f == null ? '' : Array.isArray(f) ? fmt(f[0]) + '~' + fmt(f[1]) + '원' : fmt(f) + '원'; }
