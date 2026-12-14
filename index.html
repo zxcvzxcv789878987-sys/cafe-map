@@ -12495,23 +12495,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function busCanArr(y) { return y[5] && (y[5] === '11' ? y[6] : y[4]); }
   var busPairMem = null;
   function busPairGet(id) {
-    if (!busPairMem) { try { busPairMem = JSON.parse(localStorage.getItem('cafemap.bpair') || '{}') || {}; } catch (e) { busPairMem = {}; } }
+    if (!busPairMem) { try { busPairMem = JSON.parse(localStorage.getItem('cafemap.bpair2') || '{}') || {}; } catch (e) { busPairMem = {}; } }
     var v = busPairMem[id]; return v && Date.now() - v[1] < 14 * 864e5 ? v : null;
   }
   function busPairPut(id, pid, short) {
     busPairGet(id); busPairMem[id] = [pid || '', Date.now() - (short ? 13 * 864e5 : 0)];   // short: 다 확인하지 못한 짝은 하루만
     var ks = Object.keys(busPairMem);
     if (ks.length > 400) ks.sort(function (a, b) { return busPairMem[a][1] - busPairMem[b][1]; }).slice(0, ks.length - 400).forEach(function (k) { delete busPairMem[k]; });
-    try { localStorage.setItem('cafemap.bpair', JSON.stringify(busPairMem)); } catch (e) { /* 저장 못 해도 이번에는 쓴다 */ }
+    try { localStorage.setItem('cafemap.bpair2', JSON.stringify(busPairMem)); } catch (e) { /* 저장 못 해도 이번에는 쓴다 */ }
   }
   // 두 정류장의 도착 정보(/bus 답)로 방향 견주기: 'same' 같은 쪽, 'opp' 반대편, '' 모름
   function busSide(a, b) {
     var da = busClean(a.d), db = busClean(b.d);
     if (da && db) { var sh = da.length <= db.length ? da : db, lg = sh === da ? db : da; if (sh === lg || (sh.length >= 4 && lg.slice(-sh.length) === sh)) return 'same'; }   // 진흥아파트와 서초동진흥아파트
-    var m = {}, opp = 0, same = 0;
+    var m = {}, opp = 0, same = 0;   // B361: 같이 서는 버스가 있어야 하고, 그 가운데 반대 방향이 더 많아야 반대편
     (a.a || []).forEach(function (z) { if (z[5]) m[z[9] || z[0]] = z[5]; });
     (b.a || []).forEach(function (z) { var h = m[z[9] || z[0]]; if (!h || !z[5]) return; if (h === z[5]) same++; else opp++; });
-    return opp ? 'opp' : same >= 2 ? 'same' : '';
+    return opp && opp >= same ? 'opp' : same ? 'same' : '';
   }
   function busPair(s, cb) {
     var la = s[0] / 1e5, lo = s[1] / 1e5, d = .004, keys = busKeys(lo - d, la - d, lo + d, la + d);
@@ -12521,7 +12521,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         (busTiles[k] || []).forEach(function (o) {
           byId[o[3]] = o;
           if (o[3] === s[3] || o[4] !== s[4] || /하차/.test(o[2])) return;
-          if (o[5] && busArs(o[5]) === busArs(s[5])) return;   // 같은 정류장(서울 자료와 경기 자료에 두 번 들어 있다. 01004와 1004처럼 앞 0만 다르기도)
+          if (o[5] && busArs(o[5]) === busArs(s[5])) return;
+          if (o[2] === s[2] && Math.abs(o[0] - s[0]) < 11 && Math.abs(o[1] - s[1]) < 14) return;   // B361 지도에서 한 점으로 합친 같은 이름 정류장(버스를 함께 보인다)   // 같은 정류장(서울 자료와 경기 자료에 두 번 들어 있다. 01004와 1004처럼 앞 0만 다르기도)
           var g = distM(la, lo, o[0] / 1e5, o[1] / 1e5); if (g <= 5) return;
           var r = o[2] === s[2] ? (g <= 300 ? 0 : -1) : g > 150 ? -1 : st && busStem(o[2]) === st ? 1 : busParts(o[2]).some(function (x) { return ps.indexOf(x) >= 0; }) ? 2 : 3;
           if (r >= 0) C.push({ o: o, g: g, r: r });
@@ -12533,15 +12534,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var hit = busPairGet(s[3]);
       if (hit) { cb(hit[0] && byId[hit[0]] || null); return; }
       var me = busTuple(s), done = false, failed = false, V = tries.map(function () { return null; }), left = tries.length;
-      if (!busCanArr(me) || !tries.length) { cb(named.length ? named[0].o : null); return; }
+      // B361(사용자 2026-12-15: 반대편은 같은 버스들이 오고 길 건너 방향만 정반대인 곳): 이름이나 거리만으로는 짝을 정하지 않는다.
+      //  도착 정보가 없는 곳은 확인할 수 없으니 반대편이 없다. 확인된 반대편이 없으면 반대편 없이 연다.
+      if (!busCanArr(me) || !tries.length) { cb(null); return; }
       // 후보를 한꺼번에 묻고 1.5초까지만 기다린다(지방 TAGO는 한 곳에 몇 초씩 걸린다). 늦으면 그때까지 안 것으로 고르고 하루만 기억한다.
       var pick = function (late) {
         if (done) return; done = true;
-        var k, keep = null;
+        var k;
         for (k = 0; k < tries.length; k++) if (V[k] === 'opp') { busPairPut(s[3], tries[k].o[3]); cb(tries[k].o); return; }
-        for (k = 0; k < tries.length; k++) if (tries[k].r < 3 && V[k] !== 'same') { keep = tries[k].o; break; }
-        busPairPut(s[3], keep && keep[3], late);
-        cb(keep);
+        busPairPut(s[3], '', late);
+        cb(null);
       };
       setTimeout(function () { pick(true); }, 1500);
       busFetch(me).then(function (A) {
@@ -12600,7 +12602,42 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  (홍천, 철원, 옥천, 진안, 순창, 고창, 고흥, 해남, 장흥, 영암, 영천, 울진, 의령, 산청, 거창). 이런 정류장 창 맨 위에 시간표만 보인다는 한 줄을 둔다.
   var BUS_TT = {};
   ['32310', '32360', '33330', '35320', '35360', '35370', '36350', '36380', '36400', '36410', '37070', '37420', '38310', '38370', '38390'].forEach(function (c) { BUS_TT[c] = 1; });
+  // B361(사용자 2026-12-15: 강남역9번출구에서 740을 탔는데 안 나온다): 이름이 같고 10m 남짓 안에 붙은 정류장은 지도에서 한 점으로 합쳐 그리는데,
+  //  번호가 다른 정류장(22167 간선버스와 22532 마을버스)이면 한쪽 버스만 나왔다. 카카오맵처럼 합친 정류장들의 버스를 한 창에 다 보인다.
+  //  각 버스(z._y)는 실제로 서는 정류장을 기억해 노선 창과 승하차 알림이 그 정류장 번호로 묻는다.
+  function busSibs(y) {
+    var out = [], seen = {}, la = y[2] / 1e5, lo = y[3] / 1e5;
+    seen[busArs(y[6]) || y[4]] = 1;
+    busKeys(lo, la, lo, la).forEach(function (k) {
+      (busTiles[k] || []).forEach(function (o) {
+        if (o[2] !== y[0] || o[4] !== y[5] || Math.abs(o[0] - y[2]) >= 11 || Math.abs(o[1] - y[3]) >= 14) return;
+        var q = busArs(o[5]) || o[3]; if (seen[q]) return; seen[q] = 1;
+        var t = busTuple(o); if (busCanArr(t)) out.push(t);
+      });
+    });
+    return out;
+  }
+  function busZY(z, y) { return z && z._y || y; }
   function busFetch(y, fresh, force) {
+    var la = y[2] / 1e5, lo = y[3] / 1e5;
+    return new Promise(function (res) { busLoad(busKeys(lo, la, lo, la), res); }).then(function () {
+      var sib = busSibs(y);
+      if (!sib.length) return busFetch1(y, fresh, force);
+      return Promise.all([busFetch1(y, fresh, force)].concat(sib.map(function (t) { return busFetch1(t, fresh, force).then(null, function () { return null; }); }))).then(function (L) {
+        var d = L[0], m = {}, o = {}, k;
+        for (k in d) o[k] = d[k];
+        o.a = (d.a || []).slice(); o.a.forEach(function (z) { m[z[9] || z[0]] = 1; });
+        L.slice(1).forEach(function (e, j) {
+          if (!e) return;
+          if (!o.d && e.d) o.d = e.d;
+          if (e.more) o.more = e.more;
+          (e.a || []).forEach(function (z) { var q = z[9] || z[0]; if (m[q]) return; m[q] = 1; z._y = sib[j]; o.a.push(z); });
+        });
+        return o;
+      });
+    });
+  }
+  function busFetch1(y, fresh, force) {
     var key = y[5] + '/' + (y[4] || '') + '/' + (y[6] || ''), c = busPre[key];
     if (c && !fresh && Date.now() - c.t < 15000) return c.p;
     var p = fetch(BUS_API + '?c=' + encodeURIComponent(y[5]) + '&n=' + encodeURIComponent(y[4] || '') + '&a=' + encodeURIComponent(y[6] || '') + (force ? '&f=1' : ''))
@@ -13876,7 +13913,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var routeBar = null;
   // 노선 자료 받기. 같은 노선은 20초 안에 다시 받지 않고, 버스 줄에 손가락이 닿는 순간부터 미리 받는다(2026-11-28 사용자: 노선 창도 빠르게).
   var routePre = {}, routeLive = {};   // routeLive: 노선 창과 지도가 지금 쓰는 노선 자료(주소마다 마지막 것)
-  function routeUrl(z, y) { return BUS_API.replace(/\/bus$/, '/route') + '?c=' + encodeURIComponent(y[5]) + '&r=' + encodeURIComponent(z[9]) + '&n=' + encodeURIComponent(y[4] || '') + '&a=' + encodeURIComponent(y[6] || ''); }
+  function routeUrl(z, y) { y = busZY(z, y); return BUS_API.replace(/\/bus$/, '/route') + '?c=' + encodeURIComponent(y[5]) + '&r=' + encodeURIComponent(z[9]) + '&n=' + encodeURIComponent(y[4] || '') + '&a=' + encodeURIComponent(y[6] || ''); }
   function routeFetch(rq) {
     var c = routePre[rq];
     if (c && Date.now() - c.t < 20000) return c.p;
@@ -23078,7 +23115,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var to, arr = null;
       if (kind === 'b') {
         to = [y[3] / 1e5, y[2] / 1e5];
-        hno.textContent = y[6] || '';
+        hno.textContent = [y[6]].concat(busSibs(y).map(function (t) { return t[6]; })).filter(Boolean).join(', ');   // B361 합친 정류장은 번호를 다(카카오맵처럼)
         if (pair && h2.firstChild && h2.firstChild.nodeType === 3) h2.firstChild.nodeValue = y[0];   // B342 반대편은 이름이 다를 수 있어 고른 쪽 이름으로
         if (fav) fav.setAttribute('aria-pressed', String(busFavHas(y)));
         // 곧 도착하는 버스: 중계 서버가 묻는다(키는 서버에 숨김). 서울은 서울시 정류소정보조회에 정류장 번호로, 그 밖은 국토교통부 TAGO에.
@@ -26206,9 +26243,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function bdKey(y) { return y[5] + '/' + (y[4] || '') + '/' + (y[6] || ''); }
   function bdOnKey(k) { var b = bdLive(); return !!b && b.k === k; }
   function bdOnStop(y) { return bdOnKey(bdKey(y)); }
-  function bdHas(y, z) { var b = bdLive(); return !!b && b.k === bdKey(y) && b.rno === z[0] && (!b.rid || !z[9] || b.rid === z[9]); }
+  function bdHas(y, z) { y = busZY(z, y); var b = bdLive(); return !!b && b.k === bdKey(y) && b.rno === z[0] && (!b.rid || !z[9] || b.rid === z[9]); }
   //  p: 거는 것. k(정류장이나 역 노선 키), rno(버스 번호나 "2호선 성수행"), rid(노선 아이디나 열차 번호), la, ln, sub(지하철이면 1), post(서버에 보낼 것)
-  function bdBus(y, z) { return { k: bdKey(y), rno: z[0], rid: z[9] || '', la: y[2], ln: y[3], post: { c: y[5], n: y[4] || '', a: y[6] || '', rid: z[9] || '', rno: z[0], sn: y[0], la: y[2], ln: y[3] } }; }
+  function bdBus(y, z) { y = busZY(z, y); return { k: bdKey(y), rno: z[0], rid: z[9] || '', la: y[2], ln: y[3], post: { c: y[5], n: y[4] || '', a: y[6] || '', rid: z[9] || '', rno: z[0], sn: y[0], la: y[2], ln: y[3] } }; }
   function bdArm(p, m, done) {
     if (!pushOk()) { toast(/iPhone|iPad|iPod/.test(navigator.userAgent) ? '아이폰은 홈 화면에 추가한 카페지도에서만 알림을 받을 수 있어요' : '이 브라우저는 폰 알림을 받을 수 없어요'); return; }
     if (!signedIn()) { openLogin(function () { bdArm(p, m, done); }, 'board'); return; }
