@@ -10088,6 +10088,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (id === 'ic-bus-fav') return drawIconFav(ICONS.bus[0], ICONS.bus[1], true);
     if (id === 'ic-bus') return drawIcon(ICONS.bus[0], ICONS.bus[1], true);
     if (id === 'ic-heart-sm') return drawHeartSm();
+    if (id === 'ic-exit') return drawExit();   // B345
     if (/^st:/.test(id)) return drawStation(id);
     if (id === 'ic-parking-fav') return drawIconFav(ICONS.parking[0], ICONS.parking[1], true);
     if (id === 'ic-parking' || id === 'ic-kparking') return drawIcon(ICONS[id.slice(3)][0], ICONS[id.slice(3)][1], true);   // B43(사용자 2026-12-05): 주차장 P도 정류장처럼 둥근 네모
@@ -10273,6 +10274,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     '#8a6f55': '#dcc3a8', '#6f8fc4': '#b0c6ec', '#4a5d80': '#aebbd6', '#3d72d9': '#97b9ff', '#9fb4da': '#cad7ee', '#e8a00c': '#f5d48c', '#3f78e8': '#9fbcf5' };
   // sq: 둥근 네모(버스 정류장, 2026-12-05 사용자: 카카오처럼 네모로. 주차장 P, 택시 승강장도 같은 날 네모로). 그 밖은 동그라미.
   //  px: 그림 판 크기. 지도는 44(배율 2로 넣음), 화면 글 사이에 넣는 작은 아이콘은 자리 × 화면 배율로 넘긴다(B320, 배율 3 폰에서 흐렸다)
+  // B345 출구 번호 바탕: 정류장 아이콘(둥근 네모 19.2/22)에 꽉 차는 동그라미. 바깥 테두리는 정류장과 같은 흰색(어두운 화면은 어두운 색), 안은 노란색.
+  function drawExit() {
+    var S = 44, c = document.createElement('canvas'); c.width = c.height = S;
+    var g = c.getContext('2d', { willReadFrequently: true }); g.scale(S / 22, S / 22);
+    g.beginPath(); g.arc(11, 11, 9.6, 0, 6.2832); g.fillStyle = isDark() ? '#2b2f36' : '#ffffff'; g.fill();
+    g.beginPath(); g.arc(11, 11, 8.2, 0, 6.2832); g.fillStyle = '#FFD200'; g.fill();
+    var d = g.getImageData(0, 0, S, S); return { width: S, height: S, data: d.data, pixelRatio: 2 };
+  }
   function drawIcon(color, glyph, sq, px) {
     var S = px || 44, c = document.createElement('canvas'); c.width = c.height = S;
     var g = c.getContext('2d', { willReadFrequently: true }), dk = isDark(), mark = dk ? '#262a31' : '#ffffff';   // B346 읽기용 캔버스
@@ -10355,6 +10364,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       'lm-apts': { type: 'geojson', data: points(LM.apts, function (a) { return { name: a[2] }; }) },
       // 버스정류장: 공공데이터 정류장 목록을 화면에 보이는 칸만 받아 채운다(busRefresh).
       'lm-busstops': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+      // B345(사용자 2026-12-15): 지하철 출구 번호. OpenStreetMap 출구(subway_exits.js)를 16단계 가까이 확대하면 그때 받아 채운다(exitLoad).
+      'lm-exits': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       // 주차장: 전국주차장정보 표준데이터를 화면에 보이는 칸만 받아 채운다(parkRefresh).
       'lm-parks': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       // 택시 승강장(D5, 2026-12-04): 시군구, 시도가 공개한 택시 승강장 파일을 모은 칸을 화면에 보이는 칸만 받아 채운다(taxiRefresh).
@@ -10406,6 +10417,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       //  전에는 15단계부터 겹치면 하나만 그려서, 배율마다 남는 정류장이 바뀌었다. 같은 정류장 중복은 busFeatures가 미리 하나로 줄인다.
       // B312(사용자 2026-12-13): 앱을 열면 처음 배율이 15라 택시 승강장만 보이고 버스 정류장은 안 보였다. 택시와 같이 15단계부터
       // B334(사용자 2026-12-14 "A안으로"): 정류장과 택시 승강장 아이콘은 확대해도 커지지 않고 늘 약 16px. 카페 로고(약 19px)보다 조금 작게.
+      // B345(사용자 2026-12-15 "노란색 동그라미, 버스 정류장 아이콘 안에 꽉 차게 들어가는 크기로"): 출구 번호는 노란 동그라미에 검은 숫자, 16단계부터. 정류장 아래에 그린다.
+      { id: 'lm-exit', type: 'symbol', source: 'lm-exits', minzoom: 16,
+        layout: { 'icon-image': 'ic-exit', 'icon-size': .83, 'icon-allow-overlap': true, 'text-allow-overlap': true, 'text-field': ['get', 'r'], 'text-font': ['Noto Sans Bold'],
+          'text-size': ['case', ['>', ['length', ['get', 'r']], 2], 7.5, ['>', ['length', ['get', 'r']], 1], 9.5, 10.5] },
+        paint: { 'text-color': '#1a1a1a' } },
       { id: 'lm-bus', type: 'symbol', source: 'lm-busstops', minzoom: 15,
         // 찜한 정류장(f: 1)은 하트 붙은 아이콘, 겹치면 찜한 정류장이 위. 그다음은 정류장마다 정해진 차례(r).
         layout: { 'icon-image': ['case', ['==', ['get', 'f'], 1], 'ic-bus-fav', 'ic-bus'], 'icon-size': .83, 'icon-padding': 1, 'icon-allow-overlap': true, 'symbol-sort-key': ['+', ['*', 2, ['-', 1, ['get', 'f']]], ['coalesce', ['get', 'r'], 0]] }, paint: { 'icon-opacity': .95 } },
@@ -12475,6 +12491,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   };
   if (TEST) window.testBus = function () { var sc = map.getSource('lm-busstops'); return { z: map.getZoom(), layer: !!map.getLayer('lm-bus'), src: !!sc, same: sc === busSrc, n: busFC.features.length, keys: busKeyStr, img: map.hasImage('ic-bus') }; };
   // 지도 모양을 다시 입히면(setStyle) 자료 칸이 새로 생기므로 받아 둔 정류장을 다시 넣는다.
+  // B345 출구 번호는 처음 15.8단계 넘게 확대할 때 한 번 받는다(약 100KB). 지도 모양을 다시 읽으면(밝기 바꿈) 받아 둔 것을 다시 넣는다.
+  var exitFC = null, exitReq = 0, exitSrc = null;
+  function exitPut() { var sc = map.getSource('lm-exits'); if (sc && exitFC && sc !== exitSrc) { exitSrc = sc; sc.setData(exitFC); } }
+  function exitLoad() {
+    if (exitFC) return exitPut();
+    if (exitReq || map.getZoom() < 15.8) return;
+    exitReq = 1; var sc = document.createElement('script'); sc.src = 'subway_exits.js';
+    sc.onload = function () { exitFC = { type: 'FeatureCollection', features: (window.SUBWAY_EXITS || []).map(function (e) { return { type: 'Feature', properties: { r: e[2] }, geometry: { type: 'Point', coordinates: [e[0] / 1e5, e[1] / 1e5] } }; }) }; exitPut(); };
+    sc.onerror = function () { exitReq = 0; sc.remove(); };
+    document.head.appendChild(sc);
+  }
+  map.on('moveend', exitLoad); map.on('styledata', exitPut); exitLoad();
   map.on('styledata', function () { var s3 = map.getSource('lm-busstops'); if (s3 && s3 !== busSrc) { busSrc = s3; s3.setData(busFC); busKeyStr = ''; busRefresh(); } });
   // 이름 줄기: 괄호와 [북], [남] 같은 꼬리, 출구 번호, 뒤의 앞, 건너, 번호를 뗀 첫 마디.
   function busClean(t) { return String(t || '').replace(/\s/g, '').replace(/\(.*?\)|\[.*?\]/g, ''); }
