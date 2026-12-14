@@ -21302,9 +21302,44 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     rideDraw(); rideMarks();
     if (lastFix && Date.now() - lastFix.t < 60000) rideFix(lastFix.p);
     startWatch();
+    rideArm(ride);   // B332 앱에서 나가도 오는 알림
+  }
+  // B332(사용자 2026-12-15 "이대로 만들어") 앱에서 나가도 오는 하차 알림: 알림을 받을 수 있으면 서버(/push/ride)에도 건다.
+  //  서버는 내리는 곳의 실시간 도착 정보로 탄 차를 찾아 따라가다 고른 때에 폰 알림을 한 번 보낸다(승차 알림 B325와 같은 서버).
+  //  로그인 안 했거나 알림을 막았거나 실시간이 없는 노선이면 지금처럼 앱 안에서만 알린다.
+  var rideSrv = 0;
+  function rideArm(r) {
+    if (TEST || !pushOk() || Notification.permission === 'denied') return;
+    if (!signedIn()) { toast('로그인하면 앱에서 나가도 하차 알림을 받을 수 있어요'); return; }
+    var g = r.g, P = g.p, end = P[P.length - 1], c = g.c || P.length - 1;
+    var left = r.left != null ? r.left : c, per = g.sec && c ? g.sec / c : 120;
+    var send = function (post) {
+      if (ride !== r) return;
+      navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription().then(function (x) { return x || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: ntKey() }); }); })
+        .then(function (x) {
+          return token().then(function (t) { return pushPost('ride', Object.assign({ t: t, s: x.toJSON(), m: r.m, left: r.left != null ? r.left : left, per: per, sn: r.off }, post)); })
+            .then(function (j) { if (!j || !j.ok) return; rideSrv = 1; NT.ride = 1; save('cafemap.push', NT); save('cafemap.pushEp', x.endpoint); if (ride !== r || r.hit) rideCut(); });
+        }).catch(function () {});
+    };
+    var go = function () {
+      if (Notification.permission !== 'granted') return;
+      if (g.m === 'S') {
+        var sn = subNearest(end, 700), L = sn && sn[0][3].filter(function (x) { return fastLine(x[0]) === fastLine((g.n || [])[0]); })[0];
+        if (!L || !L[3]) return;   // 서울 실시간이 없는 노선
+        var pv = P.length === c + 1 && P.length > 2 ? subNearest(P[P.length - 2], 700) : null;   // 앞 역(오는 방향을 가린다)
+        send({ c: 'sub', n: sn[0][2], l: L[0] + '~' + L[2] + '~' + L[3], pv: pv ? pv[0][2] : '' });
+      } else busNearest(end, function (s0) { if (!s0) return; var y = busTuple(s0); send({ c: y[5], n: y[4], a: y[6], rn: g.n || [] }); });
+    };
+    if (Notification.permission === 'default') Promise.resolve(Notification.requestPermission()).then(go, function () {}); else go();
+  }
+  function rideCut() {   // 서버 쪽 하차 알림 끄기(알림을 끄거나, 앱 안에서 먼저 "곧 하차합니다"가 떴을 때)
+    if (!rideSrv) return;
+    rideSrv = 0; delete NT.ride; save('cafemap.push', NT); pushSync();
+    token().then(function (t) { return pushPost('ride', { t: t, stop: 1 }); }).catch(function () {});
   }
   function rideStop(quiet) {
     if (!ride) return;
+    rideCut();
     ride.box.remove(); ride = null; document.body.classList.remove('rideon');
     if (!quiet) rideMarks();
     alDraw();
@@ -21338,7 +21373,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     r.left = left;
     r.rem = tot && r.g.sec ? r.g.sec * (tot - done) / tot : null;   // 5분 전: 구간 걸리는 시간을 남은 길이로 나눠 어림
     if (!r.hit) r.hit = r.m === 'm5' ? (r.rem != null ? r.rem <= 300 : left <= 2) : left <= (r.m === 's1' ? 1 : 2);
-    if (r.hit && !r.buzz) { r.buzz = true; if (navigator.vibrate) navigator.vibrate([300, 150, 300]); }
+    if (r.hit && !r.buzz) { r.buzz = true; if (navigator.vibrate) navigator.vibrate([300, 150, 300]); if (document.visibilityState === 'visible') rideCut(); }   // B332 앱을 보고 있으면 서버 알림은 끈다(두 번 울리지 않게)
     rideDraw();
   }
   // B170 고른 길의 세로 선. 출발, 걷기, 타는 곳(노선 아이콘 네모), 내리는 곳(노선 색 동그라미), 도착 차례로 줄을 놓는다.
