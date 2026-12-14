@@ -3,13 +3,15 @@
 //   2. 이름표가 같아 지도에서 하나만 두는 카페(index.html의 cidBuild로 고른 쪽이 아닌 카페)
 // 셈은 index.html에서 그 함수를 그대로 잘라 와서 돌린다. 앱의 셈을 고쳐도 이 파일은 고칠 필요가 없고 결과가 앱과 똑같다.
 // 앱은 pre.js의 지문(preFp)이 지금 cafes.js와 맞을 때만 쓰고, 안 맞으면 전처럼 켤 때 셈한다. 그래서 cafes.js를 바꾼 뒤에는 이것을 다시 돌려야 빨라진다.
-// 사용법: node "데이터 만들기/pre_build.js" [cafes.js] [index.html] [pre.js]   (refresh.py가 카페 자료를 다 만든 뒤 부른다)
+//   3. 폐업 목록(removed.js)의 이름표마다 카페 번호(B346). removed.js에 이름표를 더한 뒤 이것을 다시 돌리지 않아도 앱은 새 이름표만 따로 찾는다(조금 느릴 뿐).
+// 사용법: node "데이터 만들기/pre_build.js" [cafes.js] [index.html] [pre.js] [removed.js]   (refresh.py가 카페 자료를 다 만든 뒤 부른다)
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 const cafesPath = process.argv[2] || path.join(ROOT, 'cafes.js');
 const htmlPath = process.argv[3] || path.join(ROOT, 'index.html');
 const outPath = process.argv[4] || path.join(ROOT, 'pre.js');
+const removedPath = process.argv[5] || path.join(ROOT, 'removed.js');
 const html = fs.readFileSync(htmlPath, 'utf8');
 // 두 칸 들여 쓴 "function 이름(" 부터 두 칸 들여 쓴 "}" 줄까지
 function fn(name) {
@@ -51,6 +53,10 @@ for (let i = 0; i < N; i++) {
   const f = o.pileOf[i]; if (f >= 0 && f !== i) continue;
   if (o.mx[i] !== o.x0[i] || o.my[i] !== o.y0[i]) mv.push(i, Math.round((o.mx[i] - o.x0[i]) / 1e-13), Math.round((o.my[i] - o.y0[i]) / 1e-13));
 }
+// 폐업 목록의 이름표 → 카페 번호(앱의 cidAt과 같은 셈, 자료에 없으면 -1)
+const rm = {};
+const rsrc = fs.readFileSync(removedPath, 'utf8'), rlist = rsrc.slice(rsrc.indexOf('['), rsrc.lastIndexOf(']') + 1);
+for (const m of rlist.matchAll(/'([0-9a-z]+)'/g)) { const k = m[1], n = parseInt(k, 36), j = n.toString(36) === k ? o.idxNum.get(n) : undefined; rm[k] = j === undefined ? -1 : j; }
 const dup = [];
 for (let j = 0; j < N; j++) if (o.idxNum.get(o.cidNum[j]) !== j) dup.push(j);
 // 앱이 읽는 것과 같은 방법으로 되살려 셈과 견준다(어긋나면 멈춘다)
@@ -67,6 +73,6 @@ if (worst > 1e-12) throw new Error('자리가 어긋남: ' + worst);
 let pf = 0, mf = 0;
 const pileD = pile.map(q => { const r = [q[0] - pf]; pf = q[0]; for (let j = 1; j < q.length; j++) r.push(q[j] - q[j - 1]); return r; });
 const mvD = []; for (let k = 0; k < mv.length; k += 3) { mvD.push(mv[k] - mf, mv[k + 1], mv[k + 2]); mf = mv[k]; }
-const body = JSON.stringify({ v: +vm1[1], n: N, fp: o.fp, mv: mvD, pile: pileD, dup: dup });
+const body = JSON.stringify({ v: +vm1[1], n: N, fp: o.fp, mv: mvD, pile: pileD, dup: dup, rm: rm });
 fs.writeFileSync(outPath, '// 앱이 켤 때 하던 셈을 미리 해 둔 것(B337). 데이터 만들기/pre_build.js가 cafes.js와 index.html로 만든다. 손으로 고치지 않는다.\nwindow.CAFE_PRE=' + body + ';\n');
-console.log('pre.js: 카페 ' + N + '곳, 묶음 ' + pile.length + '개, 옮긴 자리 ' + mv.length / 3 + '곳, 겹친 카페 ' + dup.length + '곳, 가장 큰 자리 차이 ' + worst.toExponential(1) + ', ' + Math.round(body.length / 1024) + 'KB');
+console.log('pre.js: 카페 ' + N + '곳, 묶음 ' + pile.length + '개, 옮긴 자리 ' + mv.length / 3 + '곳, 겹친 카페 ' + dup.length + '곳, 폐업 목록 ' + Object.keys(rm).length + '개(자료에 없음 ' + Object.values(rm).filter(j => j < 0).length + '), 가장 큰 자리 차이 ' + worst.toExponential(1) + ', ' + Math.round(body.length / 1024) + 'KB');

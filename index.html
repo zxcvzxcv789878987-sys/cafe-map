@@ -5086,9 +5086,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     save('cafemap.seat2', mine);
   })();
+  // B346 켜는 속도(사용자 2026-12-14 "다해"): 기록이 있는 사람은 켤 때 이름표 색인(cidIndex)을 만드느라 태블릿에서 0.3초 넘게 멈췄다.
+  //  지난번에 찾은 카페 번호를 이 기기에 적어 두고(cafemap.cidHint), 다음에는 그 카페 하나의 이름표만 셈해 맞는지 본다.
+  //  카페 자료가 바뀌면(pre.js의 지문이 다르면) 적어 둔 것을 버리고 색인으로 다시 찾는다. 없는 카페는 -1로 적는다.
+  var cidHint = preOk ? load('cafemap.cidHint') : null, hintNew = false;
+  if (!cidHint || !preOk || cidHint.fp !== PRE.fp) cidHint = { fp: preOk ? PRE.fp : 0, m: {} };
+  function cidFast(k) {
+    var j = cidHint.m[k];
+    if (preOk && j !== undefined && (j < 0 || cidOf(j) === k)) return j < 0 ? undefined : j;
+    j = cidIndex()[k];
+    if (preOk) { cidHint.m[k] = j === undefined ? -1 : j; if (!hintNew) { hintNew = true; setTimeout(cidHintSave, 0); } }   // 새로 찾은 것은 이 일이 끝난 뒤 한 번에 적는다
+    return j;
+  }
+  function cidHintSave() { if (hintNew) { hintNew = false; save('cafemap.cidHint', cidHint); } }
   if (Object.keys(mine).length) (function () {
-    var ix = cidIndex();
-    for (var k in mine) { var j = ix[k]; if (j !== undefined) { myO[j] = mine[k].o || 0; myC[j] = chairBits(mine[k].c); tally(j); } }
+    for (var k in mine) { var j = cidFast(k); if (j !== undefined) { myO[j] = mine[k].o || 0; myC[j] = chairBits(mine[k].c); tally(j); } }
   })();
   function saveMine(i) {
     var k = cidOf(i);
@@ -5106,9 +5118,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var goneMine = load('cafemap.gone') || {}, myGone = new Uint8Array(N), goneVotes = {}, notVotes = {};
   (function () {
     if (!nKeysEarly(goneMine) && !nKeysEarly(wanted)) return;
-    var ix = cidIndex(), k, j;
-    for (k in wanted) { j = ix[k]; if (j !== undefined) want[j] = 1; }
-    for (k in goneMine) { j = ix[k]; if (j !== undefined) myGone[j] = goneMine[k] === 2 ? 2 : 1; }
+    var k, j;   // B346 적어 둔 번호로 찾는다(cidFast)
+    for (k in wanted) { j = cidFast(k); if (j !== undefined) want[j] = 1; }
+    for (k in goneMine) { j = cidFast(k); if (j !== undefined) myGone[j] = goneMine[k] === 2 ? 2 : 1; }
   })();
   function nKeysEarly(o) { for (var k in o) return 1; return 0; }
   function setWant(i, on) { var k = cidOf(i); want[i] = on ? 1 : 0; thinVer++; if (on) wanted[k] = 1; else delete wanted[k]; save('cafemap.want', wanted); pushWantKey(k, on); wantInfoSync(); }
@@ -5116,11 +5128,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  다음 달 자료에서 카페가 빠져도 찜 목록에 이름과 함께 "문을 닫았어요"로 남기려고. 찜을 풀면 같이 지운다.
   var wantInfo = load('cafemap.wantinfo') || {};
   function wantInfoSync() {
-    var ix = cidIndex(), k, j, q, info, ch = 0, all = {};
+    var ix = null, k, j, q, info, ch = 0, all = {};   // B346 찜이 없거나 적어 둔 번호로 다 찾으면 이름표 색인을 만들지 않는다(켤 때 바로 불린다)
     for (k in wanted) all[k] = 1;
     for (k in (kept || {})) all[k] = 1;   // B136 저장한 카페도 이름과 자리를 적어 둔다
     for (k in all) {
-      j = ix[k];
+      j = cidFast(k);
       if (j !== undefined) {
         info = [D.name[j], regPath(dongReg[D.dongOf[j]]), D.lat[j], D.lng[j]];
         if (JSON.stringify(wantInfo[k]) !== JSON.stringify(info)) { wantInfo[k] = info; ch = 1; }
@@ -5130,7 +5142,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       info = wantInfo[k];
       if (!info || info[2] == null) continue;
       for (q = 0; q < N; q++) {
-        if (D.name[q] !== info[0] || removed[q] || ix[cidOf(q)] !== q) continue;
+        if (D.name[q] !== info[0] || removed[q] || (ix = ix || cidIndex())[cidOf(q)] !== q) continue;
         if (Math.sqrt(Math.pow((D.lat[q] - info[2]) * 1.11, 2) + Math.pow((D.lng[q] - info[3]) * .89, 2)) > 300) continue;
         var nk = cidOf(q);
         if (wanted[k]) { delete wanted[k]; pushWantKey(k, false); if (!wanted[nk]) { wanted[nk] = 1; pushWantKey(nk, true); } want[q] = 1; save('cafemap.want', wanted); }
@@ -5165,7 +5177,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var kept = load('cafemap.save'), keep = new Uint8Array(N);
   if (!kept) { kept = {}; for (var k0 in wanted) kept[k0] = 1; save('cafemap.save', kept); }
   // B337 켜는 속도: 이름표 색인(cidIndex, 태블릿에서 0.5초쯤)을 켤 때 만들지 않게 저장 표시는 화면이 뜬 뒤에 입힌다. keep은 켜는 동안 읽는 곳이 없다.
-  setTimeout(function () { for (var k in kept) { var j = cidIndex()[k]; if (j !== undefined) keep[j] = 1; } }, 4000);
+  setTimeout(function () { for (var k in kept) { var j = cidFast(k); if (j !== undefined) keep[j] = 1; } }, 4000);   // B346 적어 둔 번호로 찾는다
   // 폐업 신고가 들어와서 운영자가 확인하고 지우기로 한 카페(removed.js의 이름표 목록). 다음 자료 갱신 전에도 바로 지도에서 빠진다.
   var removed = new Uint8Array(N);
   // 공공데이터에 같은 카페(이름, 주소가 같음)가 두 번 들어 있는 곳이 있다(2026-11 기준 198쌍, 대부분 자리까지 같다).
@@ -5175,8 +5187,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   (function () {
     var list = window.CAFE_REMOVED || [];
     if (!list.length) return;
-    var ix = cidIndex();
-    list.forEach(function (k) { var j = ix[k]; if (j !== undefined) removed[j] = 1; });
+    // B346 켜는 속도: 이 목록 때문에 처음 켠 사람도 이름표 색인을 만들었다(태블릿 0.3초). pre.js에 미리 찾아 둔 번호(rm, -1은 자료에 없음)를 쓰고,
+    //  pre.js를 만든 뒤에 더한 이름표만 따로 찾는다.
+    var rx = preOk && PRE.rm || {};
+    list.forEach(function (k) { var j = rx[k]; if (j === undefined) j = cidFast(k); else if (j < 0) j = undefined; if (j !== undefined) removed[j] = 1; });
   })();
   // v: 0 신고 취소, 1 폐업 신고, 2 카페 아님 신고
   // 서버에 올리고, 올렸는지(true, false)를 돌려준다. 이 기기의 표시만 바꾸려면 setGoneLocal.
@@ -10242,7 +10256,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var c = document.createElement('canvas'), g;
     var W = parts.W, TH = H + P * 2;
     c.width = Math.ceil((W + HP * 2) * R); c.height = Math.ceil((TH + HP * 2) * R);
-    g = c.getContext('2d'); g.scale(R, R); g.translate(HP, HP);
+    g = c.getContext('2d', { willReadFrequently: true }); g.scale(R, R); g.translate(HP, HP);   // B346 읽기용 캔버스(아래 getImageData가 빨라진다)
     var rr = function (x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
     rr(0, 0, W, TH, 6); g.fillStyle = dk ? '#2b2f36' : '#ffffff'; g.fill();
     var x = P;
@@ -10272,7 +10286,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  px: 그림 판 크기. 지도는 44(배율 2로 넣음), 화면 글 사이에 넣는 작은 아이콘은 자리 × 화면 배율로 넘긴다(B320, 배율 3 폰에서 흐렸다)
   function drawIcon(color, glyph, sq, px) {
     var S = px || 44, c = document.createElement('canvas'); c.width = c.height = S;
-    var g = c.getContext('2d'), dk = isDark(), mark = dk ? '#262a31' : '#ffffff';
+    var g = c.getContext('2d', { willReadFrequently: true }), dk = isDark(), mark = dk ? '#262a31' : '#ffffff';   // B346 읽기용 캔버스
     if (dk) color = ICON_DK[color] || color;
     g.scale(S / 22, S / 22);
     var rr = function (x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
@@ -10319,7 +10333,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  하트가 동그라미 밖으로 나가서 판을 넓히되 동그라미는 가운데 그대로 둔다(지도에서 자리가 어긋나지 않게).
   function drawIconFav(color, glyph, sq) {
     var base = drawIcon(color, glyph, sq), S = 60, c = document.createElement('canvas'); c.width = c.height = S;
-    var g = c.getContext('2d'), tmp = document.createElement('canvas'); tmp.width = tmp.height = base.width;
+    var g = c.getContext('2d', { willReadFrequently: true }), tmp = document.createElement('canvas'); tmp.width = tmp.height = base.width;   // B346 읽기용 캔버스
     tmp.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(base.data), base.width, base.height), 0, 0);
     g.drawImage(tmp, (S - base.width) / 2, (S - base.width) / 2);
     var hx = S / 2 + 15, hy = S / 2 + 15;
@@ -10331,7 +10345,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 찜한 지하철역 하트(2026-11-28): 역 점 오른쪽 아래에 붙이는 작은 빨간 하트(흰 테두리). 정류장, 주차장 찜 하트와 같은 모양.
   function drawHeartSm() {
     var S = 30, c = document.createElement('canvas'); c.width = c.height = S;
-    var g = c.getContext('2d');
+    var g = c.getContext('2d', { willReadFrequently: true });   // B346 읽기용 캔버스
     if (HEART_P) { g.translate(S / 2, S / 2); g.scale(.62, .62); g.translate(-16, -15.8); g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = '#FFFFFF'; g.stroke(HEART_P); g.fillStyle = '#F8312F'; g.fill(HEART_P); }
     else { g.beginPath(); g.arc(S / 2, S / 2, 8, 0, 6.2832); g.fillStyle = '#F8312F'; g.fill(); }
     var d = g.getImageData(0, 0, S, S);
@@ -23521,11 +23535,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     for (; dupAt < N && (until < 0 || performance.now() < until); dupAt++) { var nk = normName(D.name[dupAt]); dupTmp[nk] = (dupTmp[nk] || 0) + 1; }
     if (dupAt >= N && !nameDup) nameDup = dupTmp;
   }
-  (function dupIdle() {
+  // B346 켜는 속도: 바탕 지도를 받아 그리는 동안 끼어들지 않게 켠 뒤 8초부터 센다(태블릿에서 모두 0.3초쯤 든다).
+  setTimeout(function dupIdle() {
     if (nameDup) return;
     var ric = window.requestIdleCallback || function (f) { return setTimeout(function () { f({ timeRemaining: function () { return 8; } }); }, 200); };
     ric(function (dl) { dupStep(performance.now() + Math.max(4, Math.min(12, dl.timeRemaining()))); if (!nameDup) dupIdle(); }, { timeout: 3000 });
-  })();
+  }, 8000);
   function blogQuery(i) {
     if (!nameDup) dupStep(-1);
     var dn = D.dong[D.dongOf[i]], sg = D.sgg[dn[1]], sido = D.sido[sg[1]], toks = [SIDO_SHORT[sido] || String(sido).slice(0, 2)];
