@@ -454,6 +454,10 @@ input[type=range] { width: 100%; accent-color: var(--ink); margin: 0; }
 .tl .hd .trlive { height: 30px; }
 .tl .rn { margin-top: 4px; font-size: 15px; font-weight: 800; }
 .tl .cn { font-size: 13px; color: var(--ink-2); }
+.tl .trarr { margin-top: 6px; font-size: 14px; color: var(--ink-2); }   /* B355 탈 버스 도착 */
+.tl .trarr div + div { margin-top: 2px; }
+.tl .trarr b { display: inline; color: #e5484d; font-weight: 800; }
+.tl .trarr i { display: inline; font-style: normal; }
 .trrides { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 14px; font-weight: 700; }
 .trrides i { font-style: normal; color: var(--ink-3); font-weight: 500; }
 .trride { display: inline-flex; align-items: center; gap: 3px; }
@@ -21626,6 +21630,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       });
       live.appendChild(document.createTextNode('도착 정보')); live.appendChild(icon('right')); hd.appendChild(live); ct.appendChild(hd);
       var rn = el('div', 'rn', (g.n || []).slice(0, 3).join(', ')); rn.style.color = col; ct.appendChild(rn);
+      if (g.m === 'B' && g.p && g.p[0]) { var ar = el('div', 'trarr'); ct.appendChild(ar); trArr(g, ar); }   // B355 탈 버스 도착
       var cn = [g.c ? g.c + (g.m === 'S' ? '개 역' : '개 정류장') : '', g.sec ? trMin(g.sec) : ''].filter(Boolean).join(', ');
       if (cn) ct.appendChild(el('div', 'cn', cn));
       var fx = fastFor(x.s, g);   // 빠른 환승(D4): 다음에 지하철로 갈아타면 몇째 칸, 몇째 문
@@ -21637,6 +21642,31 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
     row(dot('#e5484d'), 'x').appendChild(el('b', 'nm', dest.toMe ? '내 위치' : dest.name));
     return box;
+  }
+  // B355(사용자 2026-12-15: 길찾기 대중교통에서 탈 버스의 도착 예정 시간이 안 나옴) 타는 곳에서 가장 가까운 정류장의 실시간 도착(정류장 창과 같은 busFetch)에서
+  //  이 구간 노선만 골라 버스 줄 아래에 적는다. 노선 이름은 글자와 숫자만 견준다. 맞는 노선이 없으면 아무것도 적지 않는다.
+  function trArr(g, box) {
+    var nm = function (v) { return String(v || '').replace(/[^0-9A-Za-z가-힣]/g, ''); }, want = (g.n || []).map(nm);
+    busNearest(g.p[0], function (s0) {
+      if (!s0) return;   // 정류장 자료가 이미 있으면 판에 붙기 전에 불리므로 붙었는지는 도착을 받은 뒤에 본다
+      busFetch(busTuple(s0)).then(function (d) {
+        if (!box.isConnected || !d || d.err || !d.a) return;
+        var hit = d.a.filter(function (z) { return want.indexOf(nm(z[0])) >= 0; });
+        hit.sort(function (a, b) { return (a[1] < 0 ? 1e9 : a[1]) - (b[1] < 0 ? 1e9 : b[1]); });
+        box.textContent = '';
+        hit.slice(0, 3).forEach(function (z) {
+          var ln = el('div'), no = want.length < 2 ? '' : /\d$/.test(z[0]) ? z[0] + '번 ' : z[0] + ' ';   // 노선이 하나면 바로 위 노선 이름과 겹치니 뺀다
+          if (no) ln.appendChild(document.createTextNode(no));
+          if (z[1] < 0) ln.appendChild(el('i', null, z[7] || '도착 정보 없음'));
+          else {
+            var left = z[1] - (Date.now() - (z.t0 || d.t0)) / 1000;
+            ln.appendChild(el('b', null, z[2] === 1 || left < 60 ? '곧 도착' : Math.round(left / 60) + '분 뒤 도착'));
+            if (z[2] > 1) ln.appendChild(document.createTextNode(' (' + z[2] + '정거장 전)'));
+          }
+          box.appendChild(ln);
+        });
+      }, function () {});
+    });
   }
   function trMin(sec) { var m = Math.max(1, Math.round(sec / 60)); return m >= 60 ? Math.floor(m / 60) + '시간' + (m % 60 ? ' ' + (m % 60) + '분' : '') : m + '분'; }
   function trFare(f) { return f == null ? '' : Array.isArray(f) ? fmt(f[0]) + '~' + fmt(f[1]) + '원' : fmt(f) + '원'; }
