@@ -2508,6 +2508,12 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .frmapbtn svg { width: 24px; height: 24px; }
 .frmapbtn i { position: absolute; top: 4px; right: 4px; width: 11px; height: 11px; border-radius: 50%; background: #22c55e; border: 2px solid var(--surface); }
 .frmapbtn[hidden] { display: none; }
+/* B337 내 위치를 1분 넘게 못 보내면 단추에 빨간 느낌표, 공유 창에 이유. 2분 넘게 안 바뀐 친구 캐릭터는 회색 */
+.frmapbtn i.bad { width: 16px; height: 16px; top: 1px; right: 1px; background: #ef4444; color: #fff; font: 800 11px/12px system-ui, sans-serif; font-style: normal; text-align: center; }
+.frtx small.on.bad::before, .frlive.bad::before { background: #ef4444; }
+.frbad { margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; background: #fdecec; color: #b42318; font-size: 14px; font-weight: 650; word-break: keep-all; }
+[data-theme="dark"] .frbad { background: #3b1f1f; color: #fca5a5; }
+.frmk.old .frme { filter: grayscale(1); opacity: .8; }
 /* 지도 위 위치 공유 그룹 사람: 캐릭터(사진) 동그라미의 가운데가 그 자리, 아래에 닉네임과 몇 분 전 */
 /* B266(사용자 2026-12-13): position을 relative로 덮어쓰면 지도 표시가 앞의 표시(내 위치 70px) 아래로 밀려서, 줌아웃하면 친구가 몇 km 떨어져 보였다. 지도 라이브러리 그대로 absolute */
 .frmk { position: absolute; width: 0; height: 0; }
@@ -15673,6 +15679,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 서버의 내 위치가 다른 기기 것이고 이 기기가 맡은 뒤에 올라온 것이면 이 기기는 보내기를 멈춘다
   function frYield(g, p) { if (p && p.d && p.d !== frDevId && p.t > frHereAt(g)) { frHereSet(g, false); return true; } return false; }
   var frPushAt = 0, frPushLL = null, frSentH = null;
+  // B337(사용자 2026-12-15): 같은 버스의 친구 위치가 "4분 전"에 멈췄는데 친구 본인은 몰랐다. 1분 넘게 못 보내면 본인 화면에 이유를 보인다.
+  //  마지막으로 못 보낸 이유는 이 기기에 적어 둔다(cafemap.frErr). 앱이 화면에 없던 동안은 세지 않는다(frSeenAt).
+  var frOkAt = 0, frSeenAt = Date.now(), frErr = null;
+  function frBad() {
+    if (TEST) { var tm = /[?&]frbad=(\w+)/.exec(location.search); return tm ? tm[1] : null; }
+    if (!signedIn() || !FR.ok || !frActive().filter(frHere).length) return null;
+    if (Date.now() - Math.max(frOkAt, frSeenAt) < 60000) return null;
+    if (load('cafemap.locOk') === 0) return 'loc';
+    if (!lastFix) return 'gps';
+    return frErr === 'login' ? 'login' : 'net';
+  }
+  var FR_BAD = { net: '인터넷이 끊겨서 내 위치를 친구들에게 보내지 못하고 있어요', login: '로그인이 풀려서 내 위치를 친구들에게 보내지 못하고 있어요. 다시 로그인해 주세요', loc: '위치 권한이 꺼져서 내 위치를 친구들에게 보내지 못하고 있어요', gps: '폰에서 위치를 받지 못해서 내 위치를 친구들에게 보내지 못하고 있어요' };
+  function frBadBox(lab) { var r = frBad(); if (!r) return null; if (lab) lab.classList.add('bad'); return el('p', 'frbad', FR_BAD[r]); }
   // B266 가만히 서서 몸만 돌려도 친구 화면의 부채꼴이 따라오게, 30도 넘게 돌면 5초에 한 번까지 다시 보낸다
   function frHeadPush() { if (frSentH === null || headDeg === null) return; var dd = Math.abs(((headDeg - frSentH + 540) % 360) - 180); if (dd > 30 && Date.now() - frPushAt > 5000) frPush(true); }
   function frPush(force) {
@@ -15691,8 +15710,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!n) return null;
       return frSend('PATCH', '', b).catch(function () {   // 기기 표시 칸이 든 규칙을 아직 게시하지 않았으면 예전 모양으로 보낸다
         Object.keys(b).forEach(function (k) { b[k] = { a: me.a, o: me.o, t: FR_TS }; }); return frSend('PATCH', '', b);
-      });
-    }).catch(function () { frPushAt = 0; });
+      }).then(function () { frOkAt = Date.now(); frErr = null; frPill(); });
+    }).catch(function (er) { frPushAt = 0; frErr = er && er.message === 'login' ? 'login' : 'net'; save('cafemap.frErr', { t: Date.now(), r: frErr }); frPill(); });
   }
   function frPull() {
     if (TEST) { frMapDraw(); frPill(); return Promise.resolve(); }
@@ -15722,12 +15741,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     (full ? frLoad() : Promise.resolve(true)).then(function (ok) {
       if (!ok) return;
       if (full) { frTick.full = Date.now(); frAlerts(); frReqCheck(); }
+      if (navigator.geolocation && frActive().filter(frHere).length && (!lastFix || Date.now() - lastFix.t > 60000) && load('cafemap.locOk') !== 0) {   // B337 위치가 1분 넘게 안 오면 한 번 더 받아 보고 지켜보기도 다시 건다
+        stopWatch(); startWatch(); navigator.geolocation.getCurrentPosition(onFix, function () {}, { enableHighAccuracy: true, maximumAge: 30000, timeout: 15000 });
+      }
       frPush(); frPull();
     });
   }
   setTimeout(frTick, 2500);
   setInterval(function () { if (FR.ok && frActive().length) frTick(); else if (Date.now() - (frTick.full || 0) > 30000) frTick(); }, 20000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && FR.ok) frTick(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) frSeenAt = Date.now(); if (!document.hidden && FR.ok) frTick(); });
   // ----- 팔로우, 차단 -----
   function frFollow(u) {
     var b = {}; b['fol/' + who.u + '/' + u] = FR_TS; b['fan/' + u + '/' + who.u] = FR_TS;
@@ -15745,7 +15767,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function frUnblock(u) { return frSend('DELETE', 'blk/' + who.u + '/' + u).then(function () { delete FR.blk[u]; }); }
   // ----- 그룹 만들기, 참여, 나가기, 초대장 -----
-  function frMine(g) { frHereSet(g, true); frPushAt = 0; if (lastFix) frPush(true); else startWatch(); }   // 새로 든 그룹에 내 위치를 바로 올린다(위치를 아직 안 받았으면 받기 시작)
+  function frMine(g) { frHereSet(g, true); frPushAt = 0; frSeenAt = Date.now(); if (lastFix) frPush(true); else startWatch(); }   // 새로 든 그룹에 내 위치를 바로 올린다(위치를 아직 안 받았으면 받기 시작)
   function frCreate(us, end) {
     var g = frRand(16), k = frRand(16), q = { o: who.u, e: end, t: FR_TS, k: k, m: {}, i: {} };
     q.m[who.u] = k; us.forEach(function (u) { q.i[u] = FR_TS; });
@@ -15928,6 +15950,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       m.mk.setLngLat([q.o, q.a]); m.h = q.h; frHead(m); m.fm.style.setProperty('--fc', frColor(q.g, u));
       m.tag.textContent = ''; m.tag.appendChild(document.createTextNode(frName(u) + ' ')); m.tag.appendChild(el('i', null, frAgo(q.t)));
       m.pin.setAttribute('aria-label', frName(u) + ', ' + frAgo(q.t));
+      m.mk.getElement().classList.toggle('old', Date.now() - q.t > 120000);   // B337 2분 넘게 안 바뀐 위치
     });
     Object.keys(frMk).forEach(function (u) { if (!keep[u]) { frMk[u].mk.remove(); delete frMk[u]; } });
   }
@@ -15941,7 +15964,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     var g = gs.sort(function (a, b) { return FR.grp[b].e - FR.grp[a].e; })[0];
     frPillEl._g = g; frPillEl.hidden = false;
-    frPillEl.setAttribute('aria-label', '위치 공유 중, ' + frEndLab(FR.grp[g].e));
+    var bad = frBad(), bi = frPillEl.querySelector('i'); bi.className = bad ? 'bad' : ''; bi.textContent = bad ? '!' : '';   // B337
+    frPillEl.setAttribute('aria-label', '위치 공유 중, ' + frEndLab(FR.grp[g].e) + (bad ? ', ' + FR_BAD[bad] : ''));
   }
   // B289 위치 공유 알림창(사용자 2026-12-13, 시안 확인): 토스트 대신 확인 단추가 있는 창으로 알린다.
   //  초대 받음(나중에, 참여하기), 상대 참여(그룹을 만든 사람에게), 상대 나감, 끝나기 10분 전, 끝남.
@@ -16142,7 +16166,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var gq = FR.grp[g]; if (!gq) return;
       sheet(function (p, shut) {
         p.appendChild(el('h3', null, '위치 공유 중'));
-        p.appendChild(el('p', 'frshs frlive', frUntil(gq.e) + ' 그룹 사람끼리 정확한 위치가 보여요'));
+        var lv = el('p', 'frshs frlive', frUntil(gq.e) + ' 그룹 사람끼리 정확한 위치가 보여요'), bb = frHere(g) || TEST ? frBadBox(lv) : null;
+        p.appendChild(lv); if (bb) p.appendChild(bb);   // B337
         if (!frHere(g) && !TEST) {   // B269 같은 계정의 다른 기기에서 참여한 그룹
           var oth = el('div', 'frother'); oth.appendChild(el('span', null, '내 위치는 다른 기기에서 보내고 있어요'));
           oth.appendChild(btn('frbtn', '이 기기에서 보내기', function () { frMine(g); shut(); toast('이 기기에서 내 위치를 보내요'); }));
@@ -16282,9 +16307,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         // 공유 중인 그룹
         frActive().forEach(function (g) {
           var gq = FR.grp[g], c0 = btn('frcard frshare frtap', null, function () { groupSheet(g); }), rw = el('span', 'frrow'), tx = el('span', 'frtx'), avs = el('span', 'fravs');
-          tx.appendChild(el('b', 'frsht', '위치 공유 중')); tx.appendChild(el('small', 'on', frEndLab(gq.e)));
+          var on = el('small', 'on', frEndLab(gq.e)), bb = frHere(g) || TEST ? frBadBox(on) : null;
+          tx.appendChild(el('b', 'frsht', '위치 공유 중')); tx.appendChild(on);
           Object.keys(gq.m || {}).slice(0, 4).forEach(function (u) { avs.appendChild(frPic(el('span', 'frav'), u)); });
           rw.appendChild(tx); rw.appendChild(avs); c0.appendChild(rw); lists.appendChild(c0);
+          if (bb) lists.appendChild(bb);   // B337
         });
         if (invs.length) card('초대가 왔어요', invs.map(function (g) {
           var iq = FR.inv[g], r = person(iq.f, frEndLab(iq.e)), jb = btn('frbtn', '참여', function (e) {
