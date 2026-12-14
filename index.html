@@ -2641,6 +2641,10 @@ body.uaback *, body.uaback *::before, body.uaback *::after { animation-duration:
 .me .cone path { fill: rgba(229, 72, 77, .26); }
 .me .dot { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: #e5484d; border: 2.5px solid #fff; box-shadow: 0 0 0 6px rgba(229, 72, 77, .18), 0 2px 5px rgba(0, 0, 0, .3); display: grid; place-items: center; }
 .me .dot .fxs { width: 20px; height: 20px; margin-top: -1px; }
+/* B338 위치 공유 친구 쪽 화살표: 캐릭터 원에서 살짝 떨어져 원을 따라 둥근 밑변, 친구 색으로만 채움(사용자 2026-12-15 시안 3, 카카오맵 방향 화살표 느낌) */
+.me .farws { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.me .farw { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; overflow: visible; }
+.me .farw path { fill: var(--fc); }
 .me .dot circle { transition: transform .25s ease-out; }
 .me .dot .eyes { transform-box: fill-box; transform-origin: center; transition: transform .07s ease-in-out; }
 
@@ -16025,7 +16029,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     m.fm.querySelectorAll('.dot circle').forEach(function (c) { c.style.transform = 'translate(' + (Math.sin(r) * 3).toFixed(2) + 'px,' + (-Math.cos(r) * 2.4).toFixed(2) + 'px)'; });
   }
   function frMapDraw() {
-    if (!frMapDraw.rot) { frMapDraw.rot = 1; map.on('rotate', function () { Object.keys(frMk).forEach(function (u) { frHead(frMk[u]); }); }); }
+    if (!frMapDraw.rot) { frMapDraw.rot = 1; map.on('rotate', function () { Object.keys(frMk).forEach(function (u) { frHead(frMk[u]); }); frArrows(); }); map.on('zoomend', frArrows); map.on('pitchend', frArrows); }
     var keep = {};
     Object.keys(FR.loc).forEach(function (u) {
       var q = FR.loc[u], m = frMk[u]; keep[u] = 1;
@@ -16043,6 +16047,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       m.mk.getElement().classList.toggle('old', Date.now() - q.t > 120000);   // B337 2분 넘게 안 바뀐 위치
     });
     Object.keys(frMk).forEach(function (u) { if (!keep[u]) { frMk[u].mk.remove(); delete frMk[u]; } });
+    frArrows();   // B338
   }
   function frPill() {   // B273 공유 중이면 내 위치 단추 위에 둥근 단추(초록 점). 누르면 그룹 창. 예전 위쪽 띠는 뺐다
     if (me) me.getElement().classList.toggle('frold', !!frBad());   // B337 더: 내 위치를 못 보내면 지도의 내 위치 캐릭터도 회색
@@ -24981,6 +24986,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       blinkLoop();
       me = new maplibregl.Marker({ element: d }).setLngLat(ll).addTo(map);
     } else me.setLngLat(ll);
+    frArrows();
+  }
+  // B338(사용자 2026-12-15): 위치 공유 중이면 내 위치 캐릭터 둘레에 친구가 있는 쪽을 가리키는 작은 화살표를 친구 색으로 붙인다.
+  //  화면에서 본 방향이라 지도를 돌려도 맞다. 화면에서 내 캐릭터와 아주 가까운 친구는 화살표를 붙이지 않는다.
+  function frArrows() {
+    if (!me) return;
+    var d = me.getElement(), box = d.querySelector('.farws'), mp = map.project(me.getLngLat()), html = '';
+    if (!box) { box = el('span', 'farws'); d.appendChild(box); }
+    Object.keys(FR.loc).forEach(function (u) {
+      var q = FR.loc[u], p = map.project([q.o, q.a]), dx = p.x - mp.x, dy = p.y - mp.y;
+      if (Math.hypot(dx, dy) < 40) return;
+      html += '<svg class="farw" viewBox="-26 -26 52 52" aria-hidden="true" style="transform:rotate(' + (Math.atan2(dx, -dy) * 180 / Math.PI).toFixed(1) + 'deg);--fc:' + frColor(q.g, u) + '"><path d="M-5.25 -16.17A17 17 0 0 1 5.25 -16.17L0 -24.5Z"/></svg>';
+    });
+    if (box._k !== html) { box._k = html; box.innerHTML = html; }
   }
   // 따라가는 중인지는 단추에 표시하지 않는다(사용자: 보라로 남으면 안 끝난 느낌. 카카오, 네이버도 표시하지 않는다).
   function setFollow(on) { follow = on; }
