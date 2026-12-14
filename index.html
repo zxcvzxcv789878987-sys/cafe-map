@@ -431,6 +431,8 @@ input[type=range] { width: 100%; accent-color: var(--ink); margin: 0; }
 .trbar > span.r { position: relative; min-width: 24px; padding-left: 24px; border-radius: 12px; color: #fff; font-weight: 800; }
 .trbar > span.r .ic { position: absolute; left: 0; top: 0; width: 24px; height: 24px; box-sizing: border-box; display: grid; place-items: center; border: 2px solid; border-radius: 50%; background: var(--surface); }
 .trbar > span.r .ic svg.i { width: 13px; height: 13px; }
+.trbar > span.r .ic.ln, .tl .mk.sq.ln { font-size: 12px; font-weight: 800; font-style: normal; line-height: 1; color: #fff; }   /* B359 지하철은 호선 글자 */
+.tl .mk.sq.ln { font-size: 14px; }
 /* B170 고른 길의 세로 선(사용자 2026-12-11: 열면 세로로, 카카오맵 참고). 왼쪽 칸에 선과 표시, 오른쪽에 글 */
 .trline { margin: -2px 0 4px; padding: 0 2px 2px; }
 .tl { display: grid; grid-template-columns: 26px 1fr; column-gap: 10px; }
@@ -452,12 +454,13 @@ input[type=range] { width: 100%; accent-color: var(--ink); margin: 0; }
 .tl .hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 22px; }
 .tl .hd b.nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl .hd .trlive { height: 30px; }
-.tl .rn { margin-top: 4px; font-size: 15px; font-weight: 800; }
 .tl .cn { font-size: 13px; color: var(--ink-2); }
-.tl .trarr { margin-top: 6px; font-size: 14px; color: var(--ink-2); }   /* B355 탈 버스 도착 */
-.tl .trarr div + div { margin-top: 2px; }
-.tl .trarr b { display: inline; color: #e5484d; font-weight: 800; }
-.tl .trarr i { display: inline; font-style: normal; }
+.tl .rn { display: grid; gap: 6px; margin-top: 6px; }   /* B359 노선은 색 바탕 흰 글자, 버스는 다음 두 대 시간 */
+.tl .trno { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tl .trno .chip { flex: none; min-width: 44px; height: 26px; padding: 0 8px; box-sizing: border-box; border-radius: 7px; display: grid; place-items: center; color: #fff; font-size: 13.5px; font-weight: 800; white-space: nowrap; }
+.tl .trno .tm { display: flex; gap: 12px; font-size: 15px; font-weight: 800; color: #e5484d; white-space: nowrap; }
+.tl .trno .tm i { font-style: normal; font-size: 14px; font-weight: 500; color: var(--ink-2); }
+.tl .rn + .cn { margin-top: 6px; }
 .trrides { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 14px; font-weight: 700; }
 .trrides i { font-style: normal; color: var(--ink-3); font-weight: 500; }
 .trride { display: inline-flex; align-items: center; gap: 3px; }
@@ -21402,17 +21405,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B170 걸리는 시간 막대. 구간 시간이 빠진 탈것(일부 자료)은 남는 시간을 거리대로 나눠 채운다.
   //  걷기는 늘 분을 적고(환승 걷기 2분도 보이게), 탈것 칸이 좁으면 분을 빼고 아이콘만 둔다.
   // B199 경유지(via 칸)에서 길을 끊어 구간마다 막대 하나. 구간 시간이 빠진 탈것에 나눠 줄 남는 시간은 길 전체에서 거리대로 나눈다.
-  function trRides(segs) {
-    var rides = el('div', 'trrides');
-    segs.filter(function (g) { return g.m !== 'W' && !g.via; }).forEach(function (g, n) {
-      if (n) rides.appendChild(el('i', null, '→'));
-      var rd = el('span', 'trride'); rd.style.color = trSegColor(g);
-      rd.appendChild(icon(g.m === 'S' ? 'subway' : 'bus'));
-      rd.appendChild(document.createTextNode((g.n || []).slice(0, 2).join(', ') + ((g.n || []).length > 2 ? ' 외' : '')));
-      rides.appendChild(rd);
-    });
-    return rides;
-  }
+  // B359 지하철 호선 글자: "2호선"은 2, 숫자가 없는 수인분당선은 앞 글자 수(카카오맵처럼)
+  function trLab(g) { var n = String((g.n || [])[0] || ''), m = n.match(/(\d+)호선$/); return m ? m[1] : n.charAt(0); }
   function trBars(x, dest) {
     var P = [!dest.from || !!dest.meFrom].concat((dest.vias || []).map(function () { return true; }), [!!dest.toMe]);   // 자리마다 짧은 걷기를 뺄까(경유지는 늘, 출발 도착은 내 위치일 때)
     if (!x.s.some(function (g) { return g.via; })) return [trBar({ s: x.s, t: x.t, me: [P[0], P[P.length - 1]] })];
@@ -21456,7 +21450,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var share = sec / tot, mins = Math.max(1, Math.round(sec / 60)) + '분', c = el('span', g.m === 'W' ? 'w' : 'r'); c.style.flexGrow = String(share);
       if (g.m === 'W') { c.textContent = mins; bar.appendChild(c); return; }
       var col = trSegColor(g), ic = el('i', 'ic'); c.style.background = col; ic.style.borderColor = col; ic.style.color = col;
-      ic.appendChild(icon(g.m === 'S' ? 'subway' : 'bus')); c.appendChild(ic);
+      if (g.m === 'S') { ic.className += ' ln'; ic.style.background = col; ic.style.color = '#fff'; ic.style.borderColor = '#fff'; ic.textContent = trLab(g); } else ic.appendChild(icon('bus'));   // B359 지하철은 호선 글자
+      c.appendChild(ic);
       if (share >= .17) c.appendChild(document.createTextNode(mins));
       bar.appendChild(c);
     });
@@ -21611,16 +21606,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         row(wm, '', 'w').appendChild(document.createTextNode((xfer ? '환승 도보 ' : '도보 ') + km(g.d) + ' (' + trMin(g.sec || 0) + ')'));
         return;
       }
-      var col = trSegColor(g), sq = el('i', 'mk sq'); sq.style.borderColor = col; sq.style.color = col; sq.appendChild(icon(g.m === 'S' ? 'subway' : 'bus'));
+      var col = trSegColor(g), sq = el('i', 'mk sq'); sq.style.borderColor = col; sq.style.color = col;
+      if (g.m === 'S') { sq.className += ' ln'; sq.style.background = col; sq.style.color = '#fff'; sq.textContent = trLab(g); } else sq.appendChild(icon('bus'));   // B359
       var ct = row(sq, col), hd = el('div', 'hd'); hd.appendChild(el('b', 'nm', g.a || '타는 곳'));
       var live = btn('trlive', null, function () {
         var at = g.p && g.p[0]; if (!at) return;
         if (g.m === 'S') { var sn = subNearest(at, 700); if (sn) subSheet(sn[0]); else toast('그 역을 찾지 못했어요'); return; }
         busNearest(at, function (s0) { if (s0) nearSheet(-1, 'b', busTuple(s0)); else toast('그 정류장을 찾지 못했어요'); });
       });
-      live.appendChild(document.createTextNode('도착 정보')); live.appendChild(icon('right')); hd.appendChild(live); ct.appendChild(hd);
-      var rn = el('div', 'rn', (g.n || []).slice(0, 3).join(', ')); rn.style.color = col; ct.appendChild(rn);
-      if (g.m === 'B' && g.p && g.p[0]) { var ar = el('div', 'trarr'); ct.appendChild(ar); trArr(g, ar); }   // B355 탈 버스 도착
+      live.appendChild(document.createTextNode('전체 보기')); live.appendChild(icon('right')); hd.appendChild(live); ct.appendChild(hd);
+      var rn = el('div', 'rn');   // B359 노선마다 한 줄: 색 바탕 흰 글자 노선, 버스는 옆에 다음 두 대 시간
+      (g.n || []).slice(0, 3).forEach(function (n) { var r1 = el('div', 'trno'), c1 = el('span', 'chip', n); c1.style.background = col; r1.appendChild(c1); r1.appendChild(el('span', 'tm')); r1._n = n; rn.appendChild(r1); });
+      ct.appendChild(rn);
+      if (g.m === 'B' && g.p && g.p[0]) trArr(g, rn);   // B355 탈 버스 도착
       var cn = [g.c ? g.c + (g.m === 'S' ? '개 역' : '개 정류장') : '', g.sec ? trMin(g.sec) : ''].filter(Boolean).join(', ');
       if (cn) ct.appendChild(el('div', 'cn', cn));
       var fx = fastFor(x.s, g);   // 빠른 환승(D4): 다음에 지하철로 갈아타면 몇째 칸, 몇째 문
@@ -21634,26 +21632,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return box;
   }
   // B355(사용자 2026-12-15: 길찾기 대중교통에서 탈 버스의 도착 예정 시간이 안 나옴) 타는 곳에서 가장 가까운 정류장의 실시간 도착(정류장 창과 같은 busFetch)에서
-  //  이 구간 노선만 골라 버스 줄 아래에 적는다. 노선 이름은 글자와 숫자만 견준다. 맞는 노선이 없으면 아무것도 적지 않는다.
-  function trArr(g, box) {
-    var nm = function (v) { return String(v || '').replace(/[^0-9A-Za-z가-힣]/g, ''); }, want = (g.n || []).map(nm);
+  //  노선마다 다음 두 대의 시간을 노선 옆에 적는다(B359 사용자 2026-12-15: 카카오맵처럼 두 대, 정거장 수는 빼고). 노선 이름은 글자와 숫자만 견준다. 맞는 노선이 없으면 비워 둔다.
+  function trArr(g, rn) {
+    var nm = function (v) { return String(v || '').replace(/[^0-9A-Za-z가-힣]/g, ''); };
     busNearest(g.p[0], function (s0) {
       if (!s0) return;   // 정류장 자료가 이미 있으면 판에 붙기 전에 불리므로 붙었는지는 도착을 받은 뒤에 본다
       busFetch(busTuple(s0)).then(function (d) {
-        if (!box.isConnected || !d || d.err || !d.a) return;
-        var hit = d.a.filter(function (z) { return want.indexOf(nm(z[0])) >= 0; });
-        hit.sort(function (a, b) { return (a[1] < 0 ? 1e9 : a[1]) - (b[1] < 0 ? 1e9 : b[1]); });
-        box.textContent = '';
-        hit.slice(0, 3).forEach(function (z) {
-          var ln = el('div'), no = want.length < 2 ? '' : /\d$/.test(z[0]) ? z[0] + '번 ' : z[0] + ' ';   // 노선이 하나면 바로 위 노선 이름과 겹치니 뺀다
-          if (no) ln.appendChild(document.createTextNode(no));
-          if (z[1] < 0) ln.appendChild(el('i', null, z[7] || '도착 정보 없음'));
-          else {
-            var left = z[1] - (Date.now() - (z.t0 || d.t0)) / 1000;
-            ln.appendChild(el('b', null, z[2] === 1 || left < 60 ? '곧 도착' : Math.round(left / 60) + '분 뒤 도착'));
-            if (z[2] > 1) ln.appendChild(document.createTextNode(' (' + z[2] + '정거장 전)'));
-          }
-          box.appendChild(ln);
+        if (!rn.isConnected || !d || d.err || !d.a) return;
+        var gone = (Date.now() - d.t0) / 1000;
+        var mins = function (sec, soon) { sec -= gone; return soon || sec < 60 ? '곧 도착' : Math.round(sec / 60) + '분'; };
+        Array.prototype.forEach.call(rn.children, function (r1) {
+          var z = d.a.filter(function (q) { return nm(q[0]) === nm(r1._n); }).sort(function (a, b) { return (a[1] < 0 ? 1e9 : a[1]) - (b[1] < 0 ? 1e9 : b[1]); })[0], tm = r1.lastChild;
+          if (!z) return;
+          tm.textContent = '';
+          if (z[1] < 0) { if (z[7]) tm.appendChild(el('i', null, z[7])); return; }
+          tm.appendChild(el('span', null, mins(z[1], z[2] === 1)));
+          if (z[4] > 0) tm.appendChild(el('span', null, mins(z[4])));
         });
       }, function () {});
     });
@@ -21931,8 +21925,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       row.appendChild(top);
       // B199 경유지마다 막대 한 줄, 노선 이름도 그 구간 막대 바로 아래에(사용자 2026-12-11: 한 구간에 환승이 많아도 다른 구간과 섞이지 않게)
       var bars = trBars(x, dest);
-      bars.forEach(function (b) { row.appendChild(b); if (b._s) row.appendChild(trRides(b._s)); });
-      if (!bars[0]._s) row.appendChild(trRides(x.s));
+      bars.forEach(function (b) { row.appendChild(b); });   // B359 막대 아래 노선 줄은 뺐다(카카오맵처럼 막대 안 아이콘과 호선 글자로)
       list.appendChild(row);
       if (on) {
         list.appendChild(trLine(x, dest));   // B170 세로 선
