@@ -13898,13 +13898,24 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           if (t - lastTxt > 250) {
             lastTxt = t;
             up.sort(function (p, q) { return q.i - p.i || q.p - p.p; });
-            var el0 = arr.t0 ? (Date.now() - arr.t0) / 1000 : 0, per = arr.t1 > 0 && arr.st > 0 ? arr.t1 / arr.st : 90;
+            var el0 = arr.t0 ? (Date.now() - arr.t0) / 1000 : 0;
+            // B335(사용자 2026-12-15: 더 뒤에 있는 차가 남은 시간이 더 짧게 나옴) 한 정거장에 걸리는 시간은 멀리 있는 차의 도착 정보로 센다.
+            //  곧 도착하는 첫 차(1정거장, 30초)로 나누면 한 정거장이 30초가 되어, 세 번째 차부터 "약 8분"처럼 앞 차보다 짧게 나왔다.
+            //  둘째 차가 2정거장 넘게 떨어져 있으면 그 차로, 아니면 첫 차가 3정거장 넘게 떨어져 있을 때만 첫 차로, 둘 다 아니면 90초. 45초에서 4분 사이로 둔다.
+            var a1 = up[1] ? meIdx - up[1].i : 0, per = arr.t2 > 0 && a1 >= 2 ? arr.t2 / a1 : arr.t1 > 0 && arr.st >= 3 ? arr.t1 / arr.st : 90;
+            per = Math.max(45, Math.min(240, per));
+            var prev = null;
             up.forEach(function (u, r) {
-              var away = meIdx - u.i, txt;
-              if (away === 1) txt = '곧 도착';   // D3: 바로 앞 정류장을 떠난 버스
-              else if (r === 0 && arr.t1 >= 0) txt = mmss(arr.t1 - el0);
-              else if (r === 1 && arr.t2 > 0) txt = mmss(arr.t2 - el0);
-              else txt = '약 ' + Math.max(1, Math.round((away * per - el0) / 60)) + '분';
+              var away = meIdx - u.i, sec, txt, real = true;
+              if (away === 1) { sec = 0; txt = '곧 도착'; }   // D3: 바로 앞 정류장을 떠난 버스
+              else if (r === 0 && arr.t1 >= 0) sec = arr.t1 - el0;
+              else if (r === 1 && arr.t2 > 0) sec = arr.t2 - el0;
+              else { sec = away * per; real = false; }   // 위치로 센 값이라 받은 뒤 지난 시간은 빼지 않는다
+              // 뒤에 있는 차는 앞 차보다 늦게 온다: 앞 차 시간에 떨어진 정거장마다 45초를 더한 것보다 짧게 적지 않는다(B335 재발 막기)
+              var low = prev ? prev.sec + Math.max(1, away - prev.away) * 45 : -1e9;
+              if (sec < low) { sec = low; real = false; txt = null; }
+              if (!txt) txt = real ? mmss(sec) : '약 ' + Math.max(1, Math.round(sec / 60)) + '분';
+              prev = { sec: sec, away: away };
               mk[u.k].tm.textContent = txt;
             });
           }
