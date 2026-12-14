@@ -4319,6 +4319,8 @@ body.sfull #panel[data-kind=search] .ph.sgh { display: none; }
 <script>if (!window.CAFES) document.write('<script src="cafes.js"><\/script>');</script>
 <script src="share.js"></script>
 <script src="removed.js"></script>
+<!-- B337 켜는 속도(사용자 2026-12-14): 같은 건물 묶음과 겹친 카페를 자료를 만들 때 미리 셈해 둔 파일(데이터 만들기/pre_build.js가 만든다) -->
+<script src="pre.js"></script>
 <script src="kakao.js"></script>
 <script src="route.js"></script>
 <script src="regions.js"></script>
@@ -4730,7 +4732,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  금곡동 커피에반하다와 엣피스커피는 주소(성남대로171번길 17)가 같은데 공공 자료 좌표가 1m 달라서 묶음에서 빠졌다.
   //  도로명 주소가 같고 50m 안이면 같은 건물로 보고, 그 건물에서 먼저 나온 카페의 좌표로 묶는다(다른 도시의 같은 도로명은 거리로 거른다).
   var GAP = 14, pileOf = new Int32Array(N).fill(-1);
-  (function () {
+  // B337 켜는 속도(사용자 2026-12-14 "미리해"): 아래 묶기와 밀어내기는 느린 태블릿에서 켤 때 0.6초쯤 걸렸다.
+  //  자료를 만들 때 데이터 만들기/pre_build.js가 이 함수(pileCalc)와 이름표 셈(cidBuild)을 그대로 돌려 결과를 pre.js에 적어 두고, 앱은 그것을 읽기만 한다.
+  //  pre.js가 지금 카페 자료와 짝이 맞는지는 카페 수와 자리, 도로명, 이름 길이로 만든 지문(preFp)으로 본다. 안 맞거나 없으면 전처럼 여기서 셈한다.
+  function preFp() {
+    var dOf = D.dongOfA || D.dongOf, h = N | 0, j, t;
+    for (j = 0; j < N; j++) {
+      h = Math.imul(h ^ D.lat[j], 16777619) ^ D.lng[j];
+      t = D.road[j]; h = Math.imul(h, 31) + (t ? t.length : 0) | 0;
+      t = (D.cname && D.cname[j]) || D.name[j]; h = Math.imul(h, 31) + String(t).length | 0;
+      h = Math.imul(h, 31) + dOf[j] + (D.kid && D.kid[j] ? 7 : 0) | 0;
+    }
+    return h;
+  }
+  //  pileCalc이나 cidBuild의 셈을 바꾸면 PRE_V를 올리고 pre_build.js를 다시 돌린다(옛 pre.js는 버려지고 켤 때 셈한다).
+  var PRE = window.CAFE_PRE, PRE_V = 1, preOk = !!(PRE && PRE.v === PRE_V && PRE.n === N && PRE.fp === preFp());
+  function pileCalc() {
     var at = new Map(), u = new Int32Array(N), ux = [], uy = [], ulat = [], i, j, it, moved, f;
     var bld = new Int32Array(N), byRoad = new Map();
     for (i = 0; i < N; i++) {
@@ -4782,7 +4799,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!moved) break;
     }
     for (i = 0; i < N; i++) { mx[i] = ux[u[i]]; my[i] = uy[u[i]]; }
+  }
+  // pre.js: mv는 [번호, 옮긴 x, 옮긴 y]를 이어 적은 것(번호는 앞 번호와의 차, 자리는 1e-13 단위),
+  //  pile은 묶음마다 [맨 앞 번호, 같이 묶인 번호...](맨 앞 번호는 앞 묶음의 맨 앞 번호와의 차, 나머지는 바로 앞 번호와의 차)
+  if (preOk) (function () {
+    var m = PRE.mv, g = PRE.pile, k, q, f, j, c = 0;
+    for (k = 0; k < m.length; k += 3) { j = c += m[k]; mx[j] += m[k + 1] * 1e-13; my[j] += m[k + 2] * 1e-13; }
+    for (k = 0, f = 0; k < g.length; k++) { q = g[k]; f += q[0]; pileOf[f] = f; for (j = 1, c = f; j < q.length; j++) { c += q[j]; pileOf[c] = f; mx[c] = mx[f]; my[c] = my[f]; } }
   })();
+  else pileCalc();
   // 처음 자리(건물 자리)를 따로 둔다. 점 숨기기(thinKeep)의 칸 나누기는 카카오 실제 자리를 받아 옮겨도 이 자리로 한다(옮겨지며 칸이 바뀌어 큰 점이 바뀌지 않게).
   var bx = Float64Array.from(mx), by = Float64Array.from(my);
   function keyOf(i) { return D.name[i] + '@' + D.lat[i] + ',' + D.lng[i]; }
@@ -5128,12 +5153,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  저장은 새로 둔다(이 기기 cafemap.save, 계정 v2/save/<계정>/<카페>). 예전에 찜한 곳은 저장에도 넣는다(이 기기는 처음 한 번, 계정은 서버에 _m 표시가 없을 때 한 번).
   var kept = load('cafemap.save'), keep = new Uint8Array(N);
   if (!kept) { kept = {}; for (var k0 in wanted) kept[k0] = 1; save('cafemap.save', kept); }
-  (function () { var ix = cidIndex(); for (var k in kept) { var j = ix[k]; if (j !== undefined) keep[j] = 1; } })();
+  // B337 켜는 속도: 이름표 색인(cidIndex, 태블릿에서 0.5초쯤)을 켤 때 만들지 않게 저장 표시는 화면이 뜬 뒤에 입힌다. keep은 켜는 동안 읽는 곳이 없다.
+  setTimeout(function () { for (var k in kept) { var j = cidIndex()[k]; if (j !== undefined) keep[j] = 1; } }, 4000);
   // 폐업 신고가 들어와서 운영자가 확인하고 지우기로 한 카페(removed.js의 이름표 목록). 다음 자료 갱신 전에도 바로 지도에서 빠진다.
   var removed = new Uint8Array(N);
   // 공공데이터에 같은 카페(이름, 주소가 같음)가 두 번 들어 있는 곳이 있다(2026-11 기준 198쌍, 대부분 자리까지 같다).
   // 이름표가 같아 기록과 찜이 한 칸을 같이 쓰므로 지도에는 하나만 둔다(cidIndex가 고른 쪽, 카카오 장소가 있는 쪽 먼저).
-  (function () { cidIndex(); for (var j = 0; j < N; j++) if (idxNum.get(cidNum[j]) !== j) removed[j] = 1; })();   // B265 숫자로 바로 비교(12만 곳 글자 이름표를 만들지 않게)
+  if (preOk) PRE.dup.forEach(function (j) { removed[j] = 1; });   // B337 아래 셈을 pre.js에 미리 적어 둔 것
+  else (function () { cidIndex(); for (var j = 0; j < N; j++) if (idxNum.get(cidNum[j]) !== j) removed[j] = 1; })();   // B265 숫자로 바로 비교(12만 곳 글자 이름표를 만들지 않게)
   (function () {
     var list = window.CAFE_REMOVED || [];
     if (!list.length) return;
@@ -8689,10 +8716,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function signedIn() { return !!(who && who.r && who.p); }
   // 내 기록(mine, goneMine)을 카페 배열에 다시 입힌다. 로그인, 로그아웃, 서버에서 내 투표를 받아 왔을 때 쓴다.
   function applyMine() {
-    var ix = cidIndex(), k, j, touched = [];
+    var ix = null, k, j, touched = [];   // B337 기록이 없으면 이름표 색인을 만들지 않는다(처음 켠 사람)
     for (j = 0; j < N; j++) if (myO[j] || myGone[j]) { if (myO[j]) touched.push(j); myO[j] = 0; myC[j] = 0; myGone[j] = 0; }
-    for (k in mine) { j = ix[k]; if (j !== undefined) { myO[j] = mine[k].o || 0; myC[j] = chairBits(mine[k].c); touched.push(j); } }
-    for (k in goneMine) { j = ix[k]; if (j !== undefined) myGone[j] = goneMine[k] === 2 ? 2 : 1; }
+    for (k in mine) { j = (ix = ix || cidIndex())[k]; if (j !== undefined) { myO[j] = mine[k].o || 0; myC[j] = chairBits(mine[k].c); touched.push(j); } }
+    for (k in goneMine) { j = (ix = ix || cidIndex())[k]; if (j !== undefined) myGone[j] = goneMine[k] === 2 ? 2 : 1; }
     touched.forEach(tally);
   }
   // 로그인 방식으로 처음 바뀔 때 한 번: 이름 없는 계정으로 이 기기에 적어 둔 투표는 버린다(누구 것인지 확인할 수 없는 표라서).

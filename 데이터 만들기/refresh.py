@@ -186,6 +186,11 @@ if bad:
             shutil.copy2(b, f)
     stop(bad + '. 예전 파일로 되돌렸다.')
 json.dump(state, open(STATE_PATH, 'w', encoding='utf-8'), ensure_ascii=False)
+# 앱이 켤 때 하던 셈(같은 건물 묶음, 겹친 카페)을 pre.js에 미리 적는다(B337). 카페 자료를 다 만든 뒤에 해야 앱이 쓴다.
+pb = subprocess.run(['node', os.path.join(HERE, 'pre_build.js'), out_js, os.path.join(ROOT, 'index.html'), os.path.join(ROOT, 'pre.js')], cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace')
+if pb.returncode != 0:
+    stop('pre.js 만들기 실패: ' + pb.stderr[-300:])
+say('   ' + pb.stdout.strip())
 # 카페 카드의 '카페지도 정보' 탭 자료(가까운 버스정류장, 지하철역, 주차장, 지역화폐 가맹점, 건축물대장). info/*.json
 say('   카페 주변 정보 만들기')
 # 건축물대장: 새 카페의 건물과 열두 달 지난 건물을 한 번에 5,000곳까지(서버가 느려 한 시간쯤). 다 못 받으면 다음 달에 이어 받는다.
@@ -215,7 +220,7 @@ else:
     # 지도 자료 창의 갱신일(dates.js): 카페와 주차장은 매달, 동과 시군구 경계는 바뀐 달만(B11).
     import sys as _s, os as _o; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); from stamp import stamp
     stamp('cafe', 'park', *(['legal'] if legal_changed else []))
-    git('add', 'cafes.js', 'info', 'cn', 'newc.json', 'landmarks.js', 'park', 'parkidx', 'legal.js', 'legal', 'regions.js', 'bounds.json', 'dates.js')
+    git('add', 'cafes.js', 'pre.js', 'info', 'cn', 'newc.json', 'landmarks.js', 'park', 'parkidx', 'legal.js', 'legal', 'regions.js', 'bounds.json', 'dates.js')
     if git('diff', '--cached', '--quiet').returncode == 0:
         say('   바뀐 것이 없다.')
     else:

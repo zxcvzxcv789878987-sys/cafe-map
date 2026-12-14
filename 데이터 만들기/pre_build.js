@@ -1,0 +1,72 @@
+// B337 켜는 속도(사용자 2026-12-14 "미리해"): 앱이 켤 때마다 하던 셈 두 가지를 자료를 만들 때 미리 해서 pre.js에 적는다.
+//   1. 같은 건물 카페 묶기와 가까운 카페 밀어내기(index.html의 pileCalc)
+//   2. 이름표가 같아 지도에서 하나만 두는 카페(index.html의 cidBuild로 고른 쪽이 아닌 카페)
+// 셈은 index.html에서 그 함수를 그대로 잘라 와서 돌린다. 앱의 셈을 고쳐도 이 파일은 고칠 필요가 없고 결과가 앱과 똑같다.
+// 앱은 pre.js의 지문(preFp)이 지금 cafes.js와 맞을 때만 쓰고, 안 맞으면 전처럼 켤 때 셈한다. 그래서 cafes.js를 바꾼 뒤에는 이것을 다시 돌려야 빨라진다.
+// 사용법: node "데이터 만들기/pre_build.js" [cafes.js] [index.html] [pre.js]   (refresh.py가 카페 자료를 다 만든 뒤 부른다)
+'use strict';
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const ROOT = path.join(__dirname, '..');
+const cafesPath = process.argv[2] || path.join(ROOT, 'cafes.js');
+const htmlPath = process.argv[3] || path.join(ROOT, 'index.html');
+const outPath = process.argv[4] || path.join(ROOT, 'pre.js');
+const html = fs.readFileSync(htmlPath, 'utf8');
+// 두 칸 들여 쓴 "function 이름(" 부터 두 칸 들여 쓴 "}" 줄까지
+function fn(name) {
+  const a = html.indexOf('\n  function ' + name + '(');
+  if (a < 0) throw new Error('index.html에 ' + name + ' 함수가 없다');
+  const b = html.indexOf('\n  }\n', a);
+  return html.slice(a + 1, b + 4);
+}
+function line(start) {
+  const a = html.indexOf('\n' + start);
+  if (a < 0) throw new Error('index.html에 이 줄이 없다: ' + start);
+  return html.slice(a + 1, html.indexOf('\n', a + 1));
+}
+const code = [
+  line('  function mercY('),
+  line('  var sggSido = '),
+  fn('preFp'), fn('pileCalc'), fn('cidBuild'),
+  'var GAP = 14, pileOf = new Int32Array(N).fill(-1), mx = new Float64Array(N), my = new Float64Array(N), cidNum = null, idxNum = null;',
+  'for (var i = 0; i < N; i++) { mx[i] = (D.lng[i] / 1e5 + 180) / 360; my[i] = mercY(D.lat[i] / 1e5); }',
+  'var x0 = Float64Array.from(mx), y0 = Float64Array.from(my);',
+  'pileCalc(); cidBuild();',
+  'out = { fp: preFp(), pileOf: pileOf, mx: mx, my: my, x0: x0, y0: y0, cidNum: cidNum, idxNum: idxNum };'
+].join('\n');
+const vm1 = /var PRE = window\.CAFE_PRE, PRE_V = (\d+),/.exec(html);
+if (!vm1) throw new Error('index.html에 PRE_V가 없다');
+const src = fs.readFileSync(cafesPath, 'utf8');
+const D = JSON.parse(src.slice(src.indexOf('{'), src.lastIndexOf('}') + 1));
+const N = D.name.length;
+const box = { D: D, N: N, Math: Math, Map: Map, Int32Array: Int32Array, Float64Array: Float64Array, String: String, out: null };
+vm.runInNewContext(code, box);
+const o = box.out;
+// 묶음: 맨 앞 번호마다 같이 묶인 번호들
+const groups = new Map();
+for (let i = 0; i < N; i++) { const f = o.pileOf[i]; if (f >= 0 && f !== i) { if (!groups.has(f)) groups.set(f, [f]); groups.get(f).push(i); } }
+const pile = Array.from(groups.values()).sort((a, b) => a[0] - b[0]);
+// 옮긴 자리: 묶음에 딸린 카페(맨 앞 카페 자리를 따른다)를 뺀 나머지 가운데 자리가 바뀐 카페
+const mv = [];
+for (let i = 0; i < N; i++) {
+  const f = o.pileOf[i]; if (f >= 0 && f !== i) continue;
+  if (o.mx[i] !== o.x0[i] || o.my[i] !== o.y0[i]) mv.push(i, Math.round((o.mx[i] - o.x0[i]) / 1e-13), Math.round((o.my[i] - o.y0[i]) / 1e-13));
+}
+const dup = [];
+for (let j = 0; j < N; j++) if (o.idxNum.get(o.cidNum[j]) !== j) dup.push(j);
+// 앱이 읽는 것과 같은 방법으로 되살려 셈과 견준다(어긋나면 멈춘다)
+const rx = Float64Array.from(o.x0), ry = Float64Array.from(o.y0), rp = new Int32Array(N).fill(-1);
+for (let k = 0; k < mv.length; k += 3) { const j = mv[k]; rx[j] += mv[k + 1] * 1e-13; ry[j] += mv[k + 2] * 1e-13; }
+for (const q of pile) { const f = q[0]; rp[f] = f; for (let j = 1; j < q.length; j++) { rp[q[j]] = f; rx[q[j]] = rx[f]; ry[q[j]] = ry[f]; } }
+let worst = 0;
+for (let i = 0; i < N; i++) {
+  if (rp[i] !== o.pileOf[i]) throw new Error('묶음이 어긋남: ' + i);
+  worst = Math.max(worst, Math.abs(rx[i] - o.mx[i]), Math.abs(ry[i] - o.my[i]));
+}
+if (worst > 1e-12) throw new Error('자리가 어긋남: ' + worst);
+// 적을 때는 번호를 앞 번호와의 차로 줄인다(앱이 같은 방법으로 되읽는다)
+let pf = 0, mf = 0;
+const pileD = pile.map(q => { const r = [q[0] - pf]; pf = q[0]; for (let j = 1; j < q.length; j++) r.push(q[j] - q[j - 1]); return r; });
+const mvD = []; for (let k = 0; k < mv.length; k += 3) { mvD.push(mv[k] - mf, mv[k + 1], mv[k + 2]); mf = mv[k]; }
+const body = JSON.stringify({ v: +vm1[1], n: N, fp: o.fp, mv: mvD, pile: pileD, dup: dup });
+fs.writeFileSync(outPath, '// 앱이 켤 때 하던 셈을 미리 해 둔 것(B337). 데이터 만들기/pre_build.js가 cafes.js와 index.html로 만든다. 손으로 고치지 않는다.\nwindow.CAFE_PRE=' + body + ';\n');
+console.log('pre.js: 카페 ' + N + '곳, 묶음 ' + pile.length + '개, 옮긴 자리 ' + mv.length / 3 + '곳, 겹친 카페 ' + dup.length + '곳, 가장 큰 자리 차이 ' + worst.toExponential(1) + ', ' + Math.round(body.length / 1024) + 'KB');

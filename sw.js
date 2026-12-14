@@ -1,7 +1,8 @@
 // 폰 홈 화면에 추가해서 앱처럼 쓰기 위한 파일. 한 번 받은 자료를 폰에 넣어 두어서 두 번째부터 빨리 뜨게 한다.
 const V = 'cafe-map-v2';   // 자료에 새 칸이 생기면 숫자를 올린다(폰에 넣어 둔 옛 자료를 버린다).
 // bounds.json(지도의 시도, 시군구 점선)과 legal/<코드>.json(동 경계)도 큰 자료로 다룬다(2026-12-03). 안 그러면 열 때마다 통째로 다시 받는다.
-const BIG = /\/(cafes|regions|landmarks|legal)\.js$|\/bounds\.json$|\/legal\/\d+\.json$/;
+// pre.js(B337, 켤 때 하던 셈을 미리 해 둔 것)도 카페 자료와 같이 바뀌므로 같게 다룬다. 켤 때마다 서버에 묻느라 늦어지지 않게.
+const BIG = /\/(cafes|regions|landmarks|legal|pre)\.js$|\/bounds\.json$|\/legal\/\d+\.json$/;
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())
