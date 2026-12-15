@@ -21894,16 +21894,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // route.js에 키가 있으면 Geoapify, OpenRouteService 순으로 묻는다. 걷는 시간은 1분에 70m로 센다(카카오맵과 비슷하게).
   // 자동차, 버스는 판의 단추로 카카오맵(네이버지도) 길찾기를 연다.
   var ROUTE = window.CAFE_ROUTE || {}, routeOn = false, routeLine = null;
-  function extRoute(i) {
-    var pid = D.kid ? D.kid[i] : 0, lat = D.lat[i] / 1e5, lng = D.lng[i] / 1e5, nm = encodeURIComponent(D.name[i]);
-    var kakaoTo = 'https://map.kakao.com/link/to/' + (pid ? pid : encodeURIComponent(D.name[i].replace(/,/g, ' ')) + ',' + lat + ',' + lng);
-    var appTo = mobile.matches && S.nav === 'naver' ? 'nmap://route/walk?dlat=' + lat + '&dlng=' + lng + '&dname=' + nm + '&appname=' + encodeURIComponent(location.hostname || 'cafemap') : '';
-    var a = el('a', 'btn ext'); a.href = appTo || kakaoTo;
-    if (appTo) a.addEventListener('click', function () { setTimeout(function () { if (!document.hidden) toast('네이버지도 앱이 열리지 않았어요. 마이의 설정에서 길찾기 앱을 바꿀 수 있어요'); }, 1800); });
-    else { a.target = '_blank'; a.rel = 'noopener'; }
-    a.textContent = (appTo ? '네이버지도' : '카카오맵') + '에서 길 보기';   // 내 위치 없이 열 때만 쓴다. 보통은 extRouteBy('walk')(B10)
-    return a;
-  }
   var rtStartMk = null, rtPendN = 0;   // rtPendN: 이번에 찾는 길의 경유지 수
   function rtPin(k, t) { var d = el('div', 'rtpin ' + k); d.appendChild(el('span', null, t)); return d; }   // B183 핀
   // B183 폰의 길 맞춤 위 여백: 위 카드가 떠 있으면 그 아래 끝 + 24, 아직 없으면 경유지 수로 어림한다(경유지 한 줄 47px)
@@ -22897,7 +22887,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       }
     });
     sc.appendChild(list);
-    sc.appendChild(extTransit(T.me, dest));
+    // B410(사용자 2026-12-15) 길을 찾았을 때는 "카카오맵에서 ~ 보기" 단추를 두지 않는다. 카카오맵, 네이버지도 길찾기는 앱 안 칸에 띄울 수 없어(폰 웹 길찾기가 없어졌거나 X-Frame-Options로 막힘)
+    //  앱으로 넘기는 단추만 되는데, 같은 길을 이미 여기서 보여 준다. 못 찾았을 때(T.err, routeFail)와 내 위치 없이 연 카페 길에만 남긴다.
     // B409(사용자 2026-12-15: 길찾기에서 "길 안내 카카오맵" 글자 빼기) 카카오, 티맵 대중교통 길도 B393 도보, 자동차처럼 판에 출처를 적지 않는다(약관에 표시 조항 없음).
     //  서울시, 국가교통DB로 찾은 길만 적는다.
     if (r.src !== 'seoul' && r.src !== 'motis') return;
@@ -23378,10 +23369,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var fe = btn('rtfee', null, r.to.open); fe.appendChild(el('span', null, r.to.fee ? '주차 요금' : '주차장')); fe.appendChild(el('b', null, r.to.fee || r.to.name));
       var more = el('em', null, '자세히'); more.appendChild(icon('right')); fe.appendChild(more); sc.appendChild(fe);
     }
-    // 걸어서 탭에는 카카오맵(네이버지도) 걷는 길 단추(B10: 동시작업 2가 찾음. 대중교통 탭이 따로 생긴 뒤에도 "대중교통 보기"가 남아 있었다)
-    if (!r.to) {
-      sc.appendChild(r.me ? extRouteBy('walk', r.me, { name: D.name[r.i], to: [D.lng[r.i] / 1e5, D.lat[r.i] / 1e5] }) : extRoute(r.i));
-    }
+    // B410(사용자 2026-12-15) 걷는 길을 찾았으면 카카오맵(네이버지도) 단추를 두지 않는다. 못 찾았을 때만 routeFail이 단추를 둔다.
     if (!r.to || r.src) sc.appendChild(routeCredit(r.src || 'geoapify'));
     if (r.to && r.to.car && r.to.car.src && r.to.car.src !== r.src) sc.appendChild(routeCredit(r.to.car.src));
     rtAd(sc); panel.appendChild(sc);
