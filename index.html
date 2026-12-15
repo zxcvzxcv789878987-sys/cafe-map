@@ -7072,6 +7072,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
     if (liveSdk === 3) fin(null);
   }
+  // B413(사용자 2026-12-15: 콘센트 기록할 때 위치 확인이 오래 걸림) 매장 위치는 폰 위치를 기다리지 않고 카페 자리를 기준으로 바로 묻는다.
+  //  같은 카페는 앱에 있는 동안 한 번만 묻고 메모리에만 둔다(기기에 저장하지 않음). 기록하기 창을 열 때 미리 물어 둔다.
+  var spotMem = {};
+  function spotGet(i, cb) {
+    var m = spotMem[i];
+    if (m && m.v !== undefined) { if (cb) cb(m.v); return; }
+    if (m) { if (cb) m.q.push(cb); return; }
+    m = spotMem[i] = { q: cb ? [cb] : [] };
+    kakaoSpot(i, D.lat[i] / 1e5, D.lng[i] / 1e5, function (v) { m.v = v; if (v === null) delete spotMem[i]; var q = m.q; m.q = []; q.forEach(function (f) { f(v); }); });   // 못 찾으면 다음에 다시 묻는다
+  }
+  // 앱이 내 위치를 따라가는 중이면 그 위치도 바로 쓴다(15초 안에 잰 것만). 통과할 때만 쓰이고, 밖이면 새 위치를 계속 기다린다.
+  function freshFix() { var p = lastFix && lastFix.p; return p && Date.now() - lastFix.t < 15000 && !(p.timestamp && Date.now() - p.timestamp > 15000) ? p.coords : null; }
+  function recWarm(i) { spotGet(i); if (load('cafemap.locOk') === 1) startWatch(); }
   function distM(lat1, lng1, lat2, lng2) {
     var r = Math.PI / 180, x = (lng2 - lng1) * r * Math.cos((lat1 + lat2) / 2 * r), y = (lat2 - lat1) * r;
     return Math.sqrt(x * x + y * y) * 6371000;
@@ -7151,7 +7164,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     visitBusy = true; if (done) done(true);
     // B142 위치를 한 번만 받으면 실내에서 처음 잡힌 엉뚱한 위치(길 건너)나 예전 위치로 판정했다. 이제 새 위치만(maximumAge 0) 8초까지 여러 번 받아
     //  하나라도 반경 안이면 바로 통과하고, 끝까지 밖이면 가장 가까웠던 위치로 알린다.
-    var spot = null, spotAsk = false, spotOk = false, timeUp = false, ended = false, fixes = [], best = null, wid = null, tmr = 0;
+    var spot = null, gotFix = false, spotOk = false, timeUp = false, ended = false, fixes = [], best = null, wid = null, tmr = 0;
     var end = function (fn) {
       if (ended) return; ended = true; clearTimeout(tmr);
       if (wid !== null) navigator.geolocation.clearWatch(wid);
@@ -7176,16 +7189,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (timeUp) end(farMsg);
     };
     var onFix = function (p) {
-      if (ended) return; fixes.push(p.coords);
-      if (!spotAsk) { spotAsk = true; kakaoSpot(i, p.coords.latitude, p.coords.longitude, function (s) { spot = s; spotOk = true; look(); }); }
-      else if (spotOk) look();
+      if (ended) return; fixes.push(p.coords); gotFix = true;
+      if (spotOk) look();
     };
+    var ff = freshFix(); if (ff) { fixes.push(ff); gotFix = true; }   // B413
+    spotGet(i, function (s) { if (ended) return; spot = s; spotOk = true; if (gotFix) look(); });
     wid = navigator.geolocation.watchPosition(onFix, function (e) {
-      if (!spotAsk) end(function () { locFail(e, '기록하려면'); });   // 위치를 하나도 못 받았을 때만. 받은 뒤의 오류는 시간이 끝날 때까지 둔다
+      if (!gotFix) end(function () { locFail(e, '기록하려면'); });   // 위치를 하나도 못 받았을 때만. 받은 뒤의 오류는 시간이 끝날 때까지 둔다
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
     tmr = setTimeout(function () {
       timeUp = true;
-      if (!spotAsk) end(function () { locFail({ code: 3 }, '기록하려면'); });
+      if (!gotFix) end(function () { locFail({ code: 3 }, '기록하려면'); });
       else if (spotOk) look();   // 카카오 매장 위치를 아직 묻는 중이면 답이 오는 대로 판정한다(4초 안)
     }, REC_WAIT);
   }
@@ -23780,6 +23794,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     //  처음 고를 때 카페 근처인지 확인하고(안 되면 바로 알림), 아래로 끌거나 바깥을 누르면 닫힌다(사용자 2026-11-28).
     function outletSheet() {
       var old = $('osheet'); if (old) old.remove();
+      recWarm(i);   // B413 자리를 고르는 동안 매장 위치와 폰 위치를 미리
       var re = canRevote(i), mo = re ? 0 : myO[i], selO = mo, selB = mo === 1 ? myC[i] : 0, okd = !!mo && !re;
       var o = el('div', 'osh'), sh = el('div', 'oshbox');
       o.id = 'osheet'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '콘센트 기록하기');
