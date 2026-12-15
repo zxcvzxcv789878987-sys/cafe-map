@@ -12576,77 +12576,30 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function busStem(t) { return busTail(busClean(t).split('.')[0]); }
   // 이름의 마디들(점으로 나뉜 것). 건너편은 "A.B"와 "B.A"처럼 마디 순서만 바뀐 이름이 많다.
   function busParts(t) { return busClean(t).split('.').map(busTail).filter(function (x) { return x.length >= 3; }); }
-  // 건너편 정류장: 300m 안의 같은 이름(먼저), 없으면 150m 안의 같은 줄기(앞, 건너, 번호, [북] 같은 꼬리를 뗀 이름),
-  //  그것도 없으면 150m 안에서 세 글자 넘는 마디가 같은 이름(예: 롯데캐슬.포스코더샵과 포스코더샵.롯데캐슬). 같은 도시, 다른 정류장, 하차 전용은 뺀다.
-  //  2026-11-28 표본 3,000곳: 짝 없던 곳의 18%를 더 찾음(짝 없는 카페 26% → 약 21%).
-  // B342(사용자 2026-12-15: 강남역9번출구의 반대편 정류장이 같은 쪽 정류장이고, 강남역8번출구는 반대편이 자기 자신과 똑같다)
-  //  이유 1: 정류장 목록에 같은 정류장이 서울 자료(SEB)와 경기 자료(GGB)로 두 번 들어 있어(번호 22339가 둘), 자기 짝을 반대편으로 골랐다.
-  //  이유 2: 이름만 보고 골라서, 같은 쪽에 나란히 있는 같은 이름 정류장(22532 마을버스와 22167)을 반대편이라 했다.
-  //  고침: 같은 정류장 번호는 빼고, 후보를 실제 도착 정보로 확인한다. 같이 지나는 버스의 행선지가 다르면 반대편, 방면이 같으면 같은 쪽.
-  //   이름이 같은 후보(전과 같은 방식) 둘과 가까운 다른 이름 정류장 셋까지 차례로 보고, 반대 방향이 확인된 첫 정류장을 쓴다.
-  //   확인된 것이 없으면 같은 쪽이라고 나오지 않은 이름 같은 후보를 전처럼 쓴다. 고른 짝은 이 기기에 14일(다 확인하지 못했으면 하루) 기억한다.
+  // 반대편 정류장(B361, 사용자 2026-12-15 "반대편은 같은 버스들이 오지만 길 건너 방향만 정반대인 곳", "없는 곳은 숨겨").
+  //  전에는 이름과 거리로 후보를 고르고 도착 정보로 확인했는데, 같은 쪽 정류장을 반대편이라 하거나(강남역 9번출구와 8번출구) 확인이 늦었다.
+  //  이제 전국 노선별 경유 정류장(서울시 노선별 정류소 파일, 국토교통부 TAGO 노선 22,255개)으로 미리 짝지은 표(bopp/타일.json)를 쓴다.
+  //   반대편: 같은 버스가 반대 방향으로 서고, 길 건너(진행 방향 200m, 옆 120m 안)이며, 누르는 정류장 버스 가운데 근처에서 양방향으로 다니는 것의 절반 이상이 서는 곳.
+  //   만드는 법: 점검/B361_반대편_짝짓기.py, 앱 표는 B361_앱짝표_만들기.py. 정류장 자료(bus/)를 다시 만들면 이 표도 다시 만든다.
+  //  표에 없는 정류장(한 방향만 다니는 길, 길 건너 정류장 없음, 종점 등)은 반대편을 보이지 않는다.
   function busArs(v) { return String(v || '').replace(/^0+/, ''); }
   function busCanArr(y) { return y[5] && (y[5] === '11' ? y[6] : y[4]); }
-  var busPairMem = null;
-  function busPairGet(id) {
-    if (!busPairMem) { try { busPairMem = JSON.parse(localStorage.getItem('cafemap.bpair2') || '{}') || {}; } catch (e) { busPairMem = {}; } }
-    var v = busPairMem[id]; return v && Date.now() - v[1] < 14 * 864e5 ? v : null;
-  }
-  function busPairPut(id, pid, short) {
-    busPairGet(id); busPairMem[id] = [pid || '', Date.now() - (short ? 13 * 864e5 : 0)];   // short: 다 확인하지 못한 짝은 하루만
-    var ks = Object.keys(busPairMem);
-    if (ks.length > 400) ks.sort(function (a, b) { return busPairMem[a][1] - busPairMem[b][1]; }).slice(0, ks.length - 400).forEach(function (k) { delete busPairMem[k]; });
-    try { localStorage.setItem('cafemap.bpair2', JSON.stringify(busPairMem)); } catch (e) { /* 저장 못 해도 이번에는 쓴다 */ }
-  }
-  // 두 정류장의 도착 정보(/bus 답)로 방향 견주기: 'same' 같은 쪽, 'opp' 반대편, '' 모름
-  function busSide(a, b) {
-    var da = busClean(a.d), db = busClean(b.d);
-    if (da && db) { var sh = da.length <= db.length ? da : db, lg = sh === da ? db : da; if (sh === lg || (sh.length >= 4 && lg.slice(-sh.length) === sh)) return 'same'; }   // 진흥아파트와 서초동진흥아파트
-    var m = {}, opp = 0, same = 0;   // B361: 같이 서는 버스가 있어야 하고, 그 가운데 반대 방향이 더 많아야 반대편
-    (a.a || []).forEach(function (z) { if (z[5]) m[z[9] || z[0]] = z[5]; });
-    (b.a || []).forEach(function (z) { var h = m[z[9] || z[0]]; if (!h || !z[5]) return; if (h === z[5]) same++; else opp++; });
-    return opp && opp >= same ? 'opp' : same ? 'same' : '';
+  var busOpp = {};
+  function busOppLoad(k) {
+    if (!busOpp[k]) busOpp[k] = fetch('bopp/' + k + '.json').then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { delete busOpp[k]; return {}; });
+    return busOpp[k];
   }
   function busPair(s, cb) {
-    var la = s[0] / 1e5, lo = s[1] / 1e5, d = .004, keys = busKeys(lo - d, la - d, lo + d, la + d);
-    busLoad(keys, function () {
-      var st = busStem(s[2]), ps = busParts(s[2]), byId = {}, C = [], seen = {};
-      keys.forEach(function (k) {
-        (busTiles[k] || []).forEach(function (o) {
-          byId[o[3]] = o;
-          if (o[3] === s[3] || o[4] !== s[4] || /하차/.test(o[2])) return;
-          if (o[5] && busArs(o[5]) === busArs(s[5])) return;
-          if (o[2] === s[2] && Math.abs(o[0] - s[0]) < 11 && Math.abs(o[1] - s[1]) < 14) return;   // B361 지도에서 한 점으로 합친 같은 이름 정류장(버스를 함께 보인다)   // 같은 정류장(서울 자료와 경기 자료에 두 번 들어 있다. 01004와 1004처럼 앞 0만 다르기도)
-          var g = distM(la, lo, o[0] / 1e5, o[1] / 1e5); if (g <= 5) return;
-          var r = o[2] === s[2] ? (g <= 300 ? 0 : -1) : g > 150 ? -1 : st && busStem(o[2]) === st ? 1 : busParts(o[2]).some(function (x) { return ps.indexOf(x) >= 0; }) ? 2 : 3;
-          if (r >= 0) C.push({ o: o, g: g, r: r });
-        });
+    var la = s[0] / 1e5, lo = s[1] / 1e5, d = .004;
+    busOppLoad(Math.floor(la * 20) + '_' + Math.floor(lo * 20)).then(function (m) {
+      var pid = m && m[s[3]];
+      if (!pid) { cb(null); return; }
+      var keys = busKeys(lo - d, la - d, lo + d, la + d);
+      busLoad(keys, function () {
+        var o = null;
+        keys.forEach(function (k) { (busTiles[k] || []).forEach(function (x) { if (x[3] === pid) o = x; }); });
+        cb(o);
       });
-      C.sort(function (p, q) { return p.r - q.r || p.g - q.g; });
-      C = C.filter(function (c) { var k = busArs(c.o[5]) || c.o[3]; if (seen[k]) return false; seen[k] = 1; return true; });
-      var named = C.filter(function (c) { return c.r < 3; }), tries = named.slice(0, 2).concat(C.filter(function (c) { return c.r === 3; }).slice(0, 3));
-      var hit = busPairGet(s[3]);
-      if (hit) { cb(hit[0] && byId[hit[0]] || null); return; }
-      var me = busTuple(s), done = false, failed = false, V = tries.map(function () { return null; }), left = tries.length;
-      // B361(사용자 2026-12-15: 반대편은 같은 버스들이 오고 길 건너 방향만 정반대인 곳): 이름이나 거리만으로는 짝을 정하지 않는다.
-      //  도착 정보가 없는 곳은 확인할 수 없으니 반대편이 없다. 확인된 반대편이 없으면 반대편 없이 연다.
-      if (!busCanArr(me) || !tries.length) { cb(null); return; }
-      // 후보를 한꺼번에 묻고 1.5초까지만 기다린다(지방 TAGO는 한 곳에 몇 초씩 걸린다). 늦으면 그때까지 안 것으로 고르고 하루만 기억한다.
-      var pick = function (late) {
-        if (done) return; done = true;
-        var k;
-        for (k = 0; k < tries.length; k++) if (V[k] === 'opp') { busPairPut(s[3], tries[k].o[3]); cb(tries[k].o); return; }
-        busPairPut(s[3], '', late);
-        cb(null);
-      };
-      setTimeout(function () { pick(true); }, 1500);
-      busFetch(me).then(function (A) {
-        tries.forEach(function (c, k) {
-          var y = busTuple(c.o), fin = function (v, bad) { V[k] = v; if (bad) failed = true; left--; if ((v === 'opp' && c.r < 3) || !left) pick(failed); };   // 이름 같은 곳이 반대편으로 확인되면 바로, 아니면 다 온 뒤(못 받은 곳이 있으면 하루만 기억한다)
-          if (!busCanArr(y)) { fin(''); return; }
-          busFetch(y).then(function (B) { fin(busSide(A, B)); }, function () { fin('', true); });
-        });
-      }, function () { pick(true); });
     });
   }
   // 한 점에서 가장 가까운 정류장(600m 안, 하차 전용 빼고). 카페 카드의 가까운 정류장에 쓴다. ll: [경도, 위도]
