@@ -16116,13 +16116,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
     Object.keys(st.grp).forEach(function (g) {   // 목록에서 빠진 그룹: 끝날 때가 지났으면 끝남, 아니면 잠깐 못 받은 것일 수 있어 다음에 다시 본다
       if (ng[g]) return;
-      if (st.grp[g].e <= now + 60000) ended = true; else ng[g] = st.grp[g];
+      if (st.grp[g].e <= now + 60000) ended = Math.max(ended || 0, Math.min(st.grp[g].e, now)); else ng[g] = st.grp[g];
     });
     frActive().forEach(function (g) {   // 내가 만든 그룹의 참여 요청(사용자 2026-12-15)
       var q = FR.grp[g]; if (q.o !== who.u) return;
       Object.keys(q.r || {}).forEach(function (u) { if (!frReqSeen[g + '/' + u] && !frIn(FR.blk, u)) { frReqSeen[g + '/' + u] = 1; frAlQ.push({ k: 'req', g: g, u: u }); } });
     });
-    if (ended && !first) frAlQ.push({ k: 'end' });
+    if (ended && !first) frAlQ.push({ k: 'end', e: ended });
     save(frAlKey(), { inv: ni, grp: ng });
     frAlNext();
   }
@@ -16158,7 +16158,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     else if (a.k === 'reqno') frAlBox('위치 공유 참여 요청이 거절됐어요', '', null, '확인');
     else if (a.k === 'out') frAlBox(frName(a.u) + ' 님이 위치 공유에서 나갔어요', '남은 사람끼리는 계속 위치가 보여요', null, '확인');
     else if (a.k === 'soon') frAlBox(Math.max(1, Math.round((a.e - Date.now()) / 60000)) + '분 뒤 위치 공유가 끝나요', '', null, '확인');
-    else frAlBox('위치 공유가 끝났어요', '', null, '확인');
+    else frAlBox('위치 공유가 ' + frEndedAt(a.e) + '에 끝났어요', '', null, '확인');   // B376 끝난 시각을 같이(사용자 2026-12-15)
+  }
+  function frEndedAt(t) {   // B376 '오후 9:13', 오늘이 아니면 '어제 오후 9:13', 더 전이면 '12월 13일 오후 9:13'. 자정은 '밤 12시'
+    var k = t + 9 * 3600000, d = new Date(k), h = d.getUTCHours(), mi = d.getUTCMinutes(), day = Math.floor(k / 86400000), today = Math.floor((Date.now() + 9 * 3600000) / 86400000);
+    var c = h === 0 && mi === 0 ? '밤 12시' : (h < 12 ? '오전 ' : '오후 ') + ((h + 11) % 12 + 1) + ':' + (mi < 10 ? '0' : '') + mi;
+    if (h === 0 && mi === 0) { day--; d = new Date(k - 1); }   // 자정에 끝난 것은 그 전날 밤
+    return day === today ? c : day === today - 1 ? '어제 ' + c : (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + c;
   }
   // B295 위치 공유 바텀 시트를 아래로 끌면 닫힌다(사용자 2026-12-13). 단추 위에서 시작해도 8px 넘게 내려야 끌기, 가로로 넘기거나 목록을 스크롤하면 끌지 않는다
   function frSwipe(p, shut) {
