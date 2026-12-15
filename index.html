@@ -21971,20 +21971,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     ['walk', 'walk-edge', 'walk-arrow'].forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none'); });
     wDotSet(lines || [routeLine]);
   }
-  // B406 걷는 점의 끝은 버스 선을 뗀 자리(도로 위)에 잇는다. 정류장 자리에 그대로 두면 크게 볼 때 점이 선 옆에서 끊겨 보인다
-  function trWalkLines(x) {
-    var out = [];
-    x.s.forEach(function (g, k) {
-      var p = g.pr || g.p;
-      if (!(g.m === 'W' && !g.via && p && p.length > 1 && g.d !== 0)) return;
-      p = p.slice();
-      var pv = x.s[k - 1], nx = x.s[k + 1], a, b;
-      if (pv && pv.m === 'B' && (a = trTrim(pv.pr || pv.p, true)) && a.length) p[0] = a[a.length - 1];
-      if (nx && nx.m === 'B' && (b = trTrim(nx.pr || nx.p, true)) && b.length) p[p.length - 1] = b[0];
-      out.push(p);
-    });
-    return out;
-  }
+  // B406 걷는 점은 정류장(인도)에서 시작하고 끝난다. 버스 선은 걸어서 타고 내리는 곳에서는 정류장까지 그린다(뗀 선 끝에 이으면 점이 차도를 건넜다, 사용자 2026-12-15)
+  function trWalkLines(x) { return x.s.filter(function (g) { var p = g.pr || g.p; return g.m === 'W' && !g.via && p && p.length > 1 && g.d !== 0; }).map(function (g) { return g.pr || g.p; }); }
   function drawRoute(coords, start) {
     clearRoute();
     var data = { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } };
@@ -22628,11 +22616,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B406(사용자 2026-12-15) 환승 지점은 앞뒤 노선 원 두 개 대신 다음에 탈 노선 표시 하나(노선 색 동그라미에 호선 번호나 버스 그림, 결과 목록 막대와 같은 모양).
   //  처음 타는 곳과 마지막 내리는 곳은 흰 원 그대로. 표시는 선 한가운데에: 카카오 버스 선은 끝에서 도로 옆 정류장 자리로 짧게(25m 안) 꺾여
   //  들어가 원이 선 옆으로 비껴 보였다. 그리는 선의 처음과 끝에서 25m 안의 꺾임은 떼고 그 자리에 표시를 둔다(g.p는 하차 알림이 쓰므로 그대로).
-  function trTrim(p, bus) {
-    if (!bus || !p || p.length < 3) return p;   // 꺾임은 버스 선에만 있다(카카오 자료 61개 모두 11m 안, 지하철 선 끝은 역 자리)
+  //  떼는 곳은 버스에서 버스로 같은 정류장에서 바로 갈아타는 끝뿐이다(그 자리에 환승 표시가 선 위에 앉는다). 걸어서 타고 내리는 끝은 정류장까지 그대로
+  function trBB(x, k, d) {   // k번째 버스의 앞(d=-1)이나 뒤(d=1)가 걷지 않고 바로 버스인가
+    for (var i = k + d; i >= 0 && i < x.s.length; i += d) { var g = x.s[i]; if (g.via) return false; if (g.m === 'W') { if (g.d) return false; continue; } return g.m === 'B'; }
+    return false;
+  }
+  function trTrim(p, s0, s1) {
+    if (!p || p.length < 3) return p;
     var a = 0, b = p.length - 1;
-    if (distM(p[0][1], p[0][0], p[1][1], p[1][0]) < 25) a = 1;
-    if (b - a >= 2 && distM(p[b][1], p[b][0], p[b - 1][1], p[b - 1][0]) < 25) b--;
+    if (s0 && distM(p[0][1], p[0][0], p[1][1], p[1][0]) < 25) a = 1;
+    if (s1 && b - a >= 2 && distM(p[b][1], p[b][0], p[b - 1][1], p[b - 1][0]) < 25) b--;
     return p.slice(a, b + 1);
   }
   function trXfImg(c, g) {
@@ -22652,8 +22645,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function trFeats(x) {
     var segs = [], pts = [], xfs = [], rides = [];
-    x.s.forEach(function (g) {
-      var p = trTrim(g.pr || g.p, g.m === 'B');
+    x.s.forEach(function (g, k) {
+      var bus = g.m === 'B', p = trTrim(g.pr || g.p, bus && trBB(x, k, -1), bus && trBB(x, k, 1));
       if (g.m === 'W' || !p || p.length < 2) return;
       var col = trSegColor(g);
       segs.push({ type: 'Feature', properties: { c: col }, geometry: { type: 'LineString', coordinates: p } });
