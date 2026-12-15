@@ -21836,26 +21836,51 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (map.getLayer && map.getLayer('walk-start')) map.removeLayer('walk-start');
     if (mapSrc('walk-start')) map.removeSource('walk-start');
     if (map.getLayer && map.getLayer('walk-arrow')) map.removeLayer('walk-arrow');
-    if (map.getLayer && map.getLayer('walk-dot')) map.removeLayer('walk-dot');   // B389
+    wDotL = []; if (map.getLayer && map.getLayer('walk-dots')) map.removeLayer('walk-dots');   // B389
+    if (mapSrc('walk-dots')) map.removeSource('walk-dots');
     if (map.getLayer && map.getLayer('walk')) { map.removeLayer('walk'); map.removeLayer('walk-edge'); }
     if (mapSrc('walk')) map.removeSource('walk');
   }
   //  start: 출발한 자리에 흰 동그라미를 남긴다(내 위치에서 찾은 길만, 걸어가도 그 자리에 남는다. 사용자 2026-11-28).
   // 걷는 길을 못 받아 곧은 선으로 이은 것은 점선으로, 꺾쇠 없이 그린다. 길처럼 보이지 않게(B10 점검 19).
-  // B389(사용자 2026-12-15) 점선의 점은 꺾이는 곳에서도 동그랗게: 선을 끊어 그리면 꺾이는 곳에서 점이 뭉개지므로,
-  //  선은 숨기고 흰 테두리가 있는 동그라미 그림을 길을 따라 일정한 간격으로 찍는다.
-  function dashRoute() {
-    if (!map.getLayer('walk')) return;
-    if (!map.hasImage('walk-dot')) {
-      var cv = document.createElement('canvas'); cv.width = cv.height = 26;
-      var g = cv.getContext('2d');
-      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(13, 13, 13, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#6a5ae0'; g.beginPath(); g.arc(13, 13, 9, 0, Math.PI * 2); g.fill();
-      map.addImage('walk-dot', g.getImageData(0, 0, 26, 26), { pixelRatio: 2 });
-    }
-    ['walk', 'walk-edge', 'walk-arrow'].forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none'); });
-    if (!map.getLayer('walk-dot')) map.addLayer({ id: 'walk-dot', type: 'symbol', source: 'walk', layout: { 'symbol-placement': 'line', 'symbol-spacing': 20, 'icon-image': 'walk-dot', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-padding': 0 } });
+  // B389(사용자 2026-12-15) 점선의 점은 꺾이는 곳에서도 동그랗게, 짧은 환승 걷기에서도 촘촘하게(사용자: 도보 점이 더 촘촘해야):
+  //  지도 그림의 선 따라 찍기는 짧은 선에 점을 듬성듬성 두어, 점 자리를 직접 잰다. 화면에서 17px마다 하나, 배율이 바뀌면 다시 잰다.
+  //  대중교통 길은 걷는 구간만 점으로, 노선 선 위에 그린다(되돌아 걷는 환승이 노선 선 밑에 깔려 선이 튀어나온 것처럼 보이지 않게).
+  var wDotL = [], wDotQ = false, WDOT_PX = 17;
+  function wDotPts() {
+    var z = map.getZoom(), f = [];
+    wDotL.forEach(function (c) {
+      if (!c || c.length < 2) return;
+      var mpp = 40075016.686 * Math.cos(c[0][1] * Math.PI / 180) / Math.pow(2, z + 9), step = WDOT_PX * mpp, left = 0;
+      f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: c[0] } });
+      for (var k = 1; k < c.length; k++) {
+        var a = c[k - 1], b = c[k], d = distM(a[1], a[0], b[1], b[0]); if (!(d > 0)) continue;
+        var t = step - left;
+        while (t <= d) { var u = t / d; f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u] } }); t += step; }
+        left = d - (t - step);
+      }
+      if (left > step * .45) f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: c[c.length - 1] } });
+    });
+    return { type: 'FeatureCollection', features: f };
   }
+  function wDotSet(lines) {
+    wDotL = lines || [];
+    var src = map.getSource('walk-dots'), data = wDotPts();
+    if (src) src.setData(data);
+    else { map.addSource('walk-dots', { type: 'geojson', data: data }); }
+    if (map.getLayer('walk-dots')) map.moveLayer('walk-dots');   // 맨 위로
+    else map.addLayer({ id: 'walk-dots', type: 'circle', source: 'walk-dots', paint: { 'circle-radius': 4.5, 'circle-color': '#6a5ae0', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } });
+  }
+  map.on('zoom', function () {
+    if (!wDotL.length || wDotQ) return; wDotQ = true;
+    requestAnimationFrame(function () { wDotQ = false; var src = map.getSource('walk-dots'); if (src && wDotL.length) src.setData(wDotPts()); });
+  });
+  function dashRoute(lines) {
+    if (!map.getLayer('walk')) return;
+    ['walk', 'walk-edge', 'walk-arrow'].forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none'); });
+    wDotSet(lines || [routeLine]);
+  }
+  function trWalkLines(x) { return x.s.filter(function (g) { var p = g.pr || g.p; return g.m === 'W' && !g.via && p && p.length > 1; }).map(function (g) { return g.pr || g.p; }); }
   function drawRoute(coords, start) {
     clearRoute();
     var data = { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } };
@@ -22460,6 +22485,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         g.pr = [g.p[0]].concat(w.coords, [g.p[1]]);
         if (!routeInfo || routeInfo.transit !== T || T.sel !== k || !map.getSource('walk')) return;
         map.getSource('walk').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: transitCoords(k) } });
+        if (map.getSource('walk-dots')) wDotSet(trWalkLines(x));   // B389
       }, function () {});
     });
   }
@@ -22479,7 +22505,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var T = routeInfo.transit, x = T.r[k]; if (!x) return;
     T.sel = k;
     drawRoute(transitCoords(k), T.me);
-    dashRoute();   // B389(사용자 2026-12-15) 대중교통 길의 걷는 구간은 점선으로(버스, 지하철 구간은 아래 노선 색 선이 덮는다)
+    ['walk', 'walk-edge', 'walk-arrow'].forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none'); });   // B389(사용자 2026-12-15) 대중교통 길의 걷는 구간은 점선으로(버스, 지하철 구간은 아래 노선 색 선이 덮는다)
     mePin(routeInfo.to.dest);
     var F = trFeats(x);
     map.addSource('transit', { type: 'geojson', data: F[0] });
@@ -22487,6 +22513,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     map.addLayer({ id: 'transit-edge', type: 'line', source: 'transit', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 14 } });
     map.addLayer({ id: 'transit-line', type: 'line', source: 'transit', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 9 } });
     map.addLayer({ id: 'transit-pt', type: 'circle', source: 'transit-pt', paint: { 'circle-radius': 6, 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'c'], 'circle-stroke-width': 3.5 } });
+    wDotSet(trWalkLines(x));   // B389 걷는 구간 점은 노선 선 위에
     requestDraw();
     if (!noFit) transitFit();
     trRoad(k);
