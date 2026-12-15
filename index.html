@@ -21960,20 +21960,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B332(사용자 2026-12-15 "이대로 만들어") 앱에서 나가도 오는 하차 알림: 알림을 받을 수 있으면 서버(/push/ride)에도 건다.
   //  서버는 내리는 곳의 실시간 도착 정보로 탄 차를 찾아 따라가다 고른 때에 폰 알림을 한 번 보낸다(승차 알림 B325와 같은 서버).
   //  로그인 안 했거나 알림을 막았거나 실시간이 없는 노선이면 지금처럼 앱 안에서만 알린다.
-  var rideSrv = 0;
+  // B381(사용자 2026-12-15: 버스를 타지 않고 앱을 켜 둔 채였는데 내릴 때라는 알림이 옴) 서버는 탄 차를 알 수 없어, 걸 때 탄 것으로 치고 그 무렵 위치의 차를 따라갔다.
+  //  앱을 보고 있는 동안은 앱이 폰 위치로 알리고, 서버 알림은 앱에서 나갈 때(화면이 꺼질 때 포함)만 건다. 다시 들어오면 서버 쪽은 멈춘다.
+  //  걸 때 폰 위치로 지나온 정류장이 있으면 on: 1(탄 것), 없으면 서버가 지금 타는 곳으로 오는 가장 가까운 차를 탈 차로 본다.
+  var rideSrv = 0;   // 0 안 걸림, 1 걸림, 2 거는 중
   function rideArm(r) {
     if (TEST || !pushOk() || Notification.permission === 'denied') return;
     if (!signedIn()) { toast('로그인하면 앱에서 나가도 하차 알림을 받을 수 있어요'); return; }
     var g = r.g, P = g.p, end = P[P.length - 1], c = g.c || P.length - 1;
-    var left = r.left != null ? r.left : c, per = g.sec && c ? g.sec / c : 120;
-    var send = function (post) {
-      if (ride !== r) return;
-      navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription().then(function (x) { return x || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: ntKey() }); }); })
-        .then(function (x) {
-          return token().then(function (t) { return pushPost('ride', Object.assign({ t: t, s: x.toJSON(), m: r.m, left: r.left != null ? r.left : left, per: per, sn: r.off }, post)); })
-            .then(function (j) { if (!j || !j.ok) return; rideSrv = 1; NT.ride = 1; save('cafemap.push', NT); save('cafemap.pushEp', x.endpoint); if (ride !== r || r.hit) rideCut(); });
-        }).catch(function () {});
-    };
+    var send = function (post) { if (ride !== r) return; r.post = post; if (document.hidden) rideSend(r); };
     var go = function () {
       if (Notification.permission !== 'granted') return;
       if (g.m === 'S') {
@@ -21985,11 +21980,32 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     if (Notification.permission === 'default') Promise.resolve(Notification.requestPermission()).then(go, function () {}); else go();
   }
-  function rideCut() {   // 서버 쪽 하차 알림 끄기(알림을 끄거나, 앱 안에서 먼저 "곧 하차합니다"가 떴을 때)
-    if (!rideSrv) return;
-    rideSrv = 0; delete NT.ride; save('cafemap.push', NT); pushSync();
+  function rideSend(r) {
+    if (ride !== r || r.hit || !r.post || rideSrv) return;
+    var g = r.g, c = g.c || g.p.length - 1, per = g.sec && c ? g.sec / c : 120;
+    rideSrv = 2;
+    navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription().then(function (x) { return x || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: ntKey() }); }); })
+      .then(function (x) {
+        return token().then(function (t) { return pushPost('ride', Object.assign({ t: t, s: x.toJSON(), m: r.m, left: r.left != null ? r.left : c, on: r.left != null && r.left < c ? 1 : 0, per: per, sn: r.off }, r.post)); })
+          .then(function (j) {
+            if (!j || !j.ok) { if (rideSrv === 2) rideSrv = 0; return; }
+            NT.ride = 1; save('cafemap.push', NT); save('cafemap.pushEp', x.endpoint);
+            if (ride !== r || r.hit) { rideSrv = 1; rideCut(); }
+            else if (rideSrv !== 2 || !document.hidden) { rideSrv = 1; rideHold(); }   // 거는 사이 앱에 다시 들어왔다
+            else rideSrv = 1;
+          });
+      }).catch(function () { if (rideSrv === 2) rideSrv = 0; });
+  }
+  function rideHold() {   // 서버 쪽만 멈춘다(앱에 다시 들어왔을 때). 구독 표시(NT.ride)는 두어 KV를 다시 쓰지 않는다
+    if (rideSrv !== 1) { rideSrv = 0; return; }   // 거는 중이면 끝난 뒤 위에서 멈춘다
+    rideSrv = 0;
     token().then(function (t) { return pushPost('ride', { t: t, stop: 1 }); }).catch(function () {});
   }
+  function rideCut() {   // 서버 쪽 하차 알림 끄기(알림을 끄거나, 앱 안에서 먼저 "곧 하차합니다"가 떴을 때)
+    rideHold();
+    if (NT.ride) { delete NT.ride; save('cafemap.push', NT); pushSync(); }
+  }
+  document.addEventListener('visibilitychange', function () { if (!ride) return; if (document.hidden) rideSend(ride); else rideHold(); });
   function rideStop(quiet) {
     if (!ride) return;
     rideCut();
