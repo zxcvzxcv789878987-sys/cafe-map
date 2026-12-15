@@ -22462,11 +22462,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var r = ride, near = r.hit, ic = r.box.querySelector('.ric'), tx = r.box.querySelector('.rtx'), left = r.left == null ? r.g.c : r.left;
     r.box.classList.toggle('near', near);
     ic.textContent = ''; ic.appendChild(icon(near ? 'bell' : r.g.m === 'S' ? 'subway' : 'bus'));
-    tx.textContent = ''; tx.appendChild(el('b', null, near ? '곧 하차합니다' : r.nm + ' 승차 중'));
+    tx.textContent = ''; tx.appendChild(el('b', null, near ? (r.now ? '지금 내리세요' : '곧 하차합니다') : r.nm + ' 승차 중'));
     var sub = el('div', 'rsub'); sub.appendChild(el('span', null, r.off)); sub.appendChild(el('span', null, left > 0 ? '까지 ' + left + '개 전' : ' 도착'));
     tx.appendChild(sub);
     alDraw();
   }
+  if (TEST) window.testRideAt = function (lng, lat) { if (ride) rideFix({ coords: { longitude: lng, latitude: lat } }); return ride ? [ride.left, ride.hit, !!ride.now, ride.g.p] : null; };   // B421 시험: 그 자리에 있는 것처럼 남은 정거장을 센다
   function rideFix(p) {
     var r = ride, ll = [p.coords.longitude, p.coords.latitude], P = r.g.p, c = r.g.c || P.length - 1;
     var kx = Math.cos(ll[1] * Math.PI / 180) * 111320, ky = 110540, best = 1e18, bj = 0, bt = 0, j, k;
@@ -22487,6 +22488,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     r.left = left;
     r.rem = tot && r.g.sec ? r.g.sec * (tot - done) / tot : null;   // 5분 전: 구간 걸리는 시간을 남은 길이로 나눠 어림
     if (!r.hit) r.hit = r.m === 'm5' ? (r.rem != null ? r.rem <= 300 : left <= 2) : left <= (r.m === 's1' ? 1 : 2);
+    // B421(사용자 2026-12-15) 내릴 정류장까지 길로 80m 안에 들어오면(버스가 시속 30km면 10초쯤 전) 한 번 더 길게 떨고 "지금 내리세요".
+    //  남은 정거장 0을 기준으로 하면 정류장 간격으로 어림하는 길(정류장 사이에 점이 많은 선)에서는 150~180m 앞에서 울려 너무 일렀다.
+    //  폰 위치로만 알아서 앱을 보고 있을 때만 된다(앱에서 나가면 서버 알림이 고른 때에 한 번 온다).
+    if (tot - done <= 80 && !r.now) { r.now = true; r.hit = true; r.buzz = true; if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); if (document.visibilityState === 'visible') { rideCut(); toast('지금 내리세요'); } }
     if (r.hit && !r.buzz) { r.buzz = true; if (navigator.vibrate) navigator.vibrate([300, 150, 300]); if (document.visibilityState === 'visible') rideCut(); }   // B332 앱을 보고 있으면 서버 알림은 끈다(두 번 울리지 않게)
     rideDraw();
   }
@@ -27375,7 +27380,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (b) { var sub = b.s || /^sub\//.test(b.k); r.push({ k: 'up', ic: sub ? 'subway' : 'bus', col: 'var(--pri)', t: (sub || !/\d$/.test(b.rno) ? b.rno : b.rno + '번') + ' 승차 알림',
       s: b.m === 'm5' ? '5분 남으면 알려 드려요' : b.m.slice(1) + (sub ? '역' : '정거장') + ' 전에 오면 알려 드려요', go: function () { placeOpen(sub ? 's' : 'b', b.la, b.ln); }, off: bdOff }); }
     if (ride) { var left = ride.left == null ? ride.g.c : ride.left; r.push({ k: 'dn', ic: ride.g.m === 'S' ? 'subway' : 'bus', col: trSegColor(ride.g), near: ride.hit, t: (/\d$/.test(ride.nm) ? ride.nm + '번' : ride.nm) + ' 하차 알림',
-      s: ride.hit ? '곧 하차합니다' : ride.off + (left > 0 ? '까지 ' + left + '개 전' : ' 도착'), off: function () { rideStop(); toast('하차 알림을 껐어요'); } }); }
+      s: ride.now ? '지금 내리세요' : ride.hit ? '곧 하차합니다' : ride.off + (left > 0 ? '까지 ' + left + '개 전' : ' 도착'), off: function () { rideStop(); toast('하차 알림을 껐어요'); } }); }
     return r;
   }
   function alPlace(b, anim) {   // 끌어 놓을 때만 벽으로 미끄러지고, 처음 띄울 때와 화면 크기가 바뀔 때는 바로 그 자리에
@@ -27413,7 +27418,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       });
       document.body.appendChild(b); alPlace(b);
     }
-    var near = !!ride && ride.hit, lab = near ? '곧 하차' : rows.length > 1 ? '승하차 알림' : rows[0].k === 'up' ? '승차 알림' : '하차 알림';
+    var near = !!ride && ride.hit, lab = near ? (ride.now ? '지금 하차' : '곧 하차') : rows.length > 1 ? '승하차 알림' : rows[0].k === 'up' ? '승차 알림' : '하차 알림';
     b.classList.toggle('near', near); b.lastChild.textContent = lab; b.setAttribute('aria-label', lab);
     var m = $('omenu'); if (m && m.classList.contains('alfd')) alFill(m, rows);
   }
