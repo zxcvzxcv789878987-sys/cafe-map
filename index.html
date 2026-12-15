@@ -21894,8 +21894,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (nearMk2) { nearMk2.remove(); nearMk2 = null; }
     parkAlts.forEach(function (m) { m.remove(); }); parkAlts = [];
     if (parkZoomFn) { map.off('zoom', parkZoomFn); parkZoomFn = null; document.body.classList.remove('pk-far'); }
-    ['drive', 'drive-edge', 'transit-pt', 'transit-line', 'transit-edge'].forEach(function (id) { if (map.getLayer && map.getLayer(id)) map.removeLayer(id); });
-    ['transit', 'transit-pt'].forEach(function (id) { if (mapSrc(id)) map.removeSource(id); });
+    ['drive', 'drive-edge', 'transit-xf', 'transit-pt', 'transit-line', 'transit-edge'].forEach(function (id) { if (map.getLayer && map.getLayer(id)) map.removeLayer(id); });
+    ['transit', 'transit-pt', 'transit-xf'].forEach(function (id) { if (mapSrc(id)) map.removeSource(id); });
     if (mapSrc('drive')) map.removeSource('drive');
     if (rtStartMk) { rtStartMk.remove(); rtStartMk = null; }   // B183
     if (map.getLayer && map.getLayer('walk-start')) map.removeLayer('walk-start');
@@ -21933,8 +21933,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var src = map.getSource('walk-dots'), data = wDotPts();
     if (src) src.setData(data);
     else { map.addSource('walk-dots', { type: 'geojson', data: data }); }
-    if (map.getLayer('walk-dots')) map.moveLayer('walk-dots');   // 맨 위로
-    else map.addLayer({ id: 'walk-dots', type: 'circle', source: 'walk-dots', paint: { 'circle-radius': 4.5, 'circle-color': '#6a5ae0', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } });
+    var bf = map.getLayer('transit-xf') ? 'transit-xf' : undefined;   // B406 환승 표시 바로 밑
+    if (map.getLayer('walk-dots')) map.moveLayer('walk-dots', bf);   // 노선 선 위로
+    else map.addLayer({ id: 'walk-dots', type: 'circle', source: 'walk-dots', paint: { 'circle-radius': 4.5, 'circle-color': '#6a5ae0', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } }, bf);
   }
   map.on('zoom', function () {
     if (!wDotL.length || wDotQ) return; wDotQ = true;
@@ -21945,7 +21946,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     ['walk', 'walk-edge', 'walk-arrow'].forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none'); });
     wDotSet(lines || [routeLine]);
   }
-  function trWalkLines(x) { return x.s.filter(function (g) { var p = g.pr || g.p; return g.m === 'W' && !g.via && p && p.length > 1; }).map(function (g) { return g.pr || g.p; }); }
+  function trWalkLines(x) { return x.s.filter(function (g) { var p = g.pr || g.p; return g.m === 'W' && !g.via && p && p.length > 1 && g.d !== 0; }).map(function (g) { return g.pr || g.p; }); }
   function drawRoute(coords, start) {
     clearRoute();
     var data = { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } };
@@ -22578,23 +22579,57 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     map.addLayer({ id: 'transit-edge', type: 'line', source: 'transit', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 14 } });
     map.addLayer({ id: 'transit-line', type: 'line', source: 'transit', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 9 } });
     map.addLayer({ id: 'transit-pt', type: 'circle', source: 'transit-pt', paint: { 'circle-radius': 6, 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'c'], 'circle-stroke-width': 3.5 } });
+    map.addSource('transit-xf', { type: 'geojson', data: F[2] });   // B406 환승 지점 표시
+    map.addLayer({ id: 'transit-xf', type: 'symbol', source: 'transit-xf', layout: { 'icon-image': ['get', 'im'], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
     wDotSet(trWalkLines(x));   // B389 걷는 구간 점은 노선 선 위에
     requestDraw();
     if (!noFit) transitFit();
     trRoad(k);
     trWalkRoad(k);   // B362
   }
+  // B406(사용자 2026-12-15) 환승 지점은 앞뒤 노선 원 두 개 대신 다음에 탈 노선 표시 하나(노선 색 동그라미에 호선 번호나 버스 그림, 결과 목록 막대와 같은 모양).
+  //  처음 타는 곳과 마지막 내리는 곳은 흰 원 그대로. 표시는 선 한가운데에: 카카오 버스 선은 끝에서 도로 옆 정류장 자리로 짧게(25m 안) 꺾여
+  //  들어가 원이 선 옆으로 비껴 보였다. 그리는 선의 처음과 끝에서 25m 안의 꺾임은 떼고 그 자리에 표시를 둔다(g.p는 하차 알림이 쓰므로 그대로).
+  function trTrim(p) {
+    if (!p || p.length < 3) return p;
+    var a = 0, b = p.length - 1;
+    if (distM(p[0][1], p[0][0], p[1][1], p[1][0]) < 25) a = 1;
+    if (b - a >= 2 && distM(p[b][1], p[b][0], p[b - 1][1], p[b - 1][0]) < 25) b--;
+    return p.slice(a, b + 1);
+  }
+  function trXfImg(c, g) {
+    var lab = g.m === 'S' ? trLab(g) : '', id = 'trxf-' + c + '-' + g.m + lab;
+    if (map.hasImage(id)) return id;
+    var z = 52, m = z / 2, cv = document.createElement('canvas'); cv.width = cv.height = z; var q = cv.getContext('2d');
+    q.fillStyle = '#ffffff'; q.beginPath(); q.arc(m, m, 25, 0, Math.PI * 2); q.fill();
+    q.fillStyle = c; q.beginPath(); q.arc(m, m, 20.5, 0, Math.PI * 2); q.fill();
+    if (lab) {
+      q.fillStyle = '#ffffff'; q.font = '700 ' + (lab.length > 1 ? 19 : 25) + 'px ' + getComputedStyle(document.body).fontFamily; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(lab, m, m + 1.5);
+    } else {   // 앱의 버스 그림(i-bus)을 흰 선으로
+      var k = 1.15, o = m - 12 * k; q.save(); q.translate(o, o); q.scale(k, k);
+      q.strokeStyle = '#ffffff'; q.lineWidth = 2.2; q.lineCap = 'round'; q.lineJoin = 'round';
+      q.beginPath(); q.roundRect(4, 3, 16, 15, 3); q.stroke(); q.stroke(new Path2D('M4 10h16M8 14.500h.01M16 14.500h.01M7 18v2M17 18v2')); q.restore();
+    }
+    map.addImage(id, q.getImageData(0, 0, z, z), { pixelRatio: 2 }); return id;
+  }
   function trFeats(x) {
-    var segs = [], pts = [];
+    var segs = [], pts = [], xfs = [], rides = [];
     x.s.forEach(function (g) {
-      var p = g.pr || g.p;
+      var p = trTrim(g.pr || g.p);
       if (g.m === 'W' || !p || p.length < 2) return;
       var col = trSegColor(g);
       segs.push({ type: 'Feature', properties: { c: col }, geometry: { type: 'LineString', coordinates: p } });
-      pts.push({ type: 'Feature', properties: { c: col }, geometry: { type: 'Point', coordinates: p[0] } });
-      pts.push({ type: 'Feature', properties: { c: col }, geometry: { type: 'Point', coordinates: p[p.length - 1] } });
+      rides.push({ g: g, p: p, c: col, via: false });
     });
-    return [{ type: 'FeatureCollection', features: segs }, { type: 'FeatureCollection', features: pts }];
+    var vi = 0; x.s.forEach(function (g) { if (g.via) vi++; else if (g.m !== 'W') { var q = rides.filter(function (z) { return z.g === g; })[0]; if (q) q.vi = vi; } });   // 경유지를 사이에 둔 두 노선은 갈아타기가 아니다
+    var pt = function (at, c) { pts.push({ type: 'Feature', properties: { c: c }, geometry: { type: 'Point', coordinates: at } }); };
+    rides.forEach(function (q, k) {
+      var pv = rides[k - 1], nx = rides[k + 1];
+      if (!pv || pv.vi !== q.vi) pt(q.p[0], q.c);
+      else xfs.push({ type: 'Feature', properties: { im: trXfImg(q.c, q.g) }, geometry: { type: 'Point', coordinates: q.p[0] } });
+      if (!nx || nx.vi !== q.vi) pt(q.p[q.p.length - 1], q.c);
+    });
+    return [{ type: 'FeatureCollection', features: segs }, { type: 'FeatureCollection', features: pts }, { type: 'FeatureCollection', features: xfs }];
   }
   // B336(사용자 2026-12-15: 길찾기에서 7780 버스 선이 노선을 따라가지 않고 아파트 단지를 가로지른다)
   //  이유: 국가교통DB(MOTIS)와 서울시 환승경로는 버스 구간 모양을 주지 않아, 정류장끼리 곧은 선으로 이은 것을 그대로 그렸다.
@@ -22615,7 +22650,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         g.pr = L;
         if (!routeInfo || routeInfo.transit !== T || T.sel !== k || !map.getSource('transit')) return;
         var F = trFeats(x);
-        map.getSource('transit').setData(F[0]); map.getSource('transit-pt').setData(F[1]);
+        map.getSource('transit').setData(F[0]); map.getSource('transit-pt').setData(F[1]); if (map.getSource('transit-xf')) map.getSource('transit-xf').setData(F[2]);
         if (map.getSource('walk')) map.getSource('walk').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: transitCoords(k) } });
       });
     });
