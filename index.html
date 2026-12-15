@@ -5342,7 +5342,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function xpPush() {
     if (!loginOn || !signedIn()) return;
-    var body = { xp: XP.xp, vis: XP.vis, vote: XP.vote, near: XP.near || {}, dong: XP.dong, dv: XP.dv || 0, fv: XP.fv || 0, fo: XP.fo || 0, mv: XP.mv || 0, md: XP.md || 0, mo: XP.mo || 0, mr: XP.mr || 0, ml: XP.ml || 0, mw: XP.mw || 0, mq: XP.mq || 0, br: XP.br || {}, mb: XP.mb || 0, log: XP.log || [], pub: XP.pub ? 1 : 0, pubs: XP.pubs || null, egg: XP.egg || {}, ega: XP.ega || {}, egs: XP.egs || {}, egp: XP.egp || {}, sp: XP.sp || 0, spl: XP.spl || [], memo: XP.memo || {}, pin: XP.pin || {}, rw: XP.rw || {}, gw: XP.gw || {}, wkr: XP.wkr || 0, hb: XP.hb || {}, ad: XP.ad || 0, adk: XP.adk || 0, adf: XP.adf || 0, mad: XP.mad || 0, pp: XP.pp || null, ppS: XP.ppS || null, seen: XP.seen || {}, rtr: XP.rtr || null, t: { '.sv': 'timestamp' } };
+    var body = { xp: XP.xp, vis: XP.vis, vote: XP.vote, near: XP.near || {}, dong: XP.dong, dv: XP.dv || 0, fv: XP.fv || 0, fo: XP.fo || 0, mv: XP.mv || 0, md: XP.md || 0, mo: XP.mo || 0, mr: XP.mr || 0, ml: XP.ml || 0, mw: XP.mw || 0, mq: XP.mq || 0, br: XP.br || {}, mb: XP.mb || 0, log: XP.log || [], pub: XP.pub ? 1 : 0, pubs: XP.pubs || null, egg: XP.egg || {}, ega: XP.ega || {}, egs: XP.egs || {}, egp: XP.egp || {}, sp: XP.sp || 0, spl: XP.spl || [], memo: XP.memo || {}, pin: XP.pin || {}, rw: XP.rw || {}, gw: XP.gw || {}, gx: XP.gx || {}, hw: XP.hw || {}, wkr: XP.wkr || 0, hb: XP.hb || {}, ad: XP.ad || 0, adk: XP.adk || 0, adf: XP.adf || 0, mad: XP.mad || 0, pp: XP.pp || null, ppS: XP.ppS || null, seen: XP.seen || {}, rtr: XP.rtr || null, t: { '.sv': 'timestamp' } };
     if (XP.nick) body.nick = XP.nick;
     if (XP.nickT) body.nickT = XP.nickT;
     if (XP.nickOk) body.nickOk = 1;
@@ -17782,6 +17782,32 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!x.dec || x.dec.d !== 1 || x.dec.o === 1 || XP.gw[x.k]) return;   // o: 운영자가 카드에서 바로 뺀 것은 원두 없음(B148)
       XP.gw[x.k] = now; items.push([GONE_XP, '정보 수정 제안', D.name[x.j]]);
     });
+    if (items.length) xpGive(items);
+    goneRevoke();
+  }
+  // B378(사용자 2026-12-15 "바로 콘센트 기록하고 바로 폐업 신고하면 기록이 허위라 막고 싶다", "하루나 이틀"): 폐업이나 카페 아님이 반영된 카페에
+  //  첫 제보보다 48시간 안쪽(그 뒤 포함)에 한 내 콘센트 기록은 그 기록으로 받은 원두(XP.vote[k][2])를 회수한다. 그보다 전 기록은 영업하던 때의 기록으로 보고 둔다.
+  //  누가 제보했든 같다. 폐업 제보 원두(goneReward)는 그대로 준다. 동네, 브랜드, N곳 달성 보너스는 건드리지 않는다. 카페마다 한 번(XP.gx)
+  var GONE_FAKE_MS = 2 * 86400000;
+  function goneRevoke() {
+    if (!XP_ON || !xpReady || !signedIn()) return;
+    var ix = cidIndex(), items = [], now = Date.now(), k, dec, ref, u, g, v, nm, ts, amt;
+    XP.gx = XP.gx || {};
+    for (k in goneDec) {
+      dec = goneDec[k]; v = XP.vote[k];
+      if (!dec || dec.d !== 1 || !v || !(v[3] > 0) || !(v[2] > 0) || XP.gx[k]) continue;
+      ref = 0;
+      for (u in goneAll[k] || {}) { g = goneAll[k][u] || {}; if (g.t > 0 && (!ref || g.t < ref)) ref = g.t; }
+      if (!ref) ref = dec.t || 0;   // 제보 없이 운영자가 바로 뺀 카페는 뺀 때
+      if (!ref || v[3] < ref - GONE_FAKE_MS) continue;
+      // 오래전 기록 뒤 오랜만에 다시 기록했다면 v[2]에 옛 기록 원두도 들어 있다. 원두 기록에서 이틀 안쪽 기록 때 받은 것만 센다(기록이 300줄을 넘어 잘렸으면 v[2] 전부)
+      nm = ix[k] !== undefined ? D.name[ix[k]] : ''; ts = {}; amt = 0;
+      (XP.log || []).forEach(function (e) { if (e.k === k && /^(첫 )?콘센트 기록$/.test(xpName(e.r)) && e.t >= ref - GONE_FAKE_MS) ts[e.t] = 1; });
+      (XP.log || []).forEach(function (e) { if (ts[e.t] && e.a > 0 && (e.k === k || (e.c === nm && (e.r === '새로 연 카페' || e.r === '오랜만의 기록')))) amt += e.a; });
+      amt = Object.keys(ts).length ? Math.min(amt, v[2]) : v[2];
+      XP.gx[k] = now; if (!(amt > 0)) continue;
+      items.push([-amt, '폐업한 카페 기록 취소', nm, k]); v[2] -= amt;
+    }
     if (items.length) xpGive(items);
   }
   // B371 영업시간 제보(사용자 2026-12-15 "우리도 영업시간 제보받고 싶어서", 시안 확인, "다 안으로하고 1개일때는 내가다 확인").
