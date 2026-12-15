@@ -21452,7 +21452,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!place) return;
     var x = place.x, dest = { to: [place.lng, place.lat], name: place.name, ic: 'pin', kind: 'x', back: function () { placePick(x); } };
     startHeading('route');   // 아이폰은 누른 순간에만 방향 허용을 물을 수 있다
-    myFix().then(function (me) { meRouteTo(dest, pickMode(me, dest.to)); }, function () { meRouteTo(dest, 'walk'); });
+    myFix().then(function (me) { pickMode(me, dest.to).then(function (m) { meRouteTo(dest, m); }); }, function () { meRouteTo(dest, 'walk'); });
   }
   function placeClear() {
     var was = !!place;
@@ -22005,7 +22005,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       .then(function (r) { if (!r.ok) throw new Error('route'); return r.json(); })
       .then(function (j) { if (!j.coords || j.coords.length < 2) throw new Error('route'); return { coords: j.coords, dist: j.dist, src: j.src || 'tmap' }; });   // 서버가 티맵, 카카오, openrouteservice 중 준 곳
   }
+  // B415: 같은 출발 도착의 걷는 길은 1분 기억한다(pickMode가 1km를 재려고 먼저 받은 길을 도보 탭이 다시 받지 않게).
+  var walkMemo = {};
   function walkFetch(from, to) {
+    var mk = from[0].toFixed(5) + ',' + from[1].toFixed(5) + '>' + to[0].toFixed(5) + ',' + to[1].toFixed(5), hit = walkMemo[mk];
+    if (hit && Date.now() - hit.t < 60000) return hit.p;
+    var p = walkFetch0(from, to); walkMemo[mk] = { t: Date.now(), p: p };
+    p.catch(function () { if (walkMemo[mk] && walkMemo[mk].p === p) delete walkMemo[mk]; });
+    return p;
+  }
+  function walkFetch0(from, to) {
     var tries = [walkTmap];
     if (ROUTE.geoapify) tries.push(walkGeoapify);
     if (ROUTE.ors) tries.push(walkOrs);
@@ -22057,16 +22066,24 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   var routeInfo = null;     // { i, dist, min } 판에 적을 것
   // 길찾기를 처음 누를 때 고르는 방법(사용자 2026-11-29: 차로 가려는데 걷는 길부터 찾으면 한도가 아깝다).
-  //  곧은 거리 1.5km 이하는 걷기. B400(사용자 2026-12-15, 카카오맵 방식에 우리 도보 규칙을 더함): 넘으면 늘 차가 아니라 전에 고른 탭
+  //  B415(사용자 2026-12-15: 곧은 거리 말고 실제 걷는 길이 1km 이하만 도보): 곧은 거리 500m 이하는 바로 도보(걷는 길이 두 배로 돌아도 1km),
+  //  1km 넘으면 걷는 길도 1km를 넘으니 바로 다음 탭. 그 사이만 걷는 길을 먼저 받아 1km로 가른다(받은 길은 walkFetch가 기억해 도보 탭이 다시 쓴다).
+  //  걷는 길을 못 받으면 곧은 거리 800m로 가른다. B400(사용자 2026-12-15): 도보가 아니면 늘 차가 아니라 전에 고른 탭
   //  (대중교통이나 자동차, cafemap.rtLast). 도보를 골랐을 때는 rtLast를 바꾸지 않아서 그 전에 고른 것이 남는다. 고른 적이 없으면 자동차.
-  function pickMode(me, to) { return distM(me[1], me[0], to[1], to[0]) <= 1500 ? 'walk' : load('cafemap.rtLast') === 'transit' ? 'transit' : 'car'; }
+  function pickMode(me, to) {
+    var d = distM(me[1], me[0], to[1], to[0]), far = load('cafemap.rtLast') === 'transit' ? 'transit' : 'car';
+    if (d <= 500) return Promise.resolve('walk');
+    if (d > 1000) return Promise.resolve(far);
+    return walkFetch(me, to).then(function (r) { return r.dist <= 1000 ? 'walk' : far; }, function () { return d <= 800 ? 'walk' : far; });
+  }
   // 카페 카드와 카페 창의 길찾기 단추. 내 위치를 먼저 받아 거리로 걷는 길이나 차 길을 고른다. 위치를 못 받으면 예전처럼 걷는 길(위치 안내는 그쪽이 한다).
   function startCafeRoute(i) {
     startHeading('route');   // 아이폰은 누른 순간에만 방향 허용을 물을 수 있다
     if (!(lastFix && Date.now() - lastFix.t < 60000)) toastBusy(true, '내 위치를 찾는 중이에요');   // 위치를 받는 데 10초까지 걸린다(B10 점검 12)
     myFix().then(function (me) {
-      var pm = pickMode(me, [D.lng[i] / 1e5, D.lat[i] / 1e5]);
-      if (pm === 'car') cafeCar(i, 'park'); else if (pm === 'transit') transitTo(cafeDest(i)); else openRoute(i);   // B400 대중교통
+      pickMode(me, [D.lng[i] / 1e5, D.lat[i] / 1e5]).then(function (pm) {
+        if (pm === 'car') cafeCar(i, 'park'); else if (pm === 'transit') transitTo(cafeDest(i)); else openRoute(i);   // B400 대중교통
+      });
     }, function (er) { if (er && (er.code === 1 || er.code === 2)) locFail(er, '길을 보려면'); else openRoute(i); });   // 막힘, 꺼짐은 다시 물어도 같아서 바로 알린다
   }
   function openRoute(i) {
@@ -22896,7 +22913,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 거리로 걷는 길이나 차 길을 고른다(사용자 2026-11-29, pickMode). 위치를 못 받으면 걷는 길(위치 안내는 meRouteTo가 한다).
     var dest = { to: [y[3] / 1e5, y[2] / 1e5], name: y[0], ic: ic || 'bus', kind: ic === 'subway' ? 's' : 'b', back: back };
     startHeading('route');
-    myFix().then(function (me) { meRouteTo(dest, pickMode(me, dest.to)); }, function () { meRouteTo(dest, 'walk'); });
+    myFix().then(function (me) { pickMode(me, dest.to).then(function (m) { meRouteTo(dest, m); }); }, function () { meRouteTo(dest, 'walk'); });
   }
   // ----- 길찾기 칸(D4, 2026-12-05 사용자: 탭 바 길찾기, 출발과 도착을 아무 곳이나, 시안 그대로) -----
   //  출발과 도착 칸(처음 출발은 내 위치), 바꾸기 단추, 내 장소, 최근 길찾기(이 기기에만, 검색 기록 남기기를 끄면 남기지 않음).
@@ -23133,8 +23150,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       rtRemember(f, t, vs);
       var dest = { to: to, name: rtName(t), ic: 'pin', kind: 'x', from: from, fromName: f.me ? '' : rtName(f), meFrom: !!f.me, toMe: !!t.me, back: rtOpen,
         vias: vias, viaNames: vs.map(rtName), viaMes: vs.map(function (v) { return !!v.me; }) };
-      var m = mode || pickMode(from || me, to);
-      if (m === 'transit') transitTo(dest); else meRouteTo(dest, m);
+      (mode ? Promise.resolve(mode) : pickMode(from || me, to)).then(function (m) { if (m === 'transit') transitTo(dest); else meRouteTo(dest, m); });   // B415 pickMode는 Promise
     };
     RT.pick = '';
     // 새 위치를 못 받으면(터널, 시간 초과) 지도에 떠 있는 내 위치 점으로 찾는다. 그것도 없으면 위치 안내.
