@@ -481,6 +481,10 @@ if os.path.exists(places_path):
         k = kcat[i]
         # 카카오맵에는 베이커리지만 앉아서 커피를 마시는 카페 같은 빵집 브랜드는 넣는다(사용자 2026-12-02 A15: 아우어베이커리, 랩 오브 파리바게뜨).
         cafe_bakery = re.search(r'아우어베이커리|랩오브파리바게뜨|labofparisbaguette', names[i].replace(' ', '').lower())
+        # 손 목록(kakao_extra.json)에 사람이 적은 매장은 카카오 분류가 도넛, 베이커리여도 넣는다(B382, 사용자 2026-12-15: 크리스피크림도넛 사당점은 가 보니 카페 성격).
+        if i not in drop and str(kid[i]) in extra:
+            bread_keep += 1
+            continue
         if i not in drop and k and (k.startswith('음식점 > 카페') or (cafe_bakery and '베이커리' in k)) and i not in addr_matched and not re.search(r'사주카페|라이브카페|보드카페|만화방', k):
             bread_keep += 1
         else:
