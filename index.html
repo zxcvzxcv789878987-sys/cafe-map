@@ -21939,15 +21939,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
   }
   var routeInfo = null;     // { i, dist, min } 판에 적을 것
-  // 길찾기를 처음 누를 때 고르는 방법(사용자 2026-11-29: 차로 가려는데 걷는 길부터 찾으면 한도가 아깝다, 대중교통은 최대한 아낀다).
-  //  곧은 거리 1.5km 이하는 걷기, 넘으면 차. 대중교통은 탭을 눌렀을 때만 찾는다.
-  function pickMode(me, to) { return distM(me[1], me[0], to[1], to[0]) <= 1500 ? 'walk' : 'car'; }
+  // 길찾기를 처음 누를 때 고르는 방법(사용자 2026-11-29: 차로 가려는데 걷는 길부터 찾으면 한도가 아깝다).
+  //  곧은 거리 1.5km 이하는 걷기. B400(사용자 2026-12-15, 카카오맵 방식에 우리 도보 규칙을 더함): 넘으면 늘 차가 아니라 전에 고른 탭
+  //  (대중교통이나 자동차, cafemap.rtLast). 도보를 골랐을 때는 rtLast를 바꾸지 않아서 그 전에 고른 것이 남는다. 고른 적이 없으면 자동차.
+  function pickMode(me, to) { return distM(me[1], me[0], to[1], to[0]) <= 1500 ? 'walk' : load('cafemap.rtLast') === 'transit' ? 'transit' : 'car'; }
   // 카페 카드와 카페 창의 길찾기 단추. 내 위치를 먼저 받아 거리로 걷는 길이나 차 길을 고른다. 위치를 못 받으면 예전처럼 걷는 길(위치 안내는 그쪽이 한다).
   function startCafeRoute(i) {
     startHeading('route');   // 아이폰은 누른 순간에만 방향 허용을 물을 수 있다
     if (!(lastFix && Date.now() - lastFix.t < 60000)) toastBusy(true, '내 위치를 찾는 중이에요');   // 위치를 받는 데 10초까지 걸린다(B10 점검 12)
     myFix().then(function (me) {
-      if (pickMode(me, [D.lng[i] / 1e5, D.lat[i] / 1e5]) === 'car') cafeCar(i, 'park'); else openRoute(i);
+      var pm = pickMode(me, [D.lng[i] / 1e5, D.lat[i] / 1e5]);
+      if (pm === 'car') cafeCar(i, 'park'); else if (pm === 'transit') transitTo(cafeDest(i)); else openRoute(i);   // B400 대중교통
     }, function (er) { if (er && (er.code === 1 || er.code === 2)) locFail(er, '길을 보려면'); else openRoute(i); });   // 막힘, 꺼짐은 다시 물어도 같아서 바로 알린다
   }
   function openRoute(i) {
@@ -21986,6 +21988,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var ME_COL = { bus: '#2f9e44', subway: '#3d5bf5', park: '#2f6fdf', taxi: '#e8a00c', pin: '#14171c' };
   //  dest.from: 길찾기 칸(D4)에서 고른 출발지 [경도, 위도]. 있으면 내 위치 대신 거기서 찾는다(fromName이 그 이름).
   function meRouteTo(dest, mode) {
+    if (mode === 'transit') { transitTo(dest); return; }   // B400: 처음 탭이 대중교통일 때(pickMode)
     rtPendN = (dest.vias || []).length;   // B183
     startHeading('route');   // 길찾기 동안 보는 방향(아이폰은 누른 순간에만 허용을 물을 수 있다)
     if (!dest.from && !navigator.geolocation) { toast('이 기기에서는 위치를 확인할 수 없어요'); return; }
@@ -23084,6 +23087,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     //  탭 셋(사용자 2026-11-28): 걸어서, 대중교통, 차로. 카페는 걸어서, 차로가 카페 전용 길(카카오 매장 자리, 주차장까지)을 쓴다.
     var MODES = [['walk', '도보'], ['transit', '대중교통'], ['car', '자동차']];   // B187
     var goMode = function (dest, m) {
+      if (m === 'transit' || m === 'car') save('cafemap.rtLast', m);   // B400 다음 길찾기의 처음 탭(1.5km 넘을 때)
       if (dest.cafe >= 0) { if (m === 'walk') openRoute(dest.cafe); else if (m === 'car') cafeCar(dest.cafe, 'park'); else transitTo(dest); return; }
       if (m === 'transit') transitTo(dest); else meRouteTo(dest, m);
     };
