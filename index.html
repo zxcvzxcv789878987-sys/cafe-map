@@ -14050,7 +14050,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var meIdx = idx[me] != null ? idx[me] : -1;
         trackUpdate(T, d.v || (d.b || []).map(function (s) { return [s, 0, 0, '']; }), d.vt);
         var posNow = function () { fetch(rq + '&p=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (e) { if (e && e.v && list.isConnected) { d.v = e.v; d.vt = Date.now(); trackUpdate(T, e.v, d.vt); } }, function () {}); };   // 지도로 노선보기도 이 위치에서 시작한다(B352)
-        if (d.vp || Date.now() - (d.vt || 0) > 4000) posNow();   // B154 서버가 버스 위치를 늦게 받으면(vp) 위치 없이 먼저 오므로 15초를 기다리지 않고 바로 다시 묻는다
+        if (d.vp || Date.now() - (d.vt || 0) > 4000) { T.snap = 1; posNow(); }   // B379 묵은 위치로 열었으면 새로 받은 첫 위치는 미끄러지지 않고 바로 그 자리에   // B154 서버가 버스 위치를 늦게 받으면(vp) 위치 없이 먼저 오므로 15초를 기다리지 않고 바로 다시 묻는다
         var yc = null, rowY = function () { yc = G.seqs.map(function (s) { var r = rowEl[s]; return r ? r.offsetTop + r.offsetHeight / 2 : 0; }); };
         var askArr = function (fresh) {
           busFetch(y, fresh).then(function (dd) {
@@ -14452,8 +14452,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B352(사용자 2026-12-15: 노선을 보면 처음에 버스가 부스터 쓰듯 노선을 따라 빨리 간다) 버스는 앞 위치에서 새 위치까지 15초(경기는 2초)에 걸쳐 미끄러진다.
   //  노선 창을 한참 보다 지도로 노선보기를 열면 창을 열 때 받은 옛 위치에서 시작해, 첫 갱신 때 1분 넘게 간 거리를 15초에 가서 5배쯤 빨랐다.
   //  at(위치를 받은 시각)을 주면 앞 자료와 20초 넘게 벌어진 자료는(15초마다 받으니 한 번 건너뛴 것) 미끄러지지 않고 바로 그 자리에 둔다. 갱신(15초마다)만 부드럽게 간다.
+  // B379(사용자 2026-12-15: B352 뒤에도 15초 동안 아주 빠르게 간다) 노선 창에서 받은 위치가 4~20초 묵었으면 그 자리에서 시작해 새 위치까지 15초에 미끄러졌다.
+  //  서울 버스 위치는 22초쯤마다 바뀌고 서버도 15초 기억해서, 이 사이에 1분 가까이 간 거리를 15초에 가기도 했다.
+  //  고침: 묵은 위치로 열면(T.snap) 새로 받은 첫 위치는 바로 그 자리에. 15초에 400m를 넘게 가야 하는 갱신도 바로 그 자리에.
   function trackUpdate(T, v, at) {
-    var G = T.G, now = performance.now(), seen = {}, jump = !!at && !!T.at && at - T.at > 20000;
+    var G = T.G, now = performance.now(), seen = {}, jump = !!T.snap || (!!at && !!T.at && at - T.at > 20000);
+    T.snap = 0;
     if (at) T.at = at;
     (v || []).forEach(function (b, k) {
       var seq = b[0], base = G.seqAt[seq];
@@ -14468,7 +14472,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!o) { T.B[key] = { plate: b[3] || '', pos: tgt, from: tgt, to: tgt, t0: now, dur: 1, gps: gps, seq: seq, base: tgt }; return; }
       if (jump || (seq !== o.seq && tgt < o.pos - 30 && !gps)) { o.pos = o.from = o.to = tgt; }   // 회차 등으로 뒤로 크게 바뀌면 그 자리로, 오래된 자리에서 오면(B352) 그 자리로
       o.from = o.pos; o.t0 = now; o.gps = gps;
-      if (gps) { o.to = tgt; o.dur = 15000; }
+      if (gps && Math.abs(tgt - o.pos) > 400) { o.pos = o.from = o.to = tgt; o.dur = 1; }   // B379 15초에 400m(시속 96km)를 넘게 가야 하면 미끄러지지 않고 바로 그 자리에
+      else if (gps) { o.to = tgt; o.dur = 15000; }
       else if (seq !== o.seq) { o.to = Math.max(o.pos, tgt); o.dur = 2000; }
       else { o.to = o.pos; o.dur = 1; }
       o.seq = seq; o.base = tgt;
@@ -14576,7 +14581,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 버스 실시간 위치: 처음 받은 자리를 그리고 15초마다 위치만 다시 묻는다(서버도 15초 기억).
     routeBusDraw(d, d.v || (d.b || []).map(function (s) { return [s, 0, 0, '']; }), col, d.vt);
     var posNow = function () { fetch(d.rq + '&p=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (e) { if (e && e.v && routeBar && routeMapD === d) { d.v = e.v; d.vt = Date.now(); routeBusDraw(d, e.v, col, d.vt); } }, function () {}); };
-    if (d.rq && (d.vp || Date.now() - (d.vt || 0) > 4000)) posNow();   // B352 노선 창에서 받은 위치가 4초 넘었으면 바로 새로 받아 그 자리에 둔다   // B154 위치가 늦게 오면(vp) 바로 다시 묻는다
+    if (d.rq && (d.vp || Date.now() - (d.vt || 0) > 4000)) { if (routeGeo) routeGeo.snap = 1; posNow(); }   // B379 위와 같이 첫 위치는 바로 그 자리에   // B352 노선 창에서 받은 위치가 4초 넘었으면 바로 새로 받아 그 자리에 둔다   // B154 위치가 늦게 오면(vp) 바로 다시 묻는다
     if (d.rq) routeBusTick = setInterval(function () {
       if (document.hidden) return;   // 화면이 꺼져 있으면 묻지 않는다(B10 점검 22)
       posNow();
