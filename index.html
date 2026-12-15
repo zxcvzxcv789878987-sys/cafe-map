@@ -24487,9 +24487,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 이름표와 판 제목에도 주차장 창과 같은 이름(관철동 → 관철동 공영주차장, 주차장 방 parkName)
     meRouteTo({ to: to, name: parkName(y[0], q.g), ic: 'park', kind: 'p', fee: parkFee1h(y), back: function () { nearSheet(-1, 'p', y); }, open: function () { nearSheet(-1, 'p', y, null, 'route'); } }, 'car');
   }
+  // B412(사용자 2026-12-15: 길찾기 결과가 늦다): 서버는 0.2~0.6초에 답하는데, 마지막 위치가 1분 지나면 새 위치를 처음부터 재느라 몇 초를 기다렸다.
+  //  실시간 위치(watchPosition)가 그 위치를 받은 뒤로 쭉 켜져 있으면 움직였을 때 새 위치가 왔을 것이라 10분까지는 그 위치로 바로 찾는다.
   function myFix() {
     return new Promise(function (ok, no) {
-      if (lastFix && Date.now() - lastFix.t < 60000) { ok([lastFix.p.coords.longitude, lastFix.p.coords.latitude]); return; }
+      if (lastFix && (Date.now() - lastFix.t < 60000 || meWatch !== null && lastFix.t >= meWatchT && Date.now() - lastFix.t < 600000)) { ok([lastFix.p.coords.longitude, lastFix.p.coords.latitude]); return; }
       if (!navigator.geolocation) { no(new Error('geo')); return; }
       navigator.geolocation.getCurrentPosition(function (p) { lastFix = { p: p, t: Date.now() }; ok([p.coords.longitude, p.coords.latitude]); }, no, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
     });
@@ -25938,7 +25940,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 따라가기(follow): 내 위치 단추를 누르거나 앱 시작 위치가 내 위치이면 켜진다. 움직일 때마다 지도가 나를 가운데로 옮긴다.
   //   손으로 지도를 밀면 따라가기만 꺼진다(점은 계속 움직인다).
   // 보는 방향: 폰의 나침반으로 점에 부채꼴을 붙인다. 아이폰은 단추를 누를 때 한 번 허락을 묻는다. 나침반이 없으면 부채꼴을 숨긴다.
-  var me = null, meWatch = null, follow = false, flying = false;
+  var me = null, meWatch = null, meWatchT = 0, follow = false, flying = false;
   function meMarker(ll) {
     toastDone(/내 위치를 찾는 중/);   // B178 위치를 받았으면 찾는 중 알림을 치운다
     if (!me) {
@@ -26052,6 +26054,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function startWatch() {
     if (meWatch !== null || !navigator.geolocation || document.hidden) return;
+    meWatchT = Date.now();   // B412 이 뒤에 받은 위치만 myFix가 오래 믿는다
     meWatch = navigator.geolocation.watchPosition(onFix, function (er) { if (er && er.code === 1) save('cafemap.locOk', 0); }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
   }
   function stopWatch() { if (meWatch !== null) { navigator.geolocation.clearWatch(meWatch); meWatch = null; } }
