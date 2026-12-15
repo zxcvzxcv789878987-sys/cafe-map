@@ -5404,17 +5404,110 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     clearTimeout(xpTimer); xpTimer = setTimeout(xpPush, 600);
     nbCheck();   // B256 새 이름표
   }
+  // B417(사용자 2026-12-15 "스타필드 카페랑 바나타이거 기록이 지워졌다", 같이 기록한 친구 것은 남음): 원두 자료(v2/xp/<계정>)는 켤 때 한 번 받고
+  //  올릴 때 통째로 덮어써서, 아침에 켜 둔 다른 기기(시험용 탭)가 저녁에 다시 열리며 접속일을 세어 올리자 그 사이 폰에서 한 기록 두 곳의 원두 자료가 지워졌다
+  //  (카페의 공개 기록 v2/seats는 카페마다 따로라 남았다). 이제 올릴 때마다 판 번호(rv)를 하나씩 올리고, 올리기 전에 서버의 판 번호가 내가 받은 것과
+  //  다르면 서버 것을 받아 이 기기에만 있는 것을 합친 뒤 올린다(xpMerge).
   function xpPush() {
     if (!loginOn || !signedIn()) return;
+    rankPush(); pubPush();
+    var sent = null, u0 = who.u;
+    token().then(function (t) {
+      var base = SHARE.db + '/v2/xp/' + u0, q = '.json?auth=' + encodeURIComponent(t), get = function (p) { return fetch(base + p + q).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }); };
+      return get('/rv').then(function (rv) {
+        if ((rv || 0) === (XP.rv || 0)) return;
+        return get('').then(function (srv) {
+          if (!srv || typeof srv.xp !== 'number' || !who || who.u !== u0) return;
+          var rv0 = srv.rv || 0; delete srv.t;
+          XP = xpNorm(xpMerge(srv, XP)); XP.rv = rv0; save(xpKey(), XP); xpSeatHeal(true);
+          if (P.kind === 'menu') renderPanel();
+        });
+      }).then(function () {
+        if (!who || who.u !== u0) throw new Error('who');
+        sent = xpBody(); sent.rv = (XP.rv || 0) + 1;
+        return fetch(base + q, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sent) });
+      });
+    }).then(function (r) {
+      if (!r.ok) throw new Error('db');
+      XP.rv = sent.rv; if (xpKey()) save(xpKey(), XP);
+      if (load(xpKey()) && JSON.stringify(load(xpKey()).xp) === JSON.stringify(sent.xp)) save('cafemap.xpDirty', null);
+    }).catch(function () { /* 다음에 받아 올 때 이 기기 것을 다시 올린다 */ });
+  }
+  function xpBody() {
     var body = { xp: XP.xp, vis: XP.vis, vote: XP.vote, near: XP.near || {}, dong: XP.dong, dv: XP.dv || 0, fv: XP.fv || 0, fo: XP.fo || 0, mv: XP.mv || 0, md: XP.md || 0, mo: XP.mo || 0, mr: XP.mr || 0, ml: XP.ml || 0, mw: XP.mw || 0, mq: XP.mq || 0, br: XP.br || {}, mb: XP.mb || 0, log: XP.log || [], pub: XP.pub ? 1 : 0, pubs: XP.pubs || null, egg: XP.egg || {}, ega: XP.ega || {}, egs: XP.egs || {}, egp: XP.egp || {}, sp: XP.sp || 0, spl: XP.spl || [], memo: XP.memo || {}, pin: XP.pin || {}, rw: XP.rw || {}, gw: XP.gw || {}, gx: XP.gx || {}, hw: XP.hw || {}, wkr: XP.wkr || 0, hb: XP.hb || {}, ad: XP.ad || 0, adk: XP.adk || 0, adf: XP.adf || 0, mad: XP.mad || 0, pp: XP.pp || null, ppS: XP.ppS || null, seen: XP.seen || {}, rtr: XP.rtr || null, t: { '.sv': 'timestamp' } };
     if (XP.nick) body.nick = XP.nick;
     if (XP.nickT) body.nickT = XP.nickT;
     if (XP.nickOk) body.nickOk = 1;
     if (XP.nickP) body.nickP = 1;
-    rankPush(); pubPush();
-    token().then(function (t) {
-      return fetch(SHARE.db + '/v2/xp/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    }).then(function (r) { if (!r.ok) throw new Error('db'); if (load(xpKey()) && JSON.stringify(load(xpKey()).xp) === JSON.stringify(body.xp)) save('cafemap.xpDirty', null); }).catch(function () { /* 다음에 받아 올 때 이 기기 것을 다시 올린다 */ });
+    return body;
+  }
+  // B417 서버 원두 자료(srv)에 이 기기 것(loc)에만 있는 것을 더한다. 원두 기록과 쓴 원두 기록은 같은 줄이 없으면 더하고 그만큼 원두를 더한다.
+  //  카페 기록(vote)은 서버에 없고 그 뒤에 기록 취소도 없으면 더하고, 둘 다 있으면 늦게 기록한 쪽. 그 밖의 묶음은 없는 칸만 더하고, 숫자(달성 단계, 접속일)는 큰 쪽.
+  function xpMerge(srv, loc) {
+    var m = JSON.parse(JSON.stringify(srv)), f, q, lv, sv;
+    var key = function (e) { return [e.t, e.r, e.a, e.k || e.c || ''].join('|'); };
+    ['log', 'spl'].forEach(function (g) {
+      var a = Array.isArray(m[g]) ? m[g] : [], have = {}, old = Infinity;
+      a.forEach(function (e) { if (!e) return; have[key(e)] = 1; old = Math.min(old, e.t || 0); });
+      (Array.isArray(loc[g]) ? loc[g] : []).forEach(function (e) {
+        if (!e || have[key(e)] || (g === 'log' && a.length >= 300 && (e.t || 0) < old)) return;   // 300줄에서 잘려 나간 옛 줄은 다시 넣지 않는다
+        a.push(e); have[key(e)] = 1;
+        if (g === 'log') m.xp = Math.max(0, (m.xp || 0) + (e.a || 0)); else m.sp = Math.max(0, (m.sp || 0) + (e.a || 0));
+      });
+      a.sort(function (x, y) { return (x.t || 0) - (y.t || 0); });
+      m[g] = g === 'log' && a.length > 300 ? a.slice(-300) : a;
+    });
+    m.vote = m.vote || {};
+    var ix = cidIndex();
+    for (q in loc.vote || {}) {
+      lv = loc.vote[q]; sv = m.vote[q]; if (!lv) continue;
+      if (sv) { if ((lv[3] || 0) > (sv[3] || 0)) m.vote[q] = lv; continue; }
+      var nq = ix[q] !== undefined ? D.name[ix[q]] : null;   // 기록 취소 줄에는 카페 이름만 있다
+      if (!m.log.some(function (e) { return xpSame(e.r, '기록 취소') && (e.t || 0) >= (lv[3] || 0) && (e.k === q || (!e.k && e.c === nq)); })) m.vote[q] = lv;
+    }
+    for (f in loc) {
+      if (f === 'log' || f === 'spl' || f === 'vote' || f === 'xp' || f === 'sp' || f === 'rv') continue;
+      lv = loc[f]; sv = m[f];
+      if (lv && typeof lv === 'object' && !Array.isArray(lv)) { if (!sv || typeof sv !== 'object' || Array.isArray(sv)) sv = m[f] = {}; for (q in lv) if (!(q in sv)) sv[q] = lv[q]; }
+      else if (typeof lv === 'number' && typeof sv === 'number') m[f] = Math.max(sv, lv);
+      else if (sv === undefined || sv === null) m[f] = lv;
+    }
+    return m;
+  }
+  // B417 계정 원두 자료에서 빠진 내 카페 기록을 되살린다. 카페의 공개 기록(v2/seats, srvMine)에는 내 기록이 있는데 원두 자료(XP.vote)에 없는 곳:
+  //  그 기록 때로 원두 기록 줄(콘센트 기록, 새로 연 카페, 새 동네, 새 브랜드)과 원두를 다시 넣는다. 원두가 생기기 전(2026-12-01 전) 기록과 그 뒤 기록 취소가 있는 곳은 두지 않는다.
+  var XP_HEAL_FROM = Date.UTC(2026, 11, 1) - 9 * 3600000;
+  function xpSeatHeal(quiet) {
+    if (!XP_ON || !xpReady || !signedIn() || !myA() || TEST) return;
+    var ix = cidIndex(), log = XP.log = Array.isArray(XP.log) ? XP.log : xpRebuild(), got = 0, sum = 0, k, s, j;
+    for (k in srvMine) {
+      s = srvMine[k]; j = ix[k];
+      if (!s || !(s.o === 1 || s.o === -1) || XP.vote[k] || j === undefined || !(s.t >= XP_HEAL_FROM)) continue;
+      var nm = D.name[j], t = s.t;
+      if (log.some(function (e) { return xpSame(e.r, '기록 취소') && (e.t || 0) >= t && (e.k === k || e.c === nm); })) continue;
+      var first = !isAdmin() && !(voters[j] || []).some(function (x) { return !x.me && !x.admin && (x.t || 0) < t; }), add = [[first ? 2000 : 1000, first ? '첫 콘센트 기록' : '콘센트 기록', nm, k]], ago = monthsAgo(j);
+      if (ago >= 0 && ago < 12) add.push([500, '새로 연 카페', nm]);
+      XP.vote[k] = [s.o, s.o === 1 ? chairBits(s.c) : 0, add.reduce(function (a, x) { return a + x[0]; }, 0), t];
+      XP.near = XP.near || {}; XP.near[k] = 1;
+      var dk = dongKey(j), bj = D.brand[j], n, b;
+      if (!XP.dong[dk]) {
+        XP.dong[dk] = t; add.push([500, '새 동네', unitName(unitOf(j))]);
+        n = xpCount(XP.dong); b = n > (XP.md || 0) ? xpBonus(n) : 0; if (b) { XP.md = n; add.push([b, '동네 ' + n + '곳 달성']); }
+      }
+      if (bj >= 0 && !XP.br[D.brands[bj][0]]) {
+        XP.br[D.brands[bj][0]] = t; add.push([500, '새 브랜드', D.brands[bj][0]]);
+        n = xpCount(XP.br); for (var bk = (XP.mb || 0) + 1; bk <= n; bk++) { b = xpBonus(bk); if (b) add.push([b, '브랜드 ' + bk + '개 달성']); } if (n > (XP.mb || 0)) XP.mb = n;
+      }
+      n = xpCount(XP.vote); b = n > (XP.mv || 0) ? xpBonus(n) : 0; if (b) { XP.mv = n; add.push([b, '기록한 카페 ' + n + '곳 달성']); }
+      add.forEach(function (it) { var e = { t: t, a: it[0], r: it[1] }; if (it[2]) e.c = it[2]; if (it[3]) e.k = it[3]; log.push(e); sum += it[0]; });
+      got++;
+    }
+    if (!got) return;
+    log.sort(function (x, y) { return (x.t || 0) - (y.t || 0); }); if (log.length > 300) XP.log = log.slice(-300);
+    XP.xp = Math.max(0, XP.xp + sum);
+    xpSave(); rankPush();
+    if (!quiet) toast('지워졌던 콘센트 기록 ' + got + '곳과 원두를 되돌렸어요');
+    if (P.kind === 'menu' || P.kind === 'detail') renderPanel();
   }
   // 내 XP 기록 공개본: 켠 사람만 올린다. 날짜까지만 적고 시각은 뺀다(언제 어디 있었는지가 드러나지 않게). 최근 100개.
   //  쓴 원두(이스터 에그 열기 등, XP.spl)도 빼기(-)로 같이 올린다. 예전에는 받은 기록만 올려서 랭킹의 원두 기록에 쓴 것이 안 보였다(사용자 2026-11-27).
@@ -5696,7 +5789,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       .then(function (srv) {
         // 지난번에 올리지 못한 이 기기의 기록이 있으면 서버 것 대신 그것을 쓰고 다시 올린다.
         var dirty = load('cafemap.xpDirty') === who.u && local && typeof local.xp === 'number';
-        if (dirty && srv && typeof srv.xp === 'number') { srv = JSON.parse(JSON.stringify(local)); setTimeout(xpSave, 0); }
+        if (dirty && srv && typeof srv.xp === 'number') { srv = xpMerge(srv, local); setTimeout(xpSave, 0); }   // B417 전에는 이 기기 것으로 서버 것을 통째로 바꿨다
         if (srv && typeof srv.xp === 'number') {
           delete srv.t; XP = xpNorm(srv); save(xpKey(), XP); xpHeal(); xpFixMore(); askLogFix(); xpDropSeat(); xpBrandCatchUp(); if (xpLegalFix()) xpSave();
           if (eggMerge(local || {}) | eggSpendSync()) xpSave();
@@ -5708,7 +5801,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         // 처음 로그인한 계정: 로그인 XP를 지금 시각으로 기록에 남기고 서버에 올린다.
         else { XP = xpFresh(); XP.nick = randomNick(); XP.log = [{ t: Date.now(), a: 1000, r: '로그인' }]; xpSave(); xpFirst = true; }
         for (var vk in XP.vis) devClaim(vk);
-        xpReady = true; if (fbLast) cafeReward(fbLast); goneReward(); hrsReward();   // 반영된 제보의 원두(B371 영업시간 제보도)
+        xpReady = true; if (fbLast) cafeReward(fbLast); goneReward(); hrsReward(); xpSeatHeal();   // B417   // 반영된 제보의 원두(B371 영업시간 제보도)
         seenSync();   // B203 본 기록을 계정과 합치고 빨간 점을 다시 센다
         rtrSync();   // B211 최근 길찾기
         if (P.kind === 'menu' || P.kind === 'detail') renderPanel();
@@ -8980,7 +9073,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           for (k in srvMine) mine[k] = { o: srvMine[k].o, c: srvMine[k].c || '' };
           for (k in keep) { if (keep[k]) mine[k] = keep[k]; else delete mine[k]; }
         } else seatPend = {};
-        save('cafemap.seat2', mine); save('cafemap.seatPend', seatPend); applyMine();
+        save('cafemap.seat2', mine); save('cafemap.seatPend', seatPend); applyMine(); xpSeatHeal();   // B417 원두 자료보다 늦게 받아도
         for (k in keep) { j = ix[k]; if (j !== undefined && signedIn()) push(j, true); else { delete seatPend[k]; save('cafemap.seatPend', seatPend); } }
       } else {
         // 이 기기의 내 기록과 서버에 있는 내 기록이 다르면 이 기기 것으로 맞춘다(올리다 실패한 것이 여기서 다시 올라간다).
