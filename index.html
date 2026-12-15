@@ -5505,9 +5505,38 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!got) return;
     log.sort(function (x, y) { return (x.t || 0) - (y.t || 0); }); if (log.length > 300) XP.log = log.slice(-300);
     XP.xp = Math.max(0, XP.xp + sum);
-    xpSave(); rankPush();
-    if (!quiet) toast('지워졌던 콘센트 기록 ' + got + '곳과 원두를 되돌렸어요');
+    xpRetime();
+    xpSave(); rankPush();   // 알림은 띄우지 않는다(사용자 2026-12-15: 나만 고치면 되는 일이라 알림 필요 없음)
     if (P.kind === 'menu' || P.kind === 'detail') renderPanel();
+  }
+  // B417 이어서(사용자 2026-12-15 "콘센트 기록한 카페 30곳은 이디야가 아니라 다른 곳에서 달성한 거였는데"): 기록이 빠진 동안 다음 기록이 대신 받은
+  //  "기록한 카페 N곳 달성", "새 동네", "새 브랜드" 줄을, 되살린 기록 중 먼저 한 곳의 때로 옮긴다. 원두 수는 그대로, 원두 기록에서 붙는 카페만 바뀐다.
+  //  N곳은 기록 때(XP.vote의 [3]) 순서로 N번째가 그 줄보다 1분 넘게 이르면, 새 동네와 새 브랜드는 같은 동네, 브랜드에 그 줄보다 1분 넘게 이른 기록이 있으면 옮긴다.
+  //  기록을 지운 뒤라면 N번째가 늦어지거나 이른 기록이 없어서 옮기지 않는다. 원두가 생기기 전(2026-12-01 전) 줄은 두지 않는다.
+  function xpRetime() {
+    if (!XP_ON || !Array.isArray(XP.log)) return false;
+    var ix = cidIndex(), ts = [], old = 0, byDong = {}, byBr = {}, k, j, v, ch = false;
+    for (k in XP.vote) {
+      v = XP.vote[k]; if (!v || !v[0]) continue;
+      if (!(v[3] > 0)) { old++; continue; }
+      ts.push(v[3]); j = ix[k]; if (j === undefined) continue;
+      var un = unitName(unitOf(j)); if (!(byDong[un] <= v[3])) byDong[un] = v[3];
+      if (D.brand[j] >= 0) { var bn = D.brands[D.brand[j]][0]; if (!(byBr[bn] <= v[3])) byBr[bn] = v[3]; }
+    }
+    ts.sort(function (a, b) { return a - b; });
+    XP.log.forEach(function (e) {
+      if (!e || !(e.a > 0) || !(e.t >= XP_HEAL_FROM)) return;
+      var r = xpName(e.r), m = /^기록한 카페 (\d+)곳 달성$/.exec(r), to = 0;
+      if (m) to = ts[+m[1] - 1 - old] || 0;
+      else if (r === '새 동네' && e.c) to = byDong[e.c] || 0;
+      else if (r === '새 브랜드' && e.c) to = byBr[e.c] || 0;
+      if (!(to >= XP_HEAL_FROM) || !(to < e.t - 60000)) return;
+      if (r === '새 동네') for (k in XP.dong) if (XP.dong[k] === e.t) XP.dong[k] = to;
+      if (r === '새 브랜드' && XP.br[e.c] === e.t) XP.br[e.c] = to;
+      e.t = to; ch = true;
+    });
+    if (ch) XP.log.sort(function (a, b) { return (a.t || 0) - (b.t || 0); });
+    return ch;
   }
   // 내 XP 기록 공개본: 켠 사람만 올린다. 날짜까지만 적고 시각은 뺀다(언제 어디 있었는지가 드러나지 않게). 최근 100개.
   //  쓴 원두(이스터 에그 열기 등, XP.spl)도 빼기(-)로 같이 올린다. 예전에는 받은 기록만 올려서 랭킹의 원두 기록에 쓴 것이 안 보였다(사용자 2026-11-27).
@@ -5801,7 +5830,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         // 처음 로그인한 계정: 로그인 XP를 지금 시각으로 기록에 남기고 서버에 올린다.
         else { XP = xpFresh(); XP.nick = randomNick(); XP.log = [{ t: Date.now(), a: 1000, r: '로그인' }]; xpSave(); xpFirst = true; }
         for (var vk in XP.vis) devClaim(vk);
-        xpReady = true; if (fbLast) cafeReward(fbLast); goneReward(); hrsReward(); xpSeatHeal();   // B417   // 반영된 제보의 원두(B371 영업시간 제보도)
+        xpReady = true; if (fbLast) cafeReward(fbLast); goneReward(); hrsReward(); xpSeatHeal(); if (xpRetime()) xpSave();   // B417   // 반영된 제보의 원두(B371 영업시간 제보도)
         seenSync();   // B203 본 기록을 계정과 합치고 빨간 점을 다시 센다
         rtrSync();   // B211 최근 길찾기
         if (P.kind === 'menu' || P.kind === 'detail') renderPanel();
