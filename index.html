@@ -1212,6 +1212,18 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 .rtpin.st { --c: #1fa463; }
 .rtpin.vi { --c: #f08c00; }
 .rtpin.en { --c: #e5484d; }
+/* B388 지도를 길게 누른 자리: 보라 핀과 그 위 출발, 도착 말풍선(시안 B안) */
+.lppin { position: relative; width: 38px; height: 42px; pointer-events: none; }
+.lppin::before { content: ""; position: absolute; left: 3px; top: 1px; width: 32px; height: 32px; box-sizing: border-box; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--pri); border: 2.5px solid #fff; box-shadow: -2px 2px 6px rgba(0, 0, 0, .3); }
+.lppin::after { content: ""; position: absolute; left: 15px; top: 13px; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+.lpbub { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); display: flex; background: var(--surface); border-radius: 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, .22); pointer-events: auto; animation: lpIn .16s ease-out; }
+.lpbub::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; background: var(--surface); transform: translateX(-50%) rotate(45deg); box-shadow: 3px 3px 5px rgba(0, 0, 0, .08); }
+.lpbub button { position: relative; z-index: 1; height: 44px; padding: 0 18px; border: 0; background: none; font-family: inherit; font-size: 15px; font-weight: 700; color: var(--ink); white-space: nowrap; cursor: pointer; }
+.lpbub button + button { border-left: 1px solid var(--line-2); color: var(--pri); }
+.lpbub.dn { bottom: auto; top: calc(100% + 8px); animation-name: lpInD; }   /* 화면 위쪽(검색 칸 근처)을 누르면 핀 아래로 */
+.lpbub.dn::after { bottom: auto; top: -6px; box-shadow: -3px -3px 5px rgba(0, 0, 0, .06); }
+@keyframes lpInD { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translateX(-50%); } }
+@keyframes lpIn { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translateX(-50%); } }
 .rtbox .end.via i.n { width: 16px; height: 16px; margin: 0 -3px; display: grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 800; color: #fff; }
 .rtvia { display: inline-flex; align-items: center; gap: 5px; height: 36px; margin: -8px 0 4px 12px; padding: 0 8px; border: 0; background: none; font-family: inherit; font-size: 13.5px; font-weight: 650; color: var(--ink-2); cursor: pointer; }
 .rtvia svg.i { width: 16px; height: 16px; }
@@ -14709,6 +14721,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   };
   if (TEST) window.testRouteDrawn = function () { var g = map.getSource('br-line'); g = g && g._data; return g ? { n: g.geometry.coordinates.length, bus: routeGeo ? Object.keys(routeGeo.B).length : 0, geoN: routeGeo ? routeGeo.G.n : 0 } : null; };
   map.on('click', function (e) {
+    if (Date.now() - lpAt < 800) return;   // B388 길게 누른 손을 뗄 때 오는 누름은 넘긴다
+    lpClose();
     // B394(사용자 2026-12-15) 폰에서 길찾기 판이 떠 있을 때 지도를 누르면 위아래 판만 비키고 카페, 정류장 점은 눌리지 않는다. 판이 비킨 뒤부터 점이 눌린다
     if (rtSheet() && !rtHide) { rtMapTap(); return; }
     var h = hit(e.point);
@@ -14724,6 +14738,46 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!h) { if (routing()) { if (mobile.matches) rtMapTap(); return; } closePanel(); return; }
     if (h.reg !== undefined) { closePanel(); setRegion(h.reg, true); return; }
     selectCafe(h.i, false, null);
+  });
+  // B388(사용자 2026-12-15, 시안 B안): 지도의 빈 곳을 길게 누르면 그 자리에 보라 핀을 꽂고 위에 출발, 도착 말풍선을 띄운다(카카오맵 웹의 오른쪽 클릭 메뉴, 구글 지도의 길게 누르기처럼).
+  //  출발, 도착은 정류장 카드의 단추(B390, rtUseEnd)와 똑같이 길찾기로 넘긴다. 이름은 "지도에서 고른 곳"(주소를 묻는 바깥 자료는 쓰지 않는다).
+  //  손가락 하나로 0.5초 가만히 있을 때만. 10px 넘게 움직이거나, 두 번째 손가락이 닿거나, 지도가 움직이기 시작하면 취소한다(끌기, 두 손가락 확대와 안 부딪침).
+  //  카페, 정류장, 역, 승강장, 주차장 점 위에서는 띄우지 않는다(그 점 누르기가 먼저). 컴퓨터에서는 제자리 오른쪽 클릭으로 같은 말풍선(오른쪽 끌기는 지도 돌리기라 넘긴다).
+  //  다른 곳을 누르면 닫힌다. 지도를 밀거나 키워도 핀은 그 자리에 붙어 있다.
+  var lpT = 0, lpXY = null, lpIds = {}, lpAt = 0, lpMk = null, lpRc = null;
+  function lpClose() { if (lpMk) { lpMk.remove(); lpMk = null; } }
+  function lpOpen(cx, cy) {
+    var r = map.getContainer().getBoundingClientRect(), pt = new maplibregl.Point(cx - r.left, cy - r.top);
+    if (hit(pt) || subAt(pt) || busAt(pt) || taxiAt(pt) || parkAt(pt) || kparkAt(pt)) return;
+    var ll = map.unproject(pt), at = { name: '지도에서 고른 곳', lat: ll.lat, lng: ll.lng };
+    var w = el('div', 'lppin'), b = el('div', 'lpbub' + (pt.y < 200 ? ' dn' : ''));
+    b.setAttribute('role', 'group'); b.setAttribute('aria-label', '고른 곳으로 길찾기');
+    var go = function (start) { lpClose(); closePile(); rtUseEnd(at, start); };
+    b.appendChild(btn('', '출발', function () { go(true); }));
+    b.appendChild(btn('', '도착', function () { go(false); }));
+    ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick', 'contextmenu'].forEach(function (k) { b.addEventListener(k, function (e) { e.stopPropagation(); }); });
+    w.appendChild(b); lpClose();
+    lpMk = new maplibregl.Marker({ element: w, anchor: 'bottom' }).setLngLat(ll).addTo(map);
+    lpAt = Date.now();
+    if (navigator.vibrate) try { navigator.vibrate(15); } catch (er) { /* 진동이 없는 기기 */ }
+  }
+  var lpBox = map.getCanvasContainer(), lpStop = function () { clearTimeout(lpT); lpXY = null; };
+  lpBox.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse') { if (e.button === 2) lpRc = [e.clientX, e.clientY]; return; }
+    lpIds[e.pointerId] = 1; lpStop();
+    if (Object.keys(lpIds).length !== 1) return;
+    lpXY = [e.clientX, e.clientY];
+    lpT = setTimeout(function () { var p = lpXY; lpXY = null; if (p) lpOpen(p[0], p[1]); }, 500);
+  }, { passive: true });
+  lpBox.addEventListener('pointermove', function (e) { if (lpXY && Math.abs(e.clientX - lpXY[0]) + Math.abs(e.clientY - lpXY[1]) > 10) lpStop(); }, { passive: true });
+  var lpUp = function (e) { delete lpIds[e.pointerId]; lpStop(); };
+  window.addEventListener('pointerup', lpUp, true); window.addEventListener('pointercancel', lpUp, true);
+  map.on('movestart', lpStop);
+  lpBox.addEventListener('contextmenu', function (e) {
+    e.preventDefault();   // 폰에서 길게 누를 때 뜨는 브라우저 메뉴를 막는다
+    var rc = lpRc; lpRc = null;
+    if (!rc || Date.now() - lpAt < 1000 || Math.abs(e.clientX - rc[0]) + Math.abs(e.clientY - rc[1]) > 6) return;
+    lpOpen(e.clientX, e.clientY);
   });
 
   // ================= 화면 조각 =================
@@ -22796,9 +22850,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  출발: 길찾기 칸의 출발에 넣고 도착 칸을 고르게 연다. 도착: 도착에 넣고 출발(비어 있으면 내 위치)에서 바로 찾는다.
   function rtEndBtns(cont, name, lat, lng, close) {
     var w = el('div', 'nshends'), pt = { name: name, lat: lat, lng: lng };
-    w.appendChild(btn('nshmap', '출발', function () { close(); RT.from = pt; RT.to = null; RT.vias = []; RT.pick = 'to'; rtQ = { q: '', list: [] }; rtOpen(); }));
-    w.appendChild(btn('nshmap pri', '도착', function () { close(); RT.to = pt; if (!RT.from || rtKey(RT.from) === rtKey(pt)) RT.from = { me: true }; RT.vias = []; RT.pick = ''; rtQ = { q: '', list: [] }; rtGo(); }));
+    w.appendChild(btn('nshmap', '출발', function () { close(); rtUseEnd(pt, true); }));
+    w.appendChild(btn('nshmap pri', '도착', function () { close(); rtUseEnd(pt, false); }));
     cont.appendChild(w);
+  }
+  // B390의 출발, 도착을 한곳에(B388 지도 길게 누르기도 같이 쓴다)
+  function rtUseEnd(pt, start) {
+    if (start) { RT.from = pt; RT.to = null; RT.vias = []; RT.pick = 'to'; rtQ = { q: '', list: [] }; rtOpen(); return; }
+    RT.to = pt; if (!RT.from || rtKey(RT.from) === rtKey(pt)) RT.from = { me: true }; RT.vias = []; RT.pick = ''; rtQ = { q: '', list: [] }; rtGo();
   }
   function rtOpen() { menuTab = 'route'; P.prev = null; if (P.kind === 'menu') renderPanel(); else openPanel('menu'); }
   function renderRtPage() {
