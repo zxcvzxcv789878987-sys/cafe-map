@@ -15827,9 +15827,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (TEST) { frMapDraw(); frPill(); return Promise.resolve(); }
     var gs = signedIn() && FR.ok ? frActive() : [];
     if (!gs.length) { FR.loc = {}; frMapDraw(); frPill(); return Promise.resolve(); }
-    return Promise.all(gs.map(function (g) { return frGet('lgl/' + g).catch(function () { return null; }); })).then(function (v) {
+    var was = FR.loc, bad = 0;
+    return Promise.all(gs.map(function (g) { return frGet('lgl/' + g).catch(function () { bad++; return false; }); })).then(function (v) {
       FR.loc = {};
       gs.forEach(function (g, k) {
+        if (v[k] === false) { Object.keys(was).forEach(function (u) { if (was[u].g === g) FR.loc[u] = was[u]; }); return; }   // B372 못 받은 그룹은 전에 받은 위치를 그대로 둔다
         var all = v[k] || {}, q = FR.grp[g];
         Object.keys(all).forEach(function (u) {
           var p = all[u];
@@ -15841,8 +15843,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           if (!FR.loc[u] || FR.loc[u].t < p.t) FR.loc[u] = { a: p.a, o: p.o, t: p.t, g: g, h: p.h };
         });
       });
-      frMapDraw(); frPill();
+      if (!bad) frBackAt = 0;
+      frMapDraw(); frPill(); return !bad;
     });
+  }
+  // B372(사용자 2026-12-15): 앱에서 나갔다 들어오면 친구 회색이 풀리기까지 몇십 초 걸렸다. 들어오자마자 그룹 목록을 기다리지 않고 위치부터 받고,
+  //  폰이 막 깨어나 인터넷이 늦게 붙으면 1.5초, 3초, 4.5초, 6초 뒤에 다시 받는다. 다시 받는 동안(최대 15초)은 나가기 전에 받은 위치를 회색으로 하지 않는다
+  var frBackAt = 0;
+  function frStale(t) { return Date.now() - t > 120000 && !(frBackAt && Date.now() - frBackAt < 15000); }
+  function frWake(n) {
+    if (document.hidden || !frBackAt || !signedIn() || !FR.ok) return;
+    frPull().then(function (ok) { if (!ok && n < 4) setTimeout(function () { frWake(n + 1); }, 1500 * (n + 1)); }, function () { if (n < 4) setTimeout(function () { frWake(n + 1); }, 1500 * (n + 1)); });
   }
   function frTick() {
     if (!signedIn()) { if (FR.ok) { FR.ok = false; FR.grp = {}; FR.loc = {}; frMapDraw(); frPill(); } return; }
@@ -15859,7 +15870,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   setTimeout(frTick, 2500);
   setInterval(function () { if (FR.ok && frActive().length) frTick(); else if (Date.now() - (frTick.full || 0) > 30000) frTick(); }, 20000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) frSeenAt = Date.now(); if (!document.hidden && FR.ok) frTick(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) frSeenAt = Date.now(); if (!document.hidden && FR.ok) { if (frActive().length && !TEST) { frBackAt = Date.now(); frWake(0); } frTick(); } });
   // ----- 팔로우, 차단 -----
   function frFollow(u) {
     var b = {}; b['fol/' + who.u + '/' + u] = FR_TS; b['fan/' + u + '/' + who.u] = FR_TS;
@@ -16060,7 +16071,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       m.mk.setLngLat([q.o, q.a]); m.h = q.h; frHead(m); m.fm.style.setProperty('--fc', frColor(q.g, u));
       m.tag.textContent = ''; m.tag.appendChild(document.createTextNode(frName(u) + ' ')); m.tag.appendChild(el('i', null, frAgo(q.t)));
       m.pin.setAttribute('aria-label', frName(u) + ', ' + frAgo(q.t));
-      m.mk.getElement().classList.toggle('old', Date.now() - q.t > 120000);   // B337 2분 넘게 안 바뀐 위치
+      m.mk.getElement().classList.toggle('old', frStale(q.t));   // B337 2분 넘게 안 바뀐 위치
     });
     Object.keys(frMk).forEach(function (u) { if (!keep[u]) { frMk[u].mk.remove(); delete frMk[u]; } });
     frArrows();   // B338
@@ -16320,7 +16331,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           });
           var pa = frPic(el('span', 'frav'), u); if (inn) { pa.classList.add('fc'); pa.style.setProperty('--fc', frColor(g, u)); }
           // B337 더(사용자 2026-12-15): 내 위치를 못 보내고 있으면 나를, 2분 넘게 위치가 안 바뀐 친구는 그 친구를 회색으로
-          var old = inn && (u === who.u ? !!((frHere(g) || TEST) && frBad()) : !!(l && Date.now() - l.t > 120000));
+          var old = inn && (u === who.u ? !!((frHere(g) || TEST) && frBad()) : !!(l && frStale(l.t)));
           if (old) pa.classList.add('old');
           b.appendChild(pa); b.appendChild(el('span', 'nm', frName(u)));
           b.appendChild(el('small', inn ? (old ? 'old' : null) : 'w', inn ? (u !== who.u && l ? frAgo(l.t) : '참여') : '초대함'));
@@ -25400,7 +25411,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       keep[u] = 1;
       e.style.left = x + 'px'; e.style.top = y + 'px'; e.style.setProperty('--fc', frColor(q.g, u));
       e.firstChild.style.transform = 'rotate(' + (Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1) + 'deg)';
-      e.classList.toggle('old', Date.now() - q.t > 120000);
+      e.classList.toggle('old', frStale(q.t));
       e.setAttribute('aria-label', frName(u) + ' 쪽으로 가기');
     });
     Object.keys(frEdgeEl).forEach(function (u) { if (!keep[u]) { frEdgeEl[u].remove(); delete frEdgeEl[u]; } });
