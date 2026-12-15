@@ -15851,7 +15851,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         });
       });
       if (!bad) frBackAt = 0;
-      frMapDraw(); frPill(); return !bad;
+      frMapDraw(); frPill(); frCacheSave(); return !bad;
     });
   }
   // B372(사용자 2026-12-15): 앱에서 나갔다 들어오면 친구 회색이 풀리기까지 몇십 초 걸렸다. 들어오자마자 그룹 목록을 기다리지 않고 위치부터 받고,
@@ -15875,7 +15875,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       frPush(); frPull();
     });
   }
-  setTimeout(frTick, 2500);
+  afterMap(frRestore); setTimeout(frTick, 1200);   // B373 앱에 들어오면 지난번 친구 위치를 바로 그리고, 새 위치도 일찍 받는다
   setInterval(function () { if (FR.ok && frActive().length) frTick(); else if (Date.now() - (frTick.full || 0) > 30000) frTick(); }, 20000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) frSeenAt = Date.now(); if (!document.hidden && FR.ok) { if (frActive().length && !TEST) { frBackAt = Date.now(); frWake(0); } frTick(); } });
   // ----- 팔로우, 차단 -----
@@ -16082,6 +16082,60 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     m.fm.querySelector('.cone').style.transform = 'rotate(' + Math.round(d) + 'deg)';
     m.fm.querySelectorAll('.dot circle').forEach(function (c) { c.style.transform = 'translate(' + (Math.sin(r) * 3).toFixed(2) + 'px,' + (-Math.cos(r) * 2.4).toFixed(2) + 'px)'; });
   }
+  // B373(사용자 2026-12-15, 안 확인): 같은 버스에서 친구 아이콘이 몇 m씩 순간이동했다. 내 위치는 폰 GPS로 자주 바뀌지만 친구 위치는 받을 때마다 뛰었기 때문.
+  //  1) 새 위치가 오면 뛰지 않고 미끄러지듯 옮긴다(0.35초 시간 상수, 2km 넘게 뛰면 바로).
+  //  2) 앞의 두 위치로 친구의 빠르기와 방향을 구해(초속 0.8~45m일 때만), 다음 위치가 오기 전까지 최대 20초 그 길로 조금씩 움직여 둔다.
+  //  3) 친구가 움직이고 있으면 20초 대신 4초마다 받는다(frFast). 4) 앱에 들어오면 10분 안에 본 친구 위치를 바로 그려 두고 새로 받는다(frRestore).
+  var frGlideRaf = 0, frGlideAt = 0, frArrAt = 0;
+  function frShown(u) { var m = frMk[u], q = FR.loc[u]; return m && m.cur ? m.cur : [q.o, q.a]; }
+  function frGlideSet(m, q) {
+    var now = Date.now(), l = m.last;
+    if (!l || l.o !== q.o || l.a !== q.a || l.t !== q.t) {
+      if (l && q.t > l.t) {
+        var dt = q.t - l.t, dx = (q.o - l.o) * 88000, dy = (q.a - l.a) * 111000, sp = Math.hypot(dx, dy) / dt * 1000;
+        m.v = dt >= 2000 && dt <= 60000 && sp >= 0.8 && sp <= 45 ? [(q.o - l.o) / dt, (q.a - l.a) / dt] : null;
+      } else if (!l) m.v = null;
+      m.last = { o: q.o, a: q.a, t: q.t }; m.rx = now;
+    }
+    if (!m.cur || Math.hypot((m.cur[0] - q.o) * 88000, (m.cur[1] - q.a) * 111000) > 2000) { m.cur = [q.o, q.a]; m.mk.setLngLat(m.cur); }
+    frGlideGo();
+  }
+  function frGlideTarget(m) {
+    var q = m.last; if (!m.v) return [q.o, q.a];
+    var k = Math.min(Date.now() - m.rx, 20000); return [q.o + m.v[0] * k, q.a + m.v[1] * k];
+  }
+  function frGlideGo() { if (!frGlideRaf && !document.hidden) { frGlideAt = performance.now(); frGlideRaf = requestAnimationFrame(frGlideStep); } }
+  function frGlideStep(ts) {
+    frGlideRaf = 0;
+    var dt = Math.min(ts - frGlideAt, 100), f = 1 - Math.exp(-dt / 350), more = false; frGlideAt = ts;
+    Object.keys(frMk).forEach(function (u) {
+      var m = frMk[u]; if (!m.last || !m.cur) return;
+      var t = frGlideTarget(m), ex = (t[0] - m.cur[0]) * 88000, ey = (t[1] - m.cur[1]) * 111000;
+      if (Math.abs(ex) < 0.05 && Math.abs(ey) < 0.05 && !m.v) return;
+      m.cur = [m.cur[0] + (t[0] - m.cur[0]) * f, m.cur[1] + (t[1] - m.cur[1]) * f]; m.mk.setLngLat(m.cur);
+      if (m.v && Date.now() - m.rx < 20000) more = true; else if (Math.abs(ex) > 0.05 || Math.abs(ey) > 0.05) more = true;
+    });
+    if (ts - frArrAt > 200) { frArrAt = ts; frArrows(); }
+    if (more && !document.hidden) frGlideRaf = requestAnimationFrame(frGlideStep); else frArrows();
+  }
+  function frFast() { return Object.keys(frMk).some(function (u) { var m = frMk[u]; return m.v && Date.now() - m.rx < 60000; }); }
+  setInterval(function () { if (!document.hidden && FR.ok && !TEST && frFast()) frPull(); }, 4000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) frGlideGo(); });
+  function frCacheKey() { return 'cafemap.frCache.' + (who && who.u || ''); }
+  function frCacheSave() {
+    if (TEST || !who) return;
+    var g = {}; Object.keys(FR.grp).forEach(function (x) { var q = FR.grp[x]; g[x] = { o: q.o, e: q.e, m: q.m, i: {} }; });
+    save(frCacheKey(), { at: Date.now(), grp: g, loc: FR.loc });
+  }
+  function frRestore() {
+    if (TEST || !signedIn() || FR.ok) return;
+    var c = load(frCacheKey()), now = Date.now(); if (!c || !(now - c.at < 600000)) return;
+    var any = false;
+    Object.keys(c.grp || {}).forEach(function (g) { if (c.grp[g].e > now && who && frIn(c.grp[g].m, who.u)) { FR.grp[g] = c.grp[g]; any = true; } });
+    if (!any) return;
+    Object.keys(c.loc || {}).forEach(function (u) { if (FR.grp[c.loc[u].g]) FR.loc[u] = c.loc[u]; });
+    frBackAt = now; frMapDraw();
+  }
   function frMapDraw() {
     if (!frMapDraw.rot) { frMapDraw.rot = 1; map.on('rotate', function () { Object.keys(frMk).forEach(function (u) { frHead(frMk[u]); }); frArrows(); }); map.on('zoomend', frArrows); map.on('pitchend', frArrows); map.on('move', frEdgeSoon); }
     var keep = {};
@@ -16093,9 +16147,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         fm.querySelector('.dot').appendChild(fxIcon('char'));
         fm.querySelectorAll('.dot circle').forEach(function (c) { c.setAttribute('r', '1.55'); });   // 눈 크기는 내 위치와 같게
         pin.appendChild(fm); pin.appendChild(tag); w.appendChild(pin);
-        m = frMk[u] = { mk: new maplibregl.Marker({ element: w, anchor: 'center' }).setLngLat([q.o, q.a]).addTo(map), tag: tag, pin: pin, fm: fm };
+        m = frMk[u] = { mk: new maplibregl.Marker({ element: w, anchor: 'center' }).setLngLat([q.o, q.a]).addTo(map), tag: tag, pin: pin, fm: fm, cur: [q.o, q.a] };
       }
-      m.mk.setLngLat([q.o, q.a]); m.h = q.h; frHead(m); m.fm.style.setProperty('--fc', frColor(q.g, u));
+      frGlideSet(m, q); m.h = q.h; frHead(m); m.fm.style.setProperty('--fc', frColor(q.g, u));
       m.tag.textContent = ''; m.tag.appendChild(document.createTextNode(frName(u) + ' ')); m.tag.appendChild(el('i', null, frAgo(q.t)));
       m.pin.setAttribute('aria-label', frName(u) + ', ' + frAgo(q.t));
       m.mk.getElement().classList.toggle('old', frStale(q.t));   // B337 2분 넘게 안 바뀐 위치
@@ -25421,7 +25475,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var d = me.getElement(), box = d.querySelector('.farws'), mp = map.project(me.getLngLat()), html = '';
     if (!box) { box = el('span', 'farws'); d.appendChild(box); }
     Object.keys(FR.loc).forEach(function (u) {
-      var q = FR.loc[u], p = map.project([q.o, q.a]), dx = p.x - mp.x, dy = p.y - mp.y;
+      var q = FR.loc[u], p = map.project(frShown(u)), dx = p.x - mp.x, dy = p.y - mp.y;
       if (Math.hypot(dx, dy) < 40) return;
       html += '<svg class="farw" viewBox="-26 -26 52 52" aria-hidden="true" style="transform:rotate(' + (Math.atan2(dx, -dy) * 180 / Math.PI).toFixed(1) + 'deg);--fc:' + frColor(q.g, u) + '"><path d="M-5.25 -16.17A17 17 0 0 1 5.25 -16.17L0 -24.5Z"/></svg>';
     });
@@ -25439,7 +25493,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var o = me ? map.project(me.getLngLat()) : null;
     if (!o || o.x < 0 || o.y < 0 || o.x > W || o.y > H) o = { x: W / 2, y: (T + B) / 2 };
     if (B - T > 60) Object.keys(FR.loc).forEach(function (u) {
-      var q = FR.loc[u], p = map.project([q.o, q.a]);
+      var q = FR.loc[u], p = map.project(frShown(u));
       if (p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H) return;
       var dx = p.x - o.x, dy = p.y - o.y, t = Infinity;
       if (dx > 0) t = Math.min(t, (R - o.x) / dx);
