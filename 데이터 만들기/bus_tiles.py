@@ -20,9 +20,16 @@ EXTRA = os.path.join(HERE, '작업', 'info_src', 'bus_stops_extra.csv')
 if os.path.exists(EXTRA):
     have = {r[0] for r in rows}
     rows += [r for r in list(csv.reader(open(EXTRA, encoding='cp949')))[1:] if r[0] not in have]
+# B404(사용자 2026-12-15: 카카오는 남태령역(중)인데 우리는 왜 없나) 서울시 자료(서울BIS)는 중앙버스전용차로 정류장 이름에 (중)을 붙이지 않는다(경기도 자료는 붙인다).
+#  서울 열린데이터광장 '서울시 중앙차로 버스정류소 리스트'(OA-21288, 달마다 새 파일)를 작업/info_src/seoul_center_stops.csv로 두고, 표준ID(SEB+표준ID)가 맞는 정류장 이름 끝에 (중)을 붙인다.
+CENTER = os.path.join(HERE, '작업', 'info_src', 'seoul_center_stops.csv')
+center = {'SEB' + r[0] for r in list(csv.reader(open(CENTER, encoding='utf-8')))[1:]} if os.path.exists(CENTER) else set()
 tiles = {}
 for r in rows:
     nm = r[1].strip()
+    nm0 = nm   # 칸 안 차례는 (중)을 붙이기 전 이름으로 정한다(즐겨찾기 등이 칸, 순번으로 정류장을 기억해서 차례가 바뀌면 안 된다)
+    if r[0] in center and not nm.endswith('(중)'):
+        nm += '(중)'
     if not nm or '미정차' in nm:
         continue
     try:
@@ -32,7 +39,7 @@ for r in rows:
     if not (33 < la < 39 and 124 < lo < 132):
         continue
     k = '%d_%d' % (int(la * 20 // 1), int(lo * 20 // 1))
-    tiles.setdefault(k, []).append([round(la * 1e5), round(lo * 1e5), nm, r[0], r[6], r[5], r[7]])
+    tiles.setdefault(k, []).append([round(la * 1e5), round(lo * 1e5), nm, r[0], r[6], r[5], r[7], nm0])
 
 # 폴더째 지우면 OneDrive나 켜 둔 서버가 폴더를 잡고 있을 때 지우기에 실패한다(2026-12-11). 폴더는 두고 안의 파일만 지운다.
 def clear(d):
@@ -51,7 +58,7 @@ def city(t):
 total = 0
 names, nums = {}, {}
 for k, v in tiles.items():
-    v.sort()
+    v.sort(key=lambda x: x[:2] + [x[7]] + x[3:7])
     for j, x in enumerate(v):
         g = names.setdefault((x[2], city(x[6])), [])
         g.append([k, j, x[5]])
