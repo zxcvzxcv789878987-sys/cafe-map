@@ -1078,6 +1078,9 @@ body.rbus-lab .rbuslb { display: block; }
 a.nshmap { text-decoration: none; box-sizing: border-box; }
 .nshmap { margin-top: 16px; width: 100%; height: 50px; border-radius: 14px; border: 1.5px solid var(--line-2); background: var(--surface); font-size: 15px; font-weight: 700; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .nshmap svg.i { width: 18px; height: 18px; }
+.nshends { display: flex; gap: 8px; margin-top: 16px; }   /* B390 정류장, 승강장, 역 창의 출발, 도착 */
+.nshends .nshmap { margin-top: 0; flex: 1; min-width: 0; }
+.nshends .nshmap.pri { background: var(--pri); border-color: var(--pri); color: #fff; }
 .nearpin { display: flex; align-items: center; gap: 6px; pointer-events: none; }
 .nearpin .ic { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; box-shadow: 0 3px 8px rgba(0, 0, 0, .25); }
 .nearpin .ic svg.i { width: 23px; height: 23px; color: #fff; }
@@ -13325,7 +13328,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         } else stopRouteFromMe([st[2], 0, st[1], st[0]], function () { subSheet(st, cur); }, 'subway');
       });
       mb.appendChild(icon('route')); mb.appendChild(document.createTextNode('길찾기'));
-      cont.appendChild(mb);
+      if (ci != null && ci >= 0) cont.appendChild(mb);   // 카페에서 연 역 창은 카페에서 역까지 길찾기 그대로
+      else rtEndBtns(cont, stName(st), st[1] / 1e5, st[0] / 1e5, close);   // B390
       sbDeco(L0, dsName);   // B325 고르는 중이면 라디오, 건 열차면 종
     };
     var ask = function (fresh) {
@@ -22627,6 +22631,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return box;
   }
   function rtFull() { return !!(RT.from && RT.to && RT.vias.every(Boolean)); }   // B204 빈 칸(빈 경유지 칸 포함)이 없으면 길을 찾는다
+  // B390(사용자 2026-12-15) 정류장, 승강장, 역 창의 출발, 도착 단추(카카오맵처럼). 카페 카드의 길찾기는 도착으로 그대로.
+  //  출발: 길찾기 칸의 출발에 넣고 도착 칸을 고르게 연다. 도착: 도착에 넣고 출발(비어 있으면 내 위치)에서 바로 찾는다.
+  function rtEndBtns(cont, name, lat, lng, close) {
+    var w = el('div', 'nshends'), pt = { name: name, lat: lat, lng: lng };
+    w.appendChild(btn('nshmap', '출발', function () { close(); RT.from = pt; RT.to = null; RT.vias = []; RT.pick = 'to'; rtQ = { q: '', list: [] }; rtOpen(); }));
+    w.appendChild(btn('nshmap pri', '도착', function () { close(); RT.to = pt; if (!RT.from || rtKey(RT.from) === rtKey(pt)) RT.from = { me: true }; RT.vias = []; RT.pick = ''; rtQ = { q: '', list: [] }; rtGo(); }));
+    cont.appendChild(w);
+  }
   function rtOpen() { menuTab = 'route'; P.prev = null; if (P.kind === 'menu') renderPanel(); else openPanel('menu'); }
   function renderRtPage() {
     var pick = RT.pick;
@@ -23864,9 +23876,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         ka.appendChild(icon('map')); ka.appendChild(document.createTextNode('카카오맵에서 요금과 정보 보기')); cont.appendChild(ka);
       }
       if (to && i < 0 && (kind === 'b' || kind === 't')) {
-        var k1 = pair ? cur : 0, mb1 = btn('nshmap', null, function () { close(); stopRouteFromMe(y, function () { nearSheet(i, kind, x, x2, k1); }, kind === 't' ? 'taxi' : null); });
-        mb1.appendChild(icon('route')); mb1.appendChild(document.createTextNode('길찾기'));
-        cont.appendChild(mb1);
+        rtEndBtns(cont, y[0], y[2] / 1e5, y[3] / 1e5, close);   // B390 정류장, 택시 승강장도 출발, 도착
       }
       // 지도에서 누른 주차장(사용자 2026-11-28, 정류장처럼): 내 위치에서 그 주차장까지 차 길.
       if (to && i < 0 && kind === 'p' && side !== 'route') {
