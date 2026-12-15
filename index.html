@@ -22879,7 +22879,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  다음에 지하철로 갈아타면 빠른 환승(D4) 줄만 두고 이 줄은 넣지 않는다(같은 역에서 두 가지를 말하지 않게).
   //  역마다 한 번 받아 앱이 열려 있는 동안 기억하고, 받으면 길 판을 다시 그린다.
   //  방면 고르기: 방면 역(열차가 다음에 설 역)이 탄 역에서 내린 역보다 먼 줄만 남긴다(내린 역 앞뒤 두 이웃 가운데 지나온 쪽을 뺀다).
-  //  돌려주는 것: [['승강기', '8-4'], ['계단', '1-4, 3-4, 8-2, 9-4']] 같은 설비별 칸-문(계단은 앞 칸부터 넷까지) 또는 ''.
+  //  돌려주는 것: [['계단', '2-4'], ['승강기', '8-1']]처럼 계단(또는 에스컬레이터) 하나와 승강기 하나(B399) 또는 ''.
   var exitMem = {};
   function exitFor(segs, g) {
     if (g.m !== 'S' || !(g.p || []).length) return '';
@@ -22901,13 +22901,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var nm = fastSta(String(x.d || '').replace(/(방면|방향|행)$/, '')), c = nm && fastPt(nm, tp);
       return !c || distM(c[1], c[0], bp[1], bp[0]) > distM(tp[1], tp[0], bp[1], bp[0]);   // 다음 역은 탄 역에서 내린 역보다 멀다
     });
-    var out = [];
-    ['승강기', '에스컬레이터', '계단'].forEach(function (f) {
-      var ns = {}, list = [];
-      rows.forEach(function (x) { if (x.f === f && !ns[x.n]) { ns[x.n] = 1; list.push(x.n); } });
-      list.sort(function (a, b) { return parseFloat(a.replace('-', '.')) - parseFloat(b.replace('-', '.')); });
-      if (list.length) out.push([f, list.slice(0, 4).join(', ')]);
-    });
+    // B399(사용자 2026-12-15: 빠른 하차가 너무 많다, 정말 필요한 한두 개만) 계단이나 에스컬레이터 하나와 승강기 하나만 보인다.
+    //  자료에는 어느 출구로 이어지는지가 없다(서울교통공사 빠른하차정보: 방면, 설비, 칸-문뿐). 그래서 내린 뒤 갈 곳이 열차가 가던 쪽 앞이면
+    //  앞 칸(번호가 작은 칸, 칸 번호는 열차가 가는 쪽 맨 앞이 1), 뒤쪽이면 뒤 칸의 계단을 고른다. 옆으로 50m 안이면 가운데에 가까운 계단.
+    var num = function (n) { var q = n.split('-'); return +q[0] + (+q[1] || 0) / 10; };
+    var pick = function (fs) { var ns = {}, l = []; rows.forEach(function (x) { if (fs.indexOf(x.f) >= 0 && !ns[x.n]) { ns[x.n] = 1; l.push(x); } }); return l.sort(function (a, b) { return num(a.n) - num(b.n); }); };
+    var ahead = 0, back = null;   // ahead: 갈 곳이 열차 앞쪽으로 몇 m인가
+    for (var q = g.p.length - 2; q >= 0; q--) { if (distM(g.p[q][1], g.p[q][0], tp[1], tp[0]) > 150) { back = g.p[q]; break; } }
+    var go = null;
+    for (var j2 = k + 1; j2 < segs.length && !go; j2++) { var s2 = segs[j2]; if (s2.via) break; if ((s2.p || []).length) go = s2.m === 'W' ? s2.p[s2.p.length - 1] : s2.p[0]; }
+    if (back && go) {
+      var cy = Math.cos(tp[1] * Math.PI / 180), vx = (tp[0] - back[0]) * cy, vy = tp[1] - back[1], wx = (go[0] - tp[0]) * cy, wy = go[1] - tp[1], vl = Math.hypot(vx, vy) || 1;
+      ahead = (vx * wx + vy * wy) / vl * 111000;
+    }
+    var out = [], st = pick(['계단', '에스컬레이터']), el2 = pick(['승강기']);
+    if (st.length) { var s0 = ahead > 50 ? st[0] : ahead < -50 ? st[st.length - 1] : st[Math.floor((st.length - 1) / 2)]; out.push([s0.f, s0.n]); }
+    if (el2.length) out.push(['승강기', el2[0].n]);
     return out;
   }
   if (TEST) window.testExitMem = exitMem;
