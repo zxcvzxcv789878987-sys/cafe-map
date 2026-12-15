@@ -408,6 +408,13 @@ input[type=range] { width: 100%; accent-color: var(--ink); margin: 0; }
 .nshseg.rtseg { margin: 0 0 14px; grid-template-columns: repeat(3, 1fr); }   /* 걸어서, 대중교통, 차로 */
 .rtbig { display: flex; align-items: baseline; gap: 8px; }
 /* 대중교통 판(2026-11-28): 경로 줄을 누르면 지도에 그 경로, 펼친 줄에는 구간과 도착 정보 단추 */
+/* B386 대중교통 결과를 맨 위에서 끌어내리면 나오는 새로고침 표시 */
+.rtbody.pulling { position: relative; }
+.rtbody.pulling > :not(.trpull) { transform: translateY(var(--pull, 0px)); }   /* 내용은 자리를 그대로 두고 그림만 내려 아래 단추가 눌리지 않게 */
+.rtbody.pullback > * { transition: transform .2s ease-out, height .2s ease-out; }
+.trpull { position: absolute; left: 0; right: 0; top: 0; height: var(--pull, 0px); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.trpull span { width: 34px; height: 34px; border-radius: 50%; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); display: grid; place-items: center; }
+.trpull svg { width: 20px; height: 20px; fill: none; stroke: var(--pri); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .trlist { display: flex; flex-direction: column; gap: 8px; margin-top: -4px; }
 .trrow { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); text-align: left; color: var(--ink); }
 .trrow.on { border-color: #6a5ae0; background: rgba(106, 90, 224, .05); }
@@ -22483,12 +22490,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var pad = mobile.matches ? { top: rtPadTop(), bottom: Math.round(Math.max(window.innerHeight * .36, panel.offsetHeight + 24)), left: 40, right: 60 } : { top: 96, bottom: 70, left: 420, right: 80 };
     map.fitBounds([[x0, y0], [x1, y1]], { padding: pad, maxZoom: 15, duration: 600 });
   }
-  function transitTo(dest) {
+  function transitTo(dest, keep) {   // keep: B386 끌어서 새로 받기(찾는 중 알림 없이, 보던 탭과 정렬 그대로)
     rtPendN = (dest.vias || []).length;   // B183
     startHeading('route');   // 길찾기 동안 보는 방향(아이폰은 누른 순간에만 허용을 물을 수 있다)
     if (!dest.from && !navigator.geolocation) { toast('이 기기에서는 위치를 확인할 수 없어요'); return; }
     var tok = ++meTok;
-    toastBusy(true, '대중교통 길을 찾는 중');
+    if (!keep) toastBusy(true, '대중교통 길을 찾는 중');
     (dest.from ? Promise.resolve(dest.from) : myFix()).then(function (me) {   // dest.from: 길찾기 칸에서 고른 출발지(D4)
       if (!dest.from) { meMarker(me); startWatch(); }
       var leg = function (p, q) {   // p에서 q까지 한 구간. 경유지(D4)가 있으면 두 번 부른다.
@@ -22513,7 +22520,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var near = d.near != null ? d.near : distM(d.me[1], d.me[0], dest.to[1], dest.to[0]) < 1000;
       var err = !d.ok ? (d.j.q ? 'quota' : 'fail') : (!routes.length ? (near ? 'none' : 'fail') : '');
       clearRoute();
-      routeInfo = { i: dest.cafe >= 0 ? dest.cafe : -1, dist: 0, min: 0, src: d.j.src || 'kakao', transit: { r: routes, sel: 0, open: 0, me: d.me, err: err, tab: '', ord: 'rec' },
+      routeInfo = { i: dest.cafe >= 0 ? dest.cafe : -1, dist: 0, min: 0, src: d.j.src || 'kakao', transit: { r: routes, sel: 0, open: 0, me: d.me, err: err, tab: keep && keep.tab || '', ord: keep && keep.ord || 'rec' },
         to: { name: dest.name, kind: dest.kind, fromMe: true, mode: 'transit', dest: dest, back: dest.back, fee: dest.fee, open: dest.open } };
       setFollow(false);
       sel = dest.cafe >= 0 ? dest.cafe : -1; P.prev = null;
@@ -22746,6 +22753,55 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return ix.slice(0, 8);
   }
   // 대중교통 판: 경로 목록. 고른 경로는 펼쳐서 구간마다 보여 주고, 버스, 지하철 구간에는 타는 곳의 실시간 도착 단추.
+  // B386(사용자 2026-12-15, 시안 확인, 카카오맵처럼): 대중교통 결과를 맨 위에서 아래로 끌면 새로고침 표시가 나오고, 충분히 끌고 놓으면 같은 출발, 도착으로 다시 찾는다.
+  //  다시 찾는 동안 결과 자리는 스켈레톤(위의 탭과 정렬 줄은 그대로), 새 결과가 오면 판을 다시 그린다. 손가락(터치)으로만.
+  //  결과 목록 모양과 따로 두어, 스크롤 칸이 바뀌면(B391 한 페이지) 이 함수를 새 칸에 붙이면 된다. data-sdrag로 카드 끌어내리기(내용 끌어내리기)는 이 칸을 넘긴다.
+  //  카카오 하루 한도(1,000번)를 아끼려고 같은 길은 15초에 한 번만 다시 묻는다. 그 안에 또 끌면 묻지 않고 알린다.
+  var trPullAt = {};
+  function trPull(sc, r) {
+    var dest = r.to && r.to.dest; if (!dest) return;
+    sc.setAttribute('data-sdrag', '');
+    var key = JSON.stringify([dest.from || 'me', dest.vias || [], dest.to]), ind = null, y0 = 0, x0 = 0, st = 0, pull = 0;
+    var mk = function () {
+      ind = el('div', 'trpull'); ind.setAttribute('aria-hidden', 'true');
+      var c = el('span'); c.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
+      ind.appendChild(c); sc.insertBefore(ind, sc.firstChild); sc.classList.remove('pullback'); sc.classList.add('pulling');
+    };
+    var back = function () {
+      if (!ind) return; var d = ind; ind = null;
+      sc.classList.add('pullback'); sc.style.setProperty('--pull', '0px');
+      setTimeout(function () { if (ind) return; d.remove(); sc.classList.remove('pulling', 'pullback'); sc.style.removeProperty('--pull'); }, 220);
+    };
+    sc.addEventListener('touchstart', function (e) {
+      st = 0; pull = 0;
+      if (e.touches.length !== 1 || sc.scrollTop > 0 || r !== routeInfo) { st = -1; return; }
+      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
+    }, { passive: true });
+    sc.addEventListener('touchmove', function (e) {
+      if (st < 0) return;
+      var dy = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0;
+      if (!st) { if (dy <= 0 || Math.abs(dx) > dy || sc.scrollTop > 0) { st = -1; return; } st = 1; }
+      if (e.cancelable) e.preventDefault();   // 브라우저의 페이지 새로고침이나 스크롤 대신 이 손길이 맡는다
+      if (!ind) mk();
+      pull = Math.max(0, Math.min(96, dy * .5));
+      sc.style.setProperty('--pull', pull + 'px');
+      ind.firstChild.style.opacity = Math.min(1, pull / 60);
+      ind.firstChild.firstChild.style.transform = 'rotate(' + Math.round(pull * 4) + 'deg)';
+    }, { passive: false });
+    var end = function () {
+      if (st !== 1) { st = 0; return; }
+      st = 0; var go = pull >= 60; back();
+      if (!go) return;
+      var now = Date.now();
+      if (now - (trPullAt[key] || 0) < 15000) { toast('방금 새로 받은 결과예요'); return; }
+      trPullAt[key] = now;
+      var list = sc.querySelector('.trlist');
+      if (list) { list.style.minHeight = list.offsetHeight + 'px'; list.textContent = ''; list.appendChild(skelRows(6)); }
+      sc.querySelectorAll('.btn.ext, .rtsrc').forEach(function (x) { x.style.visibility = 'hidden'; });
+      transitTo(dest, { tab: r.transit.tab, ord: r.transit.ord });
+    };
+    sc.addEventListener('touchend', end); sc.addEventListener('touchcancel', function () { st = 0; back(); });
+  }
   function renderTransit(sc, r) {
     var T = r.transit, dest = r.to.dest;
     if (T.err) {
@@ -23231,7 +23287,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         mb.setAttribute('role', 'tab'); mb.setAttribute('aria-selected', String(on)); mb.appendChild(el('b', null, z[1])); mseg.appendChild(mb);
       });
       sc.appendChild(mseg);
-      if (r.transit) { renderTransit(sc, r); rtAd(sc); panel.appendChild(sc); return; }
+      if (r.transit) { renderTransit(sc, r); rtAd(sc); trPull(sc, r); panel.appendChild(sc); return; }
       if (r.fail) {
         var fm = el('div', 'trmsg'); fm.appendChild(el('b', null, r.fail === 'car' ? '차 길을 찾지 못했어요' : '걷는 길을 찾지 못했어요'));
         fm.appendChild(el('div', null, '다른 탭을 눌러 보거나 카카오맵에서 보세요'));
