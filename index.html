@@ -2681,6 +2681,15 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .frsh { position: absolute; inset: 0; z-index: 5; background: rgba(15, 20, 30, .45); display: flex; align-items: flex-end; justify-content: center; }
 .frshp { width: 100%; max-width: 560px; background: var(--surface); border-radius: 22px 22px 0 0; padding: 10px 18px calc(22px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; animation: frUp .2s ease-out; }
 @keyframes frUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* B516 위치 공유 창 안에서 넘어간 화면: 시트와 같은 흰 바탕과 글자, 들어올 때 0.3초 나타남 곡선 */
+.xbox.frd.onpg { background: var(--surface); }
+.xbox.frd.onpg > .xmbar { order: -1; }
+.xbox.frd.onpg > .xmbar > .xhead { visibility: hidden; }   /* 화면마다 제목이 있어 맨 위 막대에는 < X만 */
+.frpg.frshp { max-width: none; background: none; border-radius: 0; padding: 0; animation: frPgIn .3s cubic-bezier(0, 0, .15, 1); }
+.frpg.frshp, .frpg .frpick, .frpg .frstrip { touch-action: auto; }
+.frpg .frpgft { margin-top: 14px; }
+@keyframes frPgIn { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .frpg.frshp { animation: none; } }
 .frgrab { width: 40px; height: 5px; border-radius: 3px; background: var(--line-2); margin: 0 auto 14px; }
 .frshp h3 { font-size: 19px; font-weight: 800; margin: 0; }
 .frshp h4 { font-size: 16px; font-weight: 700; margin: 14px 0 0; }
@@ -17383,7 +17392,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     clearTimeout(frAlNext.t);
     if (!frAlQ.length || $('fral')) return;
     var x = $('xinfo');   // 다른 작은 창, 친구 페이지의 바텀 시트, 축하 창, 로그인 창이 떠 있거나 앱이 뒤에 있으면 닫힌 뒤에
-    if (document.hidden || $('celeb') || (x && x.querySelector('.done, .frsh')) || ($('login') && !$('login').hidden)) { frAlNext.t = setTimeout(frAlNext, 2000); return; }
+    if (document.hidden || $('celeb') || (x && x.querySelector('.done, .frsh, .frpg')) || ($('login') && !$('login').hidden)) { frAlNext.t = setTimeout(frAlNext, 2000); return; }
     var a = frAlQ.shift();
     if (a.k === 'inv') {
       var iq = FR.inv[a.g]; if (!iq) return frAlNext();
@@ -17485,10 +17494,29 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     box.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
     o.appendChild(box); document.body.appendChild(o);
     var q = '', qT = 0, qSeq = 0;
+    // B516(사용자 2026-12-17): 친구, 그룹, 약속 장소 같은 하위 화면은 바텀 시트가 아니라 이 창 안에서 화면이 넘어간다.
+    // 앞 화면은 떼어 두었다가(입력과 상태 그대로) 뒤로를 누르면 되돌린다. 뒤로가기와 스와이프는 공통 뒤로(xBackBtn)가 아래 뒤로 단추를 눌러 한 칸씩
+    var pgs = [];
     var sheet = function (fill) {
-      var s = el('div', 'frsh'), p = el('div', 'frshp'), shut = function () { s.remove(); };
-      s.addEventListener('click', function (e) { if (e.target === s) shut(); });
-      p.appendChild(el('span', 'frgrab')); fill(p, shut); s.appendChild(p); o.appendChild(s); frSwipe(p, shut);
+      // 맨 위 < X 막대(xmbar)는 남긴다. 화면은 상자 첫 칸에 넣어(막대는 order로 위에) 공통 뒤로가 첫 칸이 바뀐 것으로 앞 화면에 간 것을 안다
+      var keep = [].filter.call(box.children, function (n) { return !n.classList.contains('xmbar'); }), y = box.scrollTop, p = el('div', 'frshp frpg'), me = { p: p };
+      keep.forEach(function (n) { n.remove(); });
+      var shut = function () {
+        var k = pgs.indexOf(me); if (k < 0) return;
+        pgs.splice(k).forEach(function (q) { q.p.remove(); });
+        var f0 = pgs.length ? box.firstChild : null;
+        keep.forEach(function (n) {
+          box.insertBefore(n, f0);
+          if (n.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) n.animate([{ transform: 'translateX(-24px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(0, 0, .15, 1)' });
+        });
+        box.classList.toggle('onpg', pgs.length > 0); box.scrollTop = y;
+        if (typeof queueHist === 'function') queueHist();
+      };
+      pgs.push(me); fill(p, shut);
+      var two = el('div', 'two frpgft');
+      two.appendChild(btn('btn', '뒤로', shut)); two.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
+      p.appendChild(two); box.insertBefore(p, box.firstChild); box.classList.add('onpg'); box.scrollTop = 0;
+      if (typeof queueHist === 'function') queueHist();
       return shut;
     };
     var person = function (u, sub) {
@@ -17592,7 +17620,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var ins = [who.u].concat(Object.keys(gq.m || {}).filter(function (u) { return u !== who.u; }));
         var wait = Object.keys(gq.i || {}).filter(function (u) { return ins.indexOf(u) < 0; });
         p.appendChild(el('div', 'frcnt', '참여 ' + ins.length + '명' + (wait.length ? ', 초대함 ' + wait.length + '명' : '') + ' (최대 ' + FR_MAX + '명)'));
-        var st = el('div', 'frstrip'), add = btn(null, null, function () { shut(); pickSheet(g); });
+        var st = el('div', 'frstrip'), add = btn(null, null, function () { pickSheet(g, shut); });   // B516 그룹 화면 위에 쌓아 뒤로가 그룹 화면으로
         add.appendChild(el('span', 'frav frplus', '+')); add.appendChild(el('span', 'nm', '친구 초대')); st.appendChild(add);
         ins.concat(wait).forEach(function (u) {
           var inn = ins.indexOf(u) >= 0, l = FR.loc[u], b = btn(null, null, function () {
@@ -17611,7 +17639,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         p.appendChild(st);
         // B495 약속 장소: 없으면 정하기(검색이나 지도에서 카페, 장소를 고른다), 있으면 그 이름. 누르면 길찾기, 바꾸기, 지우기
         var dd = gq.d, dr = btn('frcard frtap frdrow', null, function () {
-          if (dd) { dstSheet(g); return; }
+          if (dd) { dstSheet(g, shut); return; }
           shut(); o.remove(); if (P.kind === 'menu') closePanel(); frDstStart(g);
         }), dtx = el('span', 'frdtx');
         dr.appendChild(frDstPin());
@@ -17624,7 +17652,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       });
     };
     // B495 약속 장소 시트: 길찾기, 바꾸기, 지우기
-    var dstSheet = function (g) {
+    var dstSheet = function (g, up) {
       var d = FR.grp[g] && FR.grp[g].d; if (!d) return;
       sheet(function (p, shut) {
         var top = el('div', 'frdtop'), tt = el('span', 'frdtx');
@@ -17632,11 +17660,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var away = function () { shut(); o.remove(); if (P.kind === 'menu') closePanel(); };
         p.appendChild(btn('btn pri frcta', '길찾기', function () { away(); frDstRoute(d); }));
         p.appendChild(btn('frlk', '약속 장소 바꾸기', function () { away(); frDstStart(g); }));
-        p.appendChild(btn('frlk red', '약속 장소 지우기', function () { frDstDel(g).then(function () { shut(); draw(); toast('약속 장소를 지웠어요'); }, fail); }));
+        p.appendChild(btn('frlk red', '약속 장소 지우기', function () { frDstDel(g).then(function () { (up || shut)(); draw(); if (up) groupSheet(g); toast('약속 장소를 지웠어요'); }, fail); }));
       });
     };
     // B290 친구 초대하기: 맞팔로우한 친구를 골라 한 번에 초대. 이미 참여했거나 초대한 사람은 표시만
-    var pickSheet = function (g) {
+    var pickSheet = function (g, up) {   // up: 밑의 그룹 화면을 닫는 함수(보낸 뒤 새 그룹 화면으로 바꾼다)
       var gq = FR.grp[g]; if (!gq) return;
       var on = {}, qq = '';
       sheet(function (p, shut) {
@@ -17650,7 +17678,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var go = btn('btn pri frcta', '초대 보내기', function () {
           var us = Object.keys(on); if (!us.length) return;
           go.disabled = true;
-          frInvite(g, us).then(function () { shut(); toast(us.length === 1 ? frName(us[0]) + ' 님에게 초대를 보냈어요' : us.length + '명에게 초대를 보냈어요'); groupSheet(g); }, function () { go.disabled = false; fail(); });
+          frInvite(g, us).then(function () { (up || shut)(); toast(us.length === 1 ? frName(us[0]) + ' 님에게 초대를 보냈어요' : us.length + '명에게 초대를 보냈어요'); groupSheet(g); }, function () { go.disabled = false; fail(); });
         });
         var lab = function () { var n = Object.keys(on).length; go.textContent = n ? n + '명에게 초대 보내기' : '초대 보내기'; go.disabled = !n; };
         var fill = function () {
@@ -17872,7 +17900,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     draw();
     if (focus && focus.g && FR.grp[focus.g]) groupSheet(focus.g);
-    frPull().then(function () { if ($('xinfo') === o && !o.querySelector('.frsh') && !o.querySelector('.frmenu') && !q) draw(); });
+    frPull().then(function () { if ($('xinfo') === o && !o.querySelector('.frsh, .frpg') && !o.querySelector('.frmenu') && !q) draw(); });
   }
   if (TEST) window.testFriends = function () { return FR; };
   // 신고 창: 사유를 고르고(덧붙일 말은 골라서) 보낸다. 운영자의 받은 문의에 "신고"로 들어가고, 그때의 원두와 기록 수를 같이 보낸다.
