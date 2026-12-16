@@ -16441,7 +16441,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  1) 새 위치가 오면 뛰지 않고 미끄러지듯 옮긴다(0.35초 시간 상수, 2km 넘게 뛰면 바로).
   //  2) 앞의 두 위치로 친구의 빠르기와 방향을 구해(초속 0.8~45m일 때만), 다음 위치가 오기 전까지 최대 20초 그 길로 조금씩 움직여 둔다.
   //  3) 친구가 움직이고 있으면 20초 대신 4초마다 받는다(frFast). 4) 앱에 들어오면 10분 안에 본 친구 위치를 바로 그려 두고 새로 받는다(frRestore).
-  var frGlideRaf = 0, frGlideAt = 0, frArrAt = 0;
+  // B489(사용자 2026-12-16: 친구 아이콘도 작은 거리라도 미끄러지게, 미끄러지는 시간은 느리게): 노선 위 버스, 지하철(B461, B463)과 같은 방식으로 바꿨다.
+  //  1) 받은 자리까지만 미끄러진다. 전처럼 앞의 두 위치로 빠르기를 구해 다음 위치가 오기 전까지 지어내서 더 가지 않는다(빠르기는 frFast의 받는 간격에만 쓴다).
+  //  2) 시간은 거리 × 25ms를 2~5초로 묶는다(120m면 3초, 40m 안쪽은 2초). 3) 천천히 출발해 천천히 선다. 400m 넘게 튀면 미끄러지지 않고 바로 둔다.
+  var frGlideRaf = 0, frArrAt = 0;
   function frShown(u) { var m = frMk[u], q = FR.loc[u]; return m && m.cur ? m.cur : [q.o, q.a]; }
   function frGlideSet(m, q) {
     var now = Date.now(), l = m.last;
@@ -16451,24 +16454,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         m.v = dt >= 2000 && dt <= 60000 && sp >= 0.8 && sp <= 45 ? [(q.o - l.o) / dt, (q.a - l.a) / dt] : null;
       } else if (!l) m.v = null;
       m.last = { o: q.o, a: q.a, t: q.t }; m.rx = now;
+      var dist = m.cur ? Math.hypot((m.cur[0] - q.o) * 88000, (m.cur[1] - q.a) * 111000) : Infinity;
+      if (dist > 400) { m.cur = [q.o, q.a]; m.mk.setLngLat(m.cur); m.g = null; }
+      else if (dist >= 0.05) m.g = { from: m.cur.slice(), to: [q.o, q.a], t0: performance.now(), dur: Math.min(5000, Math.max(2000, dist * 25)) };
     }
-    if (!m.cur || Math.hypot((m.cur[0] - q.o) * 88000, (m.cur[1] - q.a) * 111000) > 2000) { m.cur = [q.o, q.a]; m.mk.setLngLat(m.cur); }
-    frGlideGo();
+    if (m.g) frGlideGo();
   }
-  function frGlideTarget(m) {
-    var q = m.last; if (!m.v) return [q.o, q.a];
-    var k = Math.min(Date.now() - m.rx, 20000); return [q.o + m.v[0] * k, q.a + m.v[1] * k];
-  }
-  function frGlideGo() { if (!frGlideRaf && !document.hidden) { frGlideAt = performance.now(); frGlideRaf = requestAnimationFrame(frGlideStep); } }
+  function frGlideGo() { if (!frGlideRaf && !document.hidden) frGlideRaf = requestAnimationFrame(frGlideStep); }
   function frGlideStep(ts) {
     frGlideRaf = 0;
-    var dt = Math.min(ts - frGlideAt, 100), f = 1 - Math.exp(-dt / 350), more = false; frGlideAt = ts;
+    var more = false;
     Object.keys(frMk).forEach(function (u) {
-      var m = frMk[u]; if (!m.last || !m.cur) return;
-      var t = frGlideTarget(m), ex = (t[0] - m.cur[0]) * 88000, ey = (t[1] - m.cur[1]) * 111000;
-      if (Math.abs(ex) < 0.05 && Math.abs(ey) < 0.05 && !m.v) return;
-      m.cur = [m.cur[0] + (t[0] - m.cur[0]) * f, m.cur[1] + (t[1] - m.cur[1]) * f]; m.mk.setLngLat(m.cur);
-      if (m.v && Date.now() - m.rx < 20000) more = true; else if (Math.abs(ex) > 0.05 || Math.abs(ey) > 0.05) more = true;
+      var m = frMk[u], g = m.g; if (!g) return;
+      var f = Math.min(1, Math.max(0, (ts - g.t0) / g.dur));
+      f = f < .5 ? 2 * f * f : 1 - 2 * (1 - f) * (1 - f);   // 천천히 출발해 천천히 선다
+      m.cur = [g.from[0] + (g.to[0] - g.from[0]) * f, g.from[1] + (g.to[1] - g.from[1]) * f]; m.mk.setLngLat(m.cur);
+      if (ts - g.t0 < g.dur) more = true; else m.g = null;
     });
     if (ts - frArrAt > 200) { frArrAt = ts; frArrows(); }
     if (more && !document.hidden) frGlideRaf = requestAnimationFrame(frGlideStep); else frArrows();
