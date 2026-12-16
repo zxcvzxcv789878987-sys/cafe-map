@@ -21589,7 +21589,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           var isTaxi = function (x) { var n = String(x.place_name || ''); return /교통/.test(x.category_name || '') && (/택시/.test(last(x)) || (/택시/.test(n) && /승강장|승차장|승차대|정류장|정류소/.test(n))); };
           var row = function (x) { return { name: x.place_name, lat: +x.y, lng: +x.x, kind: last(x), dong: placeDong(x.address_name || x.road_address_name || '') }; };
           var list = ok.filter(function (x) { return !isStop(x) && !isTaxi(x); }).slice(0, 15).map(row);
-          var done = function () { placeQ.list = list; if (P.kind === 'search' && $('q').value.trim() === text) renderPanel(); };
+          var done = function () { list = list.filter(function (x) { return !placeIsStation(x); }); placeQ.list = list; if (P.kind === 'search' && $('q').value.trim() === text) renderPanel(); };   // B472
           placeQ.taxi = ok.filter(isTaxi).map(function (x) { return [Math.round(+x.y * 1e5), Math.round(+x.x * 1e5), x.place_name, '', -1, { kk: 1, dong: placeDong(x.address_name || x.road_address_name || '') }]; });
           // 카카오가 못 알아듣는 줄임말은 원래 이름으로 한 번 더 물어 그 첫 곳을 맨 위에 얹는다. 아래 카카오 결과는 그대로 둔다.
           var ex = PLACE_ALIAS[nq] || [], got = [], left = ex.length;
@@ -21637,6 +21637,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function myLonLat() { var lng = myLoc.x * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * myLoc.y))) * 180 / Math.PI; return { lat: lat, lng: lng }; }
   // 지번 주소(서울 강남구 역삼동 823-1)에서 번지를 뗀 법정동까지
   function placeDong(a) { return a.trim().replace(/\s+(산\s*)?[0-9-]+(번지)?$/, ''); }
+  // B472(사용자 2026-12-16: 검색에서 수원역이 장소와 역으로 두 번 나옴, 모든 역은 역 하나만): 카카오 장소의 역(KTX 정차역, 기차역처럼 SW8이 아닌 것)은
+  //  이름이 "OO역"(뒤에 노선 이름은 있어도 됨)이고 같은 이름의 우리 역이 800m 안에 있으면 장소에서 뺀다. 우리 역 줄이 그 역을 보여 준다.
+  function placeIsStation(x) {
+    var m = /^(.+?)역(?:\s*(?:\d+호선|[가-힣A-Za-z]+선|KTX|SRT|ITX))*$/.exec(String(x.name || '').replace(/\([^)]*\)/g, '').trim());
+    if (!m) return false;
+    var nm = m[1].replace(/\s+/g, '');
+    return SUBWAY.some(function (a) { return (a[2] === nm || a[2] === nm + '역') && distM(x.lat, x.lng, a[1] / 1e5, a[0] / 1e5) < 800; });
+  }
   function placeRow(x, hl) {
     var row = btn('row'), body = el('span', 'body'), pin = el('span', 'pin'), nm = el('span', 'name');
     pin.style.setProperty('--c', 'var(--surface-2)'); pin.style.setProperty('--t', 'var(--ink-2)'); pin.appendChild(icon('pin'));
