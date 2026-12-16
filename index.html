@@ -20886,6 +20886,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         e[2].forEach(function (p) { out.push([e[0], e[1], p]); });
       });
     });
+    // B501(2026-12-16) 같은 정류장이 경기 자료(GGB)와 서울(SEB), 인천(ICB) 자료에 한 번씩 올라 있어(전국 5천여 쌍, 아이디 뒤가 같고 좌표는 거의 같음) 검색에 두 줄로 나왔다.
+    //  이름, 도시, 정류장 번호가 같으면 한 줄만 두고, 열 때 고를 수 있게 나머지를 alts에 모은다(번호가 없거나 0이면 반대편 정류장일 수 있어 그대로).
+    var dup = {};
+    out = out.filter(function (o) { var no = o[2][2]; if (!no || no === '0') return true; var k = o[0] + '|' + o[1] + '|' + no; if (dup[k]) { dup[k].alts.push(o[2]); return false; } dup[k] = o; o.alts = [o[2]]; return true; });
     // 지도 가운데에서 가까운 순서(칸 가운데로 잰다), 같으면 번호 순서.
     out.forEach(function (o) { var t = o[2][0].split('_'); o.d = Math.pow((+t[0] + .5) / 20 - ct.lat, 2) + Math.pow(((+t[1] + .5) / 20 - ct.lng) * .8, 2); });
     out.sort(function (a, b) { return a.d - b.d || String(a[2][2]).localeCompare(String(b[2][2])); });
@@ -20893,9 +20897,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function busGo(o) {
     $('q').value = ''; $('qClear').hidden = true; closePanel();
-    var k = o[2][0], j = o[2][1];
-    busLoad([k], function () {
-      var st = (busTiles[k] || [])[j]; if (!st) { toast('정류장 정보를 불러오지 못했어요. 잠시 뒤에 다시 찾아 주세요'); return; }   // 말없이 끝나던 것(B10 점검 21)
+    var ps = o.alts || [o[2]], keys = ps.map(function (p) { return p[0]; }).filter(function (k, n, a) { return a.indexOf(k) === n; });
+    busLoad(keys, function () {
+      // B501 같은 정류장이 두 자료에 있으면 도시에 맞는 자료(서울 SEB, 인천 ICB, 그 밖은 경기 GGB)를 연다
+      var cand = ps.map(function (p) { return (busTiles[p[0]] || [])[p[1]]; }).filter(Boolean), want = o[1] === '서울' ? 'SEB' : o[1] === '인천' ? 'ICB' : 'GGB';
+      var st = cand.filter(function (s) { return String(s[3]).indexOf(want) === 0; })[0] || cand[0]; if (!st) { toast('정류장 정보를 불러오지 못했어요. 잠시 뒤에 다시 찾아 주세요'); return; }   // 말없이 끝나던 것(B10 점검 21)
       busFlyThen([st[1] / 1e5, st[0] / 1e5], function () { busTap(st); });
     });
   }
