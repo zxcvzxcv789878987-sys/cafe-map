@@ -11540,7 +11540,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return {
       blk: blk, pb: pb, put: put, B: B,
       add: function (i) {
-        if (pileOf[i] >= 0) {
+        if (pileOf[i] >= 0 && !(thinOwn && thinOwn[i])) {   // B457 카카오 자리로 멀리 옮긴 카페는 묶음과 따로
           var pp = pb.get(pileOf[i]);
           // B103(사용자 2026-12-06: 메가커피는 로고인데 더 넓은 옆 투썸은 점): 묶음의 대표는 먼저 들어온 카페가 아니라 찜, 넓이가 앞인 카페로 한다.
           //  전에는 메가커피(넓이 모름)가 같은 건물 투썸플레이스의 넓이로 칸을 이기고 로고는 메가커피에 붙었다.
@@ -11601,7 +11601,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function thinNoOverlap(z, r, focus) {
     var sc0 = 512 * Math.pow(2, z), md = (r * 2 - 1) / sc0, md2 = md * md, unit = new Map(), k, i, u, rt = focus && routing() ? routeInfo.i : -1;
     for (k = 0; k < vc; k++) {
-      i = viewIdx[k]; u = pileOf[i] >= 0 ? pileOf[i] : i;
+      i = viewIdx[k]; u = pileOf[i] >= 0 && !(thinOwn && thinOwn[i]) ? pileOf[i] : i;
       var o = unit.get(u);
       if (!o) unit.set(u, o = { m: [], w: 0, a: 0, x: mx[i], y: my[i] });
       o.m.push(i); if (want[i] > o.w) o.w = want[i]; if (D.area[i] > o.a) o.a = D.area[i]; if (i === sel || i === rt) o.w = 9;
@@ -12364,7 +12364,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  가장 가까운 다른 카페가 가장 먼 자리, 곧 다른 카페가 없는 빈 쪽으로 옮긴다. 한 번 옮긴 자리는 그대로 둔다(확대하거나 밀어도 다시 옮기지 않는다).
   var pileStay = new Uint8Array(N), liveSlid = new Uint8Array(N);
   function unPiled(i) { return !!(live && live[i] && !(pileStay && pileStay[i])); }   // 카카오 자리로 따로 그리는 카페(같은 건물 묶음에서 빠짐)
+  // B457(사용자 2026-12-16: 만월경 북수원렉스비아점 10평이 옆 몬도커피츄러스 14평보다 먼저 커진다). 점 숨기기 칸은 처음 자리(공공 좌표)로 나눠서,
+  //  공공 좌표가 카카오 자리와 크게 다른 카페(만월경은 287m, 전국 4,470곳이 100m 넘게)는 그려진 자리의 옆 카페와 견주지 않고 먼 칸에서 대표가 됐다.
+  //  카카오 자리가 처음 자리와 50m 넘게 다르면 칸도 카카오 자리로 다시 나누고 같은 건물 묶음에서도 따로 견준다. 그보다 가까우면 칸이 바뀌어 큰 점이 바뀌지 않게 그대로 둔다.
+  var thinOwn = new Uint8Array(N);
+  function thinReanchor(got) {
+    var ch = 0;
+    got.forEach(function (i) {
+      if (!unPiled(i)) return;
+      var m = 50 / (40075016 * Math.cos(D.lat[i] / 1e5 * Math.PI / 180)), dx = mx[i] - bx[i], dy = my[i] - by[i];
+      if (dx * dx + dy * dy < m * m) return;
+      bx[i] = mx[i]; by[i] = my[i]; thinOwn[i] = 1; ch = 1;
+    });
+    if (ch) thinVer++;
+  }
   function liveSpread(got) {
+    thinReanchor(got);
     var g = GAP / (40075016 * Math.cos(D.lat[got[0]] / 1e5 * Math.PI / 180)), R = g * 4, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, i, j, k;
     got.forEach(function (q) { x0 = Math.min(x0, mx[q]); x1 = Math.max(x1, mx[q]); y0 = Math.min(y0, my[q]); y1 = Math.max(y1, my[q]); });
     var near = [];
