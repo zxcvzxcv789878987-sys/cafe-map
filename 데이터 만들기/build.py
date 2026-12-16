@@ -675,13 +675,25 @@ if os.path.exists(places_path):
         if i in drop:
             continue
         have[cell(lats[i] / 1e5, lngs[i] / 1e5)].append((lats[i] / 1e5, lngs[i] / 1e5, i, norm(names[i])))
+    # 허용 목록(allow_cafes.json, B458 사용자 2026-12-17): 규칙으로는 못 들어오지만 사람이 확인한 카페. 인허가의 그 가게 줄(주소, 이름)을 가리킨다.
+    #  인허가에서 영업 중일 때만 넣으므로 폐업 신고하면 저절로 빠진다. 카카오 확인과 이름 거르기는 하지 않고, 이미 지도에 있으면 건너뛴다.
+    ALLOW, allow_seen, allow_rows = {}, {}, []
+    allow_p = os.path.join(here, 'allow_cafes.json')
+    if os.path.exists(allow_p):
+        for e in json.load(open(allow_p, encoding='utf-8')).get('가게', []):
+            ALLOW[(addr_key(e['주소']), norm(e['이름']))] = (e['이름'], int(e.get('카카오') or 0))
     cands = []
     for k, v in lic_all.items():
         for j, c in enumerate(v):
             if (k, j) in used:
+                if (k, c[0]) in ALLOW:
+                    allow_seen[(k, c[0])] = '상가정보로 지도에 있음'
                 continue
             raw = c[5]
             b = brand_of(raw.replace(' ', ''))
+            if (k, c[0]) in ALLOW:
+                cands.append((k, j, c, b, False, True))
+                continue
             if b < 0 and ADD_NOT.search(raw):
                 continue
             loose = False
@@ -689,7 +701,7 @@ if os.path.exists(places_path):
                 if not_cafe is None or LOOSE_LIC_NOT.search(c[3] or ''):
                     continue
                 loose = True
-            cands.append((k, j, c, b, loose))
+            cands.append((k, j, c, b, loose, False))
     need_b = set(x[0] for x in cands)
     bld2 = {}
     with open(os.path.join(workdir, 'buildings.csv'), encoding='utf-8', newline='') as f:
@@ -703,7 +715,7 @@ if os.path.exists(places_path):
     ROADPART = re.compile(r'(\S+(?:로|길))\s+((?:지하)?\d+(?:-\d+)?)')
     why31 = {}     # 3-1에서 인허가 줄마다 넣지 않은 이유(3-3 보고에 쓴다)
     loose_rows = []   # B318 규칙으로 더한 줄(작업/loose_added.tsv에 적어 사람이 볼 수 있게 한다)
-    for k, j, c, b, loose in cands:
+    for k, j, c, b, loose, allow in cands:
         raw, n = c[5], c[0]
         row = bld2.get(k)
         if row:
@@ -748,6 +760,8 @@ if os.path.exists(places_path):
                     if best is None or key < best:
                         hit, best = it, key
         if hit and hit[2] in taken:
+            if allow:
+                allow_seen[(k, c[0])] = '카카오 장소가 이미 지도에 있음'
             add['카카오 장소가 이미 지도에 있음'] += 1; why31[(k, j)] = '카카오 장소가 이미 지도에 있음'
             continue
         if loose and LOOSE_NAME_NOT.search(raw + ' ' + places[hit[2]][0]):
@@ -771,9 +785,11 @@ if os.path.exists(places_path):
                 same = True
                 break
         if same:
+            if allow:
+                allow_seen[(k, c[0])] = '이미 지도에 있음'
             add['이미 지도에 있음'] += 1; why31[(k, j)] = '이미 지도에 있음'
             continue
-        if not hit and (b < 0 or BRANDS[b][0] in BAKERY):   # 빵집, 도넛 브랜드는 카카오가 카페로 본 매장만
+        if not hit and not allow and (b < 0 or BRANDS[b][0] in BAKERY):   # 빵집, 도넛 브랜드는 카카오가 카페로 본 매장만
             add['카카오에서 카페로 확인 안 됨'] += 1; why31[(k, j)] = '카카오에서 카페로 확인 안 됨'
             continue
         # 지역: 상가정보 건물이 있으면 그 행정동, 없으면 가장 가까운 카페의 행정동
@@ -804,6 +820,9 @@ if os.path.exists(places_path):
         floors.append(0 if not fm else -1 if fm.group(1) else int(fm.group(2)))
         since.append(ym); closed.append(False); ltypes.append(c[3]); kcat.append(None)
         pub_lats.append(round(pla * 1e5)); pub_lngs.append(round(pln * 1e5))
+        if allow:
+            allow_rows.append((disp, road))
+            allow_seen[(k, c[0])] = '카카오 카페 목록에도 있어 규칙으로도 들어옴' if hit and not loose else '허용 목록으로 넣음'
         if hit:
             taken.add(hit[2]); kid.append(int(hit[2])); in_kakao.append(1)
             lats.append(round(hit[0] * 1e5)); lngs.append(round(hit[1] * 1e5))
@@ -811,10 +830,13 @@ if os.path.exists(places_path):
             if loose:
                 loose_rows.append((hit[2], disp, c[3], c[6]))
         else:
-            kid.append(0); in_kakao.append(0); lats.append(round(pla * 1e5)); lngs.append(round(pln * 1e5))
-            add['브랜드, 카카오에 없지만 넣음'] += 1; why31[(k, j)] = '브랜드, 카카오에 없지만 넣음'
+            kid.append(ALLOW[(k, c[0])][1] if allow else 0); in_kakao.append(0); lats.append(round(pla * 1e5)); lngs.append(round(pln * 1e5))
+            add['허용 목록으로 넣음' if allow else '브랜드, 카카오에 없지만 넣음'] += 1; why31[(k, j)] = '브랜드, 카카오에 없지만 넣음'
         have[cell(pla, pln)].append((pla, pln, len(names) - 1, n))
     print('인허가에서 더한 카페(3-1)', dict(add))
+    # 허용 목록 보고: 규칙으로도 들어온 곳은 목록에서 지워도 된다. 인허가에 영업 중 줄이 없으면 폐업했거나 주소, 이름이 바뀐 것이다.
+    for key, (nm_, _) in ALLOW.items():
+        print('허용 목록', nm_, ':', allow_seen.get(key, '인허가에 영업 중인 줄이 없어 넣지 않음(폐업했거나 주소, 이름이 바뀜)'))
     with open(os.path.join(workdir, 'loose_added.tsv'), 'w', encoding='utf-8') as f:
         f.write('카카오 장소 번호\t인허가 이름\t업태\t도로명주소\n')
         for r in loose_rows:
@@ -1601,7 +1623,9 @@ if 'loose_rows' in globals() and loose_rows:
         return addr_key(r0 if r0.startswith(sd) else sd + ' ' + ('' if sg == sd else sg + ' ') + r0)
     _lk = {str(r[0]) for r in loose_rows}
     _is_loose = [str(kid[i]) in _lk for i in range(len(names))]
-    _others = collections.Counter(_rk(i) for i in range(len(names)) if i not in drop and not _is_loose[i])
+    # 허용 목록 카페는 '다른 카페'로 세지 않는다(청온담을 넣자 같은 건물 3층 텀어스가 빠졌다, B458 2026-12-17).
+    _alw = set(globals().get('allow_rows') or ())
+    _others = collections.Counter(_rk(i) for i in range(len(names)) if i not in drop and not _is_loose[i] and (names[i], roads[i]) not in _alw)
     _crowd = [i for i in range(len(names)) if i not in drop and _is_loose[i] and _rk(i) and _others[_rk(i)] > 0]
     drop.update(_crowd)
     _gone = {str(kid[i]) for i in _crowd}
@@ -1655,6 +1679,12 @@ print('매장 없는 브랜드 도감에서 뺌', name_fix.prune_brands(data))
 if os.path.exists(places_path):
     import kakao_same_addr
     print('같은 주소 카카오 카페와 짝 지음(kq)', kakao_same_addr.apply(data, places))
+    # 허용 목록 카페는 같은 건물의 다른 카카오 카페 이름으로 바뀌어 보이지 않게 kq에서 뺀다(청온담과 같은 주소의 텀어스).
+    _al = set(globals().get('allow_rows') or ())
+    _kq = [i for i in data['kq'] if (data['name'][i], data['road'][i]) in _al]
+    for i in _kq:
+        data['kid'][i] = 0
+    data['kq'] = [i for i in data['kq'] if i not in set(_kq)]
 def write(path, d):
     with open(path, 'w', encoding='utf-8') as o:
         o.write('window.CAFES=')
