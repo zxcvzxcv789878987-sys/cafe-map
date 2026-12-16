@@ -868,6 +868,11 @@ body.pk-far .nearpin.alt.pk { display: none; }
 .obtx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .obtx b { font-size: 15px; font-weight: 600; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .obtx > span { font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.obyt { margin: 2px 0 10px; border-radius: 12px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; }   /* B512 유튜브를 카드 안에서 바로 튼다(시안 A) */
+.obyt.sh { width: 62%; margin-left: auto; margin-right: auto; aspect-ratio: 9 / 16; }
+.obyt iframe { display: block; width: 100%; height: 100%; border: 0; }
+.obp.ytopen .obth { display: none; }
+.obytc { flex: none; order: 2; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 15px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .obk { font-style: normal; display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--pri) 12%, var(--surface)); color: #4c3fc4; font-size: 12px; font-weight: 800; vertical-align: 1px; }
 .otop .opin { width: 44px; height: 44px; }
 .otl h1 { word-break: keep-all; overflow-wrap: anywhere; }
@@ -15654,6 +15659,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var pvShut = null, srchQ = '';   // B299 방금 닫은 판(검색 줄을 누르면 판을 닫은 뒤에 창을 연다)
   function closePanel(now) {
     if (!P.kind) return;
+    ytShut();   // B512 카드 안에서 틀던 유튜브도 멈춘다
     pvShut = { k: P.kind, tab: menuTab, t: Date.now() };
     if (NEWC) { NEWC = null; setTimeout(function () { refilter(); requestDraw(); }, 0); }   // B321 동네 새 카페 목록을 닫으면 보통 지도로
     fxPlayed = '';   // B250 다음에 열면 그림이 다시 한 번 움직인다
@@ -26842,10 +26848,39 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     box.appendChild(two); o.appendChild(box); document.body.appendChild(o); fitVisible(o);   // 자판이 보내기 단추를 가리지 않게(B10 점검 17)
     setTimeout(function () { ta.focus(); }, 50);
   }
+  // B512(사용자 2026-12-17 시안 A): SNS 후기의 유튜브 링크는 누르면 그 줄 바로 아래 카드 안에서 튼다. 유튜브가 주는 영상 넣기(embed)를 쓰고,
+  //  쿠키를 남기지 않는 youtube-nocookie 주소로 연다. 링크에 시작 시각(t=95, t=1m35s, start=95)이 있으면 그 장면부터. 쇼츠는 세로 칸.
+  //  한 번에 하나만 열고, 다시 누르거나 접기, 폰 뒤로를 누르면 닫는다(뒤로 한 번에 재생 창만). 카드를 닫으면 같이 멈춘다.
+  var ytEl = null;
+  function ytParse(u) {
+    try {
+      var p = new URL(u), h = p.hostname.toLowerCase().replace(/^(www|m|music)\./, ''), id = '';
+      if (h === 'youtu.be') id = p.pathname.slice(1).split('/')[0];
+      else if (h === 'youtube.com') id = p.searchParams.get('v') || (p.pathname.match(/^\/(shorts|embed|live|v)\/([\w-]{11})/) || [])[2] || '';
+      if (!/^[\w-]{11}$/.test(id)) return null;
+      var t = p.searchParams.get('t') || p.searchParams.get('start') || (p.hash.match(/t=([0-9hms]+)/) || [])[1] || '', sec = 0, m;
+      if (/^\d+s?$/.test(t)) sec = parseInt(t, 10);
+      else if ((m = t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/))) sec = (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0);
+      return { id: id, s: sec, sh: /^\/shorts\//.test(p.pathname) };
+    } catch (e) { return null; }
+  }
+  function ytShut() {
+    var w = ytEl; ytEl = null; if (!w) return;
+    if (w._row) { w._row.classList.remove('ytopen'); var c = w._row.querySelector('.obytc'); if (c) c.remove(); }
+    w.remove();
+  }
+  function ytToggle(a, v, name) {
+    var same = ytEl && ytEl._row === a && ytEl.isConnected; ytShut(); if (same) return;
+    var w = el('div', 'obyt' + (v.sh ? ' sh' : '')), fr = document.createElement('iframe');
+    fr.src = 'https://www.youtube-nocookie.com/embed/' + v.id + '?autoplay=1&playsinline=1&rel=0' + (v.s ? '&start=' + v.s : '');
+    fr.title = name || '유튜브 영상'; fr.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; fr.setAttribute('allowfullscreen', '');
+    w.appendChild(fr); w._row = a; a.classList.add('ytopen'); a.appendChild(el('span', 'obytc', '접기'));
+    a.parentNode.insertBefore(w, a.nextSibling); ytEl = w;
+  }
   function blogFill(box, list, imgs, title, i) {
     box.textContent = ''; box.classList.remove('wait');
     list = list.filter(function (y) { return !(y.sh && hidePosts[y.u]); });   // 이 기기에서 신고한 올라온 글은 뺀다
-    var hd = el('div', 'obhd'), hr = el('div', 'obhr'); hd.appendChild(el('h2', null, '블로그 후기')); hd.appendChild(hr); box.appendChild(hd);
+    var hd = el('div', 'obhd'), hr = el('div', 'obhr'); hd.appendChild(el('h2', null, 'SNS 후기')); hd.appendChild(hr); box.appendChild(hd);   // B512 인스타그램, 유튜브 링크도 올라오니 SNS 후기(사용자 2026-12-17)
     if (i != null) { var sh = shareRow(i, box, function (v) { blogFill(box, v.p, v.i, title, i); }); hr.appendChild(sh.b); box.appendChild(sh.f); }   // 링크 올리기(B13-3), 글이 없어도 둔다
     if (i != null) { var imgs0 = imgs, pl = PASK.line(i, list.some(function (y) { return y.sh; }), function () { blogFill(box, list, imgs0, title, i); }); if (pl) box.appendChild(pl); }   // 링크 부탁(B51)
     var shown = 3, rows = el('div', 'obrows');
@@ -26855,7 +26890,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       rows.textContent = '';
       list.slice(0, shown).forEach(function (x) {
         var a = document.createElement('a'); a.className = 'obp'; a.href = x.u; a.target = '_blank'; a.rel = 'noopener noreferrer';
-        a.addEventListener('click', function (e) { e.preventDefault(); openBlogView(x.u, x.b); });
+        var yv = ytParse(x.u);
+        a.addEventListener('click', function (e) { e.preventDefault(); if (yv) ytToggle(a, yv, x.t); else openBlogView(x.u, x.b); });   // B512 유튜브는 그 줄 아래에서 바로 튼다
         // 글 대표 사진: 카카오가 주는 대표 사진이 없거나 안 열리면 그 글에 실린 다른 사진으로, 그것도 없으면 빈 회색 칸 대신 칸을 뺀다(사용자 2026-11-28).
         var srcs = [x.p].concat(imgs.filter(function (y) { return y.u === x.u; }).slice(0, 2).map(picMid)).filter(Boolean);
         if (srcs.length) {
@@ -26992,7 +27028,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 탭(B62, 사용자 2026-12-05): 콘센트 아래는 블로그, 방문 후기, 근처 세 탭. 카드를 열면 블로그 탭. 칸 상자는 그대로 두고 탭 안으로 옮기기만 한다.
     var tabs = el('section', 'osec otabs band'), seg = el('div', 'otseg'), pBlog = el('div', 'otpane'), pRv = el('div', 'otpane'), pNear = el('div', 'otpane');
     seg.setAttribute('role', 'tablist');
-    [['블로그', pBlog], ['방문 후기', pRv], ['근처', pNear]].forEach(function (x, n) {
+    [['SNS', pBlog], ['방문 후기', pRv], ['근처', pNear]].forEach(function (x, n) {   // B512 SNS 후기 칸으로 가는 탭
       var b = btn(n ? '' : 'on', x[0], function () {
         [].forEach.call(seg.children, function (y, m) { y.classList.toggle('on', m === n); y.setAttribute('aria-selected', m === n ? 'true' : 'false'); });
         [pBlog, pRv, pNear].forEach(function (p, m) { p.hidden = m !== n; });
@@ -28520,6 +28556,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var nsp = ns && !ns._gone && ns._nsPrev;
     if (shutLayer('nsheet')) { if (nsp) nsPrevOpen(nsp); return true; }   // B299 검색 결과, 길찾기에서 연 창이면 그 판으로 돌아간다
     if (shutLayer('osheet')) return true;
+    if (ytEl && ytEl.isConnected) { ytShut(); return true; }   // B512 카드 안에서 틀던 유튜브만 닫는다
     if (menuSubN()) { menuBack(); return true; }   // B299 설정, 위젯 설정과 그 아래 화면은 한 칸 앞으로(B297 줄을 대신함). B297 위젯 설정과 그 아래 화면은 머리 줄 < 와 같게 한 겹씩(B299 공통 뒤로가 맡게 되면 그쪽으로)
     if (ridePickShut()) return true;   // B251 하차 알림 때 고르기
     if (trBrBack) { routeClear(); return true; }   // B430 길찾기에서 연 버스 노선은 지우고 보던 길찾기로
@@ -28584,7 +28621,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var tabK = function (k) { return !andBack && (k === 'menu' || (k === 'list' && S.seen === 'want')); };   // B272 안드로이드는 탭 판도 한 칸
     if (P.kind && !tabK(P.kind)) n += 1 + (P.prev && !tabK(P.prev) ? 1 : 0) + (P.sameBack ? P.sameBack.length : 0);
     n += ($('coach') ? 1 : 0) + on('xinfo') + (dmOpen ? 1 : 0) + ($('celeb') ? 1 : 0) + ($('lvup') ? 1 : 0) + ($('egrev') ? 1 : 0) + (loginEl && !loginEl.hidden ? 1 : 0);
-    n += on('omenu') + on('bview') + on('pview') + on('rvbig') + on('nsheet') + on('osheet');
+    n += on('omenu') + on('bview') + on('pview') + on('rvbig') + on('nsheet') + on('osheet') + (ytEl && ytEl.isConnected ? 1 : 0);   // B512 카드 안 유튜브
     if (trMapOn()) n++;   // B391
     if (trBrBack) n++;   // B430 길찾기에서 연 버스 노선
     if (rtBackOk() && !P.prev) n++;   // B299 내 위치에서 가는 경로 판 밑의 연 곳(카드, 정류장 창, 장소)
