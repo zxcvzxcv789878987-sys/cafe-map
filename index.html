@@ -13833,7 +13833,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (!w[1]) return; var sp = el('span'); sp.appendChild(el('i', null, w[0])); sp.appendChild(el('b', null, w[1])); sc.appendChild(sp);
       });
       // 버스 노선 창과 같은 자료 모양: s: [이름, 위도, 경도, 순번], l: 선(역끼리 곧게).
-      d = { s: P.r.map(function (si, j) { var a = SUBWAY[si]; return [a[2], a[1], a[0], j + 1]; }), l: P.r.concat(P.ring ? [P.r[0]] : []).map(function (si) { return [SUBWAY[si][0], SUBWAY[si][1]]; }), me: P.me + 1, ic: 'subway', P: P };
+      // B411 역 점은 지도 역 그림 자리(지도 지하철 선 위), 선은 두 역 사이 지도 지하철 선을 따라
+      var stAt = stSnapAll(), stP = function (si) { var q = stAt[si]; return q ? [Math.round(q[0] * 1e5), Math.round(q[1] * 1e5)] : [SUBWAY[si][0], SUBWAY[si][1]]; };
+      d = { s: P.r.map(function (si, j) { var a = SUBWAY[si], q = stP(si); return [a[2], q[1], q[0], j + 1]; }), l: subRailLine(P, st[3][li || 0][0]), me: P.me + 1, ic: 'subway', P: P };
       d.s.forEach(function (q, j) {
         var r = el('div', 'rs' + (j === P.me ? ' cur' : '') + (j === 0 ? ' first' : '') + (j === d.s.length - 1 ? ' last' : ''));
         r.appendChild(el('span', 'ln')); r.appendChild(el('span', 'dt')); r.appendChild(el('span', 'nm', q[0]));
@@ -14311,6 +14313,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     d.l = L; d.lr = LR; delete d.lc; delete d.lp;
     if (!routeBar || routeMapD !== d || !map.getSource('br-line')) return;
     map.getSource('br-line').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: routeLineClean(d).map(function (q) { return [q[0] / 1e5, q[1] / 1e5]; }) } });
+    brSnapSet.k = ''; brSnapSet();   // B411
     if (routeGeo) {   // 버스 자리(옛 선 위 m)를 같은 땅 위치의 새 선 위 m로
       var G0 = routeGeo.G, G1 = routeGeoMake(d);
       var mv = function (m) { var q = G0.at(m); return G1.proj(q[0] * G1.kx, q[1] * G1.ky, 0, G1.n).at; };
@@ -14851,7 +14854,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         Object.keys(routeBusMk).forEach(function (k) {
           var o = routeGeo.B[k], mk = routeBusMk[k];
           if (!o) return;
-          if (Math.abs(o.pos - mk.at) > .05) { mk.at = o.pos; mk.m.setLngLat(routeGeo.G.at(o.pos)); }
+          if (Math.abs(o.pos - mk.at) > .05) { mk.at = o.pos; mk.m.setLngLat(brSnapPt(routeGeo.G.at(o.pos))); }   // B411 붙인 선 위로
           // 부채꼴: 지금 자리와 20m 앞을 화면에 비춰 그 쪽으로 돌린다(지도를 돌리거나 기울여도 맞게).
           var a1 = map.project(routeGeo.G.at(o.pos)), a2 = map.project(routeGeo.G.at(o.pos + 20));
           if (Math.abs(a2.x - a1.x) + Math.abs(a2.y - a1.y) > .3) {
@@ -14871,7 +14874,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var routeMapD = null;   // 지도로 노선보기에 지금 그린 노선 자료
   function routeOnMap(d, z, col, reopen) {
     routeClear();
-    routeMapD = d;
+    routeMapD = d; brSnapG = null; brSnapSet.k = '';   // B411
     var line = routeLineClean(d).map(function (q) { return [q[0] / 1e5, q[1] / 1e5]; }), me = d.me || z[10] || 0;
     map.addSource('br-line', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: line } } });
     map.addSource('br-stop', { type: 'geojson', data: { type: 'FeatureCollection', features: d.s.map(function (q) { return { type: 'Feature', properties: { me: q[3] === me ? 1 : 0, n: q[0] }, geometry: { type: 'Point', coordinates: [q[2] / 1e5, q[1] / 1e5] } }; }) } });
@@ -22240,7 +22243,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     wDotSet(lines || [routeLine]);
   }
   // B406 걷는 점은 정류장(인도)에서 시작하고 끝난다. 버스 선은 걸어서 타고 내리는 곳에서는 정류장까지 그린다(뗀 선 끝에 이으면 점이 차도를 건넜다, 사용자 2026-12-15)
-  function trWalkLines(x) { return x.s.filter(function (g) { var p = g.pr || g.p; return g.m === 'W' && !g.via && p && p.length > 1 && g.d !== 0; }).map(function (g) { return g.pr || g.p; }); }
+  function trWalkLines(x) {   // B411 버스 앞뒤 걷기는 지도에 보이는 정류장 자리에서 시작하고 끝난다
+    var out = [];
+    x.s.forEach(function (g, k) {
+      var p = g.pr || g.p; if (!(g.m === 'W' && !g.via && p && p.length > 1 && g.d !== 0)) return;
+      p = p.slice(); var pv = x.s[k - 1], nx = x.s[k + 1];
+      if (pv && pv.m === 'B' && pv.sb) p[0] = pv.sb;
+      if (nx && nx.m === 'B' && nx.sa) p[p.length - 1] = nx.sa;
+      out.push(p);
+    });
+    return out;
+  }
   function drawRoute(coords, start) {
     clearRoute();
     var data = { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } };
@@ -22263,6 +22276,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       map.addLayer({ id: 'walk-start', type: 'circle', source: 'walk-start', paint: { 'circle-radius': 7, 'circle-color': '#ffffff', 'circle-stroke-color': '#6a5ae0', 'circle-stroke-width': 4 } });
     }
     routeOn = true; routeLine = coords; headShow();
+    rtRaw = { walk: coords }; rtSnapSet.k = '';   // B411 지도 길에 붙이는 건 지도가 멈출 때(idle)
   }
   // 키가 있는 곳부터 묻고, 실패하면 다음 곳.
   // 걷는 길은 중계 서버 /walk(티맵 보행자 경로, 안 되면 openrouteservice)를 먼저 쓰고,
@@ -22946,10 +22960,193 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     map.addImage(id, q.getImageData(0, 0, z, z), { pixelRatio: 2 }); return id;
   }
+  // B411(사용자 2026-12-15: 카카오처럼 깔끔하게, 버스는 오른쪽 차선에 붙어 길 따라 반듯하게, 지하철은 지도 지하철 선 위에 딱)
+  //  카카오 선은 바탕 지도(오픈스트리트맵)의 길과 조금씩 어긋나 서로 꼬여 보였다. 선을 4m마다 잘게 나눠 가까운 바탕 지도 차도(방향이 맞는 것)에 붙이고,
+  //  가는 방향 오른쪽 차선 자리로 민다. 지하철은 같은 색 지도 지하철 선에 붙인다. 정류장까지는 차선에서 짧게 꺾어 들어간다. 경로 자료(g.p)는 그대로 두고 그림만 바꾼다.
+  var SNR = { B: { tol: Math.cos(40 * Math.PI / 180), R: 30, step: 4 }, S: { tol: Math.cos(55 * Math.PI / 180), R: 90, step: 8 }, D: { tol: Math.cos(40 * Math.PI / 180), R: 30, step: 4 }, W: { tol: Math.cos(40 * Math.PI / 180), R: 25, step: 3 } };   // D 자동차, W 걷기
+  var SNK = 0;
+  var SN_ROADW = { motorway: 'road_motorway', trunk: 'road_trunk_primary', primary: 'road_trunk_primary', secondary: 'road_secondary_tertiary', tertiary: 'road_secondary_tertiary', minor: 'road_minor', service: 'road_service_track', busway: 'road_minor' };
+  function snWidthM(cls, ow) {   // 바탕 지도가 그 길을 그리는 폭(배율 18에서, 미터로)
+    var L = map.getLayer(SN_ROADW[cls] || 'road_minor'), e = L && map.getPaintProperty(L.id, 'line-width');
+    var val = function (v) { return typeof v === 'number' ? v : v && v[0] === 'max' ? Math.max(val(v[1]), val(v[2])) : v && v[0] === 'match' ? val(ow ? v[3] : v[4]) : 0; };
+    var px = 10;
+    if (e && e[0] === 'interpolate') for (var k = 3; k < e.length; k += 2) if (e[k] >= 18) { px = val(e[k + 1]); break; }
+    return px * 40075016.686 * Math.cos(37.5 * Math.PI / 180) / Math.pow(2, 18 + 9);
+  }
+  function snSegs(m) {   // 붙일 선 조각들 [ax, ay, bx, by, 방향(1 한쪽, 0 양쪽), 민 거리, 줄 번호] (경위도 그대로, 거리는 나중에)
+    var out = [];
+    if (m === 'S') {
+      LM.lines.forEach(function (l, li) { l.g.forEach(function (fl) { var c = dec(fl); for (var k = 1; k < c.length; k++) out.push([c[k - 1][0], c[k - 1][1], c[k][0], c[k][1], 0, 0, li]); }); });
+      return out;
+    }
+    var W = {};
+    map.querySourceFeatures('openmaptiles', { sourceLayer: 'transportation' }).forEach(function (f, fi) {
+      var pr = f.properties, cls = pr.class;
+      var gs0 = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
+      if (m === 'W') {   // 걷기: 보도, 길(가운데선 그대로)과 차도(양쪽 가장자리, 인도 자리)
+        // 큰 길(간선, 2차로 넘는 길)은 인도가 있으니 그린 차도 안쪽 가장자리를 따라가고, 골목처럼 인도가 없는 길은 길 가운데를 걷는다.
+        //  가장자리를 차도 밖으로 잡으면 지도 그림에서 건물 위를 지나갔다(사용자 2026-12-16 "건물을 뚫네", "걷는 길이 차도일 경우도 있지")
+        var foot = cls === 'path' && /^(footway|pedestrian|path|steps|crossing|sidewalk|cycleway|)$/.test(pr.subclass || ''), big = /^(trunk|primary|secondary)$/.test(cls), road = SN_ROADW[cls] && cls !== 'busway' && cls !== 'motorway';
+        if (!foot && !road || pr.brunnel === 'tunnel' && !foot) return;
+        var ew = big ? Math.max(0, (W[cls] || (W[cls] = snWidthM(cls, 0))) / 2 - 1.5) : 0;
+        if (!big) road = false;
+        gs0.forEach(function (c) { for (var k = 1; k < c.length; k++) out.push([c[k - 1][0], c[k - 1][1], c[k][0], c[k][1], 0, ew, fi, 0, road ? 'r' : 'p']); });
+        return;
+      }
+      if (!SN_ROADW[cls] || pr.brunnel === 'tunnel' && cls === 'service' || m === 'D' && cls === 'busway') return;
+      var ow = pr.oneway === 1 || pr.oneway === -1 ? 1 : 0, key = cls + ow, w = W[key] || (W[key] = snWidthM(cls, ow)), off = cls === 'busway' ? 0 : ow ? w * .22 : w * .25;   // 버스전용차로(중앙차로)는 그 자리 그대로
+      var gs = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
+      gs.forEach(function (c) { if (pr.oneway === -1) c = c.slice().reverse(); for (var k = 1; k < c.length; k++) out.push([c[k - 1][0], c[k - 1][1], c[k][0], c[k][1], ow, off, fi, cls === 'busway' ? 1 : 0]); });
+    });
+    return out;
+  }
+  function snLine(p, m, col, segs, noOff) {
+    if (!p || p.length < 2 || !segs.length) return null;
+    var o = SNR[m], lat0 = p[0][1], kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110540, x0 = p[0][0];
+    var X = function (q) { return [(q[0] - x0) * kx, (q[1] - lat0) * ky]; }, LL = function (q) { return [q[0] / kx + x0, q[1] / ky + lat0]; };
+    var C = 60, G = {};
+    var bb = [1e9, 1e9, -1e9, -1e9]; p.forEach(function (q) { var a = X(q); bb[0] = Math.min(bb[0], a[0]); bb[1] = Math.min(bb[1], a[1]); bb[2] = Math.max(bb[2], a[0]); bb[3] = Math.max(bb[3], a[1]); });
+    segs.forEach(function (sg) {
+      if (m === 'S' && !col[sg[6]]) return;
+      var a = X(sg), b = X([sg[2], sg[3]]);
+      if (Math.max(a[0], b[0]) < bb[0] - 120 || Math.min(a[0], b[0]) > bb[2] + 120 || Math.max(a[1], b[1]) < bb[1] - 120 || Math.min(a[1], b[1]) > bb[3] + 120) return;
+      var t = [a[0], a[1], b[0], b[1], sg[4], sg[5], sg[6]]; t.k = ++SNK; t.bw = m === 'B' && sg[7]; t.kind = sg[8];
+      for (var i = Math.floor(Math.min(a[0], b[0]) / C); i <= Math.floor(Math.max(a[0], b[0]) / C); i++) for (var j = Math.floor(Math.min(a[1], b[1]) / C); j <= Math.floor(Math.max(a[1], b[1]) / C); j++) (G[i + ',' + j] || (G[i + ',' + j] = [])).push(t);
+    });
+    var A0 = p.map(X);
+    if (m === 'B') {   // 지나는 정류장마다 길가로 꺾였다 돌아오는 갈고리를 편다(60m 안에서 나갔다 제자리 가까이로 돌아오면)
+      var A1 = [A0[0]];
+      for (var i0 = 0; i0 < A0.length - 1;) {
+        var len = 0, cut = -1;
+        for (var j0 = i0 + 1; j0 < A0.length && len < 60; j0++) {
+          len += Math.hypot(A0[j0][0] - A0[j0 - 1][0], A0[j0][1] - A0[j0 - 1][1]);
+          if (j0 > i0 + 1 && len > 8 && Math.hypot(A0[j0][0] - A0[i0][0], A0[j0][1] - A0[i0][1]) < len * .45) cut = j0;
+        }
+        var nx = cut > 0 ? cut : i0 + 1; A1.push(A0[nx]); i0 = nx;
+      }
+      A0 = A1;
+    }
+    var P = []; A0.forEach(function (b, k, A) {   // 잘게 나누기
+      if (!k) { P.push(b); return; } var a = A[k - 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(d / o.step));
+      for (var i = 1; i <= n; i++) P.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]);
+    });
+    // 점마다 가까운 길 후보를 두고, 앞뒤로 이어지는 길을 고른다(점마다 따로 고르면 교차로에서 옆길로 튄다)
+    var cand = P.map(function (q, k) {
+      var a = P[Math.max(0, k - 4)], b = P[Math.min(P.length - 1, k + 4)], bx = b[0] - a[0], by = b[1] - a[1], bl = Math.hypot(bx, by) || 1; bx /= bl; by /= bl;
+      var L = [], seen = {}, ci = Math.floor(q[0] / C), cj = Math.floor(q[1] / C);
+      for (var i = ci - 1; i <= ci + 1; i++) for (var j = cj - 1; j <= cj + 1; j++) (G[i + ',' + j] || []).forEach(function (t) {
+        if (seen[t.k]) return; seen[t.k] = 1;
+        var vx = t[2] - t[0], vy = t[3] - t[1], L2 = vx * vx + vy * vy; if (!L2) return; var dt = (vx * bx + vy * by) / Math.sqrt(L2);
+        if (t[4] ? dt < o.tol : Math.abs(dt) < o.tol) return;
+        var u = Math.max(0, Math.min(1, ((q[0] - t[0]) * vx + (q[1] - t[1]) * vy) / L2)), px = t[0] + vx * u, py = t[1] + vy * u, d = Math.hypot(q[0] - px, q[1] - py);
+        if (m === 'W') {   // 차도는 양쪽 가장자리 두 후보, 보도는 가운데(조금 먼저)
+          if (t.kind === 'r') { var L1 = Math.sqrt(L2), nx = vy / L1 * t[5], ny = -vx / L1 * t[5]; [1, -1].forEach(function (sd) { var ex = px + nx * sd, ey = py + ny * sd, de = Math.hypot(q[0] - ex, q[1] - ey); if (de <= o.R) L.push({ x: ex, y: ey, d: de, off: 0, id: t[6] * 2 + (sd > 0 ? 1 : 0) }); }); }
+          else if (d <= o.R) L.push({ x: px, y: py, d: Math.max(0, d - 2), off: 0, id: t[6] * 2 });
+          return;
+        }
+        if (d <= o.R) L.push({ x: px, y: py, d: t.bw ? Math.max(0, d - 6) : d, off: t[5], id: t[6] });   // 버스는 버스전용차로를 먼저
+      });
+      L.sort(function (p, q) { return p.d - q.d; }); L = L.slice(0, 6);
+      L.push({ x: q[0], y: q[1], d: o.R, off: null, id: -1, none: 1 });   // 길 없음
+      return L;
+    });
+    var sg = o.R / 3, cost = cand[0].map(function (c) { return (c.d / sg) * (c.d / sg) + (c.none ? 4 : 0); }), back = [];
+    for (var k = 1; k < P.length; k++) {
+      var st = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]), nc = [], bk = [];
+      cand[k].forEach(function (c) {
+        var best = 1e18, bi = 0;
+        cand[k - 1].forEach(function (p, pi) {
+          var tr = c.none || p.none ? (c.none && p.none ? 0 : 6) : Math.abs(Math.hypot(c.x - p.x, c.y - p.y) - st) * .6 + (c.id === p.id ? 0 : 2.5);
+          var v = cost[pi] + tr; if (v < best) { best = v; bi = pi; }
+        });
+        nc.push(best + (c.d / sg) * (c.d / sg) + (c.none ? 4 : 0)); bk.push(bi);
+      });
+      cost = nc; back.push(bk);
+    }
+    var ci2 = 0; cost.forEach(function (v, i) { if (v < cost[ci2]) ci2 = i; });
+    var pick = new Array(P.length); pick[P.length - 1] = ci2;
+    for (var k2 = P.length - 1; k2 > 0; k2--) pick[k2 - 1] = back[k2 - 1][pick[k2]];
+    var out = [], hit = 0;
+    P.forEach(function (q, k) { var c = cand[k][pick[k]]; if (!c.none) hit++; out.push([c.x, c.y, c.off]); });
+    if (!hit || m === 'S' && hit < P.length * .6) return null;   // 지하철은 많이 못 붙으면 카카오 선 그대로. 버스는 화면에 받은 지도 조각 안만 붙는다(밖은 카카오 선, 옮기면 다시 붙임)
+    // 오른쪽 차선으로 민다(버스). 못 붙은 점은 앞뒤 값으로
+    var lastOff = 0; out.forEach(function (q) { if (q[2] == null) q[2] = lastOff; else lastOff = q[2]; });
+    if ((m === 'B' || m === 'D') && !noOff) {
+      var sm = out.map(function (q, k) { var n = 0, sum = 0; for (var i = Math.max(0, k - 3); i <= Math.min(out.length - 1, k + 3); i++) { sum += out[i][2]; n++; } return sum / n; });
+      out = out.map(function (q, k) {
+        var a = out[Math.max(0, k - 1)], b = out[Math.min(out.length - 1, k + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+        return [q[0] + dy / l * sm[k], q[1] - dx / l * sm[k]];
+      });
+      // 안쪽으로 도는 모퉁이에서 민 선이 스스로 엇갈려 작은 고리가 생긴다: 가까운 두 마디가 엇갈리면 그 사이를 잘라 낸다
+      var X2 = function (p1, p2, p3, p4) { var d = (p2[0] - p1[0]) * (p4[1] - p3[1]) - (p2[1] - p1[1]) * (p4[0] - p3[0]); if (!d) return null; var u = ((p3[0] - p1[0]) * (p4[1] - p3[1]) - (p3[1] - p1[1]) * (p4[0] - p3[0])) / d, v = ((p3[0] - p1[0]) * (p2[1] - p1[1]) - (p3[1] - p1[1]) * (p2[0] - p1[0])) / d; return u > 0 && u < 1 && v > 0 && v < 1 ? [p1[0] + (p2[0] - p1[0]) * u, p1[1] + (p2[1] - p1[1]) * u] : null; };
+      for (var i = 0; i < out.length - 3; i++) for (var j = Math.min(out.length - 2, i + 12); j >= i + 2; j--) { var c = X2(out[i], out[i + 1], out[j], out[j + 1]); if (c) { out.splice(i + 1, j - i, c); break; } }
+    }
+    // 줄이기(0.6m 안쪽 굽음은 편다)
+    var keep = new Array(out.length); keep[0] = keep[out.length - 1] = 1;
+    (function dp(a, b) { var mx = 0, mi = -1, ax = out[a][0], ay = out[a][1], vx = out[b][0] - ax, vy = out[b][1] - ay, L = Math.hypot(vx, vy) || 1;
+      for (var i = a + 1; i < b; i++) { var d = Math.abs((out[i][0] - ax) * vy - (out[i][1] - ay) * vx) / L; if (d > mx) { mx = d; mi = i; } }
+      if (mx > .6) { keep[mi] = 1; dp(a, mi); dp(mi, b); } })(0, out.length - 1);
+    return out.filter(function (q, k) { return keep[k]; }).map(LL);
+  }
+  function snSubOk(g) {   // 지도 지하철 선 가운데 이 노선인 것(색은 두 자료가 달라 번호와 이름으로)
+    var w = function (t) { return String(t || '').replace(/선$/, '').replace(/[^0-9A-Za-z가-힣]/g, ''); }, nm = w((g.n || [])[0]), num = nm.match(/^(\d+)호$/), ok = {};
+    LM.lines.forEach(function (l, li) { var n = w(l.n); if (num ? n === num[1] : n && (n === nm || nm.indexOf(n) === 0 || n.indexOf(nm) === 0)) ok[li] = 1; });
+    return ok;
+  }
+  // 정류장은 우리 지도에 보이는 정류장 자리(카카오 정류장 자리는 몇 m씩 달라 허공에서 내리는 것처럼 보였다). 이름이 같은 것을 60m 안에서, 없으면 25m 안 가장 가까운 것
+  function snStop(at, name, miss) {
+    var d = .001, keys = busKeys(at[0] - d, at[1] - d, at[0] + d, at[1] + d), nm = String(name || '').replace(/\s|\([^)]*\)|\[[^\]]*\]/g, ''), best = null;
+    keys.forEach(function (k) {
+      if (!busTiles[k]) { miss[k] = 1; return; }
+      busTiles[k].forEach(function (o) {
+        var q = [o[1] / 1e5, o[0] / 1e5], m = distM(at[1], at[0], q[1], q[0]), same = String(o[2] || '').replace(/\s|\([^)]*\)|\[[^\]]*\]/g, '') === nm;
+        if (m > (same ? 60 : 25)) return; var sc = m - (same ? 100 : 0);
+        if (!best || sc < best.sc) best = { sc: sc, q: q };
+      });
+    });
+    return best ? best.q : at;
+  }
+  function snSta(at, name) {   // 지하철 타고 내리는 곳은 지도의 역 그림 자리(이미 지도 지하철 선 위에 맞춰 둔 자리, stSnapAll)
+    var w = function (t) { return String(t || '').replace(/\([^)]*\)/g, '').replace(/역$/, '').replace(/\s/g, ''); }, nm = w(name), P = stSnapAll(), best = null;
+    SUBWAY.forEach(function (a, k) {
+      var q = P[k] || [a[0] / 1e5, a[1] / 1e5]; if (Math.abs(q[1] - at[1]) > .006 || Math.abs(q[0] - at[0]) > .008) return;
+      var m = distM(at[1], at[0], q[1], q[0]), same = w(a[2]) === nm; if (m > (same ? 500 : 60)) return;
+      var sc = m - (same ? 1000 : 0); if (!best || sc < best.sc) best = { sc: sc, q: [q[0], q[1]] };
+    });
+    return best ? best.q : at;
+  }
+  function snCut(L, S, atEnd) {   // 정류장 S에서 선 L로 수직으로 들어가는 자리를 찾아 그 앞(뒤)을 자르고 S까지 꺾는다
+    var kx = 111320 * Math.cos(S[1] * Math.PI / 180), ky = 110540, best = null, n = L.length;
+    for (var i = 1; i < n; i++) {
+      var a = L[i - 1], b = L[i], vx = (b[0] - a[0]) * kx, vy = (b[1] - a[1]) * ky, L2 = vx * vx + vy * vy; if (!L2) continue;
+      var u = Math.max(0, Math.min(1, ((S[0] - a[0]) * kx * vx + (S[1] - a[1]) * ky * vy) / L2)), px = a[0] + (b[0] - a[0]) * u, py = a[1] + (b[1] - a[1]) * u, d = Math.hypot((S[0] - px) * kx, (S[1] - py) * ky);
+      var far = atEnd ? (n - i) : i; d += far > 40 ? 1e6 : 0;   // 끝 가까이에서만
+      if (!best || d < best.d) best = { d: d, i: i, p: [px, py] };
+    }
+    if (!best || best.d > 80) return atEnd ? L.concat([S]) : [S].concat(L);
+    return atEnd ? L.slice(0, best.i).concat([best.p, S]) : [S, best.p].concat(L.slice(best.i));
+  }
+  function trSnapAll(x) {
+    var sB = null, sS = null, miss = {};
+    x.s.forEach(function (g, k) {
+      if (g.m !== 'B' && g.m !== 'S') return;
+      var raw = g.pr || g.p; if (!raw || raw.length < 2) return;
+      var core = g.m === 'B' ? trTrim(raw, true, true) : raw, sn;
+      if (g.m === 'B') { sB = sB || snSegs('B'); sn = snLine(core, 'B', null, sB) || core; }
+      else { sS = sS || snSegs('S'); sn = snLine(core, 'S', snSubOk(g), sS); if (!sn) { g.sn = null; return; } }
+      if (g.m === 'B') { g.sa = snStop(raw[0], g.a, miss); g.sb = snStop(raw[raw.length - 1], g.b, miss); }
+      else { g.sa = snSta(raw[0], g.a); g.sb = snSta(raw[raw.length - 1], g.b); }
+      sn = snCut(snCut(sn, g.sa, false), g.sb, true);
+      g.sn = sn;
+    });
+    var mk = Object.keys(miss);
+    if (mk.length && !x.snWait) { x.snWait = 1; busLoad(mk, function () { x.snWait = 0; var T = routeInfo && routeInfo.transit; if (T && T.r[T.sel] === x) { T.snKey = ''; map.fire('idle'); } }); }
+  }
   function trFeats(x) {
     var segs = [], pts = [], xfs = [], rides = [];
+    if (window.__SN !== false) trSnapAll(x);
     x.s.forEach(function (g, k) {
-      var bus = g.m === 'B', p = trTrim(g.pr || g.p, bus && trBB(x, k, -1), bus && trBB(x, k, 1));
+      var bus = g.m === 'B', p = g.sn || trTrim(g.pr || g.p, bus && trBB(x, k, -1), bus && trBB(x, k, 1));
       if (g.m === 'W' || !p || p.length < 2) return;
       var col = trSegColor(g);
       segs.push({ type: 'Feature', properties: { c: col }, geometry: { type: 'LineString', coordinates: p } });
@@ -22957,14 +23154,84 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
     var vi = 0; x.s.forEach(function (g) { if (g.via) vi++; else if (g.m !== 'W') { var q = rides.filter(function (z) { return z.g === g; })[0]; if (q) q.vi = vi; } });   // 경유지를 사이에 둔 두 노선은 갈아타기가 아니다
     var pt = function (at, c) { pts.push({ type: 'Feature', properties: { c: c }, geometry: { type: 'Point', coordinates: at } }); };
+    // 타는 곳마다 그 노선 표시, 내리는 곳은 흰 원(같은 자리에서 바로 갈아타면 표시 하나)
     rides.forEach(function (q, k) {
-      var pv = rides[k - 1], nx = rides[k + 1];
-      if (!pv || pv.vi !== q.vi) pt(q.p[0], q.c);
-      else xfs.push({ type: 'Feature', properties: { im: trXfImg(q.c, q.g) }, geometry: { type: 'Point', coordinates: q.p[0] } });
-      if (!nx || nx.vi !== q.vi) pt(q.p[q.p.length - 1], q.c);
+      var pv = rides[k - 1], same = pv && pv.vi === q.vi && distM(pv.p[pv.p.length - 1][1], pv.p[pv.p.length - 1][0], q.p[0][1], q.p[0][0]) < 40;
+      xfs.push({ type: 'Feature', properties: { im: trXfImg(q.c, q.g) }, geometry: { type: 'Point', coordinates: q.p[0] } });
+      var nx = rides[k + 1], nsame = nx && nx.vi === q.vi && distM(q.p[q.p.length - 1][1], q.p[q.p.length - 1][0], nx.p[0][1], nx.p[0][0]) < 40;
+      if (!nsame) pt(q.p[q.p.length - 1], q.c);
     });
     return [{ type: 'FeatureCollection', features: segs }, { type: 'FeatureCollection', features: pts }, { type: 'FeatureCollection', features: xfs }];
   }
+  map.on('idle', function () {   // 바탕 지도 조각이 새로 오면 다시 붙인다
+    var T = routeInfo && routeInfo.transit, x = T && T.r[T.sel]; if (!x || !map.getSource('transit') || window.__SN === false) return;
+    var key = Math.round(map.getZoom() * 2) + ':' + map.getBounds().toArray().join(); if (key === T.snKey) return; T.snKey = key;
+    var F = trFeats(x); map.getSource('transit').setData(F[0]); map.getSource('transit-pt').setData(F[1]); if (map.getSource('transit-xf')) map.getSource('transit-xf').setData(F[2]);
+    if (map.getSource('walk-dots')) wDotSet(trWalkLines(x));
+  });
+  // B411 버스 노선 보기 선도 지도 차도에 붙인다(갈 때 올 때 두 줄로 비켜 그리는 line-offset은 그대로라 길 가운데선에 붙인다). 달리는 버스 그림도 붙인 선 위로
+  var brSnapG = null;
+  function brSnapSet() {
+    var src = map.getSource('br-line'); if (!src || !routeMapD || routeMapD.ic === 'subway' || window.__SN === false) { brSnapG = null; return; }   // 지하철은 이미 지도 선을 따라 만든다
+    var raw = routeLineClean(routeMapD).map(function (q) { return [q[0] / 1e5, q[1] / 1e5]; }), L = snLine(raw, 'B', null, snSegs('B'), true) || raw;
+    src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: L } });
+    var C = .0005, G = {}; for (var i = 1; i < L.length; i++) { var a = L[i - 1], b = L[i]; for (var x = Math.floor(Math.min(a[0], b[0]) / C); x <= Math.floor(Math.max(a[0], b[0]) / C); x++) for (var y = Math.floor(Math.min(a[1], b[1]) / C); y <= Math.floor(Math.max(a[1], b[1]) / C); y++) (G[x + ',' + y] || (G[x + ',' + y] = [])).push([a, b]); }
+    brSnapG = { G: G, C: C };
+  }
+  function brSnapPt(q) {   // 버스 자리를 붙인 선 위 가장 가까운 점으로(40m 안)
+    if (!brSnapG) return q; var C = brSnapG.C, cx = Math.floor(q[0] / C), cy = Math.floor(q[1] / C), kx = 88300, ky = 110540, best = null;
+    for (var x = cx - 1; x <= cx + 1; x++) for (var y = cy - 1; y <= cy + 1; y++) (brSnapG.G[x + ',' + y] || []).forEach(function (s) {
+      var a = s[0], b = s[1], vx = (b[0] - a[0]) * kx, vy = (b[1] - a[1]) * ky, L2 = vx * vx + vy * vy, u = L2 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * kx * vx + (q[1] - a[1]) * ky * vy) / L2)) : 0;
+      var px = a[0] + (b[0] - a[0]) * u, py = a[1] + (b[1] - a[1]) * u, d = Math.hypot((q[0] - px) * kx, (q[1] - py) * ky); if (d < 40 && (!best || d < best.d)) best = { d: d, p: [px, py] };
+    });
+    return best ? best.p : q;
+  }
+  map.on('idle', function () {
+    if (!routeMapD || !map.getSource('br-line')) { brSnapG = null; return; }
+    var key = Math.round(map.getZoom() * 2) + ':' + map.getBounds().toArray().join(); if (key === brSnapSet.k) return; brSnapSet.k = key; brSnapSet();
+  });
+  // B411 지하철 지도로 노선보기: 역끼리 곧은 선 대신 두 역 사이 지도 지하철 선을 그대로 따라간다(곧은 선이 굽은 지도 선과 꼬여 보였다)
+  var snRailPc = {};
+  function snRailPieces(ok) {
+    var key = Object.keys(ok).join(','); if (snRailPc[key]) return snRailPc[key];
+    var out = []; Object.keys(ok).forEach(function (li) { LM.lines[li].g.forEach(function (fl) { out.push(dec(fl)); }); });
+    return (snRailPc[key] = out);
+  }
+  function snRailBetween(A, B, ok) {   // A, B: [경도, 위도]. 같은 선 조각 위 두 점 사이 길
+    var kx = 111320 * Math.cos(A[1] * Math.PI / 180), ky = 110540, best = null;
+    var proj = function (c, q) { var b = null; for (var i = 1; i < c.length; i++) { var a = c[i - 1], e = c[i], vx = (e[0] - a[0]) * kx, vy = (e[1] - a[1]) * ky, L2 = vx * vx + vy * vy; if (!L2) continue; var u = Math.max(0, Math.min(1, ((q[0] - a[0]) * kx * vx + (q[1] - a[1]) * ky * vy) / L2)), px = a[0] + (e[0] - a[0]) * u, py = a[1] + (e[1] - a[1]) * u, d = Math.hypot((q[0] - px) * kx, (q[1] - py) * ky); if (!b || d < b.d) b = { d: d, i: i, u: u, p: [px, py] }; } return b; };
+    snRailPieces(ok).forEach(function (c) {
+      var a = proj(c, A), b = proj(c, B); if (!a || !b || a.d > 80 || b.d > 80) return;
+      var path, fa = a.i + a.u, fb = b.i + b.u;
+      if (fa <= fb) path = [a.p].concat(c.slice(a.i, b.i), [b.p]); else path = [a.p].concat(c.slice(b.i, a.i).reverse(), [b.p]);
+      var len = 0; for (var i = 1; i < path.length; i++) len += Math.hypot((path[i][0] - path[i - 1][0]) * kx, (path[i][1] - path[i - 1][1]) * ky);
+      var sc = a.d + b.d + len * .001;
+      if (len > Math.hypot((B[0] - A[0]) * kx, (B[1] - A[1]) * ky) * 2.5 + 200) return;   // 둘레를 거꾸로 도는 길은 버린다
+      if (!best || sc < best.sc) best = { sc: sc, path: path };
+    });
+    return best ? best.path : [A, B];
+  }
+  function subRailLine(P, line) {   // P.r: SUBWAY 순번들. 돌려주는 선은 [경도*1e5, 위도*1e5]
+    var ok = snSubOk({ n: [line] }), at = stSnapAll(), pt = function (si) { var q = at[si]; return q ? [q[0], q[1]] : [SUBWAY[si][0] / 1e5, SUBWAY[si][1] / 1e5]; };
+    var R = P.r.concat(P.ring ? [P.r[0]] : []), out = [];
+    for (var i = 1; i < R.length; i++) { var seg = snRailBetween(pt(R[i - 1]), pt(R[i]), ok); (i === 1 ? seg : seg.slice(1)).forEach(function (q) { out.push(q); }); }
+    if (!out.length && R.length) out.push(pt(R[0]));
+    return out.map(function (q) { return [Math.round(q[0] * 1e5), Math.round(q[1] * 1e5)]; });
+  }
+  // B411 자동차 길찾기 선(티맵 자료)을 가는 방향 오른쪽 차선에 붙인다. 길 안내 셈(routeLine)은 그대로
+  var rtRaw = null;
+  function rtSnapSet() {
+    if (window.__SN === false || !routeInfo || routeInfo.transit || !rtRaw) return;
+    // 걷는 길은 티맵 보행자 길(인도, 횡단보도, 골목을 따라 만든 길)을 그대로 쓴다. 지도 길에 다시 붙이면 인도가 없는 골목에서 건물 위로 밀리거나
+    //  건널목에서 고리가 생겼다(사용자 2026-12-16 "건물을 뚫네", "걷는 길이 차도일 경우도 있지"). 자동차만 오른쪽 차선에 붙인다
+    var car = !!(routeInfo.to && (routeInfo.to.mode === 'car' || routeInfo.to.carOnly && routeInfo.to.kind === 'car')), m = 'D';
+    if (!car) return;
+    var src = map.getSource('walk'); if (src && rtRaw.walk) { var L = snLine(rtRaw.walk, m, null, snSegs(m)); src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: L ? [rtRaw.walk[0]].concat(L.slice(1, -1), [rtRaw.walk[rtRaw.walk.length - 1]]) : rtRaw.walk } }); }
+  }
+  map.on('idle', function () {
+    if (!routeInfo || routeInfo.transit || !map.getSource('walk') || !rtRaw) return;
+    var key = Math.round(map.getZoom() * 2) + ':' + map.getBounds().toArray().join(); if (key === rtSnapSet.k) return; rtSnapSet.k = key; rtSnapSet();
+  });
   // B336(사용자 2026-12-15: 길찾기에서 7780 버스 선이 노선을 따라가지 않고 아파트 단지를 가로지른다)
   //  이유: 국가교통DB(MOTIS)와 서울시 환승경로는 버스 구간 모양을 주지 않아, 정류장끼리 곧은 선으로 이은 것을 그대로 그렸다.
   //  고침: 그런 버스 구간(점이 정류장 수만큼뿐인 것)은 타는 정류장에서 그 버스의 노선 선("지도로 노선보기"와 같은 선)을 받아
