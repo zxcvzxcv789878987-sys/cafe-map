@@ -2619,11 +2619,15 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .frstrip .frplus { display: grid; place-items: center; background: var(--surface-2); color: var(--ink-2); font-size: 28px; font-weight: 400; }
 .frshp .frsrch { background: var(--surface-2); }
 .frpick.frscr { max-height: 36vh; margin-top: 6px; }
-.frbar { display: flex; align-items: center; gap: 14px; padding-left: 34px; }
-.frbar input { flex: 1; }
-.frbar b { min-width: 58px; text-align: right; font-size: 16px; }
-.frends { display: flex; justify-content: space-between; margin-top: 4px; padding: 0 72px 0 34px; font-size: 12px; color: var(--ink-3); }
-.frbar[hidden], .frends[hidden] { display: none; }
+.frwh { position: relative; display: flex; justify-content: center; align-items: center; gap: 4px; height: 160px; margin: 4px 0 0 34px; }   /* B487 직접 설정 휠(시, 분, 오전 오후) */
+.frwh::before { content: ""; position: absolute; left: 0; right: 0; top: 60px; height: 40px; border-radius: 12px; background: var(--surface-2); }
+.frwc { position: relative; width: 62px; height: 160px; box-sizing: border-box; padding: 60px 0; overflow-y: scroll; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; outline: none; -webkit-mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); }
+.frwc::-webkit-scrollbar { display: none; }
+.frwc:focus-visible { box-shadow: inset 0 0 0 2px var(--pri); border-radius: 10px; }
+.frwc div { height: 40px; line-height: 40px; text-align: center; scroll-snap-align: center; font-size: 19px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.frwc div.on { font-size: 24px; font-weight: 800; color: var(--ink); }
+.frwh > b { position: relative; font-size: 22px; font-weight: 800; }
+.frwh[hidden] { display: none; }
 /* B301 위치 공유 단추는 길찾기 제목 줄 오른쪽 끝(사용자 2026-12-13). 공유 중이면 초록 점과 공유 중 */
 .ph .rtshare { flex: none; display: flex; align-items: center; gap: 5px; height: 36px; padding: 0 10px; border-radius: 18px; background: var(--surface-2); color: var(--ink); font-size: 14px; font-weight: 700; }
 .ph .rtshare svg { width: 20px; height: 20px; color: var(--pri); }
@@ -16922,7 +16926,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function frSwipe(p, shut) {
     var on = false, go = false, y0 = 0, x0 = 0, dy = 0, t0 = 0;
     p.addEventListener('pointerdown', function (e) {
-      if (e.button > 0 || e.target.closest('input')) return;
+      if (e.button > 0 || e.target.closest('input, .frwc')) return;   // B487 휠을 돌리는 손은 시트 끌기로 받지 않는다
       var l = e.target.closest('.frpick'); if (l && l.scrollTop > 0) return;
       on = true; go = false; y0 = e.clientY; x0 = e.clientX; dy = 0; t0 = e.timeStamp;
     });
@@ -17000,32 +17004,59 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var c = el('div', 'frcard'); rows.forEach(function (r) { c.appendChild(r); }); at.appendChild(c); return c;
     };
     var fail = function () { toast('못 했어요. 인터넷을 확인해 주세요'); };
-    // B279 친구를 누르면: 보이는 시간(제한 없음, 1시간, 직접 설정은 1시간부터 24시간까지 막대)을 고르고 위치 공유 시작. u가 없으면 카톡 초대장
+    // B487(사용자 2026-12-17, 수면 앱 기상 시간 고르기처럼): 직접 설정은 1~24시간 막대 대신 끝나는 시각을 시, 분(5분 단위), 오전 오후 휠로 고른다.
+    // 지금보다 이른 시각이면 다음 날 그 시각이라 길어야 24시간. 시와 분은 끝없이 도는 휠(같은 줄을 7번 이어 두고 멈추면 가운데 묶음으로 옮김)
+    var frWheel = function () {
+      var ROW = 40, box = el('div', 'frwh');
+      var col = function (vals, loop, name) {
+        var n = vals.length, c = el('div', 'frwc'), its = [], cur = -1, tm = 0, o = { v: 0 };
+        c.tabIndex = 0; c.setAttribute('aria-label', name);
+        for (var r = 0; r < (loop ? 7 : 1); r++) vals.forEach(function (t) { var d = el('div', null, t); c.appendChild(d); its.push(d); });
+        var mark = function () { var k = Math.max(0, Math.min(its.length - 1, Math.round(c.scrollTop / ROW))); if (k !== cur) { if (its[cur]) its[cur].classList.remove('on'); its[k].classList.add('on'); cur = k; } return k; };
+        o.set = function (v) { o.v = v; c.scrollTop = ((loop ? 3 * n : 0) + v) * ROW; mark(); c.setAttribute('aria-valuetext', vals[v]); };
+        var settle = function () { var k = mark(); o.v = k % n; c.setAttribute('aria-valuetext', vals[o.v]); if (loop && (k < 2 * n || k >= 5 * n)) o.set(o.v); };
+        c.addEventListener('scroll', function () { mark(); clearTimeout(tm); tm = setTimeout(settle, 140); }, { passive: true });
+        c.addEventListener('keydown', function (e) { var d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!d) return; e.preventDefault(); c.scrollBy({ top: d * ROW, behavior: 'smooth' }); });
+        its.forEach(function (d, k) { d.addEventListener('click', function () { c.scrollTo({ top: k * ROW, behavior: 'smooth' }); }); });
+        o.c = c; return o;
+      };
+      var hs = [], ms = [];
+      for (var i = 1; i <= 12; i++) hs.push(String(i));
+      for (i = 0; i < 60; i += 5) ms.push((i < 10 ? '0' : '') + i);
+      var H = col(hs, true, '시'), M = col(ms, true, '분'), A = col(['오전', '오후'], false, '오전 오후');
+      box.appendChild(H.c); box.appendChild(el('b', null, ':')); box.appendChild(M.c); box.appendChild(A.c);
+      var t0 = new Date(Math.ceil((Date.now() + 3 * 3600000) / 300000) * 300000);   // 처음에는 3시간 뒤(5분 단위로 올림)
+      H.v = (t0.getHours() % 12 || 12) - 1; M.v = t0.getMinutes() / 5; A.v = t0.getHours() >= 12 ? 1 : 0;
+      var end = function () {
+        var d = new Date(); d.setHours((H.v + 1) % 12 + (A.v ? 12 : 0), M.v * 5, 0, 0);
+        if (d.getTime() <= Date.now() + 60000) d.setDate(d.getDate() + 1);
+        return d.getTime();
+      };
+      return {
+        box: box, end: end,
+        show: function (on) { box.hidden = !on; if (on) { H.set(H.v); M.set(M.v); A.set(A.v); } }   // 숨었다 다시 보이면 스크롤 자리가 처음으로 돌아가서 다시 맞춘다
+      };
+    };
+    // B279 친구를 누르면: 보이는 시간(제한 없음, 1시간, 직접 설정)을 고르고 위치 공유 시작. u가 없으면 카톡 초대장
     var shareSheet = function (u) {
-      var sel = 0, hrs = 3;
+      var sel = 0;
       sheet(function (p, shut) {
         if (u) { var top = person(u); top.classList.add('frtop'); top.querySelector('b').textContent = frName(u) + ' 님과 위치 공유'; p.appendChild(top); }
         else p.appendChild(el('h3', null, '카톡으로 초대하기'));
         p.appendChild(el('h4', null, '보이는 시간'));
-        var rad = el('div', 'frrad'), bar = el('div', 'frbar'), rg = el('input'), out = el('b'), ends = el('div', 'frends');
+        var rad = el('div', 'frrad'), wh = frWheel();
         rad.setAttribute('role', 'radiogroup'); rad.setAttribute('aria-label', '보이는 시간');
-        rg.type = 'range'; rg.min = 1; rg.max = 24; rg.step = 1; rg.value = hrs; rg.setAttribute('aria-label', '보이는 시간');
-        var lab = function () { out.textContent = hrs + '시간'; };
-        rg.addEventListener('input', function () { hrs = +rg.value; lab(); });
-        bar.appendChild(rg); bar.appendChild(out); lab();
-        ends.appendChild(el('span', null, '1시간')); ends.appendChild(el('span', null, '24시간'));
         var bs = ['제한 없음', '1시간', '직접 설정'].map(function (t, k) {
           var b = btn(k === sel ? 'on' : null, t, function () {
             sel = k; bs.forEach(function (y, n) { y.classList.toggle('on', n === k); y.setAttribute('aria-checked', String(n === k)); });
-            bar.hidden = ends.hidden = k !== 2;
+            wh.show(k === 2);
           });
           b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(k === sel)); rad.appendChild(b); return b;
         });
-        bar.hidden = ends.hidden = true;
-        p.appendChild(rad); p.appendChild(bar); p.appendChild(ends);
+        p.appendChild(rad); p.appendChild(wh.box); wh.show(false);
         var go = btn('btn pri frcta', u ? '위치 공유 시작' : '시작하고 초대장 보내기', function () {
           go.disabled = true;
-          var end = Date.now() + (sel === 0 ? FR_NOEND : (sel === 1 ? 1 : hrs) * 3600000);
+          var end = sel === 2 ? wh.end() : Date.now() + (sel === 0 ? FR_NOEND : 3600000);
           frCreate(u ? [u] : [], end).then(function (g) {
             shut(); draw(); frPill();
             // B375(사용자 2026-12-15, 카카오맵 친구위치처럼): 친구를 골라 시작해도 폰에서는 앱 안 초대와 함께 카톡 초대장 보내기가 바로 열린다. 받은 사람이 카톡에서 참여하기를 누르면 앱이 열리고 참여 창이 뜬다
