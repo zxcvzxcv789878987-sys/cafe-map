@@ -12982,13 +12982,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var grid = {}, n = 0, cls = { motorway: 'motorway', trunk: 'trunk_primary', primary: 'trunk_primary', secondary: 'secondary_tertiary', tertiary: 'secondary_tertiary', minor: 'minor' };
     var fs = []; try { fs = map.querySourceFeatures('openmaptiles', { sourceLayer: 'transportation' }); } catch (e) { /* 없음 */ }
     fs.forEach(function (ft) {
-      var pr = ft.properties || {}, key = pr.ramp === 1 ? 'link' : cls[pr['class']];
-      if (!key || pr.brunnel === 'tunnel') return;
-      var w = ROAD_M[key][(pr.oneway === 1 || pr.oneway === -1) ? 0 : 1] / 2, gm = ft.geometry, minor = key === 'minor' ? 1 : 0;
+      var pr = ft.properties || {}, key = pr.ramp === 1 ? 'link' : cls[pr['class']], bw = pr['class'] === 'busway';
+      if (!key && !bw || pr.brunnel === 'tunnel') return;
+      // B425 버스전용차로(bw, 2)는 붙일 길이 아니라 가운데 정류장인지 볼 때만 쓴다. ow: 한 방향 길의 가는 쪽(1 선 방향, -1 거꾸로)
+      var w = bw ? 0 : ROAD_M[key][(pr.oneway === 1 || pr.oneway === -1) ? 0 : 1] / 2, gm = ft.geometry, minor = bw ? 2 : key === 'minor' ? 1 : 0, ow = pr.oneway === 1 || pr.oneway === -1 ? pr.oneway : 0;
       var lines = gm.type === 'LineString' ? [gm.coordinates] : gm.type === 'MultiLineString' ? gm.coordinates : [];
       lines.forEach(function (l) {
         for (var i = 1; i < l.length; i++) {
-          var a = l[i - 1], b = l[i], seg = [a[0], a[1], b[0], b[1], w, minor];
+          var a = l[i - 1], b = l[i], seg = [a[0], a[1], b[0], b[1], w, minor, ow];
           var x0 = Math.floor(Math.min(a[0], b[0]) / SNAP_CELL), x1 = Math.floor(Math.max(a[0], b[0]) / SNAP_CELL), y0 = Math.floor(Math.min(a[1], b[1]) / SNAP_CELL), y1 = Math.floor(Math.max(a[1], b[1]) / SNAP_CELL);
           if ((x1 - x0 + 1) * (y1 - y0 + 1) > 400) continue;
           for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) (grid[x + '_' + y] = grid[x + '_' + y] || []).push(seg);
@@ -13006,13 +13007,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     //  옮기는 중(moveend)에는 새 자리 길 조각이 아직 없어서 길을 못 찾고 원래 자리에 두는 일이 있었다.
     if (!busSnapNow || !map.isSourceLoaded || !map.isSourceLoaded('openmaptiles') || !map.getBounds().contains([lng, lat])) return null;
     var R = busSnapRoads(); if (!R.n) return null;
-    var kx = Math.cos(lat * Math.PI / 180) * 111320, ky = 110540, best = [null, null];
+    var kx = Math.cos(lat * Math.PI / 180) * 111320, ky = 110540, best = [null, null], bwNear = 1e9, owSeg = [];
     var cx = Math.floor(lng / SNAP_CELL), cy = Math.floor(lat / SNAP_CELL), seen = {};
     for (var x = cx - 1; x <= cx + 1; x++) for (var y = cy - 1; y <= cy + 1; y++) (R.g[x + '_' + y] || []).forEach(function (sg) {
       var ax = (sg[0] - lng) * kx, ay = (sg[1] - lat) * ky, bx = (sg[2] - lng) * kx, by = (sg[3] - lat) * ky, dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
       var tt = L2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)) : 0, px = ax + tt * dx, py = ay + tt * dy, d = Math.sqrt(px * px + py * py);
+      if (sg[5] === 2) { if (d < bwNear) bwNear = d; return; }
+      if (sg[6] && d < 30 && L2) { var l1 = Math.sqrt(L2) * sg[6]; owSeg.push([dx / l1, dy / l1]); }
       var gap = d - sg[4];   // 그린 가장자리까지
-      var o = best[sg[5]]; if (!o || gap < o.gap) best[sg[5]] = { gap: gap, px: px, py: py, d: d, w: sg[4] };
+      var o = best[sg[5]]; if (!o || gap < o.gap) best[sg[5]] = { gap: gap, px: px, py: py, d: d, w: sg[4], ow: sg[6], dx: dx, dy: dy };
     });
     // 큰길(골목 아닌 길)을 먼저 고른다. 버스는 거의 큰길로 다니는데, 큰길 정류장 옆에 골목이 있으면 골목에 붙었다.
     //  골목 바로 위(4m 안)에 있고 큰길은 12m 넘게 떨어졌으면 골목(마을버스 정류장 등). 큰길이 30m 안에 없으면 골목(20m 안).
@@ -13021,6 +13024,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     best = any ? ((mj && (!mn || mj.gap <= mn.gap)) ? mj : mn) : mj && mj.gap <= 30 && !(mn && mn.gap < 4 && mj.gap > 12) ? mj : mn && mn.gap <= 20 ? mn : null;
     if (any && best && best.gap > 30) best = null;
     var at = [lng, lat];
+    // B425(사용자 2026-12-17, 나주 건재로): 오픈스트리트맵이 가는 쪽마다 따로 그린 큰길(한 방향 길 두 줄)에서 정류장 좌표가 두 줄 사이(길 한가운데)에 있으면
+    //  가까운 줄의 안쪽 가장자리, 곧 그린 길 한가운데에 붙었다. 한 방향 길은 가는 쪽 오른쪽 가장자리(인도 쪽)에 붙인다.
+    //  가운데 버스 차로 정류장("(중)" 또는 15m 안에 버스전용차로)은 지금처럼 정류장 쪽 가장자리.
+    //  맞은편 가는 쪽 줄이 30m 안에 있을 때만(정말 한 방향뿐인 길은 지금처럼 정류장 쪽).
+    var L = best && Math.hypot(best.dx, best.dy) || 1, sd = best && best.ow === -1 ? -1 : 1, ux = best ? best.dx / L * sd : 0, uy = best ? best.dy / L * sd : 0;
+    if (!any && best && best.ow && !/\(중\)/.test(s[2] || '') && bwNear > 15 && owSeg.some(function (v) { return v[0] * ux + v[1] * uy < -.7; })) {
+      var nx = uy, ny = -ux;
+      at = [lng + (best.px + nx * best.w) / kx, lat + (best.py + ny * best.w) / ky];
+      busSnap[key] = at;
+      return at;
+    }
     if (best && best.d > .5) {   // 길 밖이면 가장자리로 당기고, 그린 길 안에 들어가 있으면 정류장 쪽 가장자리로 내보낸다(카카오처럼 늘 길가)
       var f = (best.d - best.w) / best.d;   // 정류장에서 길 가운데 쪽으로 이만큼 옮긴다
       at = [lng + best.px * f / kx, lat + best.py * f / ky];
