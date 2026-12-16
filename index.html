@@ -1109,6 +1109,8 @@ body.rbus-lab .rbuslb { display: block; }
   #nsheet .oshbox > .nshcont, #nsheet .oshbox > .rvl { flex: 1 1 auto; min-height: 0; max-height: none; overflow-x: hidden; overflow-y: hidden; overscroll-behavior: contain; touch-action: none; }
   #nsheet .oshbox.full > .nshcont, #nsheet .oshbox.full > .rvl { overflow-y: auto; touch-action: pan-y; }
   #nsheet .nshcont { display: flex; flex-direction: column; }
+  body:has(#nsheet.on .oshbox.fit) #ctrl { bottom: calc(var(--nshFit) + 12px); }   /* B469 줄인 택시 승강장 카드에 내 위치, 집 단추가 걸리거나 가려지지 않게 카드 위로(둘 사이 10px은 그대로) */
+  body:has(#nsheet.on .oshbox.fit) .npair { bottom: calc(var(--nshFit) + 66px); }
   #nsheet .nshcont > * { flex-shrink: 0; }   /* B473 카드가 낮아도 안의 줄과 길찾기 단추가 눌려 납작해지지 않게(넘치면 끌어올려 본다) */
   /* B401 A안(사용자 2026-12-15: 출발 도착 단추가 너무 커서 한 줄을 차지한다, 카카오 카드처럼 내용을 전체로 줄이기)
      출발, 도착은 작은 알약 단추로 내용 칸 오른쪽 아래에 띄운다(줄 자리를 차지하지 않는다). 단추 뒤는 아래로 갈수록 흰색이 되어 밑에 깔린 글자가 비치지 않고, 내용 칸 맨 아래에 단추 높이만큼 빈칸을 두어 끝까지 스크롤하면 마지막 줄이 가리지 않는다. */
@@ -13470,7 +13472,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var nshPrevH = 0;
   function nshSheet(o, sh, close, startFull) {
     var scr = sh.querySelector('.nshcont, .rvl'), two = mobile.matches && !!scr, st = startFull ? 'full' : 'half';
-    var halfH = function () { return cardHalf(); };   // B473 카페, N곳 카드와 같은 첫 높이(전에는 408px)
+    var halfH = function () { return sh._fit && scr ? Math.min(cardHalf(), fitH()) : cardHalf(); };   // B473 카페, N곳 카드와 같은 첫 높이(전에는 408px). B469 내용이 적은 카드(sh._fit)는 내용만큼
+    // B469 내용만큼의 높이: 내용 칸은 카드 높이만큼 늘어나 있어 scrollHeight로는 못 잰다. 줄마다 높이를 더한다(아래 붙는 출발, 도착 칸의 auto 여백은 빼고, 단추 자리는 아래 여백 46px에 있다).
+    var fitH = function () {
+      var cs = getComputedStyle(scr), h = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 8;
+      [].forEach.call(scr.children, function (c) { var s = getComputedStyle(c); h += c.offsetHeight + (parseFloat(s.marginBottom) || 0) + (c.classList.contains('nshends') ? 0 : parseFloat(s.marginTop) || 0); });
+      return sh.offsetHeight - scr.clientHeight + h;
+    };
     var fullH = function () {
       // 늘린 카드의 위 끝은 알약 필터 아래로, 검색창과 알약 필터 사이만큼 띄운다(사용자 2026-12-15: 너무 올라와 알약 필터에 닿아 보기 안 좋다)
       var sb = document.querySelector('label.search'), pl = document.querySelector('#chips button'), cap = Math.round(window.innerHeight * .88);
@@ -13488,6 +13496,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var to = st === 'full' ? fullH() : halfH();
       if (nshPrevH && Math.abs(nshPrevH - to) > 2) { setH(nshPrevH, false); requestAnimationFrame(function () { requestAnimationFrame(function () { void sh.offsetHeight; setH(to, true); }); }); }
       else sh.style.height = Math.round(to) + 'px';   // B473 transition을 none으로 두면 열 때 아래에서 올라오는 움직임까지 꺼졌다
+      if (sh._fit) { sh.classList.add('fit'); document.body.style.setProperty('--nshFit', Math.round(to) + 'px'); }   // B469 줄인 카드 위로 집, 내 위치 단추를 올린다
       // 늦게 오는 내용(도착 정보, 노선의 정류장): 다 늘어난 카드는 내용 높이에 맞춘다
       var fitQ = 0;
       new MutationObserver(function () {
@@ -25085,6 +25094,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         //  택시가 지금 몇 대 있는지는 공식 자료가 있는 공항만 적는다.
         to = [y[3] / 1e5, y[2] / 1e5];
         var ts = TAXI_SRC[y[5]];
+        sh._fit = !(ts && ts[2]);   // B469(사용자 2026-12-16 1안) 줄이 없는 승강장(공항 빼고 전부)은 카드를 이름과 출발, 도착만큼으로 줄인다
         // 공항: 지금 기다리는 택시 수, 택시 종류별 대수와 타는 곳, 제주는 기다리는 사람과 예상 기다림.
         //  now: 창을 그리는 중에 바로 넣을 때(아직 화면에 붙기 전이다).
         if (ts && ts[2]) {
