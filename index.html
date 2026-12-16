@@ -616,6 +616,11 @@ body.pk-far .nearpin.alt.pk { display: none; }
 .ftitle { font-size: 12px; font-weight: 650; color: var(--ink-3); letter-spacing: .03em; padding-top: 10px; }
 .bhead { position: sticky; top: 0; z-index: 1; background: var(--surface); padding: 0 14px 8px; display: flex; flex-direction: column; gap: 8px; }
 .bhead .ftitle { padding-left: 2px; }
+/* B456 브랜드 첫 글자로 고르기: 찾는 칸 바로 아래 작게 가로로 ㄱ부터 ㅎ까지 */
+.bhead .inset { flex: none; margin: 0 0 6px; height: 44px; }   /* 찾는 칸을 아래 자음 줄 폭에 맞추고 지도 위 검색창 높이로(사용자 2026-12-16) */
+.bhead .kos { display: flex; justify-content: space-between; margin: -2px 0 0; }
+.bhead .kos button { flex: 1; min-width: 0; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-3); font: inherit; font-size: 17px; font-weight: 400; line-height: 1; cursor: pointer; }
+.bhead .kos button[aria-pressed=true] { background: color-mix(in srgb, var(--pri) 12%, var(--surface)); color: var(--pri); font-weight: 600; }
 .bhead .switch { padding: 0 2px; }
 /* 브랜드 목록: 고정한 브랜드와 나머지 사이의 얇은 회색 선 */
 .pinsep { height: 1px; margin: 6px 14px; background: var(--line); }
@@ -22134,7 +22139,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
 
   // 찜한 곳만 보기를 켰을 때: 지역을 전국으로 풀고, 찜한 곳이 모두 들어오게 지도를 맞춘 다음 목록을 연다.
   // ----- 필터: 걸러 보기와 설정을 카드 하나에 모았다. 위에 노트북 작업 조건, 아래에 브랜드 -----
-  var brandQ = '';
+  var brandQ = '', brandKo = '';   // B456 brandKo: 고른 첫 자음(ㄱ부터 ㅎ, 된소리는 예사소리에 넣는다)
+  var KO = 'ㄱㄱㄴㄷㄷㄹㅁㅂㅂㅅㅅㅇㅈㅈㅊㅋㅌㅍㅎ';
+  function koOf(t) { var c = t.charCodeAt(0); return c >= 0xAC00 && c <= 0xD7A3 ? KO[Math.floor((c - 0xAC00) / 588)] : ''; }
   function toggleRow(label, on, fn) {
     var l = el('label', 'switch'), cb = el('input'); cb.type = 'checkbox'; cb.checked = on;
     cb.addEventListener('change', function () { fn(cb.checked); });
@@ -22188,7 +22195,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     bh.appendChild(el('div', 'ftitle', '브랜드'));
     var s = el('label', 'search inset'); s.appendChild(icon('search'));
     var inp = el('input'); inp.type = 'search'; inp.placeholder = '브랜드 이​름'; inp.value = brandQ; inp.id = 'brandQ'; inp.autocomplete = 'off';
-    s.appendChild(inp); bh.appendChild(s); sc.appendChild(bh);   // B232 저가커피 토글은 위 카페 종류로
+    s.appendChild(inp); bh.appendChild(s); sc.appendChild(bh);
+    // B456 첫 글자 고르기: 누르면 그 자음으로 시작하는 브랜드만, 한 번 더 누르면 풀린다. 찾는 칸에 쓴 글과 같이 걸린다.
+    var kos = el('div', 'kos'); kos.setAttribute('role', 'group'); kos.setAttribute('aria-label', '첫 글자로 고르기');
+    'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ'.split('').forEach(function (k) {
+      var b = btn('', k, function () { brandKo = brandKo === k ? '' : k; paintKo(); fill(); });
+      b.dataset.k = k; kos.appendChild(b);
+    });
+    function paintKo() { [].forEach.call(kos.children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.k === brandKo)); }); }
+    paintKo(); bh.appendChild(kos);   // B232 저가커피 토글은 위 카페 종류로
     var list = el('div'); sc.appendChild(list);
     function fillTabs() {
       tabs.textContent = '';
@@ -22224,14 +22239,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     function fill() {
       list.textContent = '';
       var q = brandQ.replace(/\s/g, '').toLowerCase();
-      var rows = tabList().filter(function (j) { return !q || D.brands[j][0].toLowerCase().indexOf(q) >= 0; });
+      var rows = tabList().filter(function (j) { return (!q || D.brands[j][0].toLowerCase().indexOf(q) >= 0) && (!brandKo || koOf(D.brands[j][0]) === brandKo); });
       // 압정으로 고정한 브랜드가 늘 맨 위, 그다음은 브랜드 도감 순서(A21, 사용자 2026-12-02: 스타벅스 1번, 일반 브랜드 아래 저가 브랜드).
       var isPin = function (j) { return S.pins[D.brands[j][0]] ? 1 : 0; };
       dexOrder();
       rows.sort(function (a, b) { return isPin(b) - isPin(a) || dexRank[a] - dexRank[b]; });
       // 고정한 브랜드는 묶음 이름 바로 아래에 모으고, 얇은 회색 선으로 나머지와 나눈다(사용자 요청 2026-11-26).
       var pinSep = function () { list.appendChild(el('div', 'pinsep')); };
-      if (S.tab === 'all' && !q) {
+      if (S.tab === 'all' && !q && !brandKo) {   // B456 자음을 고르면 찾을 때처럼 묶음 없이 한 목록으로
         // 전체에서는 프랜차이즈와 저가커피를 나눠서 보여 준다. 묶음마다 고정한 브랜드가 맨 위.
         [0, 1].forEach(function (g) {
           var pins = rows.filter(function (j) { return brandGroup[j] === g && isPin(j); });
@@ -22252,7 +22267,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var np = q ? 0 : rows.filter(isPin).length;
         rows.forEach(function (j, n) { if (np && n === np && n < rows.length) pinSep(); list.appendChild(brandRow(j)); });
       }
-      if (!rows.length) list.appendChild(el('p', 'note', '그런 이름의 브랜드가 없어요.'));
+      if (!rows.length) list.appendChild(el('p', 'note', brandKo && !brandQ ? '그 글자로 시작하는 브랜드가 없어요.' : '그런 이름의 브랜드가 없어요.'));
     }
     inp.addEventListener('input', function () { brandQ = inp.value; fill(); });
     fillLap(); fillTabs(); fill();
