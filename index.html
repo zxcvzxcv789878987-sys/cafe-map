@@ -2716,6 +2716,9 @@ body.uaback *, body.uaback *::before, body.uaback *::after { animation-duration:
 /* B192(사용자 2026-12-11): 브랜드 도감 여는 책 모션(B167)은 다시 뺌. 다른 페이지처럼 옆에서 밀려 들어온다 */
 #xinfo.xpage > .xbox { width: 100%; max-height: none; flex: 1; min-height: 0; border-radius: 0; box-shadow: none; padding: 10px 18px 28px; }
 #xinfo.xpage .xbox > .xhead:first-child, #xinfo.xpage .xbox > h2:first-child, #xinfo.xpage .xphide { display: none; }
+#xinfo .xbox.xdoc { display: flex; flex-direction: column; height: 80vh; }   /* B438 개인정보처리방침, 이용약관을 앱 안 페이지로 */
+#xinfo .xbox.xdoc > iframe { flex: 1 1 auto; min-height: 0; width: 100%; border: 0; background: #fff; }
+#xinfo.xpage > .xbox.xdoc { height: auto; padding: 0; }
 .xpghd { flex: none; display: flex; align-items: center; gap: 2px; min-height: 52px; padding: env(safe-area-inset-top) 14px 0 4px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .xpghd { position: relative; }
 .xpghd h2 { position: absolute; left: 56px; right: 56px; bottom: 0; height: 52px; line-height: 52px; margin: 0; font-size: 17px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; pointer-events: none; }   /* 제목은 가운데(사용자 2026-12-06) */
@@ -15948,20 +15951,56 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
     hd.appendChild(el('h2', null, '앱 정보')); box.appendChild(hd);
     var row = function (label, go) { var r = btn('xrow xlink plain', null, go); r.appendChild(el('span', null, label)); r.appendChild(icon('right')); box.appendChild(r); };
+    // B438(사용자 2026-12-16: 앱 정보에서 항목을 열고 뒤로 가면 설정까지 두 칸 가거나 앱이 다시 켜짐): 연 화면에 뒤로 단추를 단다.
+    //  페이지에서는 숨겨지고 맨 위 <와 폰 뒤로가 이것을 눌러 앱 정보로 한 칸만 돌아온다(pgBack, closeTop).
+    var sub = function (open) { return function () { open(); var x = $('xinfo'), bx = x && x.querySelector('.xbox'); if (bx) bx.appendChild(btn('btn', '뒤로', function () { x.remove(); openAppInfo(); })); }; };
     // 지도 자료(사용자 2026-11-29): 자료 출처를 묶음별로 정리한 창(openSources)
-    row('지도 자료', function () { openSources(); });
+    row('지도 자료', sub(function () { openSources(); }));
     // 지난 소식(2026-12-03 A31)
-    if ((window.NEWS || []).length) row('지난 소식', function () { openNews(window.NEWS, false); });
+    if ((window.NEWS || []).length) row('지난 소식', sub(function () { openNews(window.NEWS, false); }));
     // 운영 약속(B20)
-    row('운영 약속', function () { openPromise(); });
-    // 개인정보처리방침과 이용약관은 전처럼 새 창의 문서로 연다
+    row('운영 약속', sub(function () { openPromise(); }));
+    // 개인정보처리방침과 이용약관: 전에는 새 창의 문서로 열어서 앱에서는 뒤로가 앱을 다시 켰다(문서의 돌아가기 줄도 앱을 처음부터 열었다). B438부터 앱 안 페이지(openAppDoc)
     [['개인정보처리방침', 'privacy.html'], ['이용약관', 'terms.html']].forEach(function (x) {
-      row(x[0], function () { var a3 = el('a'); a3.href = x[1]; a3.target = '_blank'; a3.rel = 'noopener'; document.body.appendChild(a3); a3.click(); a3.remove(); });
+      row(x[0], sub(function () { openAppDoc(x[0], x[1]); }));
     });
     box.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
     o.appendChild(box); document.body.appendChild(o); fitVisible(o);
   }
   if (TEST) window.testAppInfo = openAppInfo;
+  // B438 개인정보처리방침, 이용약관을 앱 안 페이지로: 문서를 그대로 띄우고, 문서 맨 위의 돌아가기 줄과 제목은 숨긴다(페이지 머리 줄에 제목이 있다).
+  //  두 문서 사이 링크는 이 페이지 안에서 바꾸고, 그 밖의 링크(메일)는 새 창으로 연다.
+  function openAppDoc(title, url) {
+    var old = $('xinfo'); if (old) old.remove();
+    var o = el('div'), box = el('div', 'xbox xdoc'), fr = el('iframe');
+    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', title);
+    o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+    box.appendChild(el('h2', null, title));
+    fr.title = title; fr.src = url;
+    fr.addEventListener('load', function () {
+      try {
+        var d = fr.contentDocument, st = d.createElement('style'), bs = d.createElement('base');
+        st.textContent = '.back, main > h1 { display: none; } main { padding-top: 6px; }';
+        if (isDark()) {   // 어두운 화면이면 문서도 앱의 어두운 색으로
+          var cs = getComputedStyle(o), v = function (k) { return cs.getPropertyValue(k).trim(); };
+          st.textContent += ':root { --ink: ' + v('--ink') + '; --ink-3: ' + v('--ink-3') + '; --line: ' + v('--line') + '; } body { background: ' + v('--surface') + '; } th { background: transparent; }';
+          fr.style.background = v('--surface');
+        }
+        bs.target = '_blank'; d.head.appendChild(st); d.head.appendChild(bs);
+        d.addEventListener('click', function (e) {   // 두 문서 사이 링크는 새 창 대신 이 페이지 안에서 바꾼다(기록을 남기지 않아 뒤로는 그대로 앱 정보로)
+          var a = e.target.closest && e.target.closest('a[href]'), m = a && /(privacy|terms)\.html$/.exec(a.getAttribute('href'));
+          if (!m) return;
+          e.preventDefault();
+          var t = m[1] === 'privacy' ? '개인정보처리방침' : '이용약관', ph = o.querySelector('.xpghd h2');
+          o.setAttribute('aria-label', t); fr.title = t; if (ph) ph.textContent = t;
+          fr.contentWindow.location.replace(m[0]);
+        });
+      } catch (e) { /* 다른 곳 문서면 그대로 */ }
+    });
+    box.appendChild(fr);
+    box.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
+    o.appendChild(box); document.body.appendChild(o); fitVisible(o);
+  }
   // 문의 창. 쓴 내용은 지도 서버의 문의함(v2/feedback)에 쌓이고, 매일 도는 확인 작업이 읽어서 운영자에게 알려 준다.
   // 문의함은 아무도 읽을 수 없게 막혀 있다(운영자만 비밀 키로 읽는다). 로그인 없이도 보낼 수 있다.
   // 종류를 고르면 창의 색과 안내, 예시 문구가 바뀐다. 앱 오류만 기기 정보를 덧붙인다(원인을 찾는 데 필요해서).
