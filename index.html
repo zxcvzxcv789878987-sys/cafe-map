@@ -22856,7 +22856,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var live = btn('trlive', null, function () {
         var at = g.p && g.p[0]; if (!at) return;
         if (g.m === 'S') { var sn = subNearest(at, 700); if (sn) subSheet(sn[0]); else toast('그 역을 찾지 못했어요'); return; }
-        busNearest(at, function (s0) { if (s0) nearSheet(-1, 'b', busTuple(s0)); else toast('그 정류장을 찾지 못했어요'); });
+        trStop(g, function (s0) { if (s0) nearSheet(-1, 'b', busTuple(s0)); else toast('그 정류장을 찾지 못했어요'); });   // B432 도착 시간과 같은 정류장
       });
       live.appendChild(document.createTextNode('전체 보기')); live.appendChild(icon('right')); hd.appendChild(live); ct.appendChild(hd);
       var rn = el('div', 'rn');   // B359 노선마다 한 줄: 색 바탕 흰 글자 노선, 버스는 옆에 다음 두 대 시간
@@ -22919,21 +22919,52 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // B355(사용자 2026-12-15: 길찾기 대중교통에서 탈 버스의 도착 예정 시간이 안 나옴) 타는 곳에서 가장 가까운 정류장의 실시간 도착(정류장 창과 같은 busFetch)에서
   //  노선마다 다음 두 대의 시간을 노선 옆에 적는다(B359 사용자 2026-12-15: 카카오맵처럼 두 대, 정거장 수는 빼고). 노선 이름은 글자와 숫자만 견준다. 맞는 노선이 없으면 비워 둔다.
+  //  B432(사용자 2026-12-16: 버스 카드는 "곧 도착", 길찾기는 "2분") 길찾기는 처음에 한 번 받은 시간을 세기만 해서, 30초마다 새로 받는 정류장 창과 점점 달라졌다.
+  //  이제 정류장 창처럼 30초마다 새로 받아 다시 쓴다(화면이 꺼져 있으면 묻지 않는다). 바로 앞 정류장을 떠난 버스는 곧 도착(D3)도 그때마다 다시 본다.
   function trArr(g, rn) {
     var nm = function (v) { return String(v || '').replace(/[^0-9A-Za-z가-힣]/g, ''); };
-    busNearest(g.p[0], function (s0) {
+    trStop(g, function (s0) {
       if (!s0) return;   // 정류장 자료가 이미 있으면 판에 붙기 전에 불리므로 붙었는지는 도착을 받은 뒤에 본다
-      busFetch(busTuple(s0)).then(function (d) {
-        if (!rn.isConnected || !d || d.err || !d.a) return;
-        Array.prototype.forEach.call(rn.children, function (r1) {
-          var z = d.a.filter(function (q) { return nm(q[0]) === nm(r1._n); }).sort(function (a, b) { return (a[1] < 0 ? 1e9 : a[1]) - (b[1] < 0 ? 1e9 : b[1]); })[0], tm = r1.lastChild;
-          if (!z) return;
-          tm.textContent = '';
-          if (z[1] < 0) { if (z[7]) tm.appendChild(el('i', null, z[7])); return; }
-          tm.appendChild(z[2] === 1 ? el('span', null, '곧 도착') : trTime(z[1], d.t0));   // B367 초까지, 1초마다 줄어든다
-          if (z[4] > 0) tm.appendChild(trTime(z[4], d.t0));
-        });
-      }, function () {});
+      var y = busTuple(s0), tk = 0;
+      var draw = function (fresh) {
+        busFetch(y, fresh).then(function (d) {
+          if (!rn.isConnected) { clearInterval(tk); return; }
+          if (!d || d.err || !d.a) return;
+          Array.prototype.forEach.call(rn.children, function (r1) {
+            var z = d.a.filter(function (q) { return nm(q[0]) === nm(r1._n); }).sort(function (a, b) { return (a[1] < 0 ? 1e9 : a[1]) - (b[1] < 0 ? 1e9 : b[1]); })[0], tm = r1.lastChild;
+            if (!z) return;
+            var zt = z.t0 || d.t0;   // 건너편 같은 이름 정류장에서 온 버스는 그 정류장을 받은 때부터 센다(정류장 창과 같게)
+            tm.textContent = '';
+            if (z[1] < 0) { if (z[7]) tm.appendChild(el('i', null, z[7])); return; }
+            tm.appendChild(z[2] === 1 ? el('span', null, '곧 도착') : trTime(z[1], zt));   // B367 초까지, 1초마다 줄어든다
+            if (z[4] > 0) tm.appendChild(trTime(z[4], zt));
+          });
+        }, function () {});
+      };
+      draw(false);
+      tk = setInterval(function () { if (!rn.isConnected) { clearInterval(tk); return; } if (!document.hidden) draw(true); }, 30000);
+    });
+  }
+  // B432 탈 버스의 정류장: 타는 곳 둘레 300m에서 이름이 같은 것부터 가까운 순으로 세 곳까지, 이 구간의 노선이 서는 첫 곳(trBusMap과 같은 찾기).
+  //  전에는 그냥 가장 가까운 정류장이라 길 건너 정류장을 골라 다른 방향 버스 시간을 적을 수 있었다. "전체 보기"도 이 정류장을 연다. 한 번 찾으면 구간에 적어 둔다.
+  function trStop(g, cb) {
+    if (g._st) { cb(g._st); return; }
+    var at = g.p[0], d0 = .004, keys = busKeys(at[0] - d0, at[1] - d0, at[0] + d0, at[1] + d0), want = (g.n || []).map(trNo);
+    var done = function (o) { if (o) g._st = o; cb(o); };
+    busLoad(keys, function () {
+      var C = [];
+      keys.forEach(function (kk) { (busTiles[kk] || []).forEach(function (o) { if (/하차/.test(o[2])) return; var m = distM(at[1], at[0], o[0] / 1e5, o[1] / 1e5); if (m < 300) C.push({ o: o, m: m, nm: trNo(o[2]) === trNo(g.a) ? 0 : 1 }); }); });
+      C.sort(function (p, q) { return p.nm - q.nm || p.m - q.m; });
+      C = C.slice(0, 3);
+      var first = C[0] && C[0].o;
+      var next = function () {
+        var c = C.shift();
+        if (!c) { if (first) cb(first); else busNearest(at, cb); return; }   // 노선을 못 찾으면 적어 두지 않는다(다음에 다시 찾는다)
+        busFetch(busTuple(c.o)).then(function (d) {
+          if (d && (d.a || []).some(function (z) { return want.indexOf(trNo(z[0])) >= 0; })) done(c.o); else next();
+        }, next);
+      };
+      next();
     });
   }
   // B360(사용자 2026-12-15: 지하철도 남은 시간 두 대) 타는 역의 도착 정보(역 창과 같은 subFetch)에서 이 호선의 다음 역 방면만 골라
