@@ -4139,6 +4139,20 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
 #panel .ph.mphc > :last-child { margin-left: auto; }   /* B137 고침: 제목이 줄에서 빠져도 컴퓨터의 X는 오른쪽 끝에 */
 #panel .ph.mphc h2 { position: absolute; left: 56px; right: 56px; top: 12px; bottom: 8px; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 800; pointer-events: none; }
 .ph .ib.mset svg.i { width: 22px; height: 22px; }
+/* B499 받은 알림(사용자 2026-12-16 시안): 마이 위쪽에 종 | 톱니바퀴. 사이 얇고 흐린 세로줄, 종 아이콘과 줄 7px, 줄과 톱니바퀴 6px */
+.ph .ib.nbb { position: relative; }
+.ph .ib.nbb .nbdot { position: absolute; top: 6px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: #fa5252; box-shadow: 0 0 0 2px var(--surface-2); }
+.ph .mphsep { flex: none; width: 1px; height: 16px; align-self: center; margin: 0 -6px 0 -5px; background: var(--line); opacity: .7; }
+.scroll.nbl { padding-top: 4px; padding-bottom: 24px; }
+.nbr { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 14px 20px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.nbr.new { background: color-mix(in srgb, var(--pri) 7%, transparent); }
+.nbr .nbi { flex: none; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; }
+.nbr .nbi svg.i { width: 20px; height: 20px; }
+.nbr .nbt { flex: 1; min-width: 0; }
+.nbr .nbt b { display: block; font-size: 15px; line-height: 1.4; font-weight: 500; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+.nbr.new .nbt b { font-weight: 700; }
+.nbr .nbt .nbx { display: block; margin-top: 2px; font-size: 14px; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
+.nbr .nbt .nbw { display: block; margin-top: 3px; font-size: 13px; color: var(--ink-3); }
 .mgt { margin: 18px 4px 7px; font-size: 13px; font-weight: 650; color: var(--ink-3); }
 .mbox { display: flex; flex-direction: column; background: var(--surface); border-radius: 16px; padding: 0 16px; }
 .mbox + .mbox { margin-top: 12px; }
@@ -13081,6 +13095,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (menuSet === true) return 1;
     if (menuSet === 'n') return 2;   // B316 설정 > 알림
     if (menuSet === 'nd') return 3;   // B321 설정 > 알림 > 받을 동네
+    if (menuSet === 'nb') return 1;   // B499 마이 > 받은 알림
     return (menuSet === 'wr' ? 2 : menuSet === 'w' ? 0 : 1) + (wsFrom === 'set' ? 2 : wsFrom === 'want' || wsFrom === 'list' ? 1 : 0);
   }
   function menuBack() {
@@ -15408,10 +15423,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (typeof menuSet === 'string' && menuSet.charAt(0) === 'w') { renderWidgetSet(); return; }   // B246 홈 화면 위젯 설정, B297 그 아래 찾기, 노선 고르기, 찜에서 고르기
     if (menuSet === 'n') { renderNotif(); return; }   // B316 설정 > 알림
     if (menuSet === 'nd') { renderNd(); return; }   // B321 받을 동네
+    if (menuSet === 'nb') { renderInbox(); return; }   // B499 받은 알림
     if (menuSet) { renderSettings(accRows); return; }
     var h = head('마이'), gs = btn('ib mset', null, function () { menuSet = true; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; });
     gs.setAttribute('aria-label', '설정'); gs.appendChild(icon('gear'));
-    h.classList.add('mph'); h.appendChild(gs); h.appendChild(closeBtn()); panel.appendChild(h);
+    var nbB = btn('ib mset nbb', null, function () { menuSet = 'nb'; renderPanel(); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; });   // B499
+    nbB.id = 'nbBell'; nbB.setAttribute('aria-label', '알림'); nbB.appendChild(icon('bell'));
+    NB.hl = null;
+    h.classList.add('mph'); h.appendChild(nbB); h.appendChild(el('span', 'mphsep')); h.appendChild(gs); h.appendChild(closeBtn()); panel.appendChild(h);
+    nbLoad();
     var sc = el('div', 'scroll mpage'); panel.appendChild(sc);
     // 로그인하지 않았으면 로그인 줄이 필요하니 맨 위에 둔다(사용자 2026-11-28).
     if (accRows && !signedIn()) mBox(sc, '계정', accRows);
@@ -15616,6 +15636,71 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (Notification.permission === 'default') Promise.resolve(Notification.requestPermission()).then(go, function () { go('denied'); }); else go(Notification.permission);
   }
   // 알림 창(설정 > 알림, 시안 2): 묶음마다 토글. 1단계 다섯 가지, 2단계(B319) 네 가지. 동네 새 카페, 랭킹, 버스와 지하철은 다음 단계에서 줄이 생긴다.
+  // B499 받은 알림 모아 보기(사용자 2026-12-16: 푸시 알림을 보내면 어떤 게 왔는지 모아 보는 곳). 서버가 폰 알림을 보낼 때 사람마다 최근 30일, 50개까지 남기고
+  //  (카페지도-서버 push.js pushTo), 마이 위쪽 종을 누르면 목록을 본다. 마지막으로 본 뒤 온 알림이 있으면 종에 빨간 점, 목록에서는 굵은 글씨와 옅은 바탕.
+  var NB = { l: null, s: 0, at: 0, u: '', hl: null };
+  var NB_IC = { ride: ['bus', '#3182f6'], board: ['bus', '#3182f6'], inv: ['share', '#16a34a'], join: ['share', '#16a34a'], end: ['share', '#16a34a'], fol: ['user', '#8b5cf6'], cmt: ['chat', '#0ea5e9'], rep: ['inbox', '#6a5ae0'], newc: ['cup', '#a0522d'], wgone: ['heart', '#ec4899'], gone: ['pin', '#f97316'], ask: ['pin', '#f97316'], rank: ['trophy', '#eab308'] };
+  function nbNew() { return !!NB.l && NB.l.some(function (x) { return x.t > NB.s; }); }
+  function nbDotSync() {
+    var b = $('nbBell'); if (!b) return;
+    var d = b.querySelector('.nbdot');
+    if (nbNew()) { if (!d) b.appendChild(el('i', 'nbdot')); } else if (d) d.remove();
+    b.setAttribute('aria-label', nbNew() ? '알림, 새 알림 있음' : '알림');
+  }
+  function nbLoad(force) {
+    if (TEST) {   // 시험 모드: 보기 알림
+      if (!NB.l) { var n0 = Date.now(); NB.s = n0 - 20 * 60000; NB.l = [['ride', '곧 내릴 곳 강남역에 도착해요', '', 0], ['inv', '민지 님이 오후 9:30까지 위치 공유에 초대했어요', '', 10], ['fol', '하늘 님이 나를 팔로우했어요', '', 60], ['cmt', '하늘 님이 내 글에 댓글을 남겼어요', '"창가 자리에 콘센트 두 개 있어요"', 200], ['newc', '도화동에 새 카페가 3곳 생겼어요', '', 1500], ['wgone', '찜한 카페온이 문을 닫았어요', '', 4400], ['rep', '보내신 문의에 답변이 왔어요', '', 6 * 1440]].map(function (r) { return { k: r[0], ti: r[1], bo: r[2], t: n0 - r[3] * 60000, go: r[0] === 'rep' ? 'fb' : r[0] === 'fol' ? 'friends' : r[0] === 'inv' ? 'share' : '', id: '' }; }); }
+      nbDotSync(); return Promise.resolve();
+    }
+    if (!signedIn()) { NB.l = null; NB.u = ''; nbDotSync(); return Promise.resolve(); }
+    if (NB.u !== who.u) { NB.l = null; NB.s = 0; NB.at = 0; NB.u = who.u; }   // 다른 계정으로 바꿔 로그인
+    if (!force && Date.now() - NB.at < 30000) { nbDotSync(); return Promise.resolve(); }
+    NB.at = Date.now();
+    var u = who.u;
+    return token().then(function (t) { return pushPost('inbox', { t: t }); }).then(function (r) {
+      if (r && r.ok && NB.u === u) { NB.l = Array.isArray(r.l) ? r.l : []; NB.s = +r.s || 0; }
+      nbDotSync();
+    }).catch(function () { nbDotSync(); });
+  }
+  function nbSeen() {   // 목록을 봤다. 이번에 보는 동안은 새 알림 표시를 그대로 두고, 종의 점만 지운다
+    if (!nbNew()) return;
+    NB.s = Date.now(); nbDotSync();
+    if (!TEST && signedIn()) token().then(function (t) { return pushPost('inbox', { t: t, seen: 1 }); }).catch(function () {});
+  }
+  function nbAgo(t) {
+    var m = Math.floor((Date.now() - t) / 60000);
+    if (m < 1) return '방금';
+    if (m < 60) return m + '분 전';
+    if (m < 1440) return Math.floor(m / 60) + '시간 전';
+    var a = new Date(t), n = new Date(), dd = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / 86400000);
+    if (dd <= 1) return '어제';
+    if (dd < 7) return dd + '일 전';
+    return (a.getMonth() + 1) + '월 ' + a.getDate() + '일';
+  }
+  function renderInbox() {
+    var h = head('알림', null, menuBack);
+    h.classList.add('mph', 'mphc'); h.appendChild(closeBtn()); panel.appendChild(h);
+    var sc = el('div', 'scroll nbl'); panel.appendChild(sc);
+    if (!TEST && !signedIn()) { sc.appendChild(el('p', 'xnone', '로그인하면 받은 알림을 여기서 볼 수 있어요')); return; }
+    var draw = function () {
+      if (NB.hl === null) NB.hl = NB.s;   // 이 목록을 여는 동안 새 알림으로 보일 기준
+      sc.textContent = '';
+      if (!NB.l.length) { sc.appendChild(el('p', 'xnone', '아직 받은 알림이 없어요')); return; }
+      NB.l.forEach(function (x) {
+        // 승차, 하차 알림은 지난 알림을 눌러 지금 걸어 둔 알림이 꺼지지 않게 누르는 곳이 없다
+        var tap = x.go && x.k !== 'ride' && x.k !== 'board';
+        var r = tap ? btn('nbr', null, function () { ntGo(x.go, x.id); }) : el('div', 'nbr');
+        if (x.t > NB.hl) r.classList.add('new');
+        var c = NB_IC[x.k] || ['bell', '#6a5ae0'], ic = el('span', 'nbi'); ic.style.background = c[1]; ic.appendChild(icon(c[0])); r.appendChild(ic);
+        var tx = el('span', 'nbt'); tx.appendChild(el('b', null, x.ti || '카페지도'));
+        if (x.bo) tx.appendChild(el('span', 'nbx', x.bo));
+        tx.appendChild(el('span', 'nbw', nbAgo(x.t))); r.appendChild(tx);
+        sc.appendChild(r);
+      });
+    };
+    if (NB.l) draw(); else sc.appendChild(skelRows(5));
+    nbLoad(!TEST).then(function () { if (menuSet !== 'nb' || !sc.isConnected) return; if (NB.l) { draw(); nbSeen(); } else { sc.textContent = ''; sc.appendChild(el('p', 'xnone', '알림을 불러오지 못했어요')); } });
+  }
   function renderNotif() {
     var h = head('알림', null, menuBack);
     h.classList.add('mph', 'mphc'); h.appendChild(closeBtn()); panel.appendChild(h);
