@@ -1174,7 +1174,7 @@ a.nshmap { text-decoration: none; box-sizing: border-box; }
 /* B470 정류장을 누르면 지도의 작은 파란 정류장 그림이 그 자리에서 초록 표시로 커진다(바텀 시트가 올라오는 것과 같은 시간, 같은 곡선) */
 .nearpin.morph .ic { animation: pinMorph .3s cubic-bezier(.03, .4, .1, 1) both; }   /* B510 시트와 같이 0.3초 */
 .nearpin.morph b { animation: pinLbl .3s .14s ease-out both; }
-@keyframes pinMorph { from { transform: scale(.55); background: #3f78e8; border-radius: 6px; box-shadow: none; } }
+@keyframes pinMorph { from { transform: scale(.55); background: var(--from, #3f78e8); border-radius: 6px; box-shadow: none; } }   /* B513 --from: 지도 그림의 원래 색 */
 @keyframes pinLbl { from { opacity: 0; transform: translateX(-8px); } }
 button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }
 /* 건너편 정류장 고르기(2026-11-28) */
@@ -14067,6 +14067,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var nad = adSlot(); if (nad) sh.appendChild(nad);   // B304 역 카드 맨 아래 광고(사용자 2026-12-13)
     o.appendChild(sh); document.body.appendChild(o); document.body.classList.add('osh-on');
     nshSheet(o, sh, close);   // B401 높이와 끌기
+    (function () { var q = stSnapAll()[SUBWAY.indexOf(st)]; busSidePin(o, sh, [stName(st)], { c: st[3][li || 0][1], f: st[3][li || 0][1], ic: 'subway', ll: q ? [q[0], q[1]] : [st[0] / 1e5, st[1] / 1e5] }); })();   // B513 역도 정류장처럼
     if (was) { o.classList.add('now', 'on'); requestAnimationFrame(function () { o.classList.remove('now'); }); }
     // 창이 올라오는 움직임(B2): 'on'을 붙이기 전에 처음 모습을 한 번 계산시킨다(void offsetWidth). 그러지 않으면 브라우저가 처음 모습을 건너뛰어 창이 움직임 없이 툭 나타날 수 있다. 같은 줄이 이 아래 창들에도 있다.
     else requestAnimationFrame(function () { void o.offsetWidth; o.classList.add('on'); });
@@ -25568,13 +25569,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B342(사용자 2026-12-15: 반대편 정류장이 지도에서 어디인지 안 나온다) 짝이 있는 정류장 창에서는 고른 쪽 정류장에
   //  정류장 길찾기와 같은 초록 버스 표시를 두고, 창에 가려 있으면 창 위로 보이게 옮긴다. 창이 닫히면 지운다.
   var busSelMk = null, busSelT = 0, busSelDrag = false, busSelOn = false;
-  function busSidePin(o, sh, y) {
-    var ll = [y[3] / 1e5, y[2] / 1e5];
+  // B513(사용자 2026-12-17) 지하철역, 택시 승강장, 주차장도 같은 모핑. op: { c 커진 표시 색, f 지도 그림 색, ic 그림 이름, ll 자리 }. 없으면 버스
+  function busSidePin(o, sh, y, op) {
+    op = op || {};
+    var ll = op.ll || [y[3] / 1e5, y[2] / 1e5];
     if (!busSelOn) { busSelOn = true; map.on('dragstart', function () { busSelDrag = true; }); }
     busSelDrag = false;
     if (busSelMk) busSelMk.remove();
-    var pin = document.createElement('div'), ic = el('span', 'ic'); pin.className = 'nearpin morph'; ic.style.background = '#2f9e44';   // B470 morph
-    ic.appendChild(icon('bus')); pin.appendChild(ic); pin.appendChild(el('b', null, y[0]));
+    var pin = document.createElement('div'), ic = el('span', 'ic'); pin.className = 'nearpin morph'; ic.style.background = op.c || '#2f9e44';   // B470 morph
+    if (op.f) ic.style.setProperty('--from', op.f);
+    ic.appendChild(icon(op.ic || 'bus')); pin.appendChild(ic); pin.appendChild(el('b', null, y[0]));
     busSelMk = new maplibregl.Marker({ element: pin, anchor: 'left', offset: [-19, 0] }).setLngLat(ll).addTo(map);
     clearInterval(busSelT);
     var was = false;   // 창은 다음 그림 때 'on'이 붙으므로, 한 번 붙은 뒤에 떨어지거나 창이 빠지면 지운다
@@ -25687,7 +25691,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var fill = function () {
       var y = pair ? pair[cur] : x, ot = pair ? pair[1 - cur] : null;
       if (o._pmSync) o._pmSync();   // B314 고른 쪽 정류장의 메모
-      if (kind === 'b') busSidePin(o, sh, y);   // B470 짝이 없는 정류장도 누른 정류장 표시와 지도 옮기기(택시 승강장, 주차장 카드에는 버스 표시를 두지 않는다)
+      if (kind === 'b') busSidePin(o, sh, y);
+      else if (kind === 't') busSidePin(o, sh, y, { c: '#e8a00c', f: '#e8a00c', ic: 'taxi' });   // B513
+      else if (kind === 'p') busSidePin(o, sh, [y[0], 0, y[3].y, y[3].x], y[3].kk ? { c: '#3d72d9', f: '#9fb4da', ic: 'park' } : { c: '#3d72d9', f: '#3d72d9', ic: 'park' });   // B470 짝이 없는 정류장도 누른 정류장 표시와 지도 옮기기(택시 승강장, 주차장 카드에는 버스 표시를 두지 않는다)
       if (seg) seg.querySelectorAll('button').forEach(function (sb, k) { sb.setAttribute('aria-selected', String(k === cur)); });
       cont.textContent = '';
       o._board = null;   // B325 지나는 버스 목록이 있는 정류장만 ⋮에 승차 알림
