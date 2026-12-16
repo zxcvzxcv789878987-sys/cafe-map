@@ -1149,6 +1149,11 @@ a.nshmap { text-decoration: none; box-sizing: border-box; }
 .nearpin { display: flex; align-items: center; gap: 6px; pointer-events: none; }
 .nearpin .ic { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; box-shadow: 0 3px 8px rgba(0, 0, 0, .25); }
 .nearpin .ic svg.i { width: 23px; height: 23px; color: #fff; }
+/* B470 정류장을 누르면 지도의 작은 파란 정류장 그림이 그 자리에서 초록 표시로 커진다(바텀 시트가 올라오는 것과 같은 시간, 같은 곡선) */
+.nearpin.morph .ic { animation: pinMorph .42s cubic-bezier(.35, .5, .2, 1) both; }
+.nearpin.morph b { animation: pinLbl .3s .14s ease-out both; }
+@keyframes pinMorph { from { transform: scale(.55); background: #3f78e8; border-radius: 6px; box-shadow: none; } }
+@keyframes pinLbl { from { opacity: 0; transform: translateX(-8px); } }
 button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }
 /* 건너편 정류장 고르기(2026-11-28) */
 .nshseg { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); }
@@ -24630,19 +24635,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!busSelOn) { busSelOn = true; map.on('dragstart', function () { busSelDrag = true; }); }
     busSelDrag = false;
     if (busSelMk) busSelMk.remove();
-    var pin = document.createElement('div'), ic = el('span', 'ic'); pin.className = 'nearpin'; ic.style.background = '#2f9e44';
+    var pin = document.createElement('div'), ic = el('span', 'ic'); pin.className = 'nearpin morph'; ic.style.background = '#2f9e44';   // B470 morph
     ic.appendChild(icon('bus')); pin.appendChild(ic); pin.appendChild(el('b', null, y[0]));
     busSelMk = new maplibregl.Marker({ element: pin, anchor: 'left', offset: [-19, 0] }).setLngLat(ll).addTo(map);
     clearInterval(busSelT);
     var was = false;   // 창은 다음 그림 때 'on'이 붙으므로, 한 번 붙은 뒤에 떨어지거나 창이 빠지면 지운다
     busSelT = setInterval(function () { var on = o.classList.contains('on'); was = was || on; if (o.isConnected && (on || !was)) return; clearInterval(busSelT); if (busSelMk) { busSelMk.remove(); busSelMk = null; } }, 400);
-    var mk = busSelMk, look = function () {   // 창은 도착 정보가 오면서 몇 초에 걸쳐 커지므로 몇 번 잰다. 사람이 지도를 끌면 그만둔다.
+    var mk = busSelMk, look = function (now) {   // 창은 도착 정보가 오면서 몇 초에 걸쳐 커지므로 몇 번 잰다. 사람이 지도를 끌면 그만둔다.
       if (!o.isConnected || busSelMk !== mk || busSelDrag) return;
-      var box = map.getContainer().getBoundingClientRect(), top = sh.getBoundingClientRect().top - box.top, p = map.project(ll);
+      // B470(사용자 2026-12-16: 시트가 가린 뒤에 지도가 움직인다) 처음에는 시트가 다 올라온 뒤의 위 끝(폰은 cardHalf)으로 미리 셈해, 시트가 올라오는 것과 같이 지도를 옮긴다
+      var box = map.getContainer().getBoundingClientRect(), top = (now && mobile.matches ? window.innerHeight - cardHalf() : sh.getBoundingClientRect().top) - box.top, p = map.project(ll);
       if (top < 180 || (p.y > 140 && p.y < top - 30 && p.x > 30 && p.x < box.width - 140)) return;   // 검색 칸과 필터 줄(위 130px쯤) 아래, 창 위
-      map.easeTo({ center: ll, offset: [-50, Math.round((140 + top) / 2 - box.height / 2)], duration: 500 });
+      map.easeTo({ center: ll, offset: [-50, Math.round((140 + top) / 2 - box.height / 2)], duration: now ? flyMsTo(ll, map.getZoom()) : 500 });   // 날아가는 시간 규칙(flyMsTo)
     };
-    [300, 1000, 2000, 3500].forEach(function (t) { setTimeout(look, t); });
+    setTimeout(function () { look(true); }, 0); [2000, 3500].forEach(function (t) { setTimeout(look, t); });   // 창이 문서에 붙은 바로 뒤(올라오기 시작할 때)
   }
   function nearSheet(i, kind, x, x2, side) {
     var old = $('nsheet'), was = !!old && old.classList.contains('on'); nshPrevH = was && mobile.matches ? old.querySelector('.oshbox').offsetHeight : 0; if (old) old.remove();   // was: 열려 있던 창을 바꿔 끼우면 다시 올라오지 않게
@@ -24743,7 +24749,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var fill = function () {
       var y = pair ? pair[cur] : x, ot = pair ? pair[1 - cur] : null;
       if (o._pmSync) o._pmSync();   // B314 고른 쪽 정류장의 메모
-      if (pair) busSidePin(o, sh, y);
+      busSidePin(o, sh, y);   // B470 짝이 없는 정류장도 누른 정류장 표시와 지도 옮기기
       if (seg) seg.querySelectorAll('button').forEach(function (sb, k) { sb.setAttribute('aria-selected', String(k === cur)); });
       cont.textContent = '';
       o._board = null;   // B325 지나는 버스 목록이 있는 정류장만 ⋮에 승차 알림
