@@ -1087,13 +1087,14 @@ body.rbus-lab .rbuslb { display: block; }
    폰에서 정류장, 지하철역, 택시 승강장 카드는 카페 카드가 처음 열리는 높이(사진 줄이 있는 카드, 408px)로 열고, 끌어올리면 늘어난다(nshSheet).
    반만 열린 때는 내용 칸이 스크롤되지 않고 카드가 끌린다. 다 늘어난 때(.full)는 내용 칸이 스크롤된다. 노선 카드(.rsheet)는 늘어난 높이로 연다. */
 @media (max-width: 760px) {
-  #nsheet .oshbox { height: min(408px, calc(100dvh - 170px)); max-height: none; overflow: hidden; }
+  #nsheet .oshbox { height: 50dvh; max-height: none; overflow: hidden; }   /* B473 높이는 nshSheet가 cardHalf()로 정한다 */
   #nsheet.on .oshbox { transition: transform .42s cubic-bezier(.35, .5, .2, 1), height .42s cubic-bezier(.35, .5, .2, 1); }
   #nsheet.now .oshbox { transition: none; }
   #nsheet .oshbox > * { flex: none; }
   #nsheet .oshbox > .nshcont, #nsheet .oshbox > .rvl { flex: 1 1 auto; min-height: 0; max-height: none; overflow-x: hidden; overflow-y: hidden; overscroll-behavior: contain; touch-action: none; }
   #nsheet .oshbox.full > .nshcont, #nsheet .oshbox.full > .rvl { overflow-y: auto; touch-action: pan-y; }
   #nsheet .nshcont { display: flex; flex-direction: column; }
+  #nsheet .nshcont > * { flex-shrink: 0; }   /* B473 카드가 낮아도 안의 줄과 길찾기 단추가 눌려 납작해지지 않게(넘치면 끌어올려 본다) */
   /* B401 A안(사용자 2026-12-15: 출발 도착 단추가 너무 커서 한 줄을 차지한다, 카카오 카드처럼 내용을 전체로 줄이기)
      출발, 도착은 작은 알약 단추로 내용 칸 오른쪽 아래에 띄운다(줄 자리를 차지하지 않는다). 단추 뒤는 아래로 갈수록 흰색이 되어 밑에 깔린 글자가 비치지 않고, 내용 칸 맨 아래에 단추 높이만큼 빈칸을 두어 끝까지 스크롤하면 마지막 줄이 가리지 않는다. */
   #nsheet .nshcont { padding-bottom: 46px; }
@@ -13391,7 +13392,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var nshPrevH = 0;
   function nshSheet(o, sh, close, startFull) {
     var scr = sh.querySelector('.nshcont, .rvl'), two = mobile.matches && !!scr, st = startFull ? 'full' : 'half';
-    var halfH = function () { return Math.min(408, window.innerHeight - 170); };
+    var halfH = function () { return cardHalf(); };   // B473 카페, N곳 카드와 같은 첫 높이(전에는 408px)
     var fullH = function () {
       // 늘린 카드의 위 끝은 알약 필터 아래로, 검색창과 알약 필터 사이만큼 띄운다(사용자 2026-12-15: 너무 올라와 알약 필터에 닿아 보기 안 좋다)
       var sb = document.querySelector('label.search'), pl = document.querySelector('#chips button'), cap = Math.round(window.innerHeight * .88);
@@ -13408,7 +13409,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       sh.classList.toggle('full', st === 'full');
       var to = st === 'full' ? fullH() : halfH();
       if (nshPrevH && Math.abs(nshPrevH - to) > 2) { setH(nshPrevH, false); requestAnimationFrame(function () { requestAnimationFrame(function () { void sh.offsetHeight; setH(to, true); }); }); }
-      else setH(to, false);
+      else sh.style.height = Math.round(to) + 'px';   // B473 transition을 none으로 두면 열 때 아래에서 올라오는 움직임까지 꺼졌다
       // 늦게 오는 내용(도착 정보, 노선의 정류장): 다 늘어난 카드는 내용 높이에 맞춘다
       var fitQ = 0;
       new MutationObserver(function () {
@@ -15233,19 +15234,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // lift: 반만 올라온 카드를 그보다 더 올려 둔 높이. 카페정보 판을 열어 둔 동안 카드를 화면의 3분의 2쯤까지 올린다.
   var snap = 'half', lift = 0;
   // 반만 열린 높이: 어느 카드든 같다.
+  // 필터 칩 줄 아래부터 화면 맨 아래까지의 절반(사용자 2026-11-28). 카드가 처음 열리는 높이는 모두 이것이다.
+  //  B473(사용자 2026-12-16: 카페, 주차장, 택시, 버스, 지하철, N곳 카드 첫 높이 통일): 카페 카드도 내용(사진, 이름, 주소, 영업시간 줄)에 맞추지 않고,
+  //  역, 정류장, 택시 승강장, 주차장 카드(nshSheet)도 같은 높이로 연다. 375x812에서 360px.
+  function cardHalf() { var c = $('chips'), b = c ? c.getBoundingClientRect().bottom : window.innerHeight * .08; return Math.round((window.innerHeight - b) / 2); }
   function halfPx() {
-    // 필터 칩 줄 아래부터 화면 맨 아래까지의 절반(사용자 2026-11-28)
-    var c = $('chips'), b = c ? c.getBoundingClientRect().bottom : window.innerHeight * .08, half = Math.round((window.innerHeight - b) / 2);
-    // 카페 카드는 시안 A처럼 사진 줄, 이름, 주소, 영업시간 줄 끝까지 보이게 연다(사용자 2026-11-28: 시안보다 아래가 잘린다).
-    //  이름이 두 줄이거나 사진이 없으면 그만큼 높이가 달라진다. 화면 위쪽 지도는 조금은 남긴다.
+    var c = $('chips'), b = c ? c.getBoundingClientRect().bottom : window.innerHeight * .08, half = cardHalf();
+    if (panel.offsetHeight) half -= Math.max(0, window.innerHeight - panel.offsetTop - panel.offsetHeight);   // B473 화면 아래에서 떠 있는 판(N곳 목록)도 위 끝이 같은 자리에 오게
     if (P.kind === 'detail' && P.keepH > 0) return Math.round(Math.max(150, Math.min(P.keepH, window.innerHeight - b - 60)));   // B354 N곳 판 높이 그대로
-    if (P.kind === 'detail') {
-      var ours = panel.querySelector('.dours:not([hidden])'), end = ours && (ours.querySelector('.oin > .obasic') || ours.querySelector('.oin > .otop'));
-      if (end && end.offsetHeight) {
-        var cut = end.getBoundingClientRect().bottom - panel.getBoundingClientRect().top + ours.scrollTop + 10;
-        return Math.round(Math.max(220, Math.min(cut, window.innerHeight - b - 60)));
-      }
-    }
     // 메뉴는 예전 한 단계 판과 같은 높이(화면의 62%)로 연다
     if (P.kind === 'menu') return Math.round(Math.min(window.innerHeight * .62, panel.offsetHeight));
     // 지금 화면 판(반만 올라온 검색 판)은 줄이 적으면 그 줄들만큼만 올라온다(한두 곳인데 화면 절반을 가리지 않게).
