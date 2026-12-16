@@ -26020,9 +26020,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var sh = fetch(SHARE_API + '?c=' + c).then(function (r) { return r.ok ? r.json() : { p: [] }; }).then(function (d) { return d.p || []; }, function () { return []; });
     var cm = commCafePics(i);   // 커뮤니티 사진(B52)
     var bl = fetch(BLOG_API + blogQuery(i)).then(function (r) { if (!r.ok) throw new Error('blog'); return r.json(); }).then(function (d) { return d; }, function () { return null; });
-    Promise.all([bl, sh, cm]).then(function (a) {
+    // B514 유튜브 영상: 중계 서버가 "카페 이름 + 동네"로 찾아 그 카페 영상만 준다(한 카페는 30일에 한 번 찾는다). 못 받아도 나머지는 그대로.
+    var yt = fetch(BLOG_API + blogQuery(i).replace('?v=3', '?v=yt') + '&c=' + encodeURIComponent(c)).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { return (d && d.p) || []; }, function () { return []; });
+    Promise.all([bl, sh, cm, yt]).then(function (a) {
       var d = a[0], v = d ? (Array.isArray(d) ? { p: d, i: [] } : { p: d.p || [], i: d.i || [] }) : { p: [], i: [] };
-      v.p = shareMerge(a[1], v.p); v.i = pubPics(i).concat(a[2], sharePics(a[1]), v.i);   // 커뮤니티 사진(B52)은 공공 사진 다음
+      v.p = ytMerge(shareMerge(a[1], v.p), a[3]); v.i = pubPics(i).concat(a[2], sharePics(a[1]), v.i);   // 커뮤니티 사진(B52)은 공공 사진 다음
       if (!d && !v.p.length && !v.i.length) { fin(null); return; }
       if (d) blogMem[c] = v;
       fin(v);
@@ -26033,6 +26035,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function shareKeyOf(u) { var m = /blog\.naver\.com\/([^\/?#]+)\/(\d+)/.exec(u || ''); return m ? m[1] + '/' + m[2] : u; }
   // 올라온 글의 대표 사진도 사진 줄에 넣는다(공공 사진 다음).
   function sharePics(sh) { return (sh || []).filter(function (x) { return x.p; }).map(function (x) { return { s: x.p, i: x.p, u: x.u, t: x.t, b: x.b, w: 1000, h: 750 }; }); }
+  // B514 찾은 유튜브 영상을 SNS 후기 글 사이에 넣는다. 첫 영상은 세 번째 줄(처음 보이는 세 줄 안), 나머지는 글 뒤에.
+  //  이미 올라온 같은 영상은 한 번만. 영상의 작은 사진은 카페 사진 줄에 쓰지 않는다(e: 0).
+  function ytMerge(list, vids) {
+    var have = {}; list.forEach(function (x) { var y = ytParse(x.u); if (y) have[y.id] = 1; });
+    var add = (vids || []).filter(function (x) { var y = ytParse(x.u); if (!y || have[y.id]) return false; have[y.id] = 1; return true; })
+      .map(function (x) { return { t: x.t, u: x.u, b: 'YouTube ' + x.b, d: x.d, p: x.p, e: 0, yt: 1 }; });
+    if (!add.length) return list;
+    var k = Math.min(2, list.length);
+    return list.slice(0, k).concat(add.slice(0, 1), list.slice(k), add.slice(1));
+  }
   function shareMerge(sh, list) {
     var seen = {}, out = [];
     (sh || []).forEach(function (x) { var k = shareKeyOf(x.u); if (seen[k]) return; seen[k] = 1; out.push({ t: x.t, u: x.u, b: x.b, d: x.d, p: x.p, e: 1, sh: 1 }); });
