@@ -1121,6 +1121,7 @@ body.rbus-lab .rbuslb { display: block; }
   #nsheet .nshcont > .nshends { width: auto; margin-left: 0; gap: 0; border: 0; border-radius: 0; overflow: visible; background: none; }   /* B427 고침: 폰은 위의 떠 있는 자리 그대로 두고 단추만 한 칸으로(전에는 칸 높이 0에 잘려 단추가 안 보였다) */
   #nsheet .nshends .nshmap { height: 34px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 10px 0 0 10px; background: var(--surface); }
   #nsheet .nshends .nshmap + .nshmap { border-left: 0; border-radius: 0 10px 10px 0; }
+  #nsheet .oshbox:not(.full) > .nshcont > .nshends::before { background: var(--surface); }   /* B427 반만 열린 카드는 줄 사이에서 끊으므로 단추 띠 뒤로 아래 줄이 비치지 않게 */
   #nsheet .nshhd { margin-top: 12px; gap: 8px; }
   #nsheet .nshhd > svg.i { width: 20px; height: 20px; }
   #nsheet .nshhd h2 { font-size: 18px; }
@@ -13472,7 +13473,34 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var nshPrevH = 0;
   function nshSheet(o, sh, close, startFull) {
     var scr = sh.querySelector('.nshcont, .rvl'), two = mobile.matches && !!scr, st = startFull ? 'full' : 'half';
-    var halfH = function () { return sh._fit && scr ? Math.min(cardHalf(), fitH()) : cardHalf(); };   // B473 카페, N곳 카드와 같은 첫 높이(전에는 408px). B469 내용이 적은 카드(sh._fit)는 내용만큼
+    var halfFit = 0, halfH = function () { return sh._fit && scr ? Math.min(cardHalf(), fitH()) : halfFit || cardHalf(); };   // B473 카페, N곳 카드와 같은 첫 높이(전에는 408px). B469 내용이 적은 카드(sh._fit)는 내용만큼
+    // B427 고침(사용자 2026-12-16 "다 잘려 있다, 길이를 전수조사해서 맞춰"): 같은 높이로만 열면 버스 줄, 역 도착 시간이 반쯤 잘려 출발, 도착 단추 뒤로 비쳤다.
+    //  반만 열린 높이는 그 높이 근처에서 글자가 걸치지 않는 줄 사이로 맞춘다. 아래로 60px 안에 줄 끝이 있으면 그 가운데 가장 아래까지 더 보이고, 없으면 바로 위 줄 끝까지만.
+    //  내용이 그보다 짧으면(택시 승강장) 내용 끝까지만 연다. 늦게 온 도착 정보가 줄을 바꾸면 다시 맞춘다.
+    var fitHalf = function () {
+      halfFit = 0;
+      if (!scr || sh._fit || !sh.offsetHeight) return;   // 줄인 택시 승강장(B469)은 그쪽 높이 그대로
+      var ends = scr.querySelector('.nshends'), base = cardHalf(), sr = sh.getBoundingClientRect(), cr = scr.getBoundingClientRect();
+      var k = sr.bottom - (ends ? ends.getBoundingClientRect().top - 6 : cr.bottom);   // 보이는 끝: 출발, 도착 띠 위, 띠가 없는 카드(주차장)는 내용 칸 끝
+      var off = cr.top - sr.top - scr.scrollTop, iv = [], end = cr.top - sr.top;
+      scr.querySelectorAll('*').forEach(function (e) {
+        if (ends && ends.contains(e)) return;
+        if (e.children.length && ![].some.call(e.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); })) return;
+        var r = e.getBoundingClientRect(); if (r.height < 1 || r.width < 1) return;
+        var a = r.top - cr.top + off, b = r.bottom - cr.top + off; iv.push([a, b]); if (b > end) end = b;
+      });
+      var y0 = base - k, pick;
+      if (end <= y0 + 60) pick = end + 4;
+      else {
+        var ok = iv.map(function (v) { return v[1]; }).filter(function (y) { return !iv.some(function (v) { return v[0] < y - 1 && v[1] > y + 1; }); }).sort(function (a, b) { return a - b; });
+        pick = ok.filter(function (y) { return y >= y0 && y <= y0 + 60; }).pop();
+        if (pick == null) pick = ok.filter(function (y) { return y <= y0; }).pop();
+        if (pick == null) return;
+        var nx = Math.min.apply(null, iv.map(function (v) { return v[0] >= pick - 1 ? v[0] : 1e9; }));   // 다음 줄 글자 위 끝을 넘지 않게
+        pick = Math.min(pick + 2, nx);
+      }
+      halfFit = Math.max(150, Math.round(pick + k));
+    };
     // B469 내용만큼의 높이: 내용 칸은 카드 높이만큼 늘어나 있어 scrollHeight로는 못 잰다. 줄마다 높이를 더한다(아래 붙는 출발, 도착 칸의 auto 여백은 빼고, 단추 자리는 아래 여백 46px에 있다).
     var fitH = function () {
       var cs = getComputedStyle(scr), h = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 8;
@@ -13493,6 +13521,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var dragOn = false, x0 = 0, y0 = 0, t0 = 0, dy = 0, H0 = 0, FH = 0, soft = false, moved = false, pid = 0, from = st, grab = false, tst = 0;
     if (two) {
       sh.classList.toggle('full', st === 'full');
+      fitHalf();
       var to = st === 'full' ? fullH() : halfH();
       if (nshPrevH && Math.abs(nshPrevH - to) > 2) { setH(nshPrevH, false); requestAnimationFrame(function () { requestAnimationFrame(function () { void sh.offsetHeight; setH(to, true); }); }); }
       else sh.style.height = Math.round(to) + 'px';   // B473 transition을 none으로 두면 열 때 아래에서 올라오는 움직임까지 꺼졌다
@@ -13500,8 +13529,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       // 늦게 오는 내용(도착 정보, 노선의 정류장): 다 늘어난 카드는 내용 높이에 맞춘다
       var fitQ = 0;
       new MutationObserver(function () {
-        if (fitQ || st !== 'full' || dragOn || tst === 1) return;
-        fitQ = requestAnimationFrame(function () { fitQ = 0; if (st !== 'full' || dragOn || tst === 1) return; var h = fullH(); if (Math.abs(h - parseFloat(sh.style.height)) > 2) setH(h, true); });
+        if (fitQ || dragOn || tst === 1) return;
+        fitQ = requestAnimationFrame(function () { fitQ = 0; if (dragOn || tst === 1) return; if (st !== 'full') { var h0 = halfFit; fitHalf(); if (halfFit !== h0) setH(halfH(), true); return; } var h = fullH(); if (Math.abs(h - parseFloat(sh.style.height)) > 2) setH(h, true); });
       }).observe(scr, { childList: true, subtree: true });
     }
     nshPrevH = 0;
@@ -13664,9 +13693,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       cont.appendChild(box);
       // 노선이 하나뿐인 역은 탭 대신 이름 아래에 노선 이름.
       if (!seg) { var one = el('div', 'nshsub subone'), dt = el('i', 'ldot'); dt.style.background = L0[1]; one.appendChild(dt); one.appendChild(el('span', null, L0[0])); box.appendChild(one); }
-      if (!data) { var w = el('div', 'nsharr subdir'); w.appendChild(data === false ? el('div', 'msg', '도착 정보를 불러오지 못했어요') : skelRows(2));   /* B151 */ box.appendChild(w); return; }
+      var endsNo = function () { if (!(ci != null && ci >= 0)) rtEndBtns(cont, stName(st), st[1] / 1e5, st[0] / 1e5, close); };   // B427 도착 정보가 없거나 못 받아도 출발, 도착은 둔다(전에는 빠졌다)
+      if (!data) { var w = el('div', 'nsharr subdir'); w.appendChild(data === false ? el('div', 'msg', '도착 정보를 불러오지 못했어요') : skelRows(2));   /* B151 */ box.appendChild(w); endsNo(); return; }
       var L = (data.L || []).filter(function (x) { return x.l === L0[0]; })[0];
-      if (!L || !L.g) { var w2 = el('div', 'nsharr subdir'); w2.appendChild(el('div', 'msg', '이 노선의 도착 정보가 없어요')); box.appendChild(w2); return; }
+      if (!L || !L.g) { var w2 = el('div', 'nsharr subdir'); w2.appendChild(el('div', 'msg', '이 노선의 도착 정보가 없어요')); box.appendChild(w2); endsNo(); return; }
       // 그다음 열차 목록(사용자 2026-11-28: 가까운 두 대 뒤의 열차도 > 를 눌러 볼 수 있게). 오늘 남은 시간표 열차를 떠나는 시각과 몇 분 뒤로.
       var gm = more ? L.g.filter(function (g) { return g.k === more; })[0] : null;
       if (gm) {
