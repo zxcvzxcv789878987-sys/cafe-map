@@ -17151,6 +17151,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function frPush(force) {
     if (FR.ok && FR.rt && lastFix && Date.now() - (frPush.dd || 0) > 3000) { frPush.dd = Date.now(); try { frDstDraw(); } catch (e) { /* 지도 준비 전 */ } }   // B540
     if (!signedIn() || !FR.ok || !lastFix || TEST) return;
+    if (Date.now() < frChkHold) return;   // B555 앱에 막 들어왔으면 앱의 위치 보내기가 살아 있는지 먼저 본다(웹이 먼저 보내면 서버 시각이 새것이 되어 못 가린다)
     var gs = frActive().filter(frHere); if (!gs.length) return;
     var c = lastFix.p.coords, now = Date.now();
     if (!force && frPushLL && (now - frPushAt < 3000 || (now - frPushAt < 10000 && Math.hypot((c.longitude - frPushLL[0]) * 88000, (c.latitude - frPushLL[1]) * 111000) < 5))) return;   // B539 5m 넘게 움직이면 3초마다, 가만히 있어도 10초마다(앱 껍데기 1.0.11과 같게)
@@ -17235,6 +17236,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   afterMap(frRestore); setTimeout(frTick, 1200);   // B373 앱에 들어오면 지난번 친구 위치를 바로 그리고, 새 위치도 일찍 받는다
   setInterval(function () { if (FR.ok && frActive().length) frTick(); else if (Date.now() - (frTick.full || 0) > 30000) frTick(); }, 20000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) frSeenAt = Date.now(); if (!document.hidden && FR.ok) { if (frActive().length && !TEST) { frBackAt = Date.now(); frWake(0); } frTick(); } });
+  // B555(사용자 2026-12-17 "고쳐") 앱이 꺼졌다가(강제 종료, 업데이트, 재부팅, 절전 정리) 아이콘으로 들어오면 최근 앱의 화면이 그대로 앞으로 와서
+  //  앱 껍데기의 다시 켜기(1.0.11 resume)를 거치지 않고, 웹도 이미 켜 달라고 했다고 기억해 앱의 위치 보내기 서비스가 꺼진 채로 남는다.
+  //  앱에 들어오면 6초 뒤 서버의 내 위치 시각을 읽어(그동안 웹은 보내지 않음) 30초 넘게 끊겼으면 기억을 지운다. 다음에 화면을 누를 때 frSvc가 앱을 다시 부른다.
+  //  부를 때 화면이 잠깐 깜빡이므로 서비스가 정말 멈췄을 때만, 10분에 한 번까지
+  var frChkHold = 0, frReAt = 0;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden || TEST || !load('cafemap.frSvc') || !signedIn() || !FR.ok || !who) return;
+    var gs = frActive().filter(frHere); if (!gs.length) return;
+    frChkHold = Date.now() + 8000;
+    setTimeout(function () {
+      frGet('lgl/' + gs[0] + '/' + who.u).then(function (p) {
+        frChkHold = 0;
+        if (p && p.d === frDevId && p.t && Date.now() - p.t > 30000 && Date.now() - frReAt > 600000) { frReAt = Date.now(); save('cafemap.frSvc', ''); }
+      }, function () { frChkHold = 0; });
+    }, 6000);
+  });
   // ----- 팔로우, 차단 -----
   function frFollow(u) {
     var b = {}; b['fol/' + who.u + '/' + u] = FR_TS; b['fan/' + u + '/' + who.u] = FR_TS;
