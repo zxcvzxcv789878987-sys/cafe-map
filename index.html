@@ -14379,7 +14379,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  B551(사용자 2026-12-17: 지도로 노선 보기의 열차가 다 멈춰 있다, 버스처럼) 전에는 진입, 전역출발은 앞 역에, 도착, 출발은 이 역에 두어서
   //  역을 떠난 열차가 다음 역에 닿을 때까지 그 역에 서 있었다. 이제 받은 상태만으로 역 사이 자리를 정한다(지어낸 움직임은 아니다, B461).
   //  도착은 그 역, 출발은 그 역에서 다음 역 쪽으로 0.1, 다음 역의 전역출발은 0.35, 다음 역 진입은 0.85(두 역 사이 노선 선 길이에 곱한다).
-  //  받는 사이(30초)에는 B538처럼 다음 자리까지 일정한 빠르기로 미끄러진다.
+  //  1호선 코레일 구간은 출발, 전역출발을 거의 보내지 않고 열차 80%가 "도착"이라(2026-12-17 잼), 다음 상태까지 걸리는 시간은 받은 간격이 아니라
+  //  두 상태가 찍힌 시각의 차이(t[7], 2~180초)로 잡는다. 그래서 역에 도착한 열차는 다음 역 상태가 올 때까지 서 있지 않고 그 시간만큼 걸려 이어 간다.
   function subTrains(pos, P, k) {
     var want = k === 'U' ? '0' : '1', at = {};
     P.r.forEach(function (si, j) { at[subKey(SUBWAY[si][2])] = j; });
@@ -14389,7 +14390,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var j = at[subKey(t[0])]; if (j == null) return;
       var f = t[2] === '2' ? .1 : 0;
       if ((t[2] === '0' || t[2] === '3') && j > 0) { j--; f = t[2] === '0' ? .85 : .35; }
-      out.push([j + 1, 0, 0, t[4] || ('x' + j), t[3], f]);
+      out.push([j + 1, 0, 0, t[4] || ('x' + j), t[3], f, t[7] || 0]);
     });
     return out;
   }
@@ -15441,14 +15442,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       }
       var key = b[3] || 'n' + k; seen[key] = 1;
       var o = T.B[key];
-      if (!o) { T.B[key] = { plate: b[3] || '', pos: tgt, from: tgt, to: tgt, t0: now, dur: 1, gps: gps, seq: seq, base: tgt, rx: now }; return; }
+      if (!o) { T.B[key] = { plate: b[3] || '', pos: tgt, from: tgt, to: tgt, t0: now, dur: 1, gps: gps, seq: seq, base: tgt, rx: now, st: b[6] || 0 }; return; }
       if (jump || (seq !== o.seq && tgt < o.pos - 30 && !gps)) { o.pos = o.from = o.to = tgt; o.t0 = now; o.dur = 1; }   // 회차 등으로 뒤로 크게 바뀌면 그 자리로, 오래된 자리에서 오면(B352) 그 자리로
       o.gps = gps;
       var dist = Math.abs(tgt - o.pos), moved = Math.abs(tgt - o.to) >= 1;
       if (moved) { var gp = now - (o.rx || 0); if (o.rx && gp >= 1000 && gp <= 120000) o.gap = o.gap ? Math.max(gp, o.gap * .8) : gp; o.rx = now; }   // B538 이 차의 자리가 바뀌는 간격(서울은 자료가 22초마다 바뀌어 15초, 30초로 번갈아 와서 긴 쪽을 따른다)
       if (gps && dist > 400) { o.pos = o.from = o.to = tgt; o.t0 = now; o.dur = 1; }   // B379 15초에 400m(시속 96km)를 넘게 가야 하면 미끄러지지 않고 바로 그 자리에
       else if (moved) { o.from = o.pos; o.t0 = now; o.to = tgt; o.dur = Math.min(35000, Math.max(2000, o.gap || T.gap || 15000)); }
-      if (moved && !gps && b[5] === 0) o.dur = Math.min(o.dur, Math.max(4000, dist * 40));   // B551 열차가 역에 도착했다고 오면 역까지는 초속 25m로 가서 다음 상태까지 역에 선다
+      if (moved && !gps && b[6] > o.st && o.st) o.dur = Math.min(180000, Math.max(2000, b[6] - o.st));   // B551 지하철은 두 상태가 찍힌 시각의 차이만큼 걸려 간다
+      if (b[6]) o.st = b[6];
       //  B538(사용자 2026-12-17: 뚝뚝 간다) 전에는 받은 자리까지 2~5초에 가서 다음 위치(15~30초 뒤)까지 섰다. 이제 자리가 바뀌는 간격(2~35초)만큼 걸려 일정한 빠르기로 가고,
       //  다음 위치가 오면 그때 자리에서 이어 간다. 받은 자리보다 앞으로 지어내 가지는 않아서(B461) 버스가 서면 지도 버스도 받은 자리에서 선다. 자리가 그대로면 가던 길을 그대로 간다
       o.seq = seq; o.base = tgt;
