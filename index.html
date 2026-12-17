@@ -1209,8 +1209,8 @@ a.nshmap { text-decoration: none; box-sizing: border-box; }
 .nearpin.morph .ic { animation: pinMorph .3s cubic-bezier(.03, .4, .1, 1) both; }   /* B510 시트와 같이 0.3초 */
 .nearpin.morph .ic { width: 31px; height: 31px; border-radius: 10px; }   /* B513 좀 작게(사용자 2026-12-17 "너무 커지더라, 좀만 줄이자", 38px에서) */
 .nearpin.morph .ic svg.i { width: 19px; height: 19px; }
-.nearpin.morph b { animation: pinLbl .3s .14s ease-out both; }
-@keyframes pinMorph { from { transform: scale(.68); background: var(--from, #3f78e8); border-radius: 6px; box-shadow: none; } }   /* B513 --from: 지도 그림의 원래 색 */
+.nearpin.morph b { animation: pinLbl .15s cubic-bezier(0, 0, .15, 1) both; }   /* B532(사용자 2026-12-17) 이름표는 기다리지 않고 바로(전에는 .14초 뒤) */
+@keyframes pinMorph { from { transform: scale(.56); background: var(--from, #3f78e8); border-radius: 6px; box-shadow: none; } }   /* B513 --from: 지도 그림의 원래 색. B529 지도 그림(17px)에서 커진 표시(31px)로 커지게 .56부터(.68은 처음부터 커 보여 커지는 것이 안 보였다) */
 @keyframes pinLbl { from { opacity: 0; transform: translateX(-8px); } }
 button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }
 /* 건너편 정류장 고르기(2026-11-28) */
@@ -15383,7 +15383,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     document.body.classList.add('broute-on');
     requestDraw();   // 카페와 경계를 지운다
   }
-  function busTap(s) { busPair(s, function (o) { nearSheet(-1, 'b', busTuple(s), o ? busTuple(o) : null); }); }
+  function busTap(s) { busPrePin(s); busPair(s, function (o) { nearSheet(-1, 'b', busTuple(s), o ? busTuple(o) : null); }); }
   if (TEST) window.testRouteOnMap = function (d, no, col) { routeOnMap(d, [no || '0'], col || '#3d5afe', function () {}); };   // 시험: /route 답을 주면 지도로 노선보기를 그린다(B5)
   if (TEST) window.testRouteFlow = function (c, r) {   // 시험: 노선 창처럼 받아서 지도에 그리고, 늦게 오는 맞춘 선으로 바뀌는지 본다(B5)
     var rq = BUS_API.replace(/\/bus$/, '/route') + '?c=' + c + '&r=' + r + '&n=&a=';
@@ -25725,20 +25725,42 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  정류장 길찾기와 같은 초록 버스 표시를 두고, 창에 가려 있으면 창 위로 보이게 옮긴다. 창이 닫히면 지운다.
   var busSelMk = null, busSelT = 0, busSelDrag = false, busSelOn = false;
   // B513(사용자 2026-12-17) 지하철역, 택시 승강장, 주차장도 같은 모핑. op: { c 커진 표시 색, f 지도 그림 색, ic 그림 이름, ll 자리 }. 없으면 버스
-  function busSidePin(o, sh, y, op) {
-    op = op || {};
-    var ll = op.ll || [y[3] / 1e5, y[2] / 1e5];
-    if (!busSelOn) { busSelOn = true; map.on('dragstart', function () { busSelDrag = true; }); }
-    busSelDrag = false;
-    if (busSelMk) busSelMk.remove();
+  // B523 B532(사용자 2026-12-17: 누르면 이름표와 지도 옮기기가 늦다) 정류장은 건너편 정류장을 찾느라(busPair) 처음에 0.25초쯤 늦게 창을 열었다.
+  //  누르는 순간 표시를 두고 지도를 옮기기 시작하며, 창이 열리면 그 표시를 그대로 이어 쓴다
+  var busPreMv = null;
+  function busPinMk(ll, name, op) {
     var pin = document.createElement('div'), ic = el('span', 'ic'); pin.className = 'nearpin morph'; ic.style.background = op.c || '#2f9e44';   // B470 morph
     if (op.f) ic.style.setProperty('--from', op.f);
-    ic.appendChild(icon(op.ic || 'bus')); pin.appendChild(ic); pin.appendChild(el('b', null, y[0]));
-    busSelMk = new maplibregl.Marker({ element: pin, anchor: 'left', offset: [-15.5, 0] }).setLngLat(ll).addTo(map);
+    ic.appendChild(icon(op.ic || 'bus')); pin.appendChild(ic); pin.appendChild(el('b', null, name));
+    return new maplibregl.Marker({ element: pin, anchor: 'left', offset: [-15.5, 0] }).setLngLat(ll).addTo(map);
+  }
+  function busPinKey(ll) { return ll[0].toFixed(6) + ',' + ll[1].toFixed(6); }
+  function busPrePin(s) {
+    var y = busTuple(s), ll = [y[3] / 1e5, y[2] / 1e5], k = busPinKey(ll);
+    if (busSelMk) busSelMk.remove();
+    clearInterval(busSelT);
+    busSelMk = busPinMk(ll, y[0], {}); busSelMk._pre = k;
+    var mk = busSelMk; setTimeout(function () { if (busSelMk === mk && mk._pre) { mk.remove(); busSelMk = null; } }, 5000);   // 창이 끝내 안 열리면 지운다
+    if (!mobile.matches) return;
+    var box = map.getContainer().getBoundingClientRect(), ch = $('chips'), t0 = ch && ch.offsetHeight ? ch.getBoundingClientRect().bottom - box.top + 8 : 140;
+    var top = window.innerHeight - cardHalf() - box.top, to = Math.round((t0 + top) / 2 - box.height / 2);
+    setFollow(false); busSelDrag = false;
+    busPreMv = { k: k, to: to, end: Date.now() + 600 };
+    map.easeTo({ center: ll, offset: [0, to], duration: 600 });   // B523 카페 카드와 같은 0.6초
+  }
+  function busSidePin(o, sh, y, op) {
+    op = op || {};
+    var ll = op.ll || [y[3] / 1e5, y[2] / 1e5], key = busPinKey(ll);
+    if (!busSelOn) { busSelOn = true; map.on('dragstart', function () { busSelDrag = true; }); }
+    busSelDrag = false;
+    var pre = busSelMk && busSelMk._pre === key && !op.c;
+    if (pre) { busSelMk._pre = null; busSelMk.getElement().querySelector('b').textContent = y[0]; }   // B523 누를 때 둔 표시를 이어 쓴다(다시 커지지 않게)
+    else { if (busSelMk) busSelMk.remove(); busSelMk = busPinMk(ll, y[0], op); }
     clearInterval(busSelT);
     var was = false;   // 창은 다음 그림 때 'on'이 붙으므로, 한 번 붙은 뒤에 떨어지거나 창이 빠지면 지운다
     busSelT = setInterval(function () { var on = o.classList.contains('on'); was = was || on; if (o.isConnected && (on || !was)) return; clearInterval(busSelT); if (busSelMk) { busSelMk.remove(); busSelMk = null; } }, 400);
     var mvTo = 0, mvEnd = 0;   // B517 지금 옮겨 가는 자리와 끝나는 때
+    var preMv = busPreMv && busPreMv.k === key; if (preMv) { mvTo = busPreMv.to; mvEnd = busPreMv.end; } busPreMv = null;   // B523 누를 때 이미 옮기기 시작했다
     var mk = busSelMk, look = function (now) {   // now: true 누른 바로 뒤, 'fix' 시트가 다 올라온 뒤, 없음 나중에   // 창은 도착 정보가 오면서 몇 초에 걸쳐 커지므로 몇 번 잰다. 사람이 지도를 끌면 그만둔다.
       if (!o.isConnected || busSelMk !== mk || busSelDrag) return;
       // B470(사용자 2026-12-16: 시트가 가린 뒤에 지도가 움직인다) 처음에는 시트가 다 올라온 뒤의 위 끝(폰은 cardHalf)으로 미리 셈해, 시트가 올라오는 것과 같이 지도를 옮긴다
@@ -25752,12 +25774,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (top < 180) return;
       if (now === 'fix' && (left <= 0 || Math.abs(to - mvTo) <= 24)) return;   // 다 옮긴 뒤는 2초, 3.5초 쪽이 맡는다
       if (!now && Math.abs(p.y - (t0 + top) / 2) <= 40 && p.x > 30 && p.x < box.width - 30) return;   // B520 조금 벗어난 것은 두고 지도가 두 번 움직이지 않게
-      var dur = now === true ? flyMsTo(ll, map.getZoom()) : left > 0 ? Math.max(300, left) : 500;   // 날아가는 시간 규칙(flyMsTo)
+      var dur = now === true ? 600 : left > 0 ? Math.max(300, left) : 500;   // B523(사용자 2026-12-17: 카페 카드처럼 바로) 줌을 바꾸지 않는 짧은 이동이라 카페 카드와 같은 0.6초(전에는 날아가기 1.2~2초)
       mvTo = to; mvEnd = Date.now() + dur;
       setFollow(false);   // B520(사용자 2026-12-17: 닫으면 내 위치로 돌아간다) 내 위치 따라가기가 켜져 있으면 다음 위치를 받을 때 지도를 나에게 되돌렸다. 카페 카드(selectCafe)처럼 끈다
       map.easeTo({ center: ll, offset: [0, to], duration: dur });
     };
-    setTimeout(function () { look(true); }, 0); setTimeout(function () { look('fix'); }, 450); [2000, 3500].forEach(function (t) { setTimeout(look, t); });   // 창이 문서에 붙은 바로 뒤(올라오기 시작할 때)
+    setTimeout(function () { look(preMv ? 'fix' : true); }, 0); setTimeout(function () { look('fix'); }, 450); [2000, 3500].forEach(function (t) { setTimeout(look, t); });   // 창이 문서에 붙은 바로 뒤(올라오기 시작할 때)
   }
   function nearSheet(i, kind, x, x2, side) {
     var old = $('nsheet'), was = !!old && old.classList.contains('on'); nshPrevH = was && mobile.matches ? old.querySelector('.oshbox').offsetHeight : 0; if (old) old.remove();   // was: 열려 있던 창을 바꿔 끼우면 다시 올라오지 않게
