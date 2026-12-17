@@ -29416,14 +29416,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 눈동자가 화면의 한 점(마우스, 터치한 곳)을 본다(사용자 요청 2026-11-26).
   //  컴퓨터: 나침반이 없으면 마우스를 따라본다. 나침반 방향이 한 번이라도 오면 그것을 따른다.
   //  휴대폰: 지도를 터치하면 그곳을 보고, 끌면 손가락을 따라본다. 손을 떼고 1.5초 뒤에 다시 폰이 보는 방향으로 돌아간다(나침반이 없으면 그대로).
-  var lookRaf = 0, lookXY = null, glanceUntil = 0;
+  var lookRaf = 0, lookXY = null, glanceUntil = 0, lookBox = null;
   function lookToward(x, y) {
     lookXY = [x, y];
     if (lookRaf) return;
     lookRaf = requestAnimationFrame(function () {
       lookRaf = 0;
       if (!me || !lookXY) return;
-      var b = map.getContainer().getBoundingClientRect(), p = map.project(me.getLngLat());
+      // B(마지막) 성능(2026-12-18): 손을 대고 끄는 동안 지도 틀은 움직이지 않으므로 틀의 자리는 손을 댈 때 한 번만 잰다
+      //  (전에는 끄는 장면마다 재서, 그 장면에 바뀐 화면 배치를 그 자리에서 다시 세게 했다)
+      var b = touching && lookBox ? lookBox : map.getContainer().getBoundingClientRect(), p = map.project(me.getLngLat());
+      if (touching) lookBox = b;
       var dx = lookXY[0] - b.left - p.x, dy = lookXY[1] - b.top - p.y;
       if (dx * dx + dy * dy < 100) return;      // 캐릭터 바로 위에서는 그대로 둔다
       lookAt(Math.atan2(dx, -dy) * 180 / Math.PI);
@@ -29435,7 +29438,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var touching = false;
   map.getContainer().addEventListener('pointerdown', function (e) {
     if (e.pointerType === 'mouse' || !me) return;
-    touching = true; glanceUntil = Infinity; lookToward(e.clientX, e.clientY);
+    touching = true; glanceUntil = Infinity; lookBox = null; lookToward(e.clientX, e.clientY);
   }, { passive: true });
   map.getContainer().addEventListener('pointermove', function (e) { if (touching && e.pointerType !== 'mouse' && me) lookToward(e.clientX, e.clientY); }, { passive: true });
   var endTouch = function (e) {
