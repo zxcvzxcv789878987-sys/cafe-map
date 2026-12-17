@@ -17605,16 +17605,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 길찾기에서 길을 그리면(drawRoute) 잠시 뒤 그 길이 약속 장소(200m 안)로 가는지 보고 올린다
   function frRtSoon() { clearTimeout(frRtT); frRtT = setTimeout(frRtSync, 1500); }
+  // B569(사용자 2026-12-17 "건물을 뚫고 지나감", 재발) 대중교통 길은 routeLine(길을 고른 순간의 자료)을 올리면 안 된다. 그때는 버스와 걷는 구간이 정류장끼리,
+  //  지하철이 역끼리 곧은 선이고, 길을 따라가는 모양(버스 노선 g.pr B336, 걷는 길 g.pr B362, 지하철 선 g.sn B411)은 나중에 받아 지도 그림만 바꾼다.
+  //  그래서 올릴 때도 그 모양을 쓰고(frRtLine), 모양이 늦게 오면 trRoad, trWalkRoad가 다시 올린다. 지도 그림을 바꾸면 여기도 같이 본다.
+  function frRtLine() {
+    var T = routeInfo.transit, x = T && T.r[T.sel]; if (!x) return routeLine;
+    var c = [T.me];
+    x.s.forEach(function (g) { (g.m === 'S' && g.sn || g.pr || g.p || []).forEach(function (q) { c.push(q); }); });
+    c.push(routeInfo.to.dest.to);
+    return c;
+  }
   function frRtSync() {
     if (!routeInfo || !routeLine || routeLine.length < 2 || routeInfo.fail || !FR.ok || !who) return;
-    var end = routeLine[routeLine.length - 1], T = routeInfo.transit, x = T && T.r[T.sel], to = routeInfo.to || {};
+    var line = frRtLine(), end = line[line.length - 1], T = routeInfo.transit, x = T && T.r[T.sel], to = routeInfo.to || {};
     var sec = x ? x.t : (routeInfo.min || 0) * 60; if (!sec) return;
     var md = x ? 't' : to.carOnly || to.mode === 'car' || routeInfo.cafeMode === 'cafe' ? 'c' : 'w';
     if (!FR.rt) FR.rt = {};
     frActive().filter(function (g) { return FR.grp[g].d && (frHere(g) || TEST); }).forEach(function (g) {
       var d = FR.grp[g].d; if (distM(end[1], end[0], d.a, d.o) > 200) return;
       var s2 = '';
-      [5, 15, 40, 100].some(function (tl) { s2 = polyEnc(polySimp(routeLine, tl)); return s2.length <= 9000; });
+      [5, 15, 40, 100].some(function (tl) { s2 = polyEnc(polySimp(line, tl)); return s2.length <= 9000; });
       if (s2.length > 9000) return;
       var old = FR.rt[g] && FR.rt[g][who.u], r = { p: s2, e: Date.now() + sec * 1000, a: d.a, o: d.o, m: md }, xs = x ? frXfEnc(x) : '';
       if (xs) r.x = xs;
@@ -24887,6 +24897,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       walkFetch(g.p[0], g.p[1]).then(function (w) {
         g.pr = [g.p[0]].concat(w.coords, [g.p[1]]);
         if (!routeInfo || routeInfo.transit !== T || T.sel !== k || !map.getSource('walk')) return;
+        frRtSoon();   // B569 걷는 길로 다시 올린다
         map.getSource('walk').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: transitCoords(k) } });
         if (map.getSource('walk-dots')) wDotSet(trWalkLines(x));   // B389
       }, function () {});
@@ -25244,6 +25255,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (!L) return;
         g.pr = L;
         if (!routeInfo || routeInfo.transit !== T || T.sel !== k || !map.getSource('transit')) return;
+        frRtSoon();   // B569 길을 따라가는 버스 선으로 다시 올린다
         var F = trFeats(x);
         map.getSource('transit').setData(F[0]); map.getSource('transit-pt').setData(F[1]); if (map.getSource('transit-xf')) map.getSource('transit-xf').setData(F[2]);
         if (map.getSource('walk')) map.getSource('walk').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: transitCoords(k) } });
