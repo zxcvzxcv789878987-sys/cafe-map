@@ -2756,6 +2756,9 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .frdtx small { font-size: 12px; font-weight: 700; color: var(--ink-3); }
 .frdtx b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .frdrow > .i { flex: none; width: 18px; height: 18px; color: var(--ink-3); }
+.freic { flex: none; width: 34px; height: 34px; margin: 0 4px; border-radius: 50%; background: var(--line); display: grid; place-items: center; color: var(--ink-2); }   /* B545 끝나는 시각 줄 */
+.freic .i { width: 20px; height: 20px; }
+.frext { flex: none; font-size: 14px; font-weight: 700; color: var(--pri); }
 .frdtop { display: flex; align-items: center; gap: 12px; margin: 6px 0 16px; }
 .frdmk { width: 40px; height: 40px; cursor: pointer; }   /* 자리는 지도 표시 틀(absolute)이 정한다. 이름표는 그 안에서 absolute */
 .frdmk .frdpin { width: 40px; height: 40px; margin: 0; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
@@ -2798,6 +2801,10 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .frst.w { color: var(--ink-3); }
 .frlive::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; }
 .frshp .frout { margin-top: 8px; border-top: 0; }
+.frbot { display: flex; gap: 8px; margin-top: 12px; }   /* B545 더: 나가기(작게)와 초대장 보내기(넓게) 한 줄 */
+.xbox .frbot .btn { margin-top: 0; }
+.xbox .frbot .frout { flex: none; width: 84px; padding: 0; color: #e0342f; }
+.xbox .frbot .frcta { flex: 1; min-width: 0; margin-top: 0; width: auto; }
 .frother { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; font-weight: 650; }
 .frother span { flex: 1; min-width: 0; word-break: keep-all; }
 .frsh.frmapsh { position: fixed; z-index: 90; }
@@ -2966,6 +2973,8 @@ body.hdarw .cone .arw { display: inline; }
 .fredge > svg path { fill: var(--fc); stroke: var(--fc); stroke-width: 1.2; stroke-linejoin: round; }
 .fredge .fxs { position: relative; width: 28px; height: 28px; }
 .fredge.old { filter: grayscale(1); opacity: .8; }
+.fredge.frdedge > i { position: relative; display: grid; place-items: center; }   /* B536 약속 장소 풍선: 핀과 같은 검정에 흰 별 */
+.fredge.frdedge > i svg { width: 20px; height: 20px; fill: #fff; }
 .me .dot circle { transition: transform .2s cubic-bezier(.35, 0, .35, 1); }
 .me .dot .eyes { transform-box: fill-box; transform-origin: center; transition: transform .07s ease-in-out; }
 
@@ -17000,8 +17009,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var now = Date.now(), mine = v[3] || {}, inv = v[4] || {}, gone = {};
       FR.inv = {};
       Object.keys(inv).forEach(function (g) { var q = inv[g]; if (q && q.e > now && !frIn(mine, g)) FR.inv[g] = q; else gone['lgi/' + who.u + '/' + g] = null; });
+      // B545 다른 사람이 연장했을 수 있으니, 내가 적어 둔 끝나는 시각(lgm)이 지났어도 지우기 전에 방의 끝나는 시각을 다시 본다
+      var old = Object.keys(mine).filter(function (g) { return !(mine[g] > now); });
+      return Promise.all(old.map(function (g) { return frGet('lg/' + g + '/e').catch(function () { return null; }); })).then(function (es) {
       var live = Object.keys(mine).filter(function (g) {
         if (mine[g] > now) return true;
+        var e2 = es[old.indexOf(g)]; if (typeof e2 === 'number' && e2 > now) { mine[g] = e2; frSend('PUT', 'lgm/' + who.u + '/' + g, e2).catch(function () {}); return true; }
         gone['lgm/' + who.u + '/' + g] = null; gone['lgl/' + g] = null; gone['lg/' + g] = null; frHereSet(g, false); frSend('DELETE', 'lgr/' + g).catch(function () {});   // B495 길은 따로(규칙을 아직 게시하지 않았어도 위의 것은 막히지 않게)   // 끝난 그룹은 위치와 그룹째 치운다(규칙이 끝난 그룹만 아무나 지우게 한다)
         return false;
       });
@@ -17009,6 +17022,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       return Promise.all(live.map(function (g) { return frGet('lg/' + g).catch(function () { return null; }); })).then(function (gs) {
         FR.grp = {}; live.forEach(function (g, k) { if (gs[k] && gs[k].e) FR.grp[g] = gs[k]; });
         FR.ok = true; frPill(); frRtLoad(); return true;
+      });
       });
     }).catch(function () { return false; });
   }
@@ -17059,8 +17073,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       }).then(function () { frOkAt = Date.now(); frErr = null; frPill(); });
     }).catch(function (er) { frPushAt = 0; frErr = er && er.message === 'login' ? 'login' : 'net'; save('cafemap.frErr', { t: Date.now(), r: frErr }); frPill(); });
   }
+  // B545(사용자 2026-12-17) 위치 공유 연장: 방에 든 사람 누구나(규칙 lg/g/e .write). 끝나는 시각을 먼저 바꾸고, 내 lgm을 맞추고, 중계 서버의 10분 전 알림을 다시 건다
+  function frExtend(g, end) {
+    var q = FR.grp[g]; if (!q) return Promise.reject(new Error('grp'));
+    if (TEST) { q.e = end; frPill(); return Promise.resolve(); }
+    return frSend('PUT', 'lg/' + g + '/e', end).then(function () { q.e = end; return frSend('PUT', 'lgm/' + who.u + '/' + g, end).catch(function () {}); })
+      .then(function () { pushSend('end', { g: g }); frPill(); frCacheSave(); });
+  }
+  // 다른 사람이 연장했으면 따라간다: 끝나기 20분 전부터 30초에 한 번 방의 끝나는 시각을 다시 읽는다
+  function frEndCheck() {
+    var now = Date.now();
+    frActive().forEach(function (g) {
+      var q = FR.grp[g]; if (!q || q.e - now > 1200000 || now - (q.eAt || 0) < 30000) return;
+      q.eAt = now;
+      frGet('lg/' + g + '/e').then(function (e) { if (typeof e === 'number' && e > q.e) { q.e = e; frSend('PUT', 'lgm/' + who.u + '/' + g, e).catch(function () {}); frPill(); } }).catch(function () {});
+    });
+  }
   function frPull() {
     if (TEST) { frMapDraw(); frPill(); return Promise.resolve(); }
+    frEndCheck();   // B545
     var gs = signedIn() && FR.ok ? frActive() : [];
     if (!gs.length) { FR.loc = {}; frMapDraw(); frPill(); return Promise.resolve(); }
     var was = FR.loc, bad = 0;
@@ -17430,6 +17461,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       });
     });
     Object.keys(frDstMk).forEach(function (k) { if (!keep[k]) { frDstMk[k].remove(); delete frDstMk[k]; } });
+    frEdgeSoon();   // B536
     var xsrc = map.getSource('frrt-xf'), xkey = JSON.stringify(xfs.map(function (f) { return [f.properties.im, f.geometry.coordinates]; }));   // B540
     if (xsrc) { if (xkey !== frXfKey) { frXfKey = xkey; xsrc.setData({ type: 'FeatureCollection', features: xfs }); } }
     else if (xfs.length) {
@@ -17656,10 +17688,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // B547(사용자 2026-12-17: 위치 공유 단추를 누르면 뜨는 첫 창은 필요 없고 그다음 창만 필요함): 공유 중인 그룹이 하나이고 받은 초대가 없으면
   //  그룹 목록 창을 건너뛰고 바로 그 그룹 화면(위치 공유 중)을 연다. 뒤로와 X는 창을 닫는다. 그룹이 둘 이상이거나 받은 초대가 있으면 고를 수 있게 목록 창
-  function frOpenShare(g) {
+  function frOpenShare(g, ext) {
     var gs = signedIn() && FR.ok ? frActive() : [];
     if (!(g && gs.indexOf(g) >= 0)) g = gs.length === 1 && !Object.keys(FR.inv || {}).length ? gs[0] : null;
-    if (g) openFriends({ g: g, solo: true }); else openFriends({ mode: 'share', map: true });
+    if (g) openFriends({ g: g, solo: true, ext: !!ext }); else openFriends({ mode: 'share', map: true });
   }
   if (!TEST) document.addEventListener('pointerup', function () { setTimeout(function () { try { frSvc(); } catch (e) { /* 다음에 */ } }, 0); }, true);   // B550 화면을 누를 때마다 바뀐 게 있으면 바로 앱을 부른다(크롬이 누른 직후에만 허락)
   function frPill() {   // B273 공유 중이면 내 위치 단추 위에 둥근 단추(초록 점). 누르면 그룹 창. 예전 위쪽 띠는 뺐다
@@ -17691,11 +17723,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     Object.keys(FR.inv).forEach(function (g) { ni[g] = 1; if (!st.inv[g]) frAlQ.push({ k: 'inv', g: g }); });
     frActive().forEach(function (g) {
       var q = FR.grp[g], was = st.grp[g], ms = Object.keys(q.m || {}).filter(function (u) { return u !== who.u; });
-      ng[g] = { m: ms, e: q.e, w: was && was.w };
+      ng[g] = { m: ms, e: q.e, w: was && was.w && was.e === q.e };   // B545 누가 연장하면 새 시각 10분 전에 다시 알린다
       if (!was) return;   // 방금 만들거나 참여한 그룹은 다음부터 견준다
       ms.forEach(function (u) { if (was.m.indexOf(u) < 0 && q.o === who.u) frAlQ.push({ k: 'join', u: u }); });
       was.m.forEach(function (u) { if (ms.indexOf(u) < 0) frAlQ.push({ k: 'out', u: u }); });
-      if (!frNoEnd(q.e) && q.e - now <= 600000 && !was.w) { ng[g].w = 1; frAlQ.push({ k: 'soon', e: q.e }); }
+      if (!frNoEnd(q.e) && q.e - now <= 600000 && !ng[g].w) { ng[g].w = 1; frAlQ.push({ k: 'soon', e: q.e, g: g }); }
     });
     Object.keys(st.grp).forEach(function (g) {   // 목록에서 빠진 그룹: 끝날 때가 지났으면 끝남, 아니면 잠깐 못 받은 것일 수 있어 다음에 다시 본다
       if (ng[g]) return;
@@ -17740,7 +17772,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     } else if (a.k === 'reqok') frAlBox(frName(a.u) + ' 님이 위치 공유 참여를 수락했어요', '', null, '확인');
     else if (a.k === 'reqno') frAlBox('위치 공유 참여 요청이 거절됐어요', '', null, '확인');
     else if (a.k === 'out') frAlBox(frName(a.u) + ' 님이 위치 공유에서 나갔어요', '남은 사람끼리는 계속 위치가 보여요', null, '확인');
-    else if (a.k === 'soon') frAlBox(Math.max(1, Math.round((a.e - Date.now()) / 60000)) + '분 뒤 위치 공유가 끝나요', '', null, '확인');
+    else if (a.k === 'soon') frAlBox(Math.max(1, Math.round((a.e - Date.now()) / 60000)) + '분 뒤 위치 공유가 끝나요', '', '닫기', '연장', function () { frOpenShare(a.g, true); });   // B545 앱 안 창에도 연장(폰 알림은 앱이 떠 있으면 안 뜬다, B549)
     else frAlBox('위치 공유가 ' + frEndedAt(a.e) + '에 끝났어요', '', null, '확인');   // B376 끝난 시각을 같이(사용자 2026-12-15)
   }
   function frEndedAt(t) {   // B376 '오후 9:13', 오늘이 아니면 '어제 오후 9:13', 더 전이면 '12월 13일 오후 9:13'. 자정은 '밤 12시'
@@ -17856,7 +17888,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var fail = function () { toast('못 했어요. 인터넷을 확인해 주세요'); };
     // B487(사용자 2026-12-17, 수면 앱 기상 시간 고르기처럼): 직접 설정은 1~24시간 막대 대신 끝나는 시각을 시, 분(5분 단위), 오전 오후 휠로 고른다.
     // 지금보다 이른 시각이면 다음 날 그 시각이라 길어야 24시간. 시와 분은 끝없이 도는 휠(같은 줄을 7번 이어 두고 멈추면 가운데 묶음으로 옮김)
-    var frWheel = function () {
+    var frWheel = function (at) {   // B545 at: 처음 보여 줄 시각(없으면 3시간 뒤)
       var ROW = 40, box = el('div', 'frwh');
       var col = function (vals, loop, name) {
         var n = vals.length, c = el('div', 'frwc'), its = [], cur = -1, tm = 0, o = { v: 0 };
@@ -17875,11 +17907,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       for (i = 0; i < 60; i += 5) ms.push((i < 10 ? '0' : '') + i);
       var H = col(hs, true, '시'), M = col(ms, true, '분'), A = col(['오전', '오후'], false, '오전 오후');
       box.appendChild(H.c); box.appendChild(el('b', null, ':')); box.appendChild(M.c); box.appendChild(A.c);
-      var t0 = new Date(Math.ceil((Date.now() + 3 * 3600000) / 300000) * 300000);   // 처음에는 3시간 뒤(5분 단위로 올림)
+      var t0 = new Date(at || Math.ceil((Date.now() + 3 * 3600000) / 300000) * 300000);   // 처음에는 3시간 뒤(5분 단위로 올림)
       H.v = (t0.getHours() % 12 || 12) - 1; M.v = t0.getMinutes() / 5; A.v = t0.getHours() >= 12 ? 1 : 0;
-      var end = function () {
+      var end = function (min) {   // B545 min: 이보다 늦어야 한다(연장이면 지금 끝나는 시각)
         var d = new Date(); d.setHours((H.v + 1) % 12 + (A.v ? 12 : 0), M.v * 5, 0, 0);
-        if (d.getTime() <= Date.now() + 60000) d.setDate(d.getDate() + 1);
+        while (d.getTime() <= Math.max(Date.now() + 60000, min || 0)) d.setDate(d.getDate() + 1);
         return d.getTime();
       };
       return {
@@ -17934,7 +17966,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var gq = FR.grp[g]; if (!gq) return;
       sheet(function (p, shut) {
         p.appendChild(el('h3', null, '위치 공유 중'));
-        var lv = el('p', 'frshs frlive', frUntil(gq.e) + ' 그룹 사람끼리 정확한 위치가 보여요'), bb = frHere(g) || TEST ? frBadBox(lv) : null;
+        var lv = el('p', 'frshs frlive', (frNoEnd(gq.e) ? frUntil(gq.e) + ' ' : '') + '그룹 사람끼리 정확한 위치가 보여요'), bb = frHere(g) || TEST ? frBadBox(lv) : null;   // B545 끝나는 시각은 아래 연장 줄에
         p.appendChild(lv); if (bb) p.appendChild(bb);   // B337
         if (!frHere(g) && !TEST) {   // B269 같은 계정의 다른 기기에서 참여한 그룹
           var oth = el('div', 'frother'); oth.appendChild(el('span', null, '내 위치는 다른 기기에서 보내고 있어요'));
@@ -17970,9 +18002,43 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (dd) { dtx.appendChild(el('small', null, '약속 장소')); dtx.appendChild(el('b', null, dd.n)); } else dtx.appendChild(el('b', null, '약속 장소 정하기'));
         dr.appendChild(dtx); dr.appendChild(icon('right'));
         p.appendChild(dr);
-        p.appendChild(btn('btn pri frcta', '카톡으로 초대장 보내기', function () { frInviteLink(g); }));
+        if (!frNoEnd(gq.e)) {   // B545 끝나는 시각과 연장
+          var er = btn('frcard frtap frdrow frerow', null, function () { extSheet(g, shut); }), etx = el('span', 'frdtx');
+          var ei = el('span', 'freic'); ei.appendChild(icon('clock')); er.appendChild(ei);
+          etx.appendChild(el('b', null, frClock(gq.e) + '까지')); er.appendChild(etx); er.appendChild(el('span', 'frext', '연장'));
+          er.setAttribute('aria-label', frClock(gq.e) + '까지, 연장');
+          p.appendChild(er);
+        }
+        var bot = el('div', 'frbot');   // B545 더(사용자 2026-12-17): 나가기는 왼쪽에 작게, 초대장 보내기는 남은 폭을 다
+        bot.appendChild(btn('btn frout', '나가기', function () { frLeave(g).then(function () { shut(); draw(); toast('위치 공유에서 나갔어요'); }, fail); }));
+        bot.appendChild(btn('btn pri frcta', '카톡으로 초대장 보내기', function () { frInviteLink(g); }));
+        p.appendChild(bot);
         if (shareSheetOk()) kakaoSdk().catch(function () {});
-        p.appendChild(btn('frlk red frout', '나가기', function () { frLeave(g).then(function () { shut(); draw(); toast('위치 공유에서 나갔어요'); }, fail); }));
+      });
+    };
+    // B545(사용자 2026-12-17) 연장 창: 처음 공유할 때 창처럼 라디오로 1시간 연장, 직접 설정(끝나는 시각 휠). up은 밑의 그룹 창을 닫는 함수
+    var extSheet = function (g, up) {
+      if (!FR.grp[g]) return;
+      var sel = 0;
+      sheet(function (p, shut) {
+        p.appendChild(el('h3', null, '위치 공유 연장'));
+        var rad = el('div', 'frrad'), wh = frWheel(Math.ceil((FR.grp[g].e + 3600000) / 300000) * 300000);
+        rad.setAttribute('role', 'radiogroup'); rad.setAttribute('aria-label', '연장');
+        var bs = ['1시간 연장', '직접 설정'].map(function (t, k) {
+          var b = btn(k === sel ? 'on' : null, t, function () {
+            sel = k; bs.forEach(function (y, n) { y.classList.toggle('on', n === k); y.setAttribute('aria-checked', String(n === k)); });
+            wh.show(k === 1);
+          });
+          b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(k === sel)); rad.appendChild(b); return b;
+        });
+        p.appendChild(rad); p.appendChild(wh.box); wh.show(false);
+        var go = btn('btn pri frcta', '연장하기', function () {
+          var q = FR.grp[g]; if (!q) { shut(); return; }
+          go.disabled = true;
+          var end = sel === 1 ? wh.end(q.e) : q.e + 3600000;
+          frExtend(g, end).then(function () { shut(); if (up) { up(); groupSheet(g); } toast(frClock(end) + '까지 늘렸어요'); }, function () { go.disabled = false; fail(); });
+        });
+        p.appendChild(go);
       });
     };
     // B495 약속 장소 시트: 길찾기, 바꾸기, 지우기
@@ -18245,7 +18311,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       hkPut();
     }
     draw();
-    if (focus && focus.g && FR.grp[focus.g]) { if (focus.solo) box.scrollTop = 0; groupSheet(focus.g); }
+    if (focus && focus.g && FR.grp[focus.g]) { if (focus.solo) box.scrollTop = 0; groupSheet(focus.g); if (focus.ext) extSheet(focus.g); }   // B545 알림의 연장 단추
     frPull().then(function () { if ($('xinfo') === o && !o.querySelector('.frsh, .frpg') && !o.querySelector('.frmenu') && !q) draw(); });
   }
   if (TEST) window.testFriends = function () { return FR; };
@@ -28264,6 +28330,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       e.classList.toggle('old', frStale(q.t));
       e.setAttribute('aria-label', frName(u) + ' 쪽으로 가기');
     });
+    // B536 약속 장소도 화면 밖이면 같은 풍선으로(핀과 같은 검정, 흰 별, 꼬리는 약속 장소 쪽). 누르면 약속 장소로 간다
+    if (B - T > 60) Object.keys(frDstMk).forEach(function (k) {
+      var ll = frDstMk[k].getLngLat(), p = map.project(ll), id = 'd:' + k, e = frEdgeEl[id];
+      if (!off(p)) return;
+      if (!e) {
+        e = frEdgeEl[id] = btn('fredge frdedge', null, function () { var z = Math.max(map.getZoom(), 16), c = [ll.lng, ll.lat]; setFollow(false); map.flyTo({ center: c, zoom: z, duration: flyMsTo(c, z) }); });
+        e.innerHTML = '<svg viewBox="-30 -30 60 60" aria-hidden="true"><path d="M17 -8L28 0L17 8Z"/></svg><i>' + FR_STAR + '</i>';
+        e.style.setProperty('--fc', '#1f2329');
+        box.appendChild(e);
+      }
+      if (!put(e, p)) return;
+      keep[id] = 1;
+      var d = frDstMk[k].getElement()._d; e.setAttribute('aria-label', '약속 장소 ' + (d ? d.n : '') + ' 쪽으로 가기');
+    });
     Object.keys(frEdgeEl).forEach(function (u) { if (!keep[u]) { frEdgeEl[u].remove(); delete frEdgeEl[u]; } });
   }
   // 따라가는 중인지는 단추에 표시하지 않는다(사용자: 보라로 남으면 안 끝난 느낌. 카카오, 네이버도 표시하지 않는다).
@@ -29806,6 +29886,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function ntGo(go, id) {
     if (go === 'inv') openFriends({ mode: 'share', map: true });
     else if (go === 'share') frOpenShare();
+    else if (go === 'ext') frOpenShare(id, true);   // B545 끝나기 10분 전 알림의 연장 단추
     else if (go === 'friends') openFriends({ mode: 'manage' });
     else if (go === 'fb') openMyFb();
     else if (go === 'cafe' && /^[0-9a-z]{1,12}$/.test(id || '')) { var ci = cidIndex()[id]; if (ci !== undefined) selectCafe(ci, true, null); }   // B319 부탁 완료, 제보 반영

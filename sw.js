@@ -57,12 +57,13 @@ self.addEventListener('push', e => {
   const tg = String(d.tag || ''), inApp = /^(inv|req|acc)-/.test(tg) || tg === 'end';
   e.waitUntil((inApp ? clients.matchAll({ type: 'window', includeUncontrolled: true }) : Promise.resolve([])).then(cs => {
     if (cs.some(c => c.visibilityState === 'visible')) return;
-    return self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, icon: 'icon-192.png', data: { go: d.go || '', id: d.id || '' } });
+    return self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, icon: 'icon-192.png', actions: d.act === 'ext' ? [{ action: 'ext', title: '연장' }] : [], data: { go: d.go || '', id: d.id || '' } });   // B545 끝나기 10분 전 알림의 연장 단추
   }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const d = e.notification.data || {};
+  const d = Object.assign({}, e.notification.data || {});
+  if (e.action === 'ext') d.go = 'ext';   // B545 연장 단추: 그 그룹 화면 위에 연장 창
   const url = new URL('./?nt=' + encodeURIComponent(d.go || '') + (d.id ? '&nid=' + encodeURIComponent(d.id) : ''), self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
     for (const c of cs) if (c.url.indexOf(self.registration.scope) === 0) { c.postMessage({ type: 'nt', go: d.go, id: d.id }); return c.focus(); }
