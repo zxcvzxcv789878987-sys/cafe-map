@@ -5629,6 +5629,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     mi: saved.mi === 'lv' || saved.mi === 'pic' ? saved.mi : 'cup',   // B484 내 위치 아이콘(컵, 레벨 캐릭터, 사진)
     head: saved.head === 'arrow' ? 'arrow' : 'cone',   // B423 바라보는 방향 표시   // 환경설정: 길찾기에 쓸 지도 앱(티맵은 여는 주소를 확인할 수 없고 실제로 안 열려서 뺐다)
     noRecent: !!saved.noRecent,   // 환경설정: 검색 기록을 남기지 않음(사용자 2026-11-29)
+    names: saved.names === 'tap' ? 'tap' : 'all',   // B606 지도 위 카페 이름: all 늘 보임(기본), tap 누른 카페만
     same: !!saved.same,   // 환경설정: 카페 크기 통일(B29, 2026-12-04). 켜면 겹치는 점을 작게 줄이지 않고(B3 이전처럼) 모든 카페를 같은 크기로 그린다
     favHide: !!saved.favHide,   // 환경설정: 내 메모 단추 숨김(투명 단추 에그를 연 사람만 보임)
     start: saved.startSet && (saved.start === 'korea' || saved.start === 'last') ? saved.start : 'me',   // 환경설정: 시작할 때 보여 줄 곳. me 내 위치(기본), korea 전국, last 마지막에 보던 곳. 직접 고른 적이 없으면(startSet 없음) 내 위치
@@ -10715,7 +10716,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     save(STORE, {
       cats: Object.keys(S.cats).map(Number), brands: Object.keys(S.brands).map(function (j) { return D.brands[j][0]; }),
       reg: S.reg >= 0 ? regPath(S.reg) : null,
-      big: S.big, bigPy: S.bigPy, outlet: S.outlet, chairs: Object.keys(S.chairs), sort: S.sort, hsort: S.hsort, pins: Object.keys(S.pins), tab: S.tab, indie: S.indie, seen: S.seen, bonus: S.bonus, outline: S.outline, start: S.start, startSet: S.startSet, nav: S.nav, head: S.head, mi: S.mi, frc: S.frc, favHide: S.favHide ? 1 : 0, noRecent: S.noRecent ? 1 : 0, same: S.same ? 1 : 0,
+      big: S.big, bigPy: S.bigPy, outlet: S.outlet, chairs: Object.keys(S.chairs), sort: S.sort, hsort: S.hsort, pins: Object.keys(S.pins), tab: S.tab, indie: S.indie, seen: S.seen, bonus: S.bonus, outline: S.outline, names: S.names, start: S.start, startSet: S.startSet, nav: S.nav, head: S.head, mi: S.mi, frc: S.frc, favHide: S.favHide ? 1 : 0, noRecent: S.noRecent ? 1 : 0, same: S.same ? 1 : 0,
       view: [c.lat, c.lng, +map.getZoom().toFixed(2)]
     });
   }
@@ -12741,7 +12742,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       // 가까이서 볼 때: 카페 하나하나. 개인카페를 먼저 그리고 프랜차이즈를 위에 올린다.
       // 같은 건물의 카페들은 모아 두었다가 점 하나로 그린다.
       // 이름은 보통 LABEL_SOME(14)부터 쓴다. 동 하나를 골라 들어왔거나 찜한 곳만 볼 때는 덜 확대된 상태여도 쓴다(넓은 동은 화면에 맞추면 14가 안 된다).
-      var labels = [], pass2, piles = {}, inDong = S.reg >= 0 && rLeaf[S.reg] === 1, wantLabel = z >= LABEL_SOME || inDong || S.seen === 'want', r = S.same ? SAME_R : ICON_R;
+      var labels = [], pass2, piles = {}, inDong = S.reg >= 0 && rLeaf[S.reg] === 1, wantLabel = S.names !== 'tap' && (z >= LABEL_SOME || inDong || S.seen === 'want'), r = S.same ? SAME_R : ICON_R;
       if (hereFocus.length) focusLay(scale, ox, oy, r);
       var lmP = z >= 13 ? lmPts() : [], stI = stIcons();   // B546 교통 아이콘과 역 아이콘 자리
       var now0 = performance.now();
@@ -16919,10 +16920,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       tmTabs.appendChild(bt);
     });
     tm.appendChild(tmTabs);
-    mBox(sc, '화면', [tm,
+    // B606(사용자 2026-12-18) 지도 위 카페 이름을 늘 보일지, 누른 카페만 보일지
+    var cn = el('div', 'mopt'), cnTabs = el('div', 'sort');
+    cn.appendChild(el('span', null, '카페 이름'));
+    cnTabs.style.gridTemplateColumns = 'repeat(2, 1fr)';
+    [['all', '늘 보이기'], ['tap', '누를 때만']].forEach(function (o) {
+      var bt = btn(null, o[1], function () { S.names = o[0]; persist(); draw(); renderPanel(); });
+      bt.setAttribute('aria-pressed', String(S.names === o[0]));
+      cnTabs.appendChild(bt);
+    });
+    cn.appendChild(cnTabs);
+    mBox(sc, '화면', [tm, cn,
       toggleRow('카페 크기 통일', S.same, function (v) { S.same = v; draw(); persist(); }),
       toggleRow('지역 경계', S.outline, function (v) { S.outline = v; refilter(); draw(); renderChips(); persist(); })]);   // B139 내 메모 단추 줄은 뺐다(지도에 메모 단추가 없다)
-    dragPick(tmTabs); segSlide(tmTabs, 'theme');
+    dragPick(tmTabs); segSlide(tmTabs, 'theme'); dragPick(cnTabs); segSlide(cnTabs, 'names');
     // 앱 시작 위치: 다음에 열 때부터 적용된다.
     var st = el('div', 'mopt'), stTabs = el('div', 'sort');
     st.appendChild(el('span', null, '앱 시작 위치'));
