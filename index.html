@@ -232,6 +232,14 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .chip .sub { display: grid; place-items: center; width: 22px; height: 22px; margin-right: -8px; border-radius: 50%; opacity: .75; }
 .chip .sub:hover { opacity: 1; background: rgba(128, 128, 128, .35); }
 .chip.crumb { padding: 0 6px 0 12px; gap: 1px; cursor: default; }
+/* B528 지역 칩 안 지역 경계 스위치. 누르는 칸은 칩 높이 전체, 켜면 손잡이가 오른쪽 */
+.chip .bndsw { display: grid; align-items: center; align-self: stretch; padding: 0 8px 0 6px; margin: 0 -10px 0 2px; cursor: pointer; }
+.chip.crumb .bndsw { margin-right: -2px; }
+.chip .bndsw .bndk { position: relative; display: block; width: 32px; height: 19px; border-radius: 999px; background: rgba(0, 0, 0, .24); transition: background .2s cubic-bezier(.35, 0, .35, 1); }
+.chip .bndsw .bndk::after { content: ""; position: absolute; top: 2.5px; left: 2.5px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: transform .2s cubic-bezier(.35, 0, .35, 1); }
+.chip .bndsw[aria-checked="true"] .bndk { background: rgba(255, 255, 255, .42); }
+.chip .bndsw[aria-checked="true"] .bndk::after { transform: translateX(13px); }
+@media (prefers-reduced-motion: reduce) { .chip .bndsw .bndk, .chip .bndsw .bndk::after { transition: none; } }
 .chip.crumb button { height: 28px; padding: 0 8px; border-radius: 999px; font-weight: 600; opacity: .68; display: inline-flex; align-items: center; gap: 4px; }
 .chip.crumb button.cur { opacity: 1; }
 .chip.crumb button:hover { opacity: 1; background: rgba(128, 128, 128, .32); }
@@ -21482,7 +21490,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function regionChip() {
     if (S.reg < 0) return chip('지역', false, 'region', { pic: 'mi_pin', caret: true });
     // 폰에서는 들어와 있는 가장 작은 단위 하나만 적는다(경로를 다 적으면 필터 칩이 화면 밖으로 밀린다). 누르면 지역 카드가 열리고 거기서 위 단계로 간다.
-    if (mobile.matches) return chip(rName[S.reg], true, 'region', { pic: 'mi_pin', caret: true });
+    if (mobile.matches) { var mc = chip(rName[S.reg], true, 'region', { pic: 'mi_pin', caret: true }); mc.appendChild(bndSw()); return mc; }
     var c = el('span', 'chip crumb'), chain = regChain(S.reg);
     c.setAttribute('aria-pressed', 'true');
     c.appendChild(fxIcon('mi_pin'));
@@ -21493,7 +21501,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       c.appendChild(icon('right'));
       seg(rName[r], last ? 'region' : 'reg-go-' + r, last);
     });
+    c.appendChild(bndSw());
     return c;
+  }
+  // B528(사용자 2026-12-17, 시안 2안): 지역 경계 스위치를 지도 왼쪽 아래에서 지역 칩 안 오른쪽 끝으로 옮겼다.
+  //  스위치를 누르면 경계만 켜고 끄며(지역 고르기 판은 열지 않는다), 칩의 나머지를 누르면 전처럼 지역 고르기.
+  function bndSw() {
+    var w = el('span', 'bndsw'); w.dataset.act = 'bnd'; w.setAttribute('role', 'switch'); w.setAttribute('aria-label', '지역 경계');
+    w.setAttribute('aria-checked', S.outline ? 'true' : 'false'); w.appendChild(el('span', 'bndk'));
+    return w;
   }
   // 지금 고른 지역의 바로 아래가 동인가. 그럴 때만 전체 보기를 쓸 수 있다.
   //  B140 더(사용자 2026-12-11): 도 아래의 시는 구로 나뉘어 있어도(수원시 등) 시 전체 보기를 쓸 수 있다. 특별시와 광역시는 카페가 너무 많아 빼 둔다.
@@ -21506,7 +21522,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B385 왼쪽 아래 지역 경계 단추. 지역을 골랐을 때만 보이고, 켜져 있으면 스위치가 보라색이다(B451). 환경설정의 지역 경계와 같은 값(S.outline)을 쓴다.
   function bndSync() {
     var w = $('ctrlL'), b = $('bnd'); if (!w || !b) return;
-    w.hidden = S.reg < 0;
+    w.hidden = true;   // B528 지도 위 스위치는 쓰지 않는다(지역 칩 안으로 옮김)
     b.setAttribute('aria-pressed', S.outline ? 'true' : 'false');
   }
   function renderChips() {
@@ -21567,6 +21583,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var t = e.target.closest('[data-act]');
     if (!t) return;
     var act = t.dataset.act;
+    if (act === 'bnd') {   // B528 지역 칩 안 경계 스위치. 칩을 다시 그리지 않아야 손잡이가 미끄러진다
+      S.outline = !S.outline; t.setAttribute('aria-checked', S.outline ? 'true' : 'false'); refilter(); draw(); persist(); bndSync();
+      return;
+    }
     if (act === 'region') { if (P.kind !== 'region') regBrowse = S.reg >= 0 && rLeaf[S.reg] ? rParent[S.reg] : S.reg; toggleMenu('region', 'region'); return; }
     // 찜을 켠 채로 필터나 새로 오픈을 누르면 찜을 끈다(찜은 다른 조건과 같이 쓰지 않는다).
     if ((act === 'filter' || act === 'bonus') && S.seen === 'want') { S.seen = 'all'; if (P.kind === 'list') closePanel(); refilter(); draw(); renderChips(); persist(); }
