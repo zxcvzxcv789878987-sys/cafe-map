@@ -52,7 +52,13 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = {}; }
-  e.waitUntil(self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, icon: 'icon-192.png', data: { go: d.go || '', id: d.id || '' } }));
+  // B549(사용자 2026-12-17 "다 고쳐") 앱 안 창으로도 알리는 위치 공유 알림(초대, 참여 요청, 수락, 끝나기 10분 전)은 앱이 화면에 떠 있으면 폰 알림을 띄우지 않는다.
+  //  앱이 30초마다 같은 일을 창으로 띄우고, 알림 모아 보기에는 서버가 이미 남겼다. 앱이 화면에 없으면 지금처럼 띄운다
+  const tg = String(d.tag || ''), inApp = /^(inv|req|acc)-/.test(tg) || tg === 'end';
+  e.waitUntil((inApp ? clients.matchAll({ type: 'window', includeUncontrolled: true }) : Promise.resolve([])).then(cs => {
+    if (cs.some(c => c.visibilityState === 'visible')) return;
+    return self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, icon: 'icon-192.png', data: { go: d.go || '', id: d.id || '' } });
+  }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
