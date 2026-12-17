@@ -1354,6 +1354,9 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 .rtbox .end { display: flex; align-items: center; gap: 12px; width: 100%; height: 46px; padding: 0; border: 0; background: none; font-family: inherit; font-size: 16px; font-weight: 650; color: var(--ink); text-align: left; cursor: pointer; }
 .rtbox .endw { display: flex; align-items: center; }
 .rtbox .endw + .endw { border-top: 1px solid var(--line); }
+.rtbox .endw .vme { flex: none; width: 34px; height: 34px; margin-right: -4px; color: var(--ink-3); }   /* B594 칸마다 내 위치 아이콘, 그 칸이 내 위치면 보라 */
+.rtbox .endw .vme svg.i { width: 19px; height: 19px; }
+.rtbox .endw .vme.on { color: var(--pri); }
 .rtbox .endw .vx { flex: none; width: 34px; height: 34px; margin-right: -4px; }
 .rtbox .endw .vx svg.i { width: 16px; height: 16px; color: var(--ink-3); }
 .rtbox .end i { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 3px var(--surface); }
@@ -25629,7 +25632,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  한 칸: { me: true }(내 위치) 또는 { name, lat, lng }. 빈 칸은 null.
   //  경유지(D4, 2026-12-05 사용자 "지금 넣기"): B164(사용자 2026-12-11)부터 5개까지(카카오맵 차 길과 같게). 차는 서버가 한 번에 찾고,
   //  걷는 길과 대중교통은 구간마다 따로 찾아 잇는다(rtLegs, trJoin). 칸 이름: 'from', 'v0'~'v4'(경유지), 'to', 새로 넣는 경유지는 'vnew'.
-  var RT = { from: { me: true }, to: null, vias: [], pick: '' }, rtQ = { q: '', list: [] }, rtT = 0, RTR_KEY = 'cafemap.recentRt';
+  var RT = { from: null, to: null, vias: [], pick: '' }, rtQ = { q: '', list: [] }, rtT = 0, RTR_KEY = 'cafemap.recentRt';
   var SWAP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v15M4.5 7.5 8 4l3.5 3.5M16 20V5M12.5 16.5 16 20l3.5-3.5"/></svg>';
   function rtName(e) { return e ? (e.me ? '내 위치' : e.pt && ptAddr[ptKey(e)] || e.name) : ''; }
   // B435(사용자 2026-12-16) 출발, 도착 칸의 내 위치는 "내 위치: 실제 주소"로. 검색 기록에도 내 위치 대신 그때 자리의 실제 주소, 지도에서 고른 곳도 주소로 보인다.
@@ -25711,7 +25714,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 칸과 바꾸기 단추. ends: { from, vias: [], to }, onEnd(k): 칸을 누름('from'|'v0'~'v4'|'to'), 경유지 줄의 x는 onEnd('x' + 칸 이름),
   //  onSwap(a, b): 이웃한 a와 b 칸을 맞바꿈, edit: 글자 칸으로 둘 칸('from'|'v0'~|'vnew'|'to'|'')
-  function rtBox(ends, onEnd, onSwap, edit) {
+  function rtBox(ends, onEnd, onSwap, edit, meIc) {   // meIc: B594 출발, 도착 칸 오른쪽에 내 위치 아이콘(길찾기 탭 화면만). 누르면 onEnd('mfrom' 또는 'mto')
     var box = el('div', 'rtbox'), col = el('div', 'ends');
     var es = rtKeys(ends, edit).map(function (k) { return rtGet(ends, k); });   // B435
     if (es.some(function (e) { return e && e.me; })) rtMeAddr();
@@ -25733,6 +25736,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         row.setAttribute('aria-label', LB[cls] + (e ? rtShow(e) : '고르기'));
       }
       wrap.appendChild(row);
+      if (meIc && cls !== 'via') { var vm = btn('ib vme' + (e && e.me ? ' on' : ''), null, function () { onEnd('m' + k); }); vm.setAttribute('aria-label', (k === 'from' ? '출발' : '도착') + '을 내 위치로'); vm.appendChild(icon('locate')); wrap.appendChild(vm); }
       if (cls === 'via') { var vx = btn('ib vx', null, function () { onEnd('x' + k); }); vx.setAttribute('aria-label', '경유지 빼기'); vx.appendChild(icon('x')); wrap.appendChild(vx); }
       col.appendChild(wrap);
     });
@@ -25779,6 +25783,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     h.appendChild(closeBtn()); panel.appendChild(h);
     var sc = el('div', 'scroll rtpage'); panel.appendChild(sc);
     sc.appendChild(rtBox(RT, function (k) {
+      if (k === 'mfrom' || k === 'mto') { RT.pick = k.slice(1); rtPut({ me: true }); return; }   // B594 칸의 내 위치 아이콘(다른 칸이 내 위치였으면 rtPut이 그 칸을 비우고 그 칸을 찾게 한다)
       if (k.charAt(0) === 'x') {
         var was = k !== 'xvnew' ? RT.vias.splice(+k.slice(2), 1)[0] : null; RT.pick = ''; rtQ = { q: '', list: [] };
         if (!was && rtFull()) rtGo(); else renderPanel();   // B204 빈 칸을 빼서 다 찼으면 찾는다
@@ -25788,7 +25793,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }, function (a, b) {
       var x = rtGet(RT, a); rtSet(RT, a, rtGet(RT, b)); rtSet(RT, b, x); RT.pick = '';   // 바꾸지 않는 칸은 그대로 둔다
       if (rtFull()) rtGo(); else renderPanel();
-    }, pick));
+    }, pick, true));
     if (RT.vias.length < 5) {   // 경유지 추가(D4, B164 5개까지): 누르면 도착 바로 위에 경유지 칸
       // B204 누르면 빈 경유지 칸이 바로 생기고 그 칸을 찾는다. 경유지 칸을 찾는 중에도 보여서 한 번 더 누르면 빈 칸이 하나 더
       var av = btn('rtvia', null, function () { RT.vias.push(null); RT.pick = 'v' + (RT.vias.length - 1); rtQ = { q: '', list: [] }; renderPanel(); });
@@ -25850,7 +25855,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       r.appendChild(pin); r.appendChild(body); r.addEventListener('click', fn); list.appendChild(r);
     };
     if (!t) {
-      row('locate', '내 위치', '', function () { rtPut({ me: true }); });   // B589(사용자 2026-12-17) 출발이 내 위치여도 도착 칸에서 내 위치를 고를 수 있게 늘 보인다. 전에는 다른 칸이 내 위치면 뺐다
+      // B594(사용자 2026-12-17 "출발도 기본으로 내 위치로 넣어 놓지 말고 내 위치 아이콘을 놔, 통일해") 내 위치 줄은 칸 오른쪽 아이콘으로 옮겼다(B589의 줄)
       rtMyp(list, function (x) { rtPut({ name: mypName(x), lat: x.lat, lng: x.lng }); });   // B133 첫 화면 내 장소와 같은 모습
       return;
     }
@@ -25864,7 +25869,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var was = x.me ? rtKeys(RT, '').filter(function (k) { var e = rtGet(RT, k); return k !== RT.pick && e && e.me; })[0] : '';
     rtSet(RT, RT.pick, x.me ? { me: true } : { name: x.name, lat: x.lat, lng: x.lng }); RT.pick = ''; rtQ = { q: '', list: [] };
     if (was) { rtSet(RT, was, null); RT.pick = was; renderPanel(); return; }
-    if (rtFull()) rtGo(); else renderPanel();
+    if (rtFull()) { rtGo(); return; }
+    RT.pick = rtKeys(RT, '').filter(function (k) { return !rtGet(RT, k); })[0] || '';   // B594 출발이 비어 있게 되어, 한 칸을 고르면 남은 빈 칸을 바로 찾게 한다
+    renderPanel();
   }
   // 장소는 카카오 장소 검색, 주소는 주소 검색(내 장소 등록과 같은 방법). 장소를 먼저. 하루 한도는 장소 검색과 같이 센다.
   function rtAsk(text, list) {
