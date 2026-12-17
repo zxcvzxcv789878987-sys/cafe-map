@@ -5980,7 +5980,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!s || !(s.o === 1 || s.o === -1) || XP.vote[k] || j === undefined || !(s.t >= XP_HEAL_FROM)) continue;
       var nm = D.name[j], t = s.t;
       if (log.some(function (e) { return xpSame(e.r, '기록 취소') && (e.t || 0) >= t && (e.k === k || e.c === nm); })) continue;
-      var first = !isAdmin() && !(voters[j] || []).some(function (x) { return !x.me && !x.admin && (x.t || 0) < t; }), add = [[first ? 2000 : 1000, first ? '첫 콘센트 기록' : '콘센트 기록', nm, k]], ago = monthsAgo(j);
+      var first = !isAdmin() && !(voters[j] || []).some(function (x) { return !x.me && firstBlocks(x.admin, x.t) && (x.t || 0) < t; }), add = [[first ? 2000 : 1000, first ? '첫 콘센트 기록' : '콘센트 기록', nm, k]], ago = monthsAgo(j);
       if (ago >= 0 && ago < 12) add.push([500, '새로 연 카페', nm]);
       XP.vote[k] = [s.o, s.o === 1 ? chairBits(s.c) : 0, add.reduce(function (a, x) { return a + x[0]; }, 0), t];
       XP.near = XP.near || {}; XP.near[k] = 1;
@@ -9623,6 +9623,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 모두의 기록을 받아 와서 카페별로 센다.
   // 운영자를 뺀 다른 사람의 투표 수(카페 번호 -> 수). "첫 콘센트 투표"인지 볼 때 쓴다. 운영자의 투표는 다른 사람의 첫 투표를 빼앗지 않는다.
   var realVotes = {}, voters = {};   // voters: 카페 번호 -> [{ o, c, t, admin, me }]
+  // B564(사용자 2026-12-17) 첫 기록 자리를 막는 기록: 운영자 기록과, 출시 날(LAUNCH_T)이 정해진 뒤에는 출시 전에 한 기록은 세지 않는다.
+  //  출시 전 친구와 테스터 기록이 출시 뒤 사용자의 첫 기록을 빼앗지 않게. 출시 전에는 지금처럼 다 센다. realVotes는 이것만 센다
+  function firstBlocks(admin, t) { return !admin && !(LAUNCH_T && (t || 0) < LAUNCH_T); }
   function isAdmin() { return !!(who && SHARE.admin && who.u === SHARE.admin); }
   function pull() {
     if (!shareOn) return Promise.resolve();
@@ -9638,7 +9641,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           if (j !== undefined && (rec.o === 1 || rec.o === -1)) (voters[j] || (voters[j] = [])).push({ u: u, o: rec.o, c: rec.c || '', t: rec.t || 0, admin: isAdminKey(u), me: !!(myA() && u === myA()) });
           if (myA() && u === myA()) { srvMine[k] = rec; continue; }
           if (j === undefined) continue;
-          if (!isAdminKey(u) && (rec.o === 1 || rec.o === -1)) realVotes[j] = (realVotes[j] || 0) + 1;
+          if (firstBlocks(isAdminKey(u), rec.t) && (rec.o === 1 || rec.o === -1)) realVotes[j] = (realVotes[j] || 0) + 1;
           var v = votes[j] || (votes[j] = [0, 0, 0, 0, 0, 0]);
           if (rec.o === 1) { v[0]++; var bits = chairBits(rec.c); if (bits & 1) v[2]++; if (bits & 2) v[3]++; if (bits & 4) v[4]++; if (bits & 8) v[5]++; }
           else if (rec.o === -1) v[1]++;
@@ -10738,7 +10741,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (k === 'new') { var ma = monthsAgo(i); return ma >= 0 && ma < 12; }
     if (k === 'old') return staleCafe(i);
     if (k === 'nbr') { var bj = D.brand[i]; return bj >= 0 && !(XP.br && XP.br[D.brands[bj][0]]); }
-    if (k === 'first') return !myO[i] && !(voters[i] && voters[i].length);
+    if (k === 'first') return !myO[i] && !(realVotes[i] || 0);   // B564 첫 기록을 막는 기록만 본다(운영자 기록, 출시 뒤의 출시 전 기록은 막지 않는다)
     if (k === 'flink') { HAS.t || hasLoad(); return !HAS.l[i] && !HAS.myl[i]; }   // 첫 링크, 첫 후기를 기다리는 카페(B108). 목록을 받기 전에는 모두 지나간다
     if (k === 'frv') { HAS.t || hasLoad(); return !HAS.r[i] && !HAS.myr[i]; }
     if (k === 'asks') return !!(askIdx[i] || PASK.idx[i] || RASK.idx[i]);   // 기록, 링크, 후기 부탁 중 하나라도(B71)
