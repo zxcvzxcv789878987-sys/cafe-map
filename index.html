@@ -29198,20 +29198,28 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // B538(사용자 2026-12-17: 내 아이콘도 뚝뚝 간다) 새 위치가 올 때마다 그 자리로 바로 옮겼다(폰은 1초쯤마다 몇 m씩).
   //  이제 앞 위치에서 새 위치까지 위치가 오는 간격(0.4~3초)만큼 걸려 일정한 빠르기로 간다. 300m 넘게 뛰거나 화면이 꺼져 있으면 바로 옮긴다.
-  var meG = null, meRaf = 0, meRx = 0, meGap = 1000;
+  // B(마지막) 성능(2026-12-18): 지도 엔진은 내 아이콘을 정수 픽셀에 그린다. 15배율에서 걷는 1초는 1px도 안 돼서, 위치가 올 때마다 1초 동안 매 장면
+  //  자리를 다시 넣고(setLngLat) 친구 풍선 자리를 셌지만 화면은 그대로인 장면이 대부분이었다. 이제 그려질 픽셀이 같으면 그 장면은 건너뛰고,
+  //  처음부터 끝까지 같은 픽셀이면 미끄러지지 않고 바로 둔다. 그려지는 자리는 장면마다 전과 같다. meCur는 건너뛴 장면에서도 지금 미끄러지는 자리.
+  //  지도가 움직이는 동안에는 지도 엔진이 픽셀을 반올림하지 않고 그리므로 전처럼 매 장면 넣는다(따라가기 중 아이콘이 떨리지 않게)
+  var meG = null, meRaf = 0, meRx = 0, meGap = 1000, meCur = null;
+  function mePx(a, b) { var p = map.project(a), q = map.project(b); return Math.round(p.x) === Math.round(q.x) && Math.round(p.y) === Math.round(q.y); }
   function meGlide(ll) {
-    var c = me.getLngLat(), t = performance.now(), d = Math.hypot((c.lng - ll[0]) * 88000, (c.lat - ll[1]) * 111000);
+    var c = meG && meCur ? meCur : me.getLngLat(), t = performance.now(), d = Math.hypot((c.lng - ll[0]) * 88000, (c.lat - ll[1]) * 111000);
     if (meRx) { var gp = t - meRx; if (gp >= 200 && gp <= 10000) meGap = (meGap + gp) / 2; }
     meRx = t;
-    if (d > 300 || d < .05 || document.hidden) { meG = null; me.setLngLat(ll); return; }
+    if (d > 300 || d < .05 || document.hidden || (!map.isMoving() && mePx(c, ll))) { meG = null; me.setLngLat(ll); return; }
     meG = { from: [c.lng, c.lat], to: ll, t0: t, dur: Math.min(3000, Math.max(400, meGap)) };
     if (!meRaf) meRaf = requestAnimationFrame(meStep);
   }
   function meStep(ts) {
     meRaf = 0; var g = meG; if (!g || !me) return;
-    var f = Math.min(1, Math.max(0, (ts - g.t0) / g.dur));
-    me.setLngLat([g.from[0] + (g.to[0] - g.from[0]) * f, g.from[1] + (g.to[1] - g.from[1]) * f]);
-    frArrows();   // B536 화면 밖 친구 풍선은 내 위치에서 긋는다. 내가 미끄러지는 동안에도 매 장면 따라오게
+    var f = Math.min(1, Math.max(0, (ts - g.t0) / g.dur)), ll = [g.from[0] + (g.to[0] - g.from[0]) * f, g.from[1] + (g.to[1] - g.from[1]) * f];
+    meCur = { lng: ll[0], lat: ll[1] };
+    if (f >= 1 || map.isMoving() || !mePx(me.getLngLat(), ll)) {
+      me.setLngLat(ll);
+      frArrows();   // B536 화면 밖 친구 풍선은 내 위치에서 긋는다. 내가 미끄러지는 동안에도 매 장면 따라오게
+    }
     if (f < 1) meRaf = requestAnimationFrame(meStep); else meG = null;
   }
   // B423(사용자 2026-12-15): B338에서 붙였던 친구가 있는 쪽 화살표는 뺐다. 화면 밖 친구 말풍선(B363)만 다시 그린다
@@ -29220,6 +29228,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var frEdgeEl = {}, frEdgeRaf = 0;
   function frEdgeSoon() { if (!frEdgeRaf) frEdgeRaf = requestAnimationFrame(function () { frEdgeRaf = 0; frEdge(); }); }
   function frEdge() {
+    // B(마지막) 성능: 친구 위치도 약속 장소도 띄운 풍선도 없으면 할 일이 없다(전에는 그래도 장면마다 getBoundingClientRect로 화면 배치를 셌다)
+    if (!Object.keys(FR.loc).length && !Object.keys(frDstMk).length && !Object.keys(frEdgeEl).length) return;
     var box = map.getContainer(), cr = box.getBoundingClientRect(), W = box.clientWidth, H = box.clientHeight, keep = {};
     var ch = $('chips'), cb = $('count'), T = (ch ? ch.getBoundingClientRect().bottom - cr.top : 70) + 30, B = H - 30, L = 34, R = W - 34;
     if (cb && cb.offsetParent) B = Math.min(B, cb.getBoundingClientRect().top - cr.top - 30);
