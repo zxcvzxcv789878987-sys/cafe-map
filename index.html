@@ -15265,6 +15265,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function trackUpdate(T, v, at) {
     var G = T.G, now = performance.now(), seen = {}, jump = !!T.snap || (!!at && !!T.at && at - T.at > 20000);
     T.snap = 0;
+    if (T.up) { var tg = now - T.up; if (tg >= 1000 && tg <= 120000) T.gap = T.gap ? (T.gap + tg) / 2 : tg; }   // B538 위치를 받는 간격(버스 15초, 지하철 지도 30초)
+    T.up = now;
     if (at) T.at = at;
     (v || []).forEach(function (b, k) {
       var seq = b[0], base = G.seqAt[seq];
@@ -15276,12 +15278,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       }
       var key = b[3] || 'n' + k; seen[key] = 1;
       var o = T.B[key];
-      if (!o) { T.B[key] = { plate: b[3] || '', pos: tgt, from: tgt, to: tgt, t0: now, dur: 1, gps: gps, seq: seq, base: tgt }; return; }
-      if (jump || (seq !== o.seq && tgt < o.pos - 30 && !gps)) { o.pos = o.from = o.to = tgt; }   // 회차 등으로 뒤로 크게 바뀌면 그 자리로, 오래된 자리에서 오면(B352) 그 자리로
-      o.from = o.pos; o.t0 = now; o.gps = gps;
-      var dist = Math.abs(tgt - o.pos);
-      if (gps && dist > 400) { o.pos = o.from = o.to = tgt; o.dur = 1; }   // B379 15초에 400m(시속 96km)를 넘게 가야 하면 미끄러지지 않고 바로 그 자리에
-      else { o.to = tgt; o.dur = dist < 1 ? 1 : Math.min(5000, Math.max(2000, dist * 25)); }   // B461 B463 받은 자리까지만 2~5초에 미끄러지고(120m면 3초) 다음 위치를 받을 때까지 선다
+      if (!o) { T.B[key] = { plate: b[3] || '', pos: tgt, from: tgt, to: tgt, t0: now, dur: 1, gps: gps, seq: seq, base: tgt, rx: now }; return; }
+      if (jump || (seq !== o.seq && tgt < o.pos - 30 && !gps)) { o.pos = o.from = o.to = tgt; o.t0 = now; o.dur = 1; }   // 회차 등으로 뒤로 크게 바뀌면 그 자리로, 오래된 자리에서 오면(B352) 그 자리로
+      o.gps = gps;
+      var dist = Math.abs(tgt - o.pos), moved = Math.abs(tgt - o.to) >= 1;
+      if (moved) { var gp = now - (o.rx || 0); if (o.rx && gp >= 1000 && gp <= 120000) o.gap = o.gap ? Math.max(gp, o.gap * .8) : gp; o.rx = now; }   // B538 이 차의 자리가 바뀌는 간격(서울은 자료가 22초마다 바뀌어 15초, 30초로 번갈아 와서 긴 쪽을 따른다)
+      if (gps && dist > 400) { o.pos = o.from = o.to = tgt; o.t0 = now; o.dur = 1; }   // B379 15초에 400m(시속 96km)를 넘게 가야 하면 미끄러지지 않고 바로 그 자리에
+      else if (moved) { o.from = o.pos; o.t0 = now; o.to = tgt; o.dur = Math.min(35000, Math.max(2000, o.gap || T.gap || 15000)); }
+      //  B538(사용자 2026-12-17: 뚝뚝 간다) 전에는 받은 자리까지 2~5초에 가서 다음 위치(15~30초 뒤)까지 섰다. 이제 자리가 바뀌는 간격(2~35초)만큼 걸려 일정한 빠르기로 가고,
+      //  다음 위치가 오면 그때 자리에서 이어 간다. 받은 자리보다 앞으로 지어내 가지는 않아서(B461) 버스가 서면 지도 버스도 받은 자리에서 선다. 자리가 그대로면 가던 길을 그대로 간다
       o.seq = seq; o.base = tgt;
     });
     Object.keys(T.B).forEach(function (k) { if (!seen[k]) delete T.B[k]; });
@@ -15289,8 +15294,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function trackStep(T, t) {
     var G = T.G;
     Object.keys(T.B).forEach(function (k) {
-      var o = T.B[k], f = Math.min(1, (t - o.t0) / o.dur);
-      f = f < .5 ? 2 * f * f : 1 - 2 * (1 - f) * (1 - f);   // 천천히 출발해 천천히 선다
+      var o = T.B[k], f = Math.min(1, Math.max(0, (t - o.t0) / o.dur));   // B538 일정한 빠르기로
       o.pos = o.from + (o.to - o.from) * f;
     });
   }
@@ -17335,6 +17339,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B489(사용자 2026-12-16: 친구 아이콘도 작은 거리라도 미끄러지게, 미끄러지는 시간은 느리게): 노선 위 버스, 지하철(B461, B463)과 같은 방식으로 바꿨다.
   //  1) 받은 자리까지만 미끄러진다. 전처럼 앞의 두 위치로 빠르기를 구해 다음 위치가 오기 전까지 지어내서 더 가지 않는다(빠르기는 frFast의 받는 간격에만 쓴다).
   //  2) 시간은 거리 × 25ms를 2~5초로 묶는다(120m면 3초, 40m 안쪽은 2초). 3) 천천히 출발해 천천히 선다. 400m 넘게 튀면 미끄러지지 않고 바로 둔다.
+  // B538(사용자 2026-12-17: 내 아이콘, 친구, 버스, 지하철이 다 뚝뚝 간다) 받은 자리까지 2~5초에 천천히 섰다 가니, 6~8초마다 오는 친구는 2~5초 가고 몇 초 섰다.
+  //  이제 새 위치가 오는 간격(앞 두 번의 평균, 1.5~20초)만큼 걸려 일정한 빠르기로 간다. 다음 위치가 오면 그때 있던 자리에서 이어 간다(앞으로 지어내 가지는 않는다).
   var frGlideRaf = 0, frArrAt = 0;
   function frShown(u) { var m = frMk[u], q = FR.loc[u]; return m && m.cur ? m.cur : [q.o, q.a]; }
   function frGlideSet(m, q) {
@@ -17344,10 +17350,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var dt = q.t - l.t, dx = (q.o - l.o) * 88000, dy = (q.a - l.a) * 111000, sp = Math.hypot(dx, dy) / dt * 1000;
         m.v = dt >= 2000 && dt <= 60000 && sp >= 0.8 && sp <= 45 ? [(q.o - l.o) / dt, (q.a - l.a) / dt] : null;
       } else if (!l) m.v = null;
+      if (l && m.rx) { var gp = now - m.rx; if (gp >= 1000 && gp <= 60000) m.gap = m.gap ? (m.gap + gp) / 2 : gp; }   // B538 새 위치가 오는 간격(지금은 6~8초)
       m.last = { o: q.o, a: q.a, t: q.t }; m.rx = now;
       var dist = m.cur ? Math.hypot((m.cur[0] - q.o) * 88000, (m.cur[1] - q.a) * 111000) : Infinity;
       if (dist > 400) { m.cur = [q.o, q.a]; m.mk.setLngLat(m.cur); m.g = null; }
-      else if (dist >= 0.05) m.g = { from: m.cur.slice(), to: [q.o, q.a], t0: performance.now(), dur: Math.min(5000, Math.max(2000, dist * 25)) };
+      else if (dist >= 0.05) m.g = { from: m.cur.slice(), to: [q.o, q.a], t0: performance.now(), dur: Math.min(20000, Math.max(1500, m.gap || 6000)) };   // B538 다음 위치가 올 때까지 끊기지 않게, 오는 간격만큼 걸려 간다
     }
     if (m.g) frGlideGo();
   }
@@ -17357,8 +17364,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var more = false;
     Object.keys(frMk).forEach(function (u) {
       var m = frMk[u], g = m.g; if (!g) return;
-      var f = Math.min(1, Math.max(0, (ts - g.t0) / g.dur));
-      f = f < .5 ? 2 * f * f : 1 - 2 * (1 - f) * (1 - f);   // 천천히 출발해 천천히 선다
+      var f = Math.min(1, Math.max(0, (ts - g.t0) / g.dur));   // B538 일정한 빠르기로(천천히 서면 위치를 받을 때마다 섰다 가서 뚝뚝 끊겨 보였다)
       m.cur = [g.from[0] + (g.to[0] - g.from[0]) * f, g.from[1] + (g.to[1] - g.from[1]) * f]; m.mk.setLngLat(m.cur);
       if (ts - g.t0 < g.dur) more = true; else m.g = null;
     });
@@ -27853,9 +27859,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       eg.setAttribute('class', 'eyes'); eyes[0].parentNode.insertBefore(eg, eyes[0]); eg.appendChild(eyes[0]); eg.appendChild(eyes[1]);
       blinkLoop();
       me = new maplibregl.Marker({ element: d }).setLngLat(ll).addTo(map);
-    } else me.setLngLat(ll);
+    } else meGlide(ll);
     miApply();   // B484
     frArrows();
+  }
+  // B538(사용자 2026-12-17: 내 아이콘도 뚝뚝 간다) 새 위치가 올 때마다 그 자리로 바로 옮겼다(폰은 1초쯤마다 몇 m씩).
+  //  이제 앞 위치에서 새 위치까지 위치가 오는 간격(0.4~3초)만큼 걸려 일정한 빠르기로 간다. 300m 넘게 뛰거나 화면이 꺼져 있으면 바로 옮긴다.
+  var meG = null, meRaf = 0, meRx = 0, meGap = 1000;
+  function meGlide(ll) {
+    var c = me.getLngLat(), t = performance.now(), d = Math.hypot((c.lng - ll[0]) * 88000, (c.lat - ll[1]) * 111000);
+    if (meRx) { var gp = t - meRx; if (gp >= 200 && gp <= 10000) meGap = (meGap + gp) / 2; }
+    meRx = t;
+    if (d > 300 || d < .05 || document.hidden) { meG = null; me.setLngLat(ll); return; }
+    meG = { from: [c.lng, c.lat], to: ll, t0: t, dur: Math.min(3000, Math.max(400, meGap)) };
+    if (!meRaf) meRaf = requestAnimationFrame(meStep);
+  }
+  function meStep(ts) {
+    meRaf = 0; var g = meG; if (!g || !me) return;
+    var f = Math.min(1, Math.max(0, (ts - g.t0) / g.dur));
+    me.setLngLat([g.from[0] + (g.to[0] - g.from[0]) * f, g.from[1] + (g.to[1] - g.from[1]) * f]);
+    if (f < 1) meRaf = requestAnimationFrame(meStep); else meG = null;
   }
   // B423(사용자 2026-12-15): B338에서 붙였던 친구가 있는 쪽 화살표는 뺐다. 화면 밖 친구 말풍선(B363)만 다시 그린다
   function frArrows() { frEdgeSoon(); }
@@ -27928,7 +27951,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!onFix.saved || Date.now() - onFix.saved > 60000) { onFix.saved = Date.now(); save('cafemap.lastMe', [Math.round(ll[0] * 1e5) / 1e5, Math.round(ll[1] * 1e5) / 1e5]); save('cafemap.locOk', 1); }
     if (!follow || flying) return;
     var pc = map.project(ll), box2 = map.getContainer();
-    if (Math.hypot(pc.x - box2.clientWidth / 2, pc.y - box2.clientHeight / 2) > 12) map.easeTo({ center: ll, duration: 600 });
+    if (Math.hypot(pc.x - box2.clientWidth / 2, pc.y - box2.clientHeight / 2) > 12) map.easeTo(meG ? { center: ll, duration: Math.round(meG.dur), easing: function (x) { return x; } } : { center: ll, duration: 600 });   // B538 내 아이콘과 같은 시간, 같은 빠르기로 따라가 아이콘이 가운데에서 떨리지 않게
     // 동 하나를 골라 둔 채로 걸어서 옆 동으로 가면, 고른 동도 따라 바꾼다(안 그러면 옆 동 카페가 지도에서 빠진다).
     if (S.reg >= 0 && rLeaf[S.reg]) {
       var here = leafAt(myLoc.x, myLoc.y);
