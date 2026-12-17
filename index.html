@@ -2789,10 +2789,11 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .chin .chsd { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--pri); color: var(--on-pri); display: grid; place-items: center; }
 .chin .chsd:disabled { opacity: .4; }
 .frdtop { display: flex; align-items: center; gap: 12px; margin: 6px 0 16px; }
-.frdmk { width: 40px; height: 40px; cursor: pointer; }   /* 자리는 지도 표시 틀(absolute)이 정한다. 이름표는 그 안에서 absolute */
-.frdmk .frdpin { width: 40px; height: 40px; margin: 0; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
-.frdmk .frdpin svg { width: 20px; height: 20px; }
-.frdmk b { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 10px; background: #fff; color: #1f2329; border-radius: 10px; padding: 4px 8px; font-size: 12px; font-weight: 800; box-shadow: 0 1px 4px rgba(0, 0, 0, .2); white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.frdmk { width: 26px; height: 26px; cursor: pointer; }   /* B560(사용자 2026-12-17) 40px에서 26px로, 친구 아이콘(24px)과 어울리게 */   /* 자리는 지도 표시 틀(absolute)이 정한다. 이름표는 그 안에서 absolute */
+.frdmk .frdpin { width: 26px; height: 26px; margin: 0; border: 2.5px solid #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .3); }
+.frdmk .frdpin svg { width: 13px; height: 13px; }
+.frdmk.tag b { display: block; }   /* B560 이름표는 핀을 눌렀을 때만, 다시 누르면 닫힘 */
+.frdmk b { display: none; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 8px; background: #fff; color: #1f2329; border-radius: 10px; padding: 4px 8px; font-size: 12px; font-weight: 800; box-shadow: 0 1px 4px rgba(0, 0, 0, .2); white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 /* B541 고른 길을 지도에 남겨 둔 줄. 검색 칸과 칩 아래(하차 알림 상자가 있으면 그 아래), 자리는 rtKeepPos가 잰다 */
 #rtkeep { position: fixed; z-index: 21; left: 14px; top: 70px; width: 400px; max-width: calc(100% - 28px); box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; background: var(--surface); border-radius: 16px; box-shadow: var(--sh-1); cursor: pointer; }
 #rtkeep[hidden], body.rtmode #rtkeep, body.sfull #rtkeep { display: none; }
@@ -17571,8 +17572,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!m) {
         var w = el('div', 'frdmk'); w.appendChild(frDstPin()); w.appendChild(el('b'));
         w.setAttribute('role', 'button');
-        w.addEventListener('click', function (e) { e.stopPropagation(); if (w._d) frDstOpen(w._d); });
-        m = frDstMk[k] = new maplibregl.Marker({ element: w, offset: [0, -30] }).setLngLat([d.o, d.a]).addTo(map);
+        // B560(사용자 2026-12-17) 친구 아이콘처럼 누르면 이름표만, 다시 누르면 닫는다. 이름표를 누르면 전처럼 그 장소 카드
+        w.addEventListener('click', function (e) { e.stopPropagation(); if (e.target.closest('b')) { if (w._d) frDstOpen(w._d); return; } var on = !w.classList.contains('tag'); frTagSet(null); w.classList.toggle('tag', on); });
+        m = frDstMk[k] = new maplibregl.Marker({ element: w, offset: [0, -19] }).setLngLat([d.o, d.a]).addTo(map);
       }
       var we = m.getElement(); we._d = d; we.querySelector('b').textContent = d.n; we.setAttribute('aria-label', '약속 장소 ' + d.n);
       var mem = FR.grp[g].m || {};
@@ -17815,16 +17817,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     frBackAt = now; frMapDraw();
   }
   var frTagU = null;   // B488 이름표를 띄운 친구
+  function frDstTagOff() { Object.keys(frDstMk).forEach(function (k) { frDstMk[k].getElement().classList.remove('tag'); }); }   // B560
   function frTagSet(u) { frTagU = u; Object.keys(frMk).forEach(function (x) { frMk[x].mk.getElement().classList.toggle('tag', x === u); }); }
   function frMapDraw() {
     try { frDstDraw(); } catch (e) { /* 지도 준비 전 */ }   // B495
-    if (!frMapDraw.rot) { frMapDraw.rot = 1; map.on('click', function () { frTagSet(null); }); map.on('rotate', function () { Object.keys(frMk).forEach(function (u) { frHead(frMk[u]); }); frArrows(); }); map.on('zoomend', frArrows); map.on('pitchend', frArrows); map.on('move', frEdgeSoon); }
+    if (!frMapDraw.rot) { frMapDraw.rot = 1; map.on('click', function () { frTagSet(null); frDstTagOff(); }); map.on('rotate', function () { Object.keys(frMk).forEach(function (u) { frHead(frMk[u]); }); frArrows(); }); map.on('zoomend', frArrows); map.on('pitchend', frArrows); map.on('move', frEdgeSoon); }
     var keep = {};
     Object.keys(FR.loc).forEach(function (u) {
       var q = FR.loc[u], m = frMk[u]; keep[u] = 1;
       if (!m) {
-        // B488 친구를 누르면 이름표만 띄우고, 이름표가 떠 있을 때 한 번 더 누르면(이름표를 눌러도) 전처럼 위치 공유 창
-        var w = el('div', 'frmk'), pin = btn('frp', null, (function (u0) { return function (e) { e.stopPropagation(); if (frTagU === u0) frOpenShare(FR.loc[u0] && FR.loc[u0].g); else frTagSet(u0); }; })(u)), fm = el('span', 'frme'), tag = el('span', 'frtag');
+        // B488 친구를 누르면 이름표만 띄운다. B560(사용자 2026-12-17) 아이콘을 다시 누르면 이름표를 닫고, 이름표를 누르면 전처럼 위치 공유 창
+        var w = el('div', 'frmk'), pin = btn('frp', null, (function (u0) { return function (e) { e.stopPropagation(); if (e.target.closest('.frtag')) { frOpenShare(FR.loc[u0] && FR.loc[u0].g); return; } if (frTagU === u0) frTagSet(null); else { frDstTagOff(); frTagSet(u0); } }; })(u)), fm = el('span', 'frme'), tag = el('span', 'frtag');
         fm.innerHTML = '<svg class="cone" viewBox="0 0 84 84" aria-hidden="true"><path class="fan" d="M42 42 L24 4 A40 40 0 0 1 60 4 Z"/><path class="arw" d="M34.32 22.32A21.12 21.12 0 0 1 49.68 22.32L42 10.8Z"/></svg><i class="dot"></i>';
         fm.querySelector('.dot').appendChild(fxIcon('char'));
         fm.querySelectorAll('.dot > .fxs circle').forEach(function (c) { c.setAttribute('r', '1.55'); });   // 눈 크기는 내 위치와 같게
