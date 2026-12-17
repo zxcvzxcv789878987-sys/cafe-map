@@ -2951,9 +2951,11 @@ body.frdon #panel { visibility: hidden; opacity: 0; pointer-events: none; }
 /* B266 친구 아이콘: 내 위치와 같은 컵 모양에 파란 바탕, 친구 기기의 나침반 방향을 부채꼴로 */
 /* B485(사용자 2026-12-16, 시안에서 24px): 동그라미 28px을 24px로, 부채꼴 칸 70px을 60px로. 내 위치도 같게 */
 .frmk .frme { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; pointer-events: none; }
-.frmk .frme .cone { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .3s cubic-bezier(0, 0, .15, 1); }
-.frmk .frme.has-dir .cone { opacity: 1; }
-.frmk .frme .cone path { fill: var(--fc, #3182F6); fill-opacity: .28; }   /* B294 친구마다 다른 색 */
+/* B582(사용자 2026-12-17 시안대로) 움직이는 친구는 지나온 뒤쪽에 친구 색 꼬리. 빠를수록 길고, 멈추면 스르륵 줄어든다 */
+.frmk .frme .ftail { position: absolute; left: -70px; top: -70px; width: 200px; height: 200px; overflow: visible; pointer-events: none; transition: transform .3s cubic-bezier(.35, 0, .35, 1); }
+.frmk .frme .ftail g { transform-origin: 100px 100px; transform: scale(.55, 0); transition: transform .6s cubic-bezier(.2, 0, .1, 1); }
+.frmk .frme.mv .ftail g { transform: none; transition: transform .4s cubic-bezier(0, 0, .2, 1); }
+.mface .eyem { transition: transform .3s cubic-bezier(.35, 0, .35, 1); }   /* B527 레벨 캐릭터 눈 */
 .frmk .frme .dot { pointer-events: auto; position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: var(--fc, #3182F6); border: 2.5px solid #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .3); display: grid; place-items: center; }
 .frmk .frme .dot .fxs { width: 17px; height: 17px; margin-top: -1px; }
 .frmk .frme .dot circle { transition: transform .2s cubic-bezier(.35, 0, .35, 1); }
@@ -3084,7 +3086,6 @@ body.uaback *, body.uaback *::before, body.uaback *::after { animation-duration:
 body.hdarw .cone .fan { display: none; }
 body.hdarw .cone .arw { display: inline; }
 .me .cone path.arw { fill: var(--mec, #e5484d); }
-.frmk .frme .cone path.arw { fill-opacity: 1; }
 .me .dot { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: var(--mec, #e5484d); border: 2.5px solid #fff; box-shadow: 0 0 0 5px rgba(229, 72, 77, .18), 0 2px 5px rgba(0, 0, 0, .3); box-shadow: 0 0 0 5px color-mix(in srgb, var(--mec, #e5484d) 18%, transparent), 0 2px 5px rgba(0, 0, 0, .3); display: grid; place-items: center; }
 .me .dot .fxs { width: 17px; height: 17px; margin-top: -1px; }
 /* B484 내 위치 아이콘: 레벨 캐릭터나 사진이면 흰 동그라미(32px) 안에 얼굴, 테두리는 위치 공유 색 */
@@ -18055,13 +18056,42 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   if (FR_LJ) afterMap(function () { setTimeout(function () { if (!frGone()) frJoinSheet(FR_LJ); }, 600); });
   // ----- 지도 위 그룹 사람과 위쪽 알림 -----
   var frMk = {}, frPillEl = null;
-  // B266 친구가 보는 방향: 부채꼴과 눈동자(내 위치의 applyHead, lookAt과 같게 지도가 돌아간 만큼 뺀다)
+  // B582(사용자 2026-12-17 시안대로) 친구 아이콘은 보는 방향(부채꼴) 대신 움직임을 보인다. 미끄러지는 동안(frGlideSet의 m.g, 초속 0.8m 넘게 움직일 때만)
+  //  지나온 뒤쪽으로 꼬리를 그리고 눈동자는 가는 쪽을 본다. 꼬리 길이는 빠르기에 따라 단계 없이 이어서 바뀐다(걸음 약 28px, 버스 약 58px, 고속도로 약 76px, 아이콘 가운데부터).
+  //  멈추면(다음 위치가 그 자리) 꼬리가 0.6초에 줄어들고 눈동자도 가운데로. 방향은 화면 기준이라 지도를 돌리면 다시 잰다.
+  var frTailN = 0;
+  function frTailLen(sp) { return Math.round(26 + 54 * Math.max(0, Math.min(1, Math.log(sp / 1.2) / Math.log(40 / 1.2)))); }
   function frHead(m) {
-    var on = typeof m.h === 'number'; m.fm.classList.toggle('has-dir', on);
-    if (!on) return;
-    var d = (m.h - map.getBearing() + 360) % 360, r = d * Math.PI / 180;
-    m.fm.querySelector('.cone').style.transform = 'rotate(' + Math.round(d) + 'deg)';
-    m.fm.querySelectorAll('.dot > .fxs circle').forEach(function (c) { c.style.transform = 'translate(' + (Math.sin(r) * 3).toFixed(2) + 'px,' + (-Math.cos(r) * 2.4).toFixed(2) + 'px)'; });
+    var g = m.g, mv = !!(g && m.v && m.sp), tl = m.fm.querySelector('.ftail');
+    m.fm.classList.toggle('mv', mv);
+    if (!tl) return;
+    if (!mv) { eyeShift(m.fm, 0, 0); return; }
+    var a = map.project(g.from), b = map.project(g.to), dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+    if (len < 0.5) return;
+    var deg = Math.atan2(dx, -dy) * 180 / Math.PI + 180;   // 꼬리는 가는 쪽의 반대
+    if (m.tdeg != null) deg = m.tdeg + ((deg - m.tdeg + 540) % 360) - 180;   // 한 바퀴 넘게 돌지 않게 가까운 쪽으로
+    m.tdeg = deg; tl.style.transform = 'rotate(' + deg.toFixed(1) + 'deg)';
+    var L = frTailLen(m.sp) + (m.fm.classList.contains('face') ? 5 : 0);   // 얼굴 아이콘은 32px라 그만큼 길게
+    if (m.tlen !== L) {
+      m.tlen = L;
+      tl.querySelector('path').setAttribute('d', 'M88,100C89,' + (100 - L * .4) + ' 96,' + (100 - L * .8) + ' 100,' + (100 - L) + 'C104,' + (100 - L * .8) + ' 111,' + (100 - L * .4) + ' 112,100Z');
+      tl.querySelector('linearGradient').setAttribute('y2', 100 - L);
+    }
+    eyeShift(m.fm, dx / len, dy / len);
+  }
+  // B527(사용자 2026-12-17 "눈 그대로") 눈동자를 화면 방향(x, y는 -1~1, 0이면 가운데)으로 옮긴다. 컵은 전처럼 눈 둘을,
+  //  레벨 캐릭터(.mface)는 1~28단계 검은 눈과 흰 점(g.fc의 원 넷), 29단계 빛나는 눈(빛과 흰 눈), 30단계 감은 눈을 그 모양 그대로 옮긴다. 볼과 입은 그대로.
+  function eyeTag(svg) {
+    if (svg._eyes) return svg._eyes;
+    var e = [].slice.call(svg.querySelectorAll('g.fc > circle, ellipse[fill^="url(#ie"], g.lvb > path[d^="M11.2 20.4"], g.lvb > path[d^="M20.8 20.4"]'));
+    svg.querySelectorAll('ellipse[fill="#F3EEFF"]').forEach(function (x) { e.push(x); if (x.nextElementSibling) e.push(x.nextElementSibling); });
+    e.forEach(function (x) { x.classList.add('eyem'); });
+    return (svg._eyes = e);
+  }
+  function eyeShift(root, x, y) {
+    var c = 'translate(' + (x * 3).toFixed(2) + 'px,' + (y * 2.4).toFixed(2) + 'px)', f = 'translate(' + (x * .7).toFixed(2) + 'px,' + (y * .5).toFixed(2) + 'px)';
+    root.querySelectorAll('.dot > .fxs circle').forEach(function (k) { k.style.transform = c; });
+    root.querySelectorAll('.dot > .mface svg').forEach(function (sv) { eyeTag(sv).forEach(function (k) { k.style.transform = f; }); });
   }
   // B373(사용자 2026-12-15, 안 확인): 같은 버스에서 친구 아이콘이 몇 m씩 순간이동했다. 내 위치는 폰 GPS로 자주 바뀌지만 친구 위치는 받을 때마다 뛰었기 때문.
   //  1) 새 위치가 오면 뛰지 않고 미끄러지듯 옮긴다(0.35초 시간 상수, 2km 넘게 뛰면 바로).
@@ -18080,7 +18110,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (l && q.t > l.t) {
         var dt = q.t - l.t, dx = (q.o - l.o) * 88000, dy = (q.a - l.a) * 111000, sp = Math.hypot(dx, dy) / dt * 1000;
         m.v = dt >= 2000 && dt <= 60000 && sp >= 0.8 && sp <= 45 ? [(q.o - l.o) / dt, (q.a - l.a) / dt] : null;
-      } else if (!l) m.v = null;
+        m.sp = m.v ? sp : 0;   // B582 꼬리 길이
+      } else if (!l) { m.v = null; m.sp = 0; }
       if (l && m.rx) { var gp = now - m.rx; if (gp >= 1000 && gp <= 60000) m.gap = m.gap ? (m.gap + gp) / 2 : gp; }   // B538 새 위치가 오는 간격(지금은 6~8초)
       m.last = { o: q.o, a: q.a, t: q.t }; m.rx = now;
       var dist = m.cur ? Math.hypot((m.cur[0] - q.o) * 88000, (m.cur[1] - q.a) * 111000) : Infinity;
@@ -18097,7 +18128,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var m = frMk[u], g = m.g; if (!g) return;
       var f = Math.min(1, Math.max(0, (ts - g.t0) / g.dur));   // B538 일정한 빠르기로(천천히 서면 위치를 받을 때마다 섰다 가서 뚝뚝 끊겨 보였다)
       m.cur = [g.from[0] + (g.to[0] - g.from[0]) * f, g.from[1] + (g.to[1] - g.from[1]) * f]; m.mk.setLngLat(m.cur);
-      if (ts - g.t0 < g.dur) more = true; else m.g = null;
+      if (ts - g.t0 < g.dur) more = true; else { m.g = null; frHead(m); }   // B582 멈추면 꼬리가 줄어든다
     });
     frArrows();   // B536 풍선도 매 장면 따라 옮긴다(0.2초마다 옮기면 테두리에서 뚝뚝 끊겨 떨려 보였다)
     if (more && !document.hidden) frGlideRaf = requestAnimationFrame(frGlideStep); else frArrows();
@@ -18132,14 +18163,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!m) {
         // B488 친구를 누르면 이름표만 띄운다. B560(사용자 2026-12-17) 아이콘을 다시 누르면 이름표를 닫고, 이름표를 누르면 전처럼 위치 공유 창
         var w = el('div', 'frmk'), pin = btn('frp', null, (function (u0) { return function (e) { e.stopPropagation(); if (e.target.closest('.frtag')) { frOpenShare(FR.loc[u0] && FR.loc[u0].g); return; } if (frTagU === u0) frTagSet(null); else { frDstTagOff(); frTagSet(u0); } }; })(u)), fm = el('span', 'frme'), tag = el('span', 'frtag');
-        fm.innerHTML = '<svg class="cone" viewBox="0 0 84 84" aria-hidden="true"><path class="fan" d="M42 42 L24 4 A40 40 0 0 1 60 4 Z"/><path class="arw" d="M34.32 22.32A21.12 21.12 0 0 1 49.68 22.32L42 10.8Z"/></svg><i class="dot"></i>';
+        var tid = 'frtg' + (++frTailN);
+        fm.innerHTML = '<svg class="ftail" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="' + tid + '" gradientUnits="userSpaceOnUse" x1="100" y1="100" x2="100" y2="60"><stop offset="0" style="stop-color:var(--fc, #3182F6)" stop-opacity=".75"/><stop offset="1" style="stop-color:var(--fc, #3182F6)" stop-opacity="0"/></linearGradient></defs><g><path fill="url(#' + tid + ')"/></g></svg><i class="dot"></i>';
         fm.querySelector('.dot').appendChild(fxIcon('char'));
         fm.querySelectorAll('.dot > .fxs circle').forEach(function (c) { c.setAttribute('r', '1.55'); });   // 눈 크기는 내 위치와 같게
         pin.appendChild(fm); pin.appendChild(tag); w.appendChild(pin);
         m = frMk[u] = { mk: new maplibregl.Marker({ element: w, anchor: 'center' }).setLngLat([q.o, q.a]).addTo(map), tag: tag, pin: pin, fm: fm, cur: [q.o, q.a] };
       }
-      frGlideSet(m, q); m.h = q.h; frHead(m); m.fm.style.setProperty('--fc', frColor(q.g, u));
+      frGlideSet(m, q); m.fm.style.setProperty('--fc', frColor(q.g, u));
       faceSet(m.fm.querySelector('.dot'), m.fm, frMi(u), isHid(u) ? '' : (FR.rows[u] || {}).p, (FR.rows[u] || {}).x);   // B484 친구가 고른 아이콘
+      frHead(m);   // B582 얼굴을 바꾼 뒤에 눈과 꼬리
       var rtx = frStale(q.t) ? '' : frRtTag(u, q.g);   // B590 길찾기 중이면 "OO까지 N분"(위치가 오래됐으면 "N분 전"이 먼저)
       m.tag.textContent = ''; m.tag.appendChild(document.createTextNode(frName(u))); m.tag.appendChild(el('i', null, rtx || frAgo(q.t)));
       m.pin.setAttribute('aria-label', frName(u) + ', ' + (rtx || frAgo(q.t)));
@@ -29149,8 +29182,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 캐릭터 눈동자를 그 방향으로 옮긴다. 몸은 그대로 두고 컵 윗부분 흰 곳 안에서만 움직인다(위가 북쪽인 지도라 방향 그대로).
   function lookAt(deg) {
     if (!me) return;
-    var r = deg * Math.PI / 180, ex = (Math.sin(r) * 3).toFixed(2), ey = (-Math.cos(r) * 2.4).toFixed(2);
-    me.getElement().querySelectorAll('.dot > .fxs circle').forEach(function (c) { c.style.transform = 'translate(' + ex + 'px,' + ey + 'px)'; });
+    var r = deg * Math.PI / 180;
+    eyeShift(me.getElement(), Math.sin(r), -Math.cos(r));   // B527 레벨 캐릭터 눈도
     eyeEgg(deg);   // B249
   }
   // B249 이스터 에그(사용자 2026-12-12). 눈동자가 보는 방향(나침반, 터치, 마우스 모두)으로 센다.
