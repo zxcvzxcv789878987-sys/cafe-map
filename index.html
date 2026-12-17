@@ -17628,7 +17628,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 지도: 약속 장소 핀(검정, 별, 이름표)과 그룹 사람이 고른 길
   function frDstDraw() {
     if (!FR.rt) FR.rt = {};
-    var keep = {}, feats = [], xfs = [], act = FR.ok ? frActive() : [];
+    var keep = {}, feats = [], xfs = [], mine = false, act = FR.ok ? frActive() : [];
     act.forEach(function (g) {
       var d = FR.grp[g].d; if (!d || typeof d.a !== 'number') return;
       var k = d.a + ',' + d.o, m = frDstMk[k]; keep[k] = 1;
@@ -17645,7 +17645,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var r = frRtOk(g, u); if (!r || !frIn(mem, u) || frIn(FR.blk, u) || frEtaTxt(g, u) === '도착') return;
         var c = r.c || (r.c = polyDec(r.p)); if (c.length < 2) return;
         var rest = lineRest(c, frNowAt(u)); if (rest.c.length < 2) return;   // B540
-        feats.push({ type: 'Feature', properties: { c: frColor(g, u), me: u === who.u ? 1 : 0 }, geometry: { type: 'LineString', coordinates: rest.c } });
+        if (u === who.u) { mine = true; return; }   // B577(사용자 2026-12-17) 내 길은 내 색 실선으로 따로 그리지 않는다. 길찾기 선(B541로 판을 닫아도 남음)이 이미 있어 밑에 깔리거나, 판 X 뒤나 대중교통에서 차로 바꾸는 사이에 혼자 남았다. 친구에게 올리는 내 길은 그대로
+        feats.push({ type: 'Feature', properties: { c: frColor(g, u) }, geometry: { type: 'LineString', coordinates: rest.c } });
         if (r.x && !r.xs) r.xs = frXfDec(r.x).map(function (q) { q.k = lineRest(c, q.at).k; return q; });
         (r.xs || []).forEach(function (q) {
           if (q.k < rest.k) return;   // 이미 지나온 타는 곳은 뺀다
@@ -17661,15 +17662,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       map.addSource('frrt-xf', { type: 'geojson', data: { type: 'FeatureCollection', features: xfs } }); frXfKey = xkey;
       map.addLayer({ id: 'frrt-xf', type: 'symbol', source: 'frrt-xf', layout: { 'icon-image': ['get', 'im'], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
     }
-    document.body.classList.toggle('frrt-on', feats.length > 0);   // B573(사용자 2026-12-17) 위치 공유 길이 그려져 있으면 OO 전체 보기 알약을 숨긴다
+    document.body.classList.toggle('frrt-on', feats.length > 0 || mine);   // B573(사용자 2026-12-17) 위치 공유 길이 그려져 있으면 OO 전체 보기 알약을 숨긴다
     var key = JSON.stringify(feats.map(function (f) { var c = f.geometry.coordinates; return [f.properties.c, c.length, c[0], c[c.length - 1]]; })), src = map.getSource('frrt');
     if (!src) {
       if (!feats.length) { frRtKey = ''; return; }
       var bf = map.getLayer('walk-edge') ? 'walk-edge' : undefined;
       map.addSource('frrt', { type: 'geojson', data: { type: 'FeatureCollection', features: feats } });
       map.addLayer({ id: 'frrt-edge', type: 'line', source: 'frrt', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 7.5 } }, bf);
-      map.addLayer({ id: 'frrt-fr', type: 'line', source: 'frrt', filter: ['==', ['get', 'me'], 0], layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 4.5, 'line-dasharray': [1.6, 1.3] } }, bf);
-      map.addLayer({ id: 'frrt-me', type: 'line', source: 'frrt', filter: ['==', ['get', 'me'], 1], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 5 } }, bf);
+      map.addLayer({ id: 'frrt-fr', type: 'line', source: 'frrt', layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 4.5, 'line-dasharray': [1.6, 1.3] } }, bf);
       if (map.getLayer('frrt-xf')) map.moveLayer('frrt-xf');   // B540 타는 곳 표시는 길 선 위에
       frRtKey = key; return;
     }
