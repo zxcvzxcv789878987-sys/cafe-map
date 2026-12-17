@@ -2842,8 +2842,16 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 #rtkeep .rtk-x svg { width: 16px; height: 16px; }
 @media (max-width: 760px) { #rtkeep { left: 12px; right: 12px; width: auto; max-width: none; } }
 #frdbar { position: fixed; z-index: 60; left: 16px; bottom: 16px; width: 360px; box-sizing: border-box; background: var(--surface); padding: 12px; border-radius: 16px; box-shadow: 0 -6px 16px rgba(0, 0, 0, .08); }
-#frdbar .btn { width: 100%; margin: 0; }
-@media (max-width: 760px) { #frdbar { left: 0; right: 0; bottom: 0; width: auto; border-radius: 0; padding: 12px 20px calc(14px + env(safe-area-inset-bottom)); } }
+#frdbar .btn { width: 100%; margin: 16px 0 0; }
+@media (max-width: 760px) { #frdbar { left: 0; right: 0; bottom: 0; width: auto; border-radius: 20px 20px 0 0; padding: 10px 20px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px rgba(0, 0, 0, .12); } }
+/* B572(사용자 2026-12-17 시안 확인): 약속 장소를 고르는 동안 카드나 장소 시트 대신 이름, 주소, 약속 장소로 정하기만 있는 바텀 시트 */
+body.frdon #panel { visibility: hidden; opacity: 0; pointer-events: none; }
+#frdbar .frdn { display: block; font-size: 20px; font-weight: 700; color: var(--ink); word-break: keep-all; }
+#frdbar .frda { display: flex; gap: 6px; align-items: center; margin-top: 6px; font-size: 15px; color: var(--ink); }
+#frdbar .frda[hidden] { display: none; }
+#frdbar .frgrab { display: block; }
+@media (max-width: 760px) { body.frdon #ctrl, body.frdon #ctrlL { bottom: calc(var(--frdH, 160px) + 12px); } }   /* 내 위치, 위치 공유 단추는 시트 위로 */
+#frdbar .frda .i { width: 18px; height: 18px; flex: none; }
 /* B263 위치 공유: 친구 창 맨 위 칸, 시작하기 창의 친구 고르기, 그룹 창의 참여 표시, 초대장으로 연 참여 창, 지도 위쪽 알림 */
 .frshare { padding: 16px; display: block; width: 100%; text-align: left; color: var(--ink); }
 .frshare .frrow { padding: 0; min-height: 0; }
@@ -17475,17 +17483,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function frDstEnd() { if (!frDst) return; frDst = null; var q = $('q'); q.placeholder = q.dataset.ph || q.placeholder; frDstBar(); }
   function frDstPick() {   // 지금 열린 카페 카드, 아니면 검색에서 고른 장소
-    if (P.kind === 'detail' && P.cafe >= 0) { var i = P.cafe; return { n: D.name[i], a: D.lat[i] / 1e5, o: D.lng[i] / 1e5 }; }
-    if (placeOn() && P.kind !== 'route' && document.activeElement !== $('q')) return { n: place.name, a: place.lat, o: place.lng };   // 검색에서 고른 장소(근처 카페 판이 열려 있을 때)
+    if (P.kind === 'detail' && P.cafe >= 0) { var i = P.cafe; return { n: D.name[i], a: D.lat[i] / 1e5, o: D.lng[i] / 1e5, ad: D.road[i] ? shortAddr(i) + (D.floor[i] > 0 ? ', ' + D.floor[i] + '층' : D.floor[i] < 0 ? ', 지하' : '') : '' }; }   // 카드의 주소 줄과 같게
+    if (placeOn() && P.kind !== 'route' && document.activeElement !== $('q')) return { n: place.name, a: place.lat, o: place.lng, ad: place.dong || '' };   // 검색에서 고른 장소(근처 카페 판이 열려 있을 때)
     return null;
   }
   function frDstBar() {
     var b = $('frdbar');
     if (frDst && (frActive().indexOf(frDst.g) < 0 || Date.now() - frDst.t > 300000)) frDstEnd();
     var x = frDst ? frDstPick() : null;
+    document.body.classList.toggle('frdon', !!x);   // B572 고르는 동안 카드와 장소 시트는 숨긴다
     if (!x) { if (b) b.hidden = true; return; }
     if (!b) {
-      b = el('div'); b.id = 'frdbar';
+      b = el('div'); b.id = 'frdbar'; b.setAttribute('role', 'dialog'); b.setAttribute('aria-label', '약속 장소');
+      var ad = el('span', 'frda'); ad.appendChild(icon('pin')); ad.appendChild(el('span'));
+      b.appendChild(el('span', 'frgrab')); b.appendChild(el('b', 'frdn')); b.appendChild(ad);
+      frSwipe(b, function () { b.style.transform = ''; b.style.transition = ''; if (P.kind === 'detail') closePanel(); $('qClear').click(); });   // 끌어내리면 이 장소는 그만두고 다시 검색
       b.appendChild(btn('btn pri', '약속 장소로 정하기', function () {
         var y = frDstPick(); if (!y || !frDst) return;
         var g = frDst.g; frDstEnd();
@@ -17493,7 +17505,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       }));
       document.body.appendChild(b);
     }
-    b.hidden = false;
+    b.querySelector('.frdn').textContent = x.n;
+    var a2 = b.querySelector('.frda'); a2.lastChild.textContent = x.ad; a2.hidden = !x.ad;
+    b.hidden = false; document.body.style.setProperty('--frdH', b.offsetHeight + 'px');
   }
   function frDstSet(g, x) {
     var q = FR.grp[g]; if (!q) return Promise.reject(new Error('grp'));
@@ -18052,9 +18066,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); };   // 끌고 난 뒤의 누름은 막는다
       p.addEventListener('click', stop, { capture: true, once: true }); setTimeout(function () { p.removeEventListener('click', stop, true); }, 400);
       var v = dy / Math.max(1, e.timeStamp - t0);
-      var go = dy > 90 || (v > .5 && dy > 30);
-      p.style.transition = 'transform .2s ' + (go ? 'cubic-bezier(.35, 0, 1, 1)' : 'cubic-bezier(.35, 0, .35, 1)');   // B510 닫힐 때는 사라지는 곡선
-      if (go) { p.style.transform = 'translateY(110%)'; setTimeout(shut, 190); } else p.style.transform = '';
+      var off = dy > 90 || (v > .5 && dy > 30);   // B572 이름이 go면 위의 go를 가려 끌어도 닫히지 않았다
+      p.style.transition = 'transform .2s ' + (off ? 'cubic-bezier(.35, 0, 1, 1)' : 'cubic-bezier(.35, 0, .35, 1)');   // B510 닫힐 때는 사라지는 곡선
+      if (off) { p.style.transform = 'translateY(110%)'; setTimeout(shut, 190); } else p.style.transform = '';
     };
     p.addEventListener('pointerup', end); p.addEventListener('pointercancel', end);
   }
