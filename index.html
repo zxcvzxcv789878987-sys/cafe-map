@@ -41,6 +41,19 @@
 <meta name="apple-mobile-web-app-title" content="카페지도">
 <meta name="color-scheme" content="light">
 <script>
+// B570(사용자 2026-12-17) 카톡에서 위치 공유 초대장(?lj=)을 누르면 카톡 안 브라우저가 지도 엔진과 카페 자료(약 13MB)를 다 받은 뒤에야 앱으로 넘겨서
+//  카톡 안 화면이 몇 초 보였다. 넘기는 일(B273)을 페이지 맨 앞으로 옮겨 아무것도 받기 전에 넘긴다.
+//  안드로이드는 카페지도 앱으로(intent, 앱이 없으면 lx=1로 돌아와 크롬으로), 아이폰은 사파리로. 넘어가면(화면이 가려지면) gone이 켜져 카톡 안 페이지에는 참여 창을 띄우지 않는다.
+(function () {
+  var q = new URLSearchParams(location.search), v = q.get('lj'), ua = navigator.userAgent;
+  if (!v || !/KAKAOTALK/i.test(ua) || !/^[0-9a-z.]{9,49}$/.test(v)) return;
+  var https = location.origin + location.pathname + '?lj=' + v, ext = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(https), k = window.frKakao = { gone: false };
+  document.addEventListener('visibilitychange', function () { if (document.hidden) k.gone = true; });
+  if (/Android/i.test(ua) && !q.get('lx')) {
+    location.href = 'intent://' + location.host + location.pathname + '?lj=' + v + '#Intent;scheme=https;package=kr.rdh.spot;S.browser_fallback_url=' + encodeURIComponent(https + '&lx=1') + ';end';
+    setTimeout(function () { if (!k.gone) location.href = ext; }, 1500);
+  } else location.href = ext;
+})();
 // B310(사용자 2026-12-13) 공유받은 카페 링크로 앱이 켜지면 주소가 ?cafe=이름표로 온다(앱을 여는 intent 주소에는 #을 못 넣어서).
 //  그리기 전에 예전처럼 #c=이름표로 바꿔 둔다. lx=1은 앱이 없어 웹으로 넘어왔다는 표시라 지운다.
 (function () {
@@ -17936,20 +17949,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }).catch(plain);
   }
   // 초대장 링크로 연 경우: 주소의 lj를 지우고, 로그인한 뒤 참여 창을 띄운다
-  //  B273 카톡 안 브라우저면(구글 로그인이 막힘) 안드로이드는 카페지도 앱으로(intent, 앱이 없으면 lx=1로 돌아와 크롬으로), 아이폰은 사파리로 넘긴다.
+  //  B273 카톡 안 브라우저면 앱이나 바깥 브라우저로 넘기는 일은 B570부터 페이지 맨 앞(window.frKakao)에서 한다.
   //  넘어가면(화면이 가려지면) 카톡 안 페이지에는 참여 창을 띄우지 않는다. 못 넘어가면 그대로 이 페이지에서 참여 창.
-  var frGone = false;
+  function frGone() { return !!(window.frKakao && window.frKakao.gone); }
   var FR_LJ = (function () {
     var q = new URLSearchParams(location.search), v = q.get('lj'); if (!v) return null;
-    var ua = navigator.userAgent, lx = q.get('lx');
-    if (/KAKAOTALK/i.test(ua) && /^[0-9a-z.]{9,49}$/.test(v)) {
-      var https = location.origin + location.pathname + '?lj=' + v, ext = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(https);
-      document.addEventListener('visibilitychange', function () { if (document.hidden) frGone = true; });
-      if (/Android/i.test(ua) && !lx) {
-        location.href = 'intent://' + location.host + location.pathname + '?lj=' + v + '#Intent;scheme=https;package=kr.rdh.spot;S.browser_fallback_url=' + encodeURIComponent(https + '&lx=1') + ';end';
-        setTimeout(function () { if (!frGone) location.href = ext; }, 1500);
-      } else location.href = ext;
-    }
     q.delete('lj'); q.delete('lx'); var rest = q.toString();
     try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (e) { /* 그대로 */ }
     var m = /^([0-9a-z]{4,24})\.([0-9a-z]{4,24})$/.exec(v); return m ? { g: m[1], k: m[2] } : null;
@@ -17985,7 +17989,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     if (loginOn && !signedIn()) openLogin(go, 'lshare'); else go();
   }
-  if (FR_LJ) afterMap(function () { setTimeout(function () { if (!frGone) frJoinSheet(FR_LJ); }, 600); });
+  if (FR_LJ) afterMap(function () { setTimeout(function () { if (!frGone()) frJoinSheet(FR_LJ); }, 600); });
   // ----- 지도 위 그룹 사람과 위쪽 알림 -----
   var frMk = {}, frPillEl = null;
   // B266 친구가 보는 방향: 부채꼴과 눈동자(내 위치의 applyHead, lookAt과 같게 지도가 돌아간 만큼 뺀다)
