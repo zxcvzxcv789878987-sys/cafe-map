@@ -1,6 +1,6 @@
 # 매달 갱신 처음에 키마다 한 번씩 물어서 살아 있는지 본다. 키 값은 출력하지 않는다.
 # 결과: 정상 / 만료 또는 등록 안 됨 / 하루 한도 / 서버 오류. 실패해도 갱신을 멈추지는 않는다(refresh.py가 보고에 적는다).
-import os, json, urllib.request, urllib.parse, urllib.error
+import os, urllib.request, urllib.parse, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 

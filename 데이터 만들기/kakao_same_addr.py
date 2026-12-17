@@ -12,7 +12,6 @@ SIDO_SHORT = {'강원특별자치도': '강원', '경기도': '경기', '경상�
               '대전광역시': '대전', '부산광역시': '부산', '서울특별시': '서울', '세종특별자치시': '세종', '울산광역시': '울산', '인천광역시': '인천',
               '전라남도': '전남', '전북특별자치도': '전북', '제주특별자치도': '제주', '충청남도': '충남', '충청북도': '충북'}
 BAD_CAT = re.compile(r'PC|만화|보드|키즈|룸|방탈출|VR|오락|노래')   # 카카오 카페 분류 가운데 카페 가게가 아닌 곳
-RECENT = 12      # 최근 열두 달 안에 문 연 카페는 카카오에 아직 없을 수 있어서(그 자리의 카카오 카페는 옛 가게일 수 있다) 짝을 짓지 않는다
 
 
 def bigrams(s):
@@ -50,7 +49,7 @@ def apply(d, places, today=None):
         kak[(a[0], tail)].append((pid, v[1]))
     import datetime
     t = today or datetime.date.today()
-    recent = (t.year - 1) * 100 + t.month     # 이 달 이후(YYYYMM)에 문 연 카페는 최근 개업
+    recent = (t.year - 1) * 100 + t.month     # 이 달 이후(YYYYMM, 열두 달 전)에 문 연 카페는 최근 개업
     kq, n = [], 0
     for (sd, sg, tail), rows in ours.items():
         if len(rows) != 1:

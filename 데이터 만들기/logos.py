@@ -61,7 +61,6 @@ def make(raw, full, box=False, crop=None):
         im = im.crop(((w - s) // 2, (h - s) // 2, (w - s) // 2 + s, (h - s) // 2 + s))
     else:
         # 투명하거나 흰 가장자리를 잘라 내고 네모로 맞춘다
-        bg = Image.new('RGBA', im.size, (255, 255, 255, 0))
         alpha = im.split()[3]
         box = alpha.point(lambda a: 255 if a > 8 else 0).getbbox()
         if box and box != (0, 0) + im.size:

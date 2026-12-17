@@ -5,11 +5,10 @@
 #   ld:  카페마다 ldk 안의 번호
 # 사용법: python -X utf8 legal_cafes.py <AL_D001_..._YYYYMMDD.zip 또는 vworld_api_해시 폴더> <cafes.js> [cafes.local.js]
 #  legal.js를 만든 것과 같은 자료를 써야 동 이름이 맞는다(refresh.py가 legal.js의 src로 고른다).
-import sys, os, json, math, zipfile, tempfile
+import sys, os, json
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '작업', 'pylib'))   # shapely, pyshp, numpy(갱신 프로그램이 -I로 돌려서 PYTHONPATH를 못 쓴다)
 import numpy as np
 import shapely
-from shapely.geometry import shape
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_legal import Source, DROP_EMD, SIDO_SHORT, A, E2, EP2, M0, E1, K0, FE, FN, LON0
 

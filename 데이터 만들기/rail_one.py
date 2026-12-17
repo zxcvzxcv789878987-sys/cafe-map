@@ -5,7 +5,7 @@
 # 그 자리에서 남긴 선까지 짧게 붙인다. 잘린 끝을 곧장 남긴 선의 가장 가까운 점에 붙이면 ㄱ자로 꺾였다(2026-12-05 사용자 지적).
 import math
 from shapely.geometry import LineString, Point
-from shapely.ops import unary_union, nearest_points, substring
+from shapely.ops import unary_union, substring
 
 KX, KY = 111320 * math.cos(math.radians(36.5)), 110540
 BUF, MIN_LEN, TOUCH, BACK, STEP, BYPASS, JOIN_MAX, JOIN_ON = 80, 150, 4, 400, 5, 600, 300, 35

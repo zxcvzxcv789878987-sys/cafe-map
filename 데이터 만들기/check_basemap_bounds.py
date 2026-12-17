@@ -5,7 +5,7 @@
 import sys, os, json, math, gzip, urllib.request, concurrent.futures as cf
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '작업', 'pylib'))
 import shapely
-from shapely.geometry import Polygon, LineString, Point
+from shapely.geometry import Polygon, LineString
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -140,8 +140,8 @@ def main():
                 if b[:2] == b'\x1f\x8b':
                     b = gzip.decompress(b)
                 return j, boundary_lines(b, *j)
-            except Exception as e:
-                err = e
+            except Exception:
+                pass
         return j, None
     dist = {4: [], 6: []}
     far = {4: [], 6: []}

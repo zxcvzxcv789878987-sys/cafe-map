@@ -7,7 +7,7 @@
 #  이름은 점(.)으로 나눈 조각마다 첫 글자 칸에 넣는다(SK스카이뷰.다솔초등학교는 's' 칸과 '다' 칸). 같은 이름은 한 줄로 묶는다.
 #  한 줄: [이름, 도시 이름, [[칸, 칸 안 순번, 정류장 번호], ...]]
 # 실행: python -I -X utf8 bus_tiles.py
-import csv, json, os, shutil
+import csv, json, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, '작업', 'info_src', 'bus_stops.csv')

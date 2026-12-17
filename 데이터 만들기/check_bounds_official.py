@@ -57,7 +57,6 @@ class EvenOdd:
 def main(n):
     L = js(os.path.join(ROOT, 'legal.js'))
     names = L['n'].split('|')
-    code_of_g = dict(enumerate(L['gc']))
     dong = EvenOdd()
     for gc in L['gc']:
         F = json.load(open(os.path.join(ROOT, 'legal', gc + '.json'), encoding='utf-8'))
@@ -66,7 +65,6 @@ def main(n):
                 dong.add(k, rings(rr))
     dong.build()
     R = js(os.path.join(ROOT, 'regions.js'))
-    sido_names = [k for k in R if ' ' not in k]
     sido, sgg = EvenOdd(), EvenOdd()
     for k, v in R.items():
         (sido if ' ' not in k else sgg).add(k, rings(v['r']))

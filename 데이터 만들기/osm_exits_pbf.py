@@ -24,7 +24,6 @@ def packed(b):
 def zz(v): return (v >> 1) ^ -(v & 1)
 src, dst = sys.argv[1], sys.argv[2]
 ent, sta = [], []
-WANT = (b'subway_entrance', b'station')
 with open(src, 'rb') as fh:
     nb = 0
     while True:

@@ -16,7 +16,7 @@
 #   지하철 노선, 역, 아파트(landmarks.js)는 석 달에 한 번 fetch_landmarks.py로 다시 받는다
 #   0, 7. 키 점검(check_keys.py), 새 법정구역 파일 점검(check_legal.py), 새 브랜드 후보(brand_candidates.py)를 기록에 남긴다
 # 받은 원본은 "데이터 만들기/작업" 폴더에 둔다(깃허브에는 올리지 않는다).
-import sys, os, json, re, time, shutil, subprocess, urllib.request, urllib.parse, datetime
+import sys, os, json, re, shutil, subprocess, urllib.request, urllib.parse, datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -120,7 +120,7 @@ if os.path.exists(os.path.join(HERE, 'kakao_key.txt')):
     n_new = len(json.load(open(fresh, encoding='utf-8'))['places'])
     n_old = len(json.load(open(places, encoding='utf-8'))['places']) if os.path.exists(places) else n_new
     if n_new < n_old * 0.9:
-        stop('카카오 목록이 지난번보다 10% 넘게 줄었다(%d -> %d). 쓰지 않는다.' % (n_old, n_new))
+        stop('카카오 목록이 지난번보다 10%% 넘게 줄었다(%d -> %d). 쓰지 않는다.' % (n_old, n_new))
     os.replace(fresh, places)
 else:
     say('3. 카카오 키가 없어서 건너뛴다.')

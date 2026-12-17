@@ -9,7 +9,7 @@
 #  한 줄 끝 { a: 시도 시군구 }는 전국 자료 줄에만 붙는다(앱 목록의 작은 글씨).
 # 실행: python -I -X utf8 taxi_tiles.py          (파일을 새로 받고 칸을 만든다)
 #       python -I -X utf8 taxi_tiles.py --local  (받아 둔 파일로 칸만 다시)
-import csv, glob, io, json, math, os, re, shutil, sys, time, urllib.parse, urllib.request
+import csv, glob, io, json, math, os, re, sys, time, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tm_wgs import tm_inv
 

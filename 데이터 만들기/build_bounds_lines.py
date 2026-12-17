@@ -18,16 +18,6 @@ TOL = 0.0001       # 선을 펴는 정도(약 10m)
 MIN_LEN = 0.002    # 이보다 짧은 조각(약 200m)은 버린다(겹친 선을 빼고 남은 부스러기)
 
 
-def lines_of(geom):
-    if geom.is_empty:
-        return []
-    if geom.geom_type == 'LineString':
-        return [geom]
-    if geom.geom_type in ('MultiLineString', 'GeometryCollection'):
-        return [g for g in geom.geoms if g.geom_type == 'LineString']
-    return []
-
-
 def flat_lines(g):
     if g.is_empty:
         return []

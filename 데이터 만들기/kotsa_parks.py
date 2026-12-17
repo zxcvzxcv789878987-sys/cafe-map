@@ -7,7 +7,7 @@
 # 결과: 카페지도-서버/src/kotsa_parks.js  export const KT = { 주차장 번호: [위도*1e5, 경도*1e5, 이름, 공영 1 | 민영 0] }
 # 주소: https://apis.data.go.kr/B553881/Parking_v1/{PrkSttusInfo_v1, PrkRealtimeInfo_v1} (끝에 _v1이 붙는다)
 # 실행: python -I -X utf8 kotsa_parks.py   (공공데이터 키는 datago_key.txt, 화면에 찍지 않는다. 쪽마다 10~50초라 10분쯤)
-import json, os, sys, time, urllib.parse, urllib.request
+import json, os, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEYF = os.path.join(HERE, 'datago_key.txt')
