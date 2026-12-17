@@ -9762,7 +9762,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     menuDot();
   }
   // 마이 탭의 빨간 점: 새 문의 답변이나 새 폐업 신고 결과가 있을 때
-  function menuDot() { var mb = document.querySelector('#tabbar [data-tab=me]'); if (mb) mb.classList.toggle('dot', fbNew > 0 || goneNew > 0 || cafeNew > 0); }
+  function menuDot() { var mb = document.querySelector('#tabbar [data-tab=me]'); if (mb) mb.classList.toggle('dot', fbNew > 0 || goneNew > 0 || cafeNew > 0 || (typeof FR !== 'undefined' && FR && FR.ok && frFans().some(function (u) { return !frSeen[u]; }))); }   // B609 아직 안 본 받은 친구 신청
   function pullGone() {
     if (!shareOn) return Promise.resolve();
     var dec = loginOn ? fetch(SHARE.db + '/v2/gonedec.json').then(function (r) { return r.ok ? r.json() : {}; }, function () { return {}; }) : Promise.resolve({});
@@ -17417,6 +17417,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function frUntil(e) { return frNoEnd(e) ? '시간 제한 없이' : frClock(e) + '까지'; }
   function frEndLab(e) { return frNoEnd(e) ? '시간 제한 없음' : frClock(e) + '까지'; }
   var FR_PPL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 13.6c2.6.2 4.5 2.1 4.5 4.9"/></svg>';
+  // B609(사용자 2026-12-18 "추천대로") 친구 신청 페이지를 열면: 받은 신청을 본 것으로 적어 마이 탭과 친구 관리의 빨간 점을 끄고,
+  //  그 신청을 묻는 창은 띄우지 않는다(알림을 눌러 들어와 페이지를 보고 닫으면 같은 신청을 창으로 또 묻던 것)
+  function frReqLook() {
+    var st = load(frAlKey()), fs = Object.keys(FR.fan || {});
+    frFans().forEach(function (u) { frSeen[u] = 1; }); save('cafemap.frSeen', frSeen);
+    if (st) { st.fan = (st.fan || []).concat(fs.filter(function (u) { return (st.fan || []).indexOf(u) < 0; })); save(frAlKey(), st); }
+    frAlQ = frAlQ.filter(function (x) { return x.k !== 'freq'; });
+    menuDot();
+  }
   function frNewFans() { return frFans().filter(function (u) { return !frSeen[u]; }).length + Object.keys(FR.inv).filter(function (g) { return !frSeen['g' + g]; }).length; }
   function frActive() { var now = Date.now(); return Object.keys(FR.grp).filter(function (g) { var q = FR.grp[g]; return q && q.e > now && who && frIn(q.m, who.u); }); }
   function frRand(n) { var a = new Uint8Array(n), s = ''; crypto.getRandomValues(a); for (var k = 0; k < n; k++) s += '0123456789abcdefghijklmnopqrstuvwxyz'[a[k] % 36]; return s; }
@@ -18357,6 +18366,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var fs = Object.keys(FR.fan || {});
     if (st.fan) fs.forEach(function (u) { if (st.fan.indexOf(u) < 0 && frKnown(u)) frAlQ.push(frIn(FR.fol, u) ? { k: 'facc', u: u } : { k: 'freq', u: u }); });
     save(frAlKey(), { inv: ni, grp: ng, fan: fs });
+    menuDot();   // B609 받은 친구 신청이 생기거나 처리되면 마이 탭 빨간 점
     frAlNext();
   }
   var FR_TOAST = { join: 1, reqok: 1, reqno: 1, out: 1, end: 1, dst: 1, chat: 1, facc: 1 };
@@ -18396,8 +18406,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var b = {}; b['lg/' + a.g + '/ok/' + a.u] = FR_TS; b['lg/' + a.g + '/r/' + a.u] = null;
         frSend('PATCH', '', b).then(function () { delete rq.r[a.u]; toast(frName(a.u) + ' 님의 참여를 수락했어요'); pushSend('acc', { g: a.g, to: a.u }); }, function () { toast('수락을 못 했어요. 잠시 뒤 다시 해 주세요'); });
       }, function () { frSend('DELETE', 'lg/' + a.g + '/r/' + a.u).then(function () { delete rq.r[a.u]; pushSend('rej', { g: a.g, to: a.u }); }, function () {}); });   // B565 거절도 요청한 사람에게 알린다
-    } else if (a.k === 'freq') {   // B601 받은 친구 신청. 그사이 처리했으면 건너뛴다
-      if (!(frIn(FR.fan, a.u) && !frIn(FR.fol, a.u))) return frAlNext();
+    } else if (a.k === 'freq') {   // B601 받은 친구 신청. 그사이 처리했거나 신청 페이지에서 봤으면 건너뛴다(B609)
+      if (!(frIn(FR.fan, a.u) && !frIn(FR.fol, a.u)) || frSeen[a.u]) return frAlNext();
       frAlBox(frName(a.u) + ' 님이 친구 신청을 보냈어요', '', '거절', '수락', function () {
         frFollow(a.u).then(function () { toast(frName(a.u) + ' 님과 친구가 됐어요'); }, function () { toast('수락을 못 했어요. 잠시 뒤 다시 해 주세요'); });
       }, function () { frDropFan(a.u).catch(function () {}); });
@@ -18991,10 +19001,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         card('친구 ' + mu.length, rws.length ? rws : [el('p', 'frnone', '닉네임으로 찾아서 친구를 추가해 보세요')], lists).classList.add('frcsw');
         showQ();
       }
-      fans.forEach(function (u) { frSeen[u] = 1; }); invs.forEach(function (g) { frSeen['g' + g] = 1; }); save('cafemap.frSeen', frSeen);
+      invs.forEach(function (g) { frSeen['g' + g] = 1; }); save('cafemap.frSeen', frSeen);
     };
     // B601 친구 신청 페이지: 받은 신청(거절, 수락)과 보낸 신청(취소)
     var reqSheet = function () {
+      frReqLook();   // B609
       sheet(function (p) {
         p.appendChild(el('h3', null, '친구 신청'));
         var c = el('div', 'frpick frscr');
@@ -19058,7 +19069,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       hkPut();
     }
     draw();
-    if (focus.req && mode === 'manage') { var rqN = 0, rqGo = function () { if (body.querySelector('.frqrow')) reqSheet(); else if (++rqN < 40 && $('xinfo') === o) setTimeout(rqGo, 200); }; rqGo(); }   // B601 친구 신청 알림을 누르면 신청 페이지(친구 목록을 받은 뒤)
+    if (focus.req && mode === 'manage') { var rqN = 0, rqGo = function () { if (body.querySelector('.frqrow')) { reqSheet(); if (!frFans().length) toast('이미 처리한 친구 신청이에요'); } else if (++rqN < 40 && $('xinfo') === o) setTimeout(rqGo, 200); }; rqGo(); }   // B601 친구 신청 알림을 누르면 신청 페이지(친구 목록을 받은 뒤)
     if (focus && focus.g && FR.grp[focus.g]) { if (focus.solo) box.scrollTop = 0; groupSheet(focus.g); if (focus.ext) extSheet(focus.g); if (focus.chat) chatSheet(focus.g); }   // B545 알림의 연장 단추
     frPull().then(function () { if ($('xinfo') === o && !o.querySelector('.frsh, .frpg') && !o.querySelector('.frmenu') && !q) draw(); });
   }
