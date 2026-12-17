@@ -18188,8 +18188,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function eyeShift(root, x, y) {
     var c = 'translate(' + (x * 3).toFixed(2) + 'px,' + (y * 2.4).toFixed(2) + 'px)', f = 'translate(' + (x * .7).toFixed(2) + 'px,' + (y * .5).toFixed(2) + 'px)';
-    root.querySelectorAll('.dot > .fxs circle').forEach(function (k) { k.style.transform = c; });
-    root.querySelectorAll('.dot > .mface svg').forEach(function (sv) { eyeTag(sv).forEach(function (k) { k.style.transform = f; }); });
+    // B(마지막) 성능: 같은 자리면 다시 쓰지 않는다(눈은 transform이 바뀔 때마다 0.2~0.3초 따라가는 움직임이 새로 시작된다). 눈 요소가 새로 생기면 _tf가 없어 다시 쓴다
+    root.querySelectorAll('.dot > .fxs circle').forEach(function (k) { if (k._tf !== c) { k._tf = c; k.style.transform = c; } });
+    root.querySelectorAll('.dot > .mface svg').forEach(function (sv) { eyeTag(sv).forEach(function (k) { if (k._tf !== f) { k._tf = f; k.style.transform = f; } }); });
   }
   // B373(사용자 2026-12-15, 안 확인): 같은 버스에서 친구 아이콘이 몇 m씩 순간이동했다. 내 위치는 폰 GPS로 자주 바뀌지만 친구 위치는 받을 때마다 뛰었기 때문.
   //  1) 새 위치가 오면 뛰지 않고 미끄러지듯 옮긴다(0.35초 시간 상수, 2km 넘게 뛰면 바로).
@@ -29346,11 +29347,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
   }
   // 부채꼴과 눈동자는 화면 기준 방향(나침반 방향에서 지도가 돌아간 만큼 뺀다).
+  // B(마지막) 성능(2026-12-18): 나침반은 초당 60번쯤 와서, 손에 든 폰의 1도 안팎 흔들림에도 부채꼴과 눈을 매번 다시 그려 폰이 쉬지 못했다
+  //  (눈은 바뀔 때마다 0.2~0.3초 따라가는 움직임이 새로 돈다). 이제 부채꼴은 1도, 눈은 2도 넘게 바뀌었을 때만 새 방향으로 옮긴다.
+  //  부채꼴 끝은 1px도 안 움직이고 눈은 0.1px 안쪽이라 화면은 같다. 돌리는 동안에는 한 장면에 1~2도씩 바뀌어 전처럼 매 장면 따라온다
+  var headConeAt = null, headEyeAt = null;
+  function headNear(a, b, lim) { return a !== null && Math.abs(((b - a + 540) % 360) - 180) < lim; }
   function applyHead() {
     if (!me || headDeg === null) return;
-    var d = (headDeg - map.getBearing() + 360) % 360;
-    me.getElement().querySelector('.cone').style.transform = 'rotate(' + Math.round(d) + 'deg)';
-    if (Date.now() >= glanceUntil) lookAt(d);      // 터치한 곳을 보는 동안에는 눈동자를 그대로 둔다
+    var d = (headDeg - map.getBearing() + 360) % 360, cone = me.getElement().querySelector('.cone');
+    if (!headNear(headConeAt, d, 1)) headConeAt = d;
+    if (!headNear(headEyeAt, d, 2)) headEyeAt = d;
+    var t = 'rotate(' + Math.round(headConeAt) + 'deg)';
+    if (cone._tf !== t) { cone._tf = t; cone.style.transform = t; }   // 새 아이콘이면 _tf가 없어 바로 쓴다
+    if (Date.now() >= glanceUntil) lookAt(headEyeAt);      // 터치한 곳을 보는 동안에는 눈동자를 그대로 둔다
   }
   // 캐릭터 눈동자를 그 방향으로 옮긴다. 몸은 그대로 두고 컵 윗부분 흰 곳 안에서만 움직인다(위가 북쪽인 지도라 방향 그대로).
   function lookAt(deg) {
