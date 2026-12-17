@@ -3206,6 +3206,8 @@ body.hdarw .cone .arw { display: inline; }
   body.trpage #panel .rtbody { padding-top: 12px; }
   body.trpage #tabbar { transition: none; }   /* B578 결과 페이지가 바로 뜰 때 탭 바도 내려가는 움직임 없이 바로 숨는다 */
   body.rtmap #rttop { opacity: 0; transform: translateY(-12px); }
+  #rtgo { position: fixed; z-index: 40; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: none; align-items: center; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--pri); color: var(--on-pri); font: inherit; font-size: 15px; font-weight: 650; box-shadow: var(--sh-2); white-space: nowrap; cursor: pointer; }   /* B579 */
+  body.rtmap #rtgo:not([hidden]) { display: inline-flex; }
   body.rtmap #rttop, body.rtmap #rttop * { pointer-events: none !important; }
   body.rtmap #bar, body.rtmap #bar * { pointer-events: none !important; }
   /* 아래쪽 단추. 가운데에 "이 화면 N곳", 오른쪽 아래에 둥근 단추를 쌓는다(위에서부터 뒤로, 처음부터, 내 위치).
@@ -16088,16 +16090,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     rtFade();
     panel.style.transition = 'transform .3s cubic-bezier(.35, 0, .35, 1)'; panel.style.transform = '';
   }
-  function rtShow(hide) {
+  // B579 이름을 rtSheetShow로 바꿨다. B435의 rtShow(e)(칸 이름 글자)와 이름이 같아 뒤의 것에 덮여, 2026-12-16부터 지도를 눌러도 판이 비키지 않았다
+  function rtSheetShow(hide) {
+    rtGoBtn(hide);
     rtHide = hide; document.body.classList.toggle('rtmap', hide); panel.classList.remove('rise');
     if (hide) { panel.style.transition = 'transform .2s cubic-bezier(.35, 0, 1, 1)'; panel.style.transform = 'translateY(calc(100% + 30px))'; return; }
     if (!rtMin) { panel.style.transition = 'none'; panel.classList.add('rtmin'); rtMin = true; void panel.offsetWidth; }
     panel.style.transition = 'transform .3s cubic-bezier(0, 0, .15, 1)'; panel.style.transform = '';
   }
-  // 두 번 톡(확대)이나 누른 뒤 끌기는 판을 건드리지 않는다: 잠깐 기다렸다가 바꾼다.
+  // B579(사용자 2026-12-17 시안 확인 "시안대로 넣기") 폰에서 지도를 눌러 판이 비킨 동안만 아래 가운데에 작은 "이 길로 가기"(지도의 "이 화면 OO곳"과 같은 모양).
+  //  누르면 길 판을 닫고 길은 지도에 띄워 둔다(B541 rtKeep, 검색 칸 아래 줄). 위 칸의 X는 길을 지우고 지도로. 그 밖에 판을 닫으면(뒤로 가기 등) 길을 지운다.
+  //  다만 띄워 둔 길의 줄을 눌러 다시 연 판(rtKeepFrom)은 닫으면 다시 띄워 둔다.
+  function rtGoBtn(on) {
+    var b = $('rtgo');
+    if (on && !b) { b = btn('', '이 길로 가기', function () { rtKept = true; closePanel(); }); b.id = 'rtgo'; document.body.appendChild(b); }
+    if (b) b.hidden = !(on && rtKeepable());
+  }
   function rtMapTap() {
     if (rtTapT) { clearTimeout(rtTapT); rtTapT = 0; return; }
-    rtTapT = setTimeout(function () { rtTapT = 0; if (rtSheet()) rtShow(!rtHide); }, 300);
+    rtTapT = setTimeout(function () { rtTapT = 0; if (rtSheet()) rtSheetShow(!rtHide); }, 300);
   }
   map.on('movestart', function () { if (rtTapT) { clearTimeout(rtTapT); rtTapT = 0; } });
   // 가장 낮은 단계의 손길: 누르거나 끌어올리면 펼치고, 끌어내리면 조금만 따라왔다가 제자리로 돌아온다.
@@ -16133,9 +16144,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var seg = panel.querySelector('.rtbody > .rtseg');   // B187 탭이 맨 위
     // B393 이어서: 탭 줄 왼쪽에 뒤로(판의 뒤로와 같음, 없으면 닫기), 오른쪽에 X(B392 길찾기를 닫고 지도로)
     var sr = el('div', 'rtsegrow');
-    var bq = btn('ib rtbk', null, function () { if (trMapOn()) { trToList(); return; } var b = panel.querySelector(':scope > .ph > .back'); if (b) b.click(); else closePanel(); }); bq.setAttribute('aria-label', '뒤로'); bq.appendChild(icon('back')); sr.appendChild(bq);   // B391 지도로 본 대중교통 길은 목록으로
+    var bq = btn('ib rtbk', null, function () { if (rtKeepFrom) { closePanel(); return; } if (trMapOn()) { trToList(); return; } var b = panel.querySelector(':scope > .ph > .back'); if (b) b.click(); else closePanel(); }); bq.setAttribute('aria-label', '뒤로'); bq.appendChild(icon('back')); sr.appendChild(bq);   // B391 지도로 본 대중교통 길은 목록으로
     if (seg) sr.appendChild(seg);
-    var rx = btn('ib rtx', null, function () { closePanel(); }); rx.setAttribute('aria-label', '닫기'); rx.appendChild(icon('x')); sr.appendChild(rx);
+    var rx = btn('ib rtx', null, function () { rtLeave(); }); rx.setAttribute('aria-label', '닫기'); rx.appendChild(icon('x')); sr.appendChild(rx);   // B579 X는 길을 지우고 지도로(전에는 B541로 길이 남았다. 띄워 두려면 지도를 누르고 이 길로 가기)
     t.insertBefore(sr, row);
     t.hidden = false;
     var pg = trPage(); document.body.classList.toggle('trpage', pg);
@@ -16318,7 +16329,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     rtKeepFit();   // B574 길 줄이 다시 보이면 노선 줄을 그 안에
     rtTop();   // B179
     if (was === 'detail' || was === 'route') requestDraw();
-    if (routeOn && (rtKept || was === 'route' && rtKeepable())) rtKeep();   // B541 고른 길은 지도에 남긴다
+    if (routeOn && (rtKept || was === 'route' && rtKeepable() && (!mobile.matches || rtKeepFrom))) rtKeep();   // B541 고른 길은 지도에 남긴다. B579 폰은 이 길로 가기를 눌렀거나 띄워 둔 길을 다시 연 판만
     else if (routeOn) { clearRoute(); requestDraw(); }
     renderChips();
     // 카드를 치운다. 카드 안에 띄워 둔 카카오맵 화면도 같이 내린다.
@@ -24130,7 +24141,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function clearRoute() {
     routeOn = false; routeLine = null; offN = 0; onRouteSeen = false; headShow();
     frRtGone();   // B590
-    rtKeepHide(); rtKeepK = 0; rtKeepOn = false; if (map.getLayer && map.getLayer('rtk-done')) map.removeLayer('rtk-done'); if (mapSrc('rtk-done')) map.removeSource('rtk-done');   // B541
+    rtKeepHide(); rtKeepK = 0; rtKeepOn = false; rtKeepFrom = false; rtGoBtn(false); if (map.getLayer && map.getLayer('rtk-done')) map.removeLayer('rtk-done'); if (mapSrc('rtk-done')) map.removeSource('rtk-done');   // B541
     if (nearMk) { nearMk.remove(); nearMk = null; }
     viaMk.forEach(function (m) { m.remove(); }); viaMk = [];
     if (nearMk2) { nearMk2.remove(); nearMk2 = null; }
@@ -24153,7 +24164,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  줄을 누르면 길 판을 다시 열고, 줄의 X를 누르면 지운다. 대중교통은 폰에서 목록만 보고 닫으면(길 하나를 지도로 열지 않음) 남기지 않는다.
   //  지나온 부분은 회색으로 덮는다(위치 공유 길찾기 B540과 같은 lineRest로 자른다, 가장 멀리 간 자리까지).
   //  길에서 40m 안에 한 번 들어온 뒤 두 번 연달아 100m 넘게 벗어나면 "길에서 벗어났어요"와 다시 찾기(60m 안으로 돌아오면 원래대로).
-  var rtKept = false, rtKeepK = 0, rtKeepOn = false, rtKeepOffN = 0, rtKeepOut = false;
+  var rtKept = false, rtKeepK = 0, rtKeepOn = false, rtKeepOffN = 0, rtKeepOut = false, rtKeepFrom = false;   // rtKeepFrom: B579 띄워 둔 길의 줄을 눌러 연 판
   function rtKeepable() { var r = routeInfo; return routeOn && !!routeLine && !!r && !r.fail && (!r.transit || !mobile.matches || !!r.transit.map); }
   function rtKeepName(r) { return r.to && !r.to.rev && !r.to.car ? r.to.name : r.i >= 0 ? D.name[r.i] : r.to ? r.to.name : ''; }
   function rtKeepHide() { rtKept = false; rtKeepOut = false; rtKeepOffN = 0; var b = $('rtkeep'); if (b) b.hidden = true; rtKeepFit(); }
@@ -24219,7 +24230,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   window.addEventListener('resize', rtKeepPos);
   function rtKeepOpen() {
     var r = routeInfo; if (!r) return;
-    rtKeepHide();   // 줄만 내리고 길은 그대로
+    rtKeepHide(); rtKeepFrom = true;   // 줄만 내리고 길은 그대로
     var me0 = !!(r.to && r.to.fromMe);
     if (r.i >= 0) { P.cafe = r.i; sel = r.i; } else sel = -1;
     P.prev = r.i >= 0 && !me0 ? 'detail' : null;
@@ -30206,6 +30217,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (menuSubN()) { menuBack(); return true; }   // B299 설정, 위젯 설정과 그 아래 화면은 한 칸 앞으로(B297 줄을 대신함). B297 위젯 설정과 그 아래 화면은 머리 줄 < 와 같게 한 겹씩(B299 공통 뒤로가 맡게 되면 그쪽으로)
     if (ridePickShut()) return true;   // B251 하차 알림 때 고르기
     if (trBrBack) { routeClear(); return true; }   // B430 길찾기에서 연 버스 노선은 지우고 보던 길찾기로
+    if (P.kind === 'route' && rtKeepFrom) { closePanel(); return true; }   // B579 띄워 둔 길을 다시 연 판은 다시 띄워 둔 지도로
     if (trMapOn()) { trToList(); return true; }   // B391 지도로 본 대중교통 길은 목록으로
     if (rtBackOk()) { panel._rtBack(); return true; }   // B299 길찾기 경로 판은 연 카드나 창으로
     if (P.kind === 'detail' && P.prev) { cardBack(); return true; }
