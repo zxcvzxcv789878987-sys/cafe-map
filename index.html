@@ -14388,8 +14388,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  B551(사용자 2026-12-17: 지도로 노선 보기의 열차가 다 멈춰 있다, 버스처럼) 전에는 진입, 전역출발은 앞 역에, 도착, 출발은 이 역에 두어서
   //  역을 떠난 열차가 다음 역에 닿을 때까지 그 역에 서 있었다. 이제 받은 상태만으로 역 사이 자리를 정한다(지어낸 움직임은 아니다, B461).
   //  도착은 그 역, 출발은 그 역에서 다음 역 쪽으로 0.1, 다음 역의 전역출발은 0.35, 다음 역 진입은 0.85(두 역 사이 노선 선 길이에 곱한다).
-  //  1호선 코레일 구간은 출발, 전역출발을 거의 보내지 않고 열차 80%가 "도착"이라(2026-12-17 잼), 다음 상태까지 걸리는 시간은 받은 간격이 아니라
-  //  두 상태가 찍힌 시각의 차이(t[7], 2~180초)로 잡는다. 그래서 역에 도착한 열차는 다음 역 상태가 올 때까지 서 있지 않고 그 시간만큼 걸려 이어 간다.
+  //  1호선 코레일 구간은 출발, 전역출발을 거의 보내지 않고 열차 80%가 "도착"이라(2026-12-17 잼) 다음 역 진입까지 1분 30초쯤 자료가 빈다.
+  //  그 사이는 subPlan이 어림으로 이어 간다(사용자 2026-12-17 "그래 그렇게 해줘", 카카오맵처럼 역 사이를 움직이게). 마지막 칸은 그 상태가 찍힌 시각.
   function subTrains(pos, P, k) {
     var want = k === 'U' ? '0' : '1', at = {};
     P.r.forEach(function (si, j) { at[subKey(SUBWAY[si][2])] = j; });
@@ -14956,7 +14956,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (routeGeo) {   // 버스 자리(옛 선 위 m)를 같은 땅 위치의 새 선 위 m로
       var G0 = routeGeo.G, G1 = routeGeoMake(d);
       var mv = function (m) { var q = G0.at(m); return G1.proj(q[0] * G1.kx, q[1] * G1.ky, 0, G1.n).at; };
-      Object.keys(routeGeo.B).forEach(function (k) { var o = routeGeo.B[k]; o.pos = mv(o.pos); o.from = mv(o.from); o.to = mv(o.to); o.base = mv(o.base); });
+      Object.keys(routeGeo.B).forEach(function (k) { var o = routeGeo.B[k]; o.pos = mv(o.pos); o.base = mv(o.base); if (o.w) { o.w = o.w.map(function (q) { return [q[0], mv(q[1])]; }); if (o.hold > -1e11) o.hold = mv(o.hold); } else { o.from = mv(o.from); o.to = mv(o.to); } });
       routeGeo.G = G1;
     }
   }
@@ -15444,32 +15444,65 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var seq = b[0], base = G.seqAt[seq];
       if (base == null) return;
       var gps = !!(b[1] && b[2]), tgt = base;
-      if (!gps && b[5] > 0 && G.nextOf[seq] != null) { var nb = G.seqAt[G.nextOf[seq]]; if (nb > base) tgt = base + (nb - base) * Math.min(1, b[5]); }   // B551 지하철: 받은 상태로 정한 다음 역까지의 비율
       if (gps) {   // GPS 자리를 그 순번 앞뒤 선 위에 비춘다
         var s0 = G.seqSeg[seq] || 0, r = G.proj(b[2] / 1e5 * G.kx, b[1] / 1e5 * G.ky, s0 - 60, s0 + 60);
         if (r.off < 250) tgt = r.at;
       }
       var key = b[3] || 'n' + k; seen[key] = 1;
       var o = T.B[key];
-      if (!o) { T.B[key] = { plate: b[3] || '', pos: tgt, from: tgt, to: tgt, t0: now, dur: 1, gps: gps, seq: seq, base: tgt, rx: now, st: b[6] || 0 }; return; }
+      if (!gps && b[6]) { subPlan(T, key, o, b, seq, now, jump); return; }   // B551 지하철(상태가 찍힌 시각이 있는 자료)
+      if (!o) { T.B[key] = { plate: b[3] || '', pos: tgt, from: tgt, to: tgt, t0: now, dur: 1, gps: gps, seq: seq, base: tgt, rx: now }; return; }
       if (jump || (seq !== o.seq && tgt < o.pos - 30 && !gps)) { o.pos = o.from = o.to = tgt; o.t0 = now; o.dur = 1; }   // 회차 등으로 뒤로 크게 바뀌면 그 자리로, 오래된 자리에서 오면(B352) 그 자리로
       o.gps = gps;
       var dist = Math.abs(tgt - o.pos), moved = Math.abs(tgt - o.to) >= 1;
       if (moved) { var gp = now - (o.rx || 0); if (o.rx && gp >= 1000 && gp <= 120000) o.gap = o.gap ? Math.max(gp, o.gap * .8) : gp; o.rx = now; }   // B538 이 차의 자리가 바뀌는 간격(서울은 자료가 22초마다 바뀌어 15초, 30초로 번갈아 와서 긴 쪽을 따른다)
       if (gps && dist > 400) { o.pos = o.from = o.to = tgt; o.t0 = now; o.dur = 1; }   // B379 15초에 400m(시속 96km)를 넘게 가야 하면 미끄러지지 않고 바로 그 자리에
       else if (moved) { o.from = o.pos; o.t0 = now; o.to = tgt; o.dur = Math.min(35000, Math.max(2000, o.gap || T.gap || 15000)); }
-      if (moved && !gps && b[6] > o.st && o.st) o.dur = Math.min(180000, Math.max(2000, b[6] - o.st));   // B551 지하철은 두 상태가 찍힌 시각의 차이만큼 걸려 간다
-      if (b[6]) o.st = b[6];
       //  B538(사용자 2026-12-17: 뚝뚝 간다) 전에는 받은 자리까지 2~5초에 가서 다음 위치(15~30초 뒤)까지 섰다. 이제 자리가 바뀌는 간격(2~35초)만큼 걸려 일정한 빠르기로 가고,
       //  다음 위치가 오면 그때 자리에서 이어 간다. 받은 자리보다 앞으로 지어내 가지는 않아서(B461) 버스가 서면 지도 버스도 받은 자리에서 선다. 자리가 그대로면 가던 길을 그대로 간다
       o.seq = seq; o.base = tgt;
     });
     Object.keys(T.B).forEach(function (k) { if (!seen[k]) delete T.B[k]; });
   }
+  // B551(사용자 2026-12-17 "그래 그렇게 해줘") 지하철 열차는 받은 상태 사이를 어림으로 이어 간다. 1호선처럼 도착 뒤 다음 역 진입까지 자료가 비어도 역에 서 있지 않게.
+  //  상태가 찍힌 시각(tS)부터 시간표를 만든다: 도착이면 그 역에 20초 섰다가 다음 역 바로 앞(0.85)까지, 진입이면 25초에 역에 닿아 20초 서고 그다음 역 바로 앞까지,
+  //  출발, 전역출발이면 그 자리에서 다음 역 바로 앞까지. 다음 역 바로 앞까지 가는 길의 마지막 30%는 천천히 가고, 거기서는 자료가 올 때까지 선다(역에 들어간 것은 받은 자료로만).
+  //  빠르기는 이 노선 열차들이 역 도착에서 다음 역 진입까지 실제로 걸린 시간으로 배운다(처음은 초속 20m, 걸린 시간보다 15% 늦게 닿게). 새 상태가 오면 어림보다 뒤면 3~15초에 따라잡고,
+  //  어림이 앞서 갔으면 뒤로 가지 않고 그 자리에서 기다린다. 1.5km 넘게 앞섰거나 3km 넘게 뒤면 바로 그 자리로.
+  function subPlan(T, key, o, b, seq, now, jump) {
+    var G = T.G, f = b[5] || 0, nx = G.nextOf[seq], P0 = G.seqAt[seq], P1 = nx != null ? G.seqAt[nx] : null;
+    var n2 = nx != null ? G.nextOf[nx] : null, P2 = n2 != null ? G.seqAt[n2] : null;
+    var tS = now - Math.min(600000, Math.max(0, Date.now() - b[6])), W = 20000, A = 25000;
+    if (o && o.st && o.ls === seq && o.lf === 0 && f >= .85 && P1 > P0) {   // 이 열차가 이 역 도착에서 다음 역 진입까지 걸린 시간
+      var D = b[6] - o.st;
+      if (D > W + 10000 && D < 600000) { var vo = Math.min(.04, Math.max(.004, (P1 - P0) * .85 * 1.56 / (1.15 * (D - W)))); T.v = T.v ? T.v * .7 + vo * .3 : vo; }
+    }
+    var v = T.v || .02, w;
+    var go = function (t0, a, z) { var L = z - a; w.push([t0 + L * .7 / v, a + L * .7], [t0 + L * .7 / v + L * .3 / (v * .35), z]); };   // 앞 70%는 제 빠르기, 남은 30%는 35% 빠르기로(다음 역 앞에서 서지 않고 천천히 다가간다)
+    if (P1 == null || !(P1 > P0)) w = [[tS, P0]];
+    else if (f >= .85) { w = [[tS, P0 + (P1 - P0) * f], [tS + A, P1], [tS + A + W, P1]]; if (P2 > P1) go(tS + A + W, P1, P1 + (P2 - P1) * .85); }
+    else if (f > 0) { w = [[tS, P0 + (P1 - P0) * f]]; go(tS, P0 + (P1 - P0) * f, P0 + (P1 - P0) * .85); }
+    else { w = [[tS, P0], [tS + W, P0]]; go(tS + W, P0, P0 + (P1 - P0) * .85); }
+    var p = subPlanAt(w, now);
+    if (!o) { T.B[key] = { plate: b[3] || '', pos: p, w: w, lag: 0, lt: 1, hold: -1e12, tu: now, seq: seq, base: p, st: b[6], ls: seq, lf: f }; return; }
+    var d0 = o.pos;
+    if (jump || p < d0 - 1500 || p > d0 + 3000) { o.lag = 0; o.hold = -1e12; o.pos = p; }
+    else if (p >= d0) { o.lag = p - d0; o.lt = Math.min(15000, Math.max(3000, o.lag / .06)); o.hold = -1e12; }
+    else { o.lag = 0; o.hold = d0; }
+    o.w = w; o.tu = now; o.seq = seq; o.base = p;
+    if (b[6] !== o.st) { o.st = b[6]; o.ls = seq; o.lf = f; }
+  }
+  function subPlanAt(w, t) {
+    if (t <= w[0][0]) return w[0][1];
+    for (var i = 1; i < w.length; i++) if (t < w[i][0]) return w[i - 1][1] + (w[i][1] - w[i - 1][1]) * (t - w[i - 1][0]) / (w[i][0] - w[i - 1][0]);
+    return w[w.length - 1][1];
+  }
   function trackStep(T, t) {
     var G = T.G;
     Object.keys(T.B).forEach(function (k) {
-      var o = T.B[k], f = Math.min(1, Math.max(0, (t - o.t0) / o.dur));   // B538 일정한 빠르기로
+      var o = T.B[k];
+      if (o.w) { o.pos = Math.max(o.hold, subPlanAt(o.w, t) - o.lag * Math.max(0, 1 - (t - o.tu) / o.lt)); return; }   // B551 지하철
+      var f = Math.min(1, Math.max(0, (t - o.t0) / o.dur));   // B538 일정한 빠르기로
       o.pos = o.from + (o.to - o.from) * f;
     });
   }
