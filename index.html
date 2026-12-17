@@ -17766,6 +17766,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var show = function (o, e) {
       if (!o || !e || e <= Date.now()) { toast('이미 끝난 위치 공유예요'); return; }
       if (FR.grp[lj.g] && frIn(FR.grp[lj.g].m, who.u)) { openFriends({ g: lj.g }); return; }
+      frAlInvOff(lj.g);   // B571
       var s = el('div', 'frsh frmapsh'), p = el('div', 'frshp'), shut = function () { s.remove(); }; frSwipe(p, shut);
       s.addEventListener('click', function (ev) { if (ev.target === s) shut(); });
       p.appendChild(el('span', 'frgrab'));
@@ -17964,16 +17965,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     clearTimeout(frAlNext.t);
     if (!frAlQ.length || $('fral')) return;
     var x = $('xinfo');   // 다른 작은 창, 친구 페이지의 바텀 시트, 축하 창, 로그인 창이 떠 있거나 앱이 뒤에 있으면 닫힌 뒤에
-    if (document.hidden || $('celeb') || (x && x.querySelector('.done, .frsh, .frpg')) || ($('login') && !$('login').hidden)) { frAlNext.t = setTimeout(frAlNext, 2000); return; }
+    if (document.hidden || $('celeb') || (x && x.querySelector('.done, .frsh, .frpg')) || document.querySelector('.frmapsh') || ($('login') && !$('login').hidden)) { frAlNext.t = setTimeout(frAlNext, 2000); return; }   // B571 초대장 바텀 시트가 떠 있어도 닫힌 뒤에
     var a = frAlQ.shift();
     if (a.k === 'inv') {
-      var iq = FR.inv[a.g]; if (!iq) return frAlNext();
+      var iq = FR.inv[a.g]; if (!iq || (FR_LJ && FR_LJ.g === a.g) || frInvShown()) return frAlNext();   // B571 초대장 링크로 들어온 초대는 바텀 시트가, 초대 알림으로 연 위치 공유 화면은 그 목록이 맡는다
       frAlBox(frName(iq.f) + ' 님이 위치 공유에 초대했어요', frUntil(iq.e) + ' 서로의 위치가 보여요', '나중에', '참여', function () {
         frJoin(a.g, iq.k, iq.e).then(function () {
           frPill(); toast('위치 공유에 참여했어요');
           var fp = $('xinfo'); if (fp && fp.querySelector('.frd') && fp.getAttribute('aria-label') === '위치 공유') openFriends({ mode: 'share' });
         }, frJoinFail);
-      });
+      })._inv = a.g;
     } else if (a.k === 'join') {
       frAlBox(frName(a.u) + ' 님이 위치 공유에 참여했어요', '', null, '확인', function () {
         var l = FR.loc[a.u]; if (!l) return;
@@ -18039,7 +18040,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var ok = btn('btn pri', yes, function () { end(); if (go) go(); });
     if (no) { var two = el('div', 'two'); two.appendChild(btn('btn', no, function () { end(); if (noGo) noGo(); })); two.appendChild(ok); box.appendChild(two); } else box.appendChild(ok);
     o.appendChild(box); document.body.appendChild(o); setTimeout(function () { if (o.isConnected) ok.focus(); }, 50);
+    return o;
   }
+  // B571(사용자 2026-12-17): 초대로 앱에 들어오면 참여 창이 하나만 뜨게, 같은 초대를 묻는 참여 모달은 닫는다
+  function frInvShown() { var fp = $('xinfo'); return !!(fp && fp.querySelector('.frd') && fp.getAttribute('aria-label') === '위치 공유' && Object.keys(FR.inv).length); }
+  function frAlInvOff(g) { var f = $('fral'); if (f && f._inv && (!g || f._inv === g)) { f.remove(); setTimeout(frAlNext, 300); } }
   // ----- 마이의 친구 줄과 친구 페이지 -----
   function frRow() {
     if (!signedIn()) return null;
@@ -30245,7 +30250,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   setInterval(alDraw, 30000);   // 90분이 지난 승차 알림이 저절로 빠지게
   setTimeout(alDraw, 0);
   function ntGo(go, id) {
-    if (go === 'inv') openFriends({ mode: 'share', map: true });
+    if (go === 'inv') { openFriends({ mode: 'share', map: true }); frAlInvOff(); }   // B571 위치 공유 화면의 초대 목록이 있으니 참여 모달은 닫는다
     else if (go === 'share') frOpenShare();
     else if (go === 'ext') frOpenShare(id, true);   // B545 끝나기 10분 전 알림의 연장 단추
     else if (go === 'friends') openFriends({ mode: 'manage' });
