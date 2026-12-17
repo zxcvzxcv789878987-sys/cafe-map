@@ -13646,6 +13646,30 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     busPre[key] = { t: Date.now(), p: p };
     return p;
   }
+  // B592(사용자 2026-12-17: 길찾기 결과는 50초, 49초로 세는데 같은 버스를 전체 보기로 연 정류장 창은 곧 도착) 두 곳이 정류장마다 마지막으로 받은
+  //  도착 정보 하나(busLast)를 같이 쓰고, 받을 때마다 같은 규칙(busMerge)으로 합친다. 전에는 정류장 창만 열 때 새로 받고 이 규칙을 거쳤고,
+  //  길찾기는 처음 받은 자료로 30초 동안 세기만 해서 그사이 버스가 1정거장 전으로 와도 계속 초로 셌다.
+  var busLast = {};
+  function busKeyOf(y) { return y[5] + '/' + (y[4] || '') + '/' + (y[6] || ''); }
+  function busMerge(y, d) {
+    var key = busKeyOf(y), p = busLast[key];
+    if (p === d) return d;
+    if (p && p.a && d.a) {
+      var old = {}; p.a.forEach(function (z) { old[z[0]] = z; });
+      d.a.forEach(function (z) { var q = old[z[0]]; if (!q || z[1] >= 0) return; if ((!z[7] || z[7] === '도착 정보 없음') && q[7]) z[7] = q[7]; if (z[8] == null && q[8] != null) z[8] = q[8]; });
+    }
+    if (!d.d && p && p.d) d.d = p.d;
+    // B39(2026-12-04 사용자: 새로고침이 안 먹히는 것 같다): 버스 회사 자료는 10~30초에 한 번만 바뀐다.
+    //  새로 받은 남은 시간이 지난번 받은 값과 똑같으면 아직 안 바뀐 자료라, 지난번 받은 때(t0)부터 계속 센다.
+    //  전에는 받은 때를 지금으로 다시 잡아서, 새로고침을 누르면 남은 시간이 거꾸로 늘어났다.
+    //  B462(사용자 2026-12-16: 창을 열어 두면 줄던 숫자가 새로고침하면 1분 넘게 늘어난다) 이 일은 서버가 맡는다(sv). 서버가 같은 숫자를 처음 본 때부터 지난 초(90초까지)를 빼서 준다.
+    //  앱이 지난번 받은 때를 이어 세면 버스가 신호에 서서 숫자가 그대로인 동안에도 끝없이 줄었고, 새로고침하면 그 기억이 없어 숫자가 늘어났다.
+    if (p && p.a && d.a && !d.sv) {
+      var was = {}; p.a.forEach(function (z) { if (z[1] >= 0) was[z[0]] = z; });
+      d.a.forEach(function (z) { var q = was[z[0]]; if (q && z[1] >= 0 && q[1] === z[1] && q[2] === z[2]) z.t0 = q.t0 || p.t0; });
+    }
+    busLast[key] = d; return d;
+  }
   function busPress(e) { var s = busAt(e.point); if (s) busFetch(busTuple(s)); }
   // 버스 우회, 무정차 공지(B162, 사용자 2026-12-11): 서울 TOPIS 버스안내 가운데 이 정류장 번호와 이름이 둘 다 적힌 것만 정류장 창에 띄운다.
   //  공지는 사람이 쓴 글이라 노선마다 우회 길은 못 뽑는다. 서버(/busnotice)가 정류소 번호가 적힌 공지만 골라 주고, 10분 기억한다.
@@ -24727,24 +24751,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var nm = function (v) { return String(v || '').replace(/[^0-9A-Za-z가-힣]/g, ''); };
     trStop(g, function (s0) {
       if (!s0) return;   // 정류장 자료가 이미 있으면 판에 붙기 전에 불리므로 붙었는지는 도착을 받은 뒤에 본다
-      var y = busTuple(s0), tk = 0;
+      var y = busTuple(s0), tk = 0, key = busKeyOf(y), shown = null, lastAsk = Date.now();
+      // B592 정류장 창과 같은 자료(busLast)를 보이고, 정류장 창이 새로 받으면 그것으로 바로 다시 쓴다. 노선 이름에 붙은 (심야) 같은 괄호도 떼고 견준다
+      var nm2 = function (v) { return nm(String(v || '').replace(/\([^)]*\)/g, '')); };
+      var paint = function (d) {
+        shown = d;
+        Array.prototype.forEach.call(rn.children, function (r1) {
+          var same = function (f) { return d.a.filter(function (q) { return f(q[0]) === f(r1._n); }); }, zs = same(nm); if (!zs.length) zs = same(nm2);
+          var z = zs.sort(function (a, b) { return (a[1] < 0 ? 1e9 : a[1]) - (b[1] < 0 ? 1e9 : b[1]); })[0], tm = r1.lastChild;
+          if (!z) return;
+          var zt = z.t0 || d.t0;   // 건너편 같은 이름 정류장에서 온 버스는 그 정류장을 받은 때부터 센다(정류장 창과 같게)
+          tm.textContent = '';
+          if (z[1] < 0) { if (z[7]) tm.appendChild(el('i', null, z[7])); return; }
+          tm.appendChild(z[2] === 1 ? el('span', null, '곧 도착') : trTime(z[1], zt));   // B367 초까지, 1초마다 줄어든다
+          if (z[4] > 0) tm.appendChild(trTime(z[4], zt));
+        });
+      };
       var draw = function (fresh) {
         busFetch(y, fresh).then(function (d) {
           if (!rn.isConnected) { clearInterval(tk); return; }
           if (!d || d.err || !d.a) return;
-          Array.prototype.forEach.call(rn.children, function (r1) {
-            var z = d.a.filter(function (q) { return nm(q[0]) === nm(r1._n); }).sort(function (a, b) { return (a[1] < 0 ? 1e9 : a[1]) - (b[1] < 0 ? 1e9 : b[1]); })[0], tm = r1.lastChild;
-            if (!z) return;
-            var zt = z.t0 || d.t0;   // 건너편 같은 이름 정류장에서 온 버스는 그 정류장을 받은 때부터 센다(정류장 창과 같게)
-            tm.textContent = '';
-            if (z[1] < 0) { if (z[7]) tm.appendChild(el('i', null, z[7])); return; }
-            tm.appendChild(z[2] === 1 ? el('span', null, '곧 도착') : trTime(z[1], zt));   // B367 초까지, 1초마다 줄어든다
-            if (z[4] > 0) tm.appendChild(trTime(z[4], zt));
-          });
+          paint(busMerge(y, d));
         }, function () {});
       };
       draw(false);
-      tk = setInterval(function () { if (!rn.isConnected) { clearInterval(tk); return; } if (!document.hidden) draw(true); }, 30000);
+      tk = setInterval(function () {   // 정류장 창처럼 30초마다 새로 받고, 그사이 정류장 창이 받은 것이 있으면 그것으로
+        if (!rn.isConnected) { clearInterval(tk); return; }
+        var L = busLast[key]; if (L && L !== shown && L.a && !L.err) paint(L);
+        if (Date.now() - lastAsk > 30000 && !document.hidden) { lastAsk = Date.now(); draw(true); }
+      }, 1000);
     });
   }
   // B432 탈 버스의 정류장: 타는 곳 둘레 300m에서 이름이 같은 것부터 가까운 순으로 세 곳까지, 이 구간의 노선이 서는 첫 곳(trBusMap과 같은 찾기).
@@ -26734,25 +26769,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     // 서버는 도착 정보만 먼저 빨리 주고(more: 1), 오는 차 없는 노선의 알림, 앞차, 방면은 뒤에서 채운다(2026-11-28 사용자: 더 빨리).
     //  more가 오면 창이 열려 있는 동안 다섯 번까지(간격은 점점 길게) 다시 묻고, 이미 받은 알림과 앞차는 지우지 않고 합친다.
-    var last = [null, null], moreN = [0, 0], redraw = null;
-    var merge = function (k, d) {
-      var p = last[k];
-      if (p && p.a && d.a) {
-        var old = {}; p.a.forEach(function (z) { old[z[0]] = z; });
-        d.a.forEach(function (z) { var q = old[z[0]]; if (!q || z[1] >= 0) return; if ((!z[7] || z[7] === '도착 정보 없음') && q[7]) z[7] = q[7]; if (z[8] == null && q[8] != null) z[8] = q[8]; });
-      }
-      if (!d.d && p && p.d) d.d = p.d;
-      // B39(2026-12-04 사용자: 새로고침이 안 먹히는 것 같다): 버스 회사 자료는 10~30초에 한 번만 바뀐다.
-      //  새로 받은 남은 시간이 지난번 받은 값과 똑같으면 아직 안 바뀐 자료라, 지난번 받은 때(t0)부터 계속 센다.
-      //  전에는 받은 때를 지금으로 다시 잡아서, 새로고침을 누르면 남은 시간이 거꾸로 늘어났다.
-      //  B462(사용자 2026-12-16: 창을 열어 두면 줄던 숫자가 새로고침하면 1분 넘게 늘어난다) 이 일은 서버가 맡는다(sv). 서버가 같은 숫자를 처음 본 때부터 지난 초(90초까지)를 빼서 준다.
-      //  앱이 지난번 받은 때를 이어 세면 버스가 신호에 서서 숫자가 그대로인 동안에도 끝없이 줄었고, 새로고침하면 그 기억이 없어 숫자가 늘어났다.
-      if (p && p.a && d.a && !d.sv) {
-        var was = {}; p.a.forEach(function (z) { if (z[1] >= 0) was[z[0]] = z; });
-        d.a.forEach(function (z) { var q = was[z[0]]; if (q && z[1] >= 0 && q[1] === z[1] && q[2] === z[2]) z.t0 = q.t0 || p.t0; });
-      }
-      last[k] = d; return d;
-    };
+    var moreN = [0, 0], redraw = null;
+    var merge = function (k, d) { return busMerge(pair ? pair[k] : x, d); };   // B592 길찾기의 탈 버스 시간과 같은 자료, 같은 규칙
     var ask = function (k, fresh, force) {
       var y = pair ? pair[k] : x;
       got[k] = busFetch(y, fresh, force).then(function (d) { d = merge(k, d); if (d.d) { dirs[k] = d.d; showDir(); } return d; });
