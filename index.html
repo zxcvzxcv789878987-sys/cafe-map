@@ -13038,7 +13038,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function liveSpent() { liveDay.n++; liveCalls++; if (liveDay.n % 20 === 0) save('liveDay', liveDay); }
   function liveCapped() { return liveDay.n >= LIVE_DAY_MAX; }
   var LIVE_PAD = .5 / 65536;   // B104 화면 둘레로 더 묻는 너비(반 칸, 수원에서 약 240m)
-  var LIVE_ZOOM = 14.5, liveHold = 0, kidIndex = null, liveTiles = {}, liveQueue = [], liveBusy = false, liveCalls = 0, liveSdk = 0, livePlaces = null;
+  var LIVE_ZOOM = 14.5, liveHold = 0, kidIndex = null, liveTiles = {}, liveQueue = [], liveBusy = false, liveCalls = 0, liveCallT = 0, liveTry = {}, liveSdk = 0, livePlaces = null;
   // 다 불러오면 기다리던 곳(로드뷰 칸 등)을 바로 부른다(B1 속도: 전에는 0.2초마다 들여다봐서 그만큼 늦었다).
   var liveSdkWait = [];
   function liveSdkFlush(ok) { var w = liveSdkWait; liveSdkWait = []; w.forEach(function (f) { f(ok); }); }
@@ -13083,11 +13083,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 한 네모 구역의 카페를 묻는다. 한 번에 45곳까지만 주므로, 더 많으면 넷으로 쪼개서 다시 묻는다.
   function liveAsk(x0, y0, x1, y1, depth, got, done) {
-    if (liveCalls > 600 || liveCapped()) return done();   // 한 번 열어서, 또 하루에 너무 많이 묻지 않게 막는다.
+    // 한 번 열어서, 또 하루에 너무 많이 묻지 않게 막는다. B588(사용자 2026-12-17: 수원역 카페 16곳이 한 덩이로 뭉쳤다) 600번은 다 쓰고 10분이 지나면 다시 찬다
+    if (liveCalls > 600) { if (!liveCallT) liveCallT = Date.now(); else if (Date.now() - liveCallT > 600000) { liveCalls = 0; liveCallT = 0; } }
+    if (liveCalls > 600 || liveCapped()) { got.fail = 1; return done(); }
     var a = mercToLngLat(x0, y1), b = mercToLngLat(x1, y0);
     liveSpent();
     livePlaces.categorySearch('CE7', function (data, status, pg) {
-      if (status !== kakao.maps.services.Status.OK) return done();
+      if (status !== kakao.maps.services.Status.OK) { if (status !== kakao.maps.services.Status.ZERO_RESULT) got.fail = 1; return done(); }   // B588 카페가 없다는 답은 받은 것, 그 밖은 못 받은 것
       if (pg.totalCount > 45 && depth < 3 && pg.current === 1) {
         var mxm = (x0 + x1) / 2, mym = (y0 + y1) / 2, left = 4, one = function () { if (--left === 0) done(); };
         liveAsk(x0, y0, mxm, mym, depth + 1, got, one); liveAsk(mxm, y0, x1, mym, depth + 1, got, one);
@@ -13198,7 +13200,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     liveAsk(t[0], t[1], t[2], t[3], 0, got, function () {
       liveBusy = false;
       save('liveDay', liveDay);
-      liveTiles[t[4]] = -1;   // 이 칸은 다 받았다(못 받은 카페는 이제 건물 자리에 그린다)
+      if (got.fail) liveRetry(t[4]); else liveTiles[t[4]] = -1;   // 이 칸은 다 받았다(못 받은 카페는 이제 건물 자리에 그린다). B588 못 받았으면 잠시 뒤 다시 묻는다
       if (got.length) { liveSpread(got); if (liveHold > Date.now()) liveFadeIn(got); else requestDraw();   // 숨겨 두었던 때만 서서히 나타낸다
         if (nearDist && got.indexOf(nearDist.i) >= 0) nearDist.up(); } else requestDraw();
       // B350(사용자 2026-12-15 르뽀): 카드를 연 카페가 방금 카카오 자리로 옮겨졌으면 지도도 그 자리로 따라간다(연 지 10초 안, 지도를 끌지 않았을 때 한 번)
@@ -13208,6 +13210,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!liveQueue.length && liveHold) { liveHold = 0; requestDraw(); }
       liveNext();
     });
+  }
+  // B588(사용자 2026-12-17 "다시 묻게 고쳐") 카카오가 답을 못 주거나(오류, 늦음) 600번을 다 써서 못 받은 칸을 "다 받음"으로 적어
+  //  앱에서 나갈 때까지 그 칸 카페들이 건물 자리에 한 덩이로 뭉쳐 있었다. 이제 그 칸은 15초, 1분, 3분, 10분 뒤 다시 묻고(그때 화면에 보이면), 네 번 다 못 받으면 그만둔다.
+  function liveRetry(key) {
+    var n = liveTry[key] = (liveTry[key] || 0) + 1;
+    if (n > 4) { liveTiles[key] = -1; return; }
+    liveTiles[key] = -2;   // 기다리는 중(그동안 지도를 움직여도 묻지 않는다)
+    setTimeout(function () { if (liveTiles[key] === -2) delete liveTiles[key]; liveFetch(); }, [15, 60, 180, 600][n - 1] * 1000);
   }
   // 화면에 보이는 구역을 고정된 칸(약 600m)으로 나눠서, 아직 묻지 않은 칸만 묻는다.
   function liveFetch() {
