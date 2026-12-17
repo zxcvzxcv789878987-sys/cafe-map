@@ -15117,9 +15117,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     map.getSource('br-line').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: routeLineClean(d).map(function (q) { return [q[0] / 1e5, q[1] / 1e5]; }) } });
     brSnapSet.k = ''; brSnapSet();   // B411
     if (routeGeo) {   // 버스 자리(옛 선 위 m)를 같은 땅 위치의 새 선 위 m로
+      // B575(사용자 2026-12-17: 노선을 처음 열면 버스가 노선을 따라 시속 1000km처럼 제자리를 찾아간다) 새 선 전체에서 가장 가까운 점을 찾아서,
+      //  갈 때와 올 때가 같은 길인 노선은 반대 방향 선 위(예: 68km 대신 4km)에 놓였다. 땅 위 자리는 같아 그때는 티가 안 나고, 15초 뒤 첫 갱신에서
+      //  그 거리를 15초에 미끄러졌다. 이 버스의 정류장 순번 앞뒤 선에서만 찾는다(trackUpdate가 GPS 자리를 비추는 것과 같게).
       var G0 = routeGeo.G, G1 = routeGeoMake(d);
-      var mv = function (m) { var q = G0.at(m); return G1.proj(q[0] * G1.kx, q[1] * G1.ky, 0, G1.n).at; };
-      Object.keys(routeGeo.B).forEach(function (k) { var o = routeGeo.B[k]; o.pos = mv(o.pos); o.base = mv(o.base); if (o.w) { o.w = o.w.map(function (q) { return [q[0], mv(q[1])]; }); if (o.hold > -1e11) o.hold = mv(o.hold); } else { o.from = mv(o.from); o.to = mv(o.to); } });
+      var mv = function (m, a, b) { var q = G0.at(m), x = q[0] * G1.kx, y = q[1] * G1.ky, r = G1.proj(x, y, a, b); if (r.off > 300) r = G1.proj(x, y, 0, G1.n); return r.at; };
+      Object.keys(routeGeo.B).forEach(function (k) {
+        var o = routeGeo.B[k], s0 = G1.seqSeg[o.seq], nx = G1.nextOf[o.seq], s1 = nx != null && G1.seqSeg[nx] != null ? G1.seqSeg[nx] : s0;
+        var a = s0 != null ? s0 - 60 : 0, b = s0 != null ? Math.max(s0, s1) + 60 : G1.n, f = function (m) { return mv(m, a, b); };
+        o.pos = f(o.pos); o.base = f(o.base); if (o.w) { o.w = o.w.map(function (q) { return [q[0], f(q[1])]; }); if (o.hold > -1e11) o.hold = f(o.hold); } else { o.from = f(o.from); o.to = f(o.to); }
+      });
       routeGeo.G = G1;
     }
   }
@@ -15619,7 +15626,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       o.gps = gps;
       var dist = Math.abs(tgt - o.pos), moved = Math.abs(tgt - o.to) >= 1;
       if (moved) { var gp = now - (o.rx || 0); if (o.rx && gp >= 1000 && gp <= 120000) o.gap = o.gap ? Math.max(gp, o.gap * .8) : gp; o.rx = now; }   // B538 이 차의 자리가 바뀌는 간격(서울은 자료가 22초마다 바뀌어 15초, 30초로 번갈아 와서 긴 쪽을 따른다)
-      if (gps && dist > 400) { o.pos = o.from = o.to = tgt; o.t0 = now; o.dur = 1; }   // B379 15초에 400m(시속 96km)를 넘게 가야 하면 미끄러지지 않고 바로 그 자리에
+      if (gps ? dist > 400 : dist > 1500) { o.pos = o.from = o.to = tgt; o.t0 = now; o.dur = 1; }   // B575 순번으로만 오는 버스(경기 등)도 1.5km 넘게 가야 하면 바로 그 자리에. B379 15초에 400m(시속 96km)를 넘게 가야 하면 미끄러지지 않고 바로 그 자리에
       else if (moved) { o.from = o.pos; o.t0 = now; o.to = tgt; o.dur = Math.min(35000, Math.max(2000, o.gap || T.gap || 15000)); }
       //  B538(사용자 2026-12-17: 뚝뚝 간다) 전에는 받은 자리까지 2~5초에 가서 다음 위치(15~30초 뒤)까지 섰다. 이제 자리가 바뀌는 간격(2~35초)만큼 걸려 일정한 빠르기로 가고,
       //  다음 위치가 오면 그때 자리에서 이어 간다. 받은 자리보다 앞으로 지어내 가지는 않아서(B461) 버스가 서면 지도 버스도 받은 자리에서 선다. 자리가 그대로면 가던 길을 그대로 간다
