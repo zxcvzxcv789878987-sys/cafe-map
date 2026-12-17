@@ -2761,6 +2761,19 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .frdmk .frdpin { width: 40px; height: 40px; margin: 0; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
 .frdmk .frdpin svg { width: 20px; height: 20px; }
 .frdmk b { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 10px; background: #fff; color: #1f2329; border-radius: 10px; padding: 4px 8px; font-size: 12px; font-weight: 800; box-shadow: 0 1px 4px rgba(0, 0, 0, .2); white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+/* B541 고른 길을 지도에 남겨 둔 줄. 검색 칸과 칩 아래(하차 알림 상자가 있으면 그 아래), 자리는 rtKeepPos가 잰다 */
+#rtkeep { position: fixed; z-index: 21; left: 14px; top: 70px; width: 400px; max-width: calc(100% - 28px); box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; background: var(--surface); border-radius: 16px; box-shadow: var(--sh-1); cursor: pointer; }
+#rtkeep[hidden], body.rtmode #rtkeep, body.sfull #rtkeep { display: none; }
+#rtkeep .rtk-l { display: flex; align-items: center; gap: 4px; flex: none; }
+#rtkeep .rtk-b { width: 22px; height: 22px; border-radius: 50%; color: #fff; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+#rtkeep .rtk-b svg { width: 14px; height: 14px; }
+#rtkeep .rtk-a { color: var(--ink-3); font-size: 12px; }
+#rtkeep .rtk-t { flex: 1; min-width: 0; font-weight: 700; font-size: 16px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#rtkeep .rtk-w { width: 22px; height: 22px; border-radius: 50%; background: #f08c00; color: #fff; font-weight: 900; font-size: 14px; display: flex; align-items: center; justify-content: center; flex: none; }
+#rtkeep .rtk-r { height: 32px; padding: 0 12px; border-radius: 16px; background: var(--pri); color: var(--on-pri); font: inherit; font-weight: 700; font-size: 13px; border: 0; flex: none; cursor: pointer; }
+#rtkeep .rtk-x { width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--surface-2); border: 0; display: flex; align-items: center; justify-content: center; flex: none; color: var(--ink-2); cursor: pointer; }
+#rtkeep .rtk-x svg { width: 16px; height: 16px; }
+@media (max-width: 760px) { #rtkeep { left: 12px; right: 12px; width: auto; max-width: none; } }
 #frdbar { position: fixed; z-index: 60; left: 16px; bottom: 16px; width: 360px; box-sizing: border-box; background: var(--surface); padding: 12px; border-radius: 16px; box-shadow: 0 -6px 16px rgba(0, 0, 0, .08); }
 #frdbar .btn { width: 100%; margin: 0; }
 @media (max-width: 760px) { #frdbar { left: 0; right: 0; bottom: 0; width: auto; border-radius: 0; padding: 12px 20px calc(14px + env(safe-area-inset-bottom)); } }
@@ -15856,7 +15869,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 길찾기 중에 다른 카페 카드를 열어 보면 길을 지우지 않고 잡아 둔다(사용자 2026-12-02: 가는 길에 궁금한 카페를 열어 보고 닫으면 길찾기가 그대로여야 한다).
     //  그 카드를 닫으면 closePanel이 길 판으로 되돌린다. 카드가 아닌 다른 판(검색, 메뉴 등)을 열면 예전처럼 길을 지운다.
     if (kind === 'detail' && routeOn && routeInfo && (was === 'route' || routeHold)) routeHold = true;
-    else { routeHold = false; if (kind !== 'route' && routeOn) clearRoute(); }
+    else { routeHold = false; if (kind !== 'route' && routeOn && !rtKept) clearRoute(); }   // B541 남겨 둔 길은 다른 판을 열어도 그대로
     if ((was === 'route') !== (kind === 'route')) requestDraw();   // 걷는 길 판을 열거나 떠나면 경계와 다른 카페를 다시 그린다
     panel.dataset.kind = kind; panel.hidden = false;
     document.body.classList.toggle('rtmode', kind === 'route');   // B177
@@ -15959,7 +15972,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     document.body.classList.remove('sheet-open', 'rtmode');
     rtTop();   // B179
     if (was === 'detail' || was === 'route') requestDraw();
-    if (routeOn) { clearRoute(); requestDraw(); }
+    if (routeOn && (rtKept || was === 'route' && rtKeepable())) rtKeep();   // B541 고른 길은 지도에 남긴다
+    else if (routeOn) { clearRoute(); requestDraw(); }
     renderChips();
     // 카드를 치운다. 카드 안에 띄워 둔 카카오맵 화면도 같이 내린다.
     var done = function () {
@@ -23483,6 +23497,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function clearRoute() {
     routeOn = false; routeLine = null; offN = 0; onRouteSeen = false; headShow();
+    rtKeepHide(); rtKeepK = 0; rtKeepOn = false; if (map.getLayer && map.getLayer('rtk-done')) map.removeLayer('rtk-done'); if (mapSrc('rtk-done')) map.removeSource('rtk-done');   // B541
     if (nearMk) { nearMk.remove(); nearMk = null; }
     viaMk.forEach(function (m) { m.remove(); }); viaMk = [];
     if (nearMk2) { nearMk2.remove(); nearMk2 = null; }
@@ -23500,6 +23515,91 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (map.getLayer && map.getLayer('walk')) { map.removeLayer('walk'); map.removeLayer('walk-edge'); }
     if (mapSrc('walk')) map.removeSource('walk');
   }
+  // B541(사용자 2026-12-17 "카카오맵도 이런 기능이 없어서 출발할 때 검색하고, 지나다 내 위치에서 또 검색했다") 고른 길을 지도에 남겨 둔다.
+  //  길 판을 닫아도(X, 끌어내림) 길 선, 환승 표시, 출발과 도착 핀을 지우지 않고, 검색 칸 아래 줄에 탈 것과 "OO까지 가는 길"을 띄운다.
+  //  줄을 누르면 길 판을 다시 열고, 줄의 X를 누르면 지운다. 대중교통은 폰에서 목록만 보고 닫으면(길 하나를 지도로 열지 않음) 남기지 않는다.
+  //  지나온 부분은 회색으로 덮는다(위치 공유 길찾기 B540과 같은 lineRest로 자른다, 가장 멀리 간 자리까지).
+  //  길에서 40m 안에 한 번 들어온 뒤 두 번 연달아 100m 넘게 벗어나면 "길에서 벗어났어요"와 다시 찾기(60m 안으로 돌아오면 원래대로).
+  var rtKept = false, rtKeepK = 0, rtKeepOn = false, rtKeepOffN = 0, rtKeepOut = false;
+  function rtKeepable() { var r = routeInfo; return routeOn && !!routeLine && !!r && !r.fail && (!r.transit || !mobile.matches || !!r.transit.map); }
+  function rtKeepName(r) { return r.to && !r.to.rev && !r.to.car ? r.to.name : r.i >= 0 ? D.name[r.i] : r.to ? r.to.name : ''; }
+  function rtKeepHide() { rtKept = false; rtKeepOut = false; rtKeepOffN = 0; var b = $('rtkeep'); if (b) b.hidden = true; }
+  function rtKeep() {
+    rtKept = true;
+    var b = $('rtkeep');
+    if (!b) {
+      b = el('div'); b.id = 'rtkeep'; b.setAttribute('role', 'button'); document.body.appendChild(b);
+      b.addEventListener('click', function (e) { if (!e.target.closest('.rtk-x, .rtk-r')) rtKeepOpen(); });
+    }
+    b.hidden = false; rtKeepDraw(); rtKeepPos();
+    if (lastFix) rtKeepTick(lastFix.p);
+  }
+  function rtKeepDraw() {
+    var b = $('rtkeep'), r = routeInfo; if (!b || !r) return;
+    b.textContent = '';
+    if (rtKeepOut) {
+      b.appendChild(el('span', 'rtk-w', '!')); b.appendChild(el('span', 'rtk-t', '길에서 벗어났어요'));
+      b.appendChild(btn('rtk-r', '다시 찾기', rtKeepAgain));
+    } else {
+      var lab = el('span', 'rtk-l'), T = r.transit, xs = T && T.r[T.sel], rides = xs ? xs.s.filter(function (g) { return g.m === 'S' || g.m === 'B'; }) : [];
+      var badge = function (bg, txt, ic) { var s = el('span', 'rtk-b', txt || null); s.style.background = bg; if (ic) s.appendChild(icon(ic)); return s; };
+      rides.slice(0, 3).forEach(function (g, k) { if (k) lab.appendChild(el('span', 'rtk-a', '›')); lab.appendChild(g.m === 'S' ? badge(trSegColor(g), trLab(g)) : badge(trSegColor(g), '', 'bus')); });
+      if (rides.length > 3) lab.appendChild(el('span', 'rtk-a', '+' + (rides.length - 3)));
+      if (!rides.length) lab.appendChild(badge('var(--pri)', '', r.to && (r.to.carOnly || r.to.car || r.to.mode === 'car') ? 'car' : 'walk'));
+      b.appendChild(lab);
+      b.appendChild(el('span', 'rtk-t', rtKeepName(r) + '까지 가는 길'));
+    }
+    var x = btn('rtk-x', null, function () { clearRoute(); routeInfo = null; requestDraw(); }); x.setAttribute('aria-label', '길 지우기'); x.appendChild(icon('x')); b.appendChild(x);
+  }
+  function rtKeepPos() {
+    var b = $('rtkeep'); if (!b || b.hidden) return;
+    var top = 0, left = 1e9;
+    [].forEach.call($('chips').children, function (c) { var q = c.getBoundingClientRect(); if (q.height) { if (q.bottom > top) top = q.bottom; if (q.left < left) left = q.left; } });   // PC는 칩 줄이 지도 쪽 위에 있어 그 아래, 칩 왼쪽 끝에 맞춘다
+    var sb = document.querySelector('#bar .search'); if (mobile.matches && sb && sb.offsetHeight) top = Math.max(top, sb.getBoundingClientRect().bottom);
+    if (!top) top = $('bar').getBoundingClientRect().bottom;
+    var rb = $('ridebox'); if (rb && rb.offsetHeight && getComputedStyle(rb).visibility !== 'hidden') top = Math.max(top, rb.getBoundingClientRect().bottom);
+    b.style.top = Math.round(top + 8) + 'px';
+    b.style.left = mobile.matches ? '' : Math.round(left < 1e9 ? left : $('bar').getBoundingClientRect().left) + 'px';
+  }
+  window.addEventListener('resize', rtKeepPos);
+  function rtKeepOpen() {
+    var r = routeInfo; if (!r) return;
+    rtKeepHide();   // 줄만 내리고 길은 그대로
+    var me0 = !!(r.to && r.to.fromMe);
+    if (r.i >= 0) { P.cafe = r.i; sel = r.i; } else sel = -1;
+    P.prev = r.i >= 0 && !me0 ? 'detail' : null;
+    openPanel('route'); requestDraw();
+  }
+  function rtKeepAgain() {
+    var r = routeInfo; if (!r) return;
+    var d = r.to && r.to.dest, mode = r.to && r.to.mode || (r.transit ? 'transit' : 'walk');
+    clearRoute(); routeInfo = null; requestDraw();
+    if (d) { var nd = {}; for (var k in d) nd[k] = d[k]; nd.from = null; nd.meFrom = true; nd.fromName = ''; if (mode === 'transit') transitTo(nd); else meRouteTo(nd, mode); return; }
+    if (r.i >= 0) startCafeRoute(r.i);
+  }
+  function rtKeepTick(p) {
+    if (!rtKept || !routeLine) return;
+    var c = p.coords; if (!c || c.accuracy > 50) return;
+    var ll = [c.longitude, c.latitude], off = distToLine(ll, routeLine);
+    if (off <= 40) rtKeepOn = true;
+    if (off > 100 && rtKeepOn) rtKeepOffN++; else rtKeepOffN = 0;
+    var out = rtKeepOut ? off > 60 : rtKeepOffN >= 2;
+    if (out !== rtKeepOut) { rtKeepOut = out; rtKeepDraw(); }
+    var rs = lineRest(routeLine, ll);
+    if (rs.k > rtKeepK) { rtKeepK = rs.k; rtKeepGrey(); }
+    rtKeepPos();
+  }
+  function rtKeepGrey() {
+    var c = routeLine, k = rtKeepK, i = Math.floor(k), t = k - i; if (!c || c.length < 2 || !(k > 0)) return;
+    var q = i + 1 < c.length ? [c[i][0] + (c[i + 1][0] - c[i][0]) * t, c[i][1] + (c[i + 1][1] - c[i][1]) * t] : c[c.length - 1];
+    var data = { type: 'Feature', geometry: { type: 'LineString', coordinates: c.slice(0, i + 1).concat([q]) } };
+    if (mapSrc('rtk-done')) { map.getSource('rtk-done').setData(data); return; }
+    map.addSource('rtk-done', { type: 'geojson', data: data });
+    var dk = document.documentElement.getAttribute('data-theme') === 'dark';
+    map.addLayer({ id: 'rtk-done', type: 'line', source: 'rtk-done', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': dk ? '#5b616b' : '#c3c8d1', 'line-width': 9 } },
+      map.getLayer('transit-pt') ? 'transit-pt' : map.getLayer('walk-arrow') ? 'walk-arrow' : undefined);
+  }
+  if (TEST) window.testRtKeep = function () { var b = $('rtkeep'); return { kept: rtKept, on: rtKeepOn, out: rtKeepOut, k: Math.round(rtKeepK * 100) / 100, shown: !!(b && !b.hidden && b.offsetHeight), txt: b ? b.innerText : '', grey: !!mapSrc('rtk-done'), routeOn: routeOn }; };
   //  start: 출발한 자리에 흰 동그라미를 남긴다(내 위치에서 찾은 길만, 걸어가도 그 자리에 남는다. 사용자 2026-11-28).
   // 걷는 길을 못 받아 곧은 선으로 이은 것은 점선으로, 꺾쇠 없이 그린다. 길처럼 보이지 않게(B10 점검 19).
   // B389(사용자 2026-12-15) 점선의 점은 꺾이는 곳에서도 동그랗게, 짧은 환승 걷기에서도 촘촘하게(사용자: 도보 점이 더 촘촘해야):
@@ -28186,6 +28286,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (fixOld(p)) return;
     if (ride) rideFix(p);   // B251 하차 알림
     if (routeOn && routeLine) eggOffroute(p);
+    if (rtKept) rtKeepTick(p);   // B541
     if (locWait) { var lw = locWait; locWait = null; lw(p); return; }
     lastFix = { p: p, t: Date.now() };
     var ll = [p.coords.longitude, p.coords.latitude];
