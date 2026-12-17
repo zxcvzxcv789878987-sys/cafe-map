@@ -759,7 +759,7 @@ body.pk-far .nearpin.alt.pk { display: none; }
 @keyframes splashOut { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #splash { transition: none; } }
 @media (pointer: fine) { #splash { display: none; } }   /* B237 마우스로 쓰는 컴퓨터는 보라 시작 화면 없이 바로 뼈대 화면(사용자 2026-12-12) */
-#loading { position: absolute; inset: 0; z-index: 60; background: #f4f3f0; overflow: hidden; }
+#loading { position: absolute; inset: 0; z-index: 60; background: #f1f0ec; overflow: hidden; }   /* B587 지도 바탕색과 같게 */
 #loading[hidden] { display: none; }
 .sk { position: absolute; border-radius: 14px; background: #fff; box-shadow: var(--sh-1); overflow: hidden; }
 .sk::after, .sk-map::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(0, 0, 0, .05) 50%, transparent 80%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
@@ -10713,6 +10713,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var regionLazy = false;
   function refilter(fast) {
     var k, i, r;
+    lgDongVis();   // B587
     // 고른 지역 안에 있는 동만 통과시킨다.
     // 환경설정에서 지역 경계를 껐으면 지역으로 자르지 않는다(보이지 않는 선 밖의 카페가 사라지면 이상하다).
     // 장소 근처 카페 찾기(A35) 중에는 동 경계로 자르지 않는다(경계에 걸친 장소는 길 건너 카페가 빠졌다, 사용자 2026-12-03).
@@ -11245,6 +11246,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return { type: 'FeatureCollection', features: list.map(function (a) { return { type: 'Feature', properties: props(a), geometry: { type: 'Point', coordinates: [a[0] / 1e5, a[1] / 1e5] } }; }) };
   }
   // 지하철 노선, 역, 아파트 단지는 따로 받은 자료(landmarks.js)를 지도에 얹는다.
+  // B587 법정동 이름 층: 읍, 면, 동만(리는 뺀다). 좌표는 legal.js의 동 가운데
+  var LGDONG_MAXZ = 14, lgDongFCv = null;
+  function lgDongFC() {
+    if (lgDongFCv) return lgDongFCv;
+    if (!LG || !LG.n || !LG.c) return { type: 'FeatureCollection', features: [] };
+    var nm = LG.n.split('|'), fs = [];
+    for (var i = 0; i < nm.length; i++) if (LG.up[i] === -1 && nm[i]) fs.push({ type: 'Feature', properties: { n: nm[i] }, geometry: { type: 'Point', coordinates: [LG.c[2 * i] / 1e5, LG.c[2 * i + 1] / 1e5] } });
+    return (lgDongFCv = { type: 'FeatureCollection', features: fs });
+  }
+  function lgDongOn() { return !(S.reg >= 0 && S.outline); }
+  function lgDongVis() {   // 지역을 고르거나 경계를 켜고 끌 때(refilter)
+    try { if (!map || !map.getLayer('lm-lgdong')) return; var v = lgDongOn() ? 'visible' : 'none'; if (map.getLayoutProperty('lm-lgdong', 'visibility') !== v) map.setLayoutProperty('lm-lgdong', 'visibility', v); } catch (e) { /* 스타일을 아직 받기 전 */ }
+  }
+  function lgDongFill() { var sc = mapSrc('lm-lgdong'); if (!sc || !LG || sc._lgOk) return; sc._lgOk = 1; sc.setData(lgDongFC()); }   // 스타일을 다시 입히는 사이에 와도 채우게 styledata에서도 부른다
   function landmarkSources() {
     return {
       'lm-subway': { type: 'geojson', data: { type: 'FeatureCollection', features: LM.lines.map(function (l) { return { type: 'Feature', properties: { c: l.c }, geometry: { type: 'MultiLineString', coordinates: l.g.map(dec) } }; }) } },
@@ -11257,6 +11272,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       'lm-busstops': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       // B345(사용자 2026-12-15): 지하철 출구 번호. OpenStreetMap 출구(subway_exits.js)를 16단계 가까이 확대하면 그때 받아 채운다(exitLoad).
       'lm-exits': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+      'lm-lgdong': { type: 'geojson', data: lgDongFC() },   // B587 법정동 이름(legal.js가 오면 채운다)
       'lm-cafeblk': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },   // B546 지금 그린 카페 점 자리(cafeBlk가 채운다)
       // 주차장: 전국주차장정보 표준데이터를 화면에 보이는 칸만 받아 채운다(parkRefresh).
       'lm-parks': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
@@ -11335,9 +11351,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       text('lm-river', 'waterway', 11, ['==', CLS, 'river'], { 'symbol-placement': 'line', 'text-size': 12, 'text-letter-spacing': .08 }, { 'text-color': dkc('#4d8fca', '#6fa6d6') }),
       text('lm-peak', 'mountain_peak', 10.5, ['all', ['==', CLS, 'peak'], ['<=', RANK, 1]], {}, { 'text-color': dkc('#5f8a55', '#86b27a') }),
       text('lm-road-small', 'transportation_name', 16.2, ['all', ['match', CLS, ['tertiary', 'minor'], true, false], ['!', ['has', 'subclass']]], { 'symbol-placement': 'line', 'text-size': 11 }, { 'text-color': dkc('#a2a8b3', '#7d8490') }),
-      text('lm-road', 'transportation_name', 13.3, ['all', ['match', CLS, ['motorway', 'trunk', 'primary', 'secondary'], true, false], ['!', ['has', 'subclass']]], { 'symbol-placement': 'line', 'symbol-spacing': 420 }, { 'text-color': dkc('#8d95a2', '#9aa1ad') }),
+      text('lm-road', 'transportation_name', 12.5, ['all', ['match', CLS, ['motorway', 'trunk', 'primary', 'secondary'], true, false], ['!', ['has', 'subclass']]], { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-size': 12.5 }, { 'text-color': dkc('#5f6773', '#aab1bc') }),   // B587 큰 길 이름은 12.5단계부터 진하게
       // 자료에 건물 안 열람실이나 어린이집 같은 자잘한 곳까지 들어 있어서, 종류와 중요도 순위(rank)로 큰 곳만 고른다.
-      mark('lm-apt', 15, null, 'apt', dkc('#6b7482', '#a0a8b4'), 'lm-apts'),
+      mark('lm-apt', 15, null, 'apt', dkc('#525b68', '#a0a8b4'), 'lm-apts'),
       mark('lm-school', 15.2, ['all', ['==', CLS, 'school'], ['==', SUB, 'school']], 'school', dkc('#4f74c4', '#7e9de2')),
       mark('lm-civic', 15, ['any', ['==', SUB, 'townhall'], ['==', SUB, 'post_office'], ['match', CLS, ['police', 'fire_station'], true, false], ['all', ['==', CLS, 'library'], ['<=', RANK, 10]]], 'civic', dkc('#5f6875', '#a0a8b4')),
       mark('lm-park', 14.8, ['all', ['==', CLS, 'park'], ['==', SUB, 'park'], ['<=', RANK, 8]], 'park', dkc('#2f8f57', '#5fc088')),
@@ -11347,7 +11363,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         ['!', ['any', ['in', '의원', ['coalesce', KO, '']], ['in', '치과', ['coalesce', KO, '']], ['in', '클리닉', ['coalesce', KO, '']], ['in', '동물', ['coalesce', KO, '']]]]], 'hospital', dkc('#d9484d', '#f27b7f')),
       mark('lm-terminal', 13.5, ['==', SUB, 'bus_station'], 'terminal', dkc('#4a5d80', '#93a6cc')),
       mark('lm-univ', 13.5, ['all', ['==', CLS, 'college'], ['==', SUB, 'university'], ['<=', RANK, 3]], 'univ', dkc('#3f6fd1', '#7e9de2')),
-      text('lm-dong', 'place', 12.4, ['match', CLS, ['quarter', 'suburb'], true, false], { 'text-size': 13, 'text-letter-spacing': .04, 'text-padding': 10 }, { 'text-color': dkc('#8a919d', '#9aa1ad') }),
+      // B587(사용자 2026-12-17 B안) 동 이름: 바탕 지도의 동(행정동이 섞여 있다) 대신 법정동(legal.js)의 이름을 그 동 가운데에 쓴다.
+      //  카페 이름이 나오기 전 배율까지만. 지역을 골라 경계를 칠한 동안은 지역 이름표가 있으니 숨긴다(lgDongVis)
+      { id: 'lm-lgdong', type: 'symbol', source: 'lm-lgdong', minzoom: 12.5, maxzoom: LGDONG_MAXZ, layout: { visibility: lgDongOn() ? 'visible' : 'none', 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Regular'], 'text-size': z(12.5, 12.5, 14, 13.5), 'text-letter-spacing': .04, 'text-padding': 4, 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': .9 },
+        paint: Object.assign({ 'text-color': dkc('#5b626e', '#aab1bc') }, HALO, { 'text-halo-color': dkc('#f1f0ec', '#2b2f36') }) },
       // 13.5단계 아래는 작은 점, 그 위는 노선 아이콘(lm-station-ic). 아이콘은 겹쳐도 숨기지 않는다.
       { id: 'lm-station-dot', type: 'circle', source: 'lm-stations', minzoom: 11, maxzoom: 13.5,
         paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, ['case', ['>', ['get', 'n'], 1], 2.5, 2], 16, ['case', ['>', ['get', 'n'], 1], 6.2, 5]], 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'c'], 'circle-stroke-width': z(11, 1.5, 16, 2.8) } },
@@ -11374,12 +11393,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function recolor(l) {
     var id = l.id, p = l.paint = l.paint || {};
     function set(k, a, d) { p[k] = dkc(a, d); }
-    if (id === 'background') return set('background-color', '#f4f3f0', '#2b2f36');
-    if (id === 'park') { set('fill-color', '#d6e8c9', '#30473a'); return set('fill-outline-color', '#d6e8c9', '#30473a'); }
+    // B587(사용자 2026-12-17 B안): 경계 칠을 끄면 지도가 흐려 보여서 바탕, 건물, 길 테두리, 공원을 조금 진하게
+    if (id === 'background') return set('background-color', '#f1f0ec', '#2b2f36');
+    if (id === 'park') { set('fill-color', '#cde4bc', '#30473a'); return set('fill-outline-color', '#cde4bc', '#30473a'); }
     if (id === 'park_outline') return set('line-color', '#c9dfbb', '#3b5646');
-    if (id === 'landuse_residential') return set('fill-color', '#f4f3f0', '#2b2f36');
-    if (id === 'landcover_wood') return set('fill-color', '#cde3c0', '#2f4638');
-    if (id === 'landcover_grass') return set('fill-color', '#dcebd0', '#33493b');
+    if (id === 'landuse_residential') return set('fill-color', '#f1f0ec', '#2b2f36');
+    if (id === 'landcover_wood') return set('fill-color', '#c6dfb6', '#2f4638');
+    if (id === 'landcover_grass') return set('fill-color', '#d6e8c8', '#33493b');
     if (/^landuse_(pitch|track|cemetery)$/.test(id)) return set('fill-color', '#d6e8c9', '#30473a');
     if (/^landuse_(hospital|school)$/.test(id)) return set('fill-color', '#e2ebf1', '#313944');
     if (id === 'landcover_sand') return set('fill-color', '#f3ecd6', '#3d3a2f');
@@ -11387,14 +11407,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (/^waterway_/.test(id)) return set('line-color', '#b3d9ee', '#2b4b68');
     if (id === 'aeroway_fill') return set('fill-color', '#eceae6', '#33373e');
     if (/^aeroway_/.test(id)) return set('line-color', '#f9f8f5', '#474c55');
-    if (id === 'building') { set('fill-color', '#ebeae6', '#363a42'); return set('fill-outline-color', '#e2e0db', '#40444c'); }
+    if (id === 'building') { set('fill-color', '#e2dfd8', '#363a42'); return set('fill-outline-color', '#cfcbc3', '#40444c'); }
     if (/^boundary_/.test(id)) return set('line-color', '#c9c6be', '#646a74');
     if (l['source-layer'] !== 'transportation' || l.type !== 'line') return;
     var edge = /_casing$/.test(id);
     if (/rail/.test(id)) return set('line-color', '#c5c3bd', '#50555e');
     if (/motorway/.test(id)) return edge ? set('line-color', '#eaba78', '#6a5636') : set('line-color', '#fbd9a0', '#93794d');
     if (/trunk_primary|_link/.test(id)) return edge ? set('line-color', '#e9dc9a', '#504c3b') : set('line-color', '#fcf2c2', '#6e6a50');
-    return edge ? set('line-color', '#e3e1db', '#3a3f47') : set('line-color', '#ffffff', '#50565f');
+    return edge ? set('line-color', '#d3cfc7', '#3a3f47') : set('line-color', '#ffffff', '#50565f');
   }
   // 색을 입힌 배경 지도(글자 없는 것). 한 번 받아 두고, 쓸 때마다 새로 복사해서 준다(새 동네 지도도 같은 지도를 쓴다).
   var baseStyleP = null;
@@ -11474,6 +11494,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }).catch(function () { map.setStyle(styleUrl()); });
   }
   applyStyle();
+  map.on('styledata', lgDongFill);   // B587
   window.cafeApplyStyle = applyStyle;   // 시험할 때 스타일을 다시 입히려고 밖에 내놓는다.
 
   var canvas = document.createElement('canvas');
@@ -22546,7 +22567,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (lgLoading) return;
     lgLoading = true;
     var sc = document.createElement('script'); sc.src = 'legal.js';
-    sc.onload = function () { LG = window.LEGAL || null; if (LG && LG.g) LG.g = LG.g.map(dongRen); lgLoading = false; var cs = lgCbs; lgCbs = []; cs.forEach(function (f) { f(); }); if (LG && P.kind === 'search') renderPanel(); };
+    sc.onload = function () { LG = window.LEGAL || null; if (LG && LG.g) LG.g = LG.g.map(dongRen); lgDongFill(); lgLoading = false; var cs = lgCbs; lgCbs = []; cs.forEach(function (f) { f(); }); if (LG && P.kind === 'search') renderPanel(); };
     sc.onerror = function () {
       // 사람이 기다리는 중(검색, 새 동네 지도)이면 알린다. 켤 때 미리 받다가 실패한 것은 조용히 넘어간다.
       var waiting = lgCbs.some(function (f) { return f !== legalArrived; }) || P.kind === 'search';
