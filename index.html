@@ -1245,6 +1245,11 @@ a.nshmap { text-decoration: none; box-sizing: border-box; }
 .nearpin.morph b { animation: pinLbl .15s cubic-bezier(0, 0, .15, 1) both; }   /* B532(사용자 2026-12-17) 이름표는 기다리지 않고 바로(전에는 .14초 뒤) */
 @keyframes pinMorph { from { transform: scale(.56); background: var(--from, #3f78e8); border-radius: 6px; box-shadow: none; } }   /* B513 --from: 지도 그림의 원래 색. B529 지도 그림(17px)에서 커진 표시(31px)로 커지게 .56부터(.68은 처음부터 커 보여 커지는 것이 안 보였다) */
 @keyframes pinLbl { from { opacity: 0; transform: translateX(-8px); } }
+/* B566(사용자 2026-12-17) 닫을 때도 모핑: 커진 표시가 지도 그림 크기와 색으로 줄어든 뒤 사라진다(시트가 내려가는 것과 같이) */
+.nearpin.out .ic { animation: pinMorphOut .25s cubic-bezier(.4, 0, 1, 1) both; }
+.nearpin.out b { animation: pinLblOut .12s linear both; }
+@keyframes pinMorphOut { to { transform: scale(.56); background: var(--from, #3f78e8); border-radius: 6px; box-shadow: none; } }
+@keyframes pinLblOut { to { opacity: 0; } }
 button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }
 /* 건너편 정류장 고르기(2026-11-28) */
 .nshseg { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); }
@@ -11481,6 +11486,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // viewIdx[0, vcIn): 화면 안 카페, [vcIn, vc): 화면 둘레(SLIDE_M) 카페. 그리기는 vc까지, 개수와 목록은 vcIn까지 쓴다.
   var viewIdx = new Int32Array(N), viewTmp = new Int32Array(N), vc = 0, vcIn = 0, indiv = false;
+  var selFxI = -1, selFxT = 0, selOutI = -1, selOutT = 0;   // B566 고른 카페가 커지기 시작한 때, 줄어드는 카페
   var hits = [], sel = -1, hoverI = -1, hoverPill = -1, hoverPile = null, queued = false, myLoc = null;   // hoverPile: 마우스를 올린 묶음 점의 카페들
   // 동(법정동, 읍, 면)의 경계는 regions.js(행정동)를 쓰지 않는다. legal.js와 legal/<시군구코드>.json에서 그 시군구 것을 받아 온다.
   // 받는 동안에는 없는 것으로 그리고(카페가 있는 범위), 받으면 다시 그린다.
@@ -12765,18 +12771,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         else { drawDot(hoverI, px, py, hr); drawLabel(clip(D.name[hoverI], 22), px + hr + 6, py, true, hr + 6); }
       }
     }
+    // B566(사용자 2026-12-17: 지도 위 아이콘은 모두 모핑으로) 고른 카페는 지도 점 크기에서 0.3초 동안 큰 동그라미로 커지고(정류장 표시와 같은 시간),
+    //  카드를 닫거나 다른 카페를 고르면 전 카페는 0.25초 동안 점 크기로 줄어든다. 줄어드는 동안 이름은 쓰지 않는다(제자리 이름이 바로 나온다)
+    var nowB = performance.now(), rB = S.same ? SAME_R : ICON_R, selMore = false, selNow = big >= 0 && big === sel ? big : -1;
+    if (selNow !== selFxI) { if (selFxI >= 0) { selOutI = selFxI; selOutT = nowB; } selFxI = selNow; selFxT = nowB; }
+    if (selOutI >= 0 && selOutI !== big && !hideCafes) {
+      var tOut = (nowB - selOutT) / 250;
+      if (tOut < 1) {
+        var eo = 1 - easeOut(tOut);
+        px = mx[selOutI] * scale - ox; py = my[selOutI] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
+        ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 12 * eo; ctx.shadowOffsetY = 3 * eo;
+        ctx.beginPath(); ctx.arc(px, py, rB + (17 - rB) * eo, 0, 6.2832); ctx.fillStyle = C.surface; ctx.fill(); ctx.restore();
+        drawDot(selOutI, px, py, rB + (13 - rB) * eo);
+        selMore = true;
+      } else selOutI = -1;
+    } else selOutI = -1;
     if (big >= 0) {
       px = mx[big] * scale - ox; py = my[big] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
       var bo = big === sel ? 17 : 23, bi = bo - 4;   // 길 판의 도착 카페는 더 크게
+      var hb = bo, eg = big === sel ? (nowB - selFxT) / 300 : 1;
+      if (eg < 1) { eg = easeOut(Math.max(0, eg)); bo = rB + (bo - rB) * eg; bi = rB + (bi - rB) * eg; selMore = true; } else eg = 1;
       if (px > -50 - M && px < W + 50 + M && py > -50 - M && py < H + 50 + M) {
-        ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 3;
+        ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 12 * eg; ctx.shadowOffsetY = 3 * eg;
         ctx.beginPath(); ctx.arc(px, py, bo, 0, 6.2832); ctx.fillStyle = C.surface; ctx.fill(); ctx.restore();
         drawDot(big, px, py, bi);
         drawLabel(clip(D.name[big], 22), px + bo + 5, py, true, bo + 5);
-        hits.push({ x: px, y: py, r: bo, i: big });
+        hits.push({ x: px, y: py, r: hb, i: big });
       }
     }
-    if (dotAnim) requestDraw();   // 점이 자라거나 줄어드는 중이면 다음 장면도 그린다
+    if (dotAnim || selMore) requestDraw();   // 점이 자라거나 줄어드는 중이면 다음 장면도 그린다
     dbgT2 = performance.now();
     renderCount();
     placePile(scale, ox, oy);
@@ -26515,15 +26538,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var pin = document.createElement('div'), ic = el('span', 'ic'); pin.className = 'nearpin morph'; ic.style.background = op.c || '#2f9e44';   // B470 morph
     if (op.f) ic.style.setProperty('--from', op.f);
     ic.appendChild(icon(op.ic || 'bus')); pin.appendChild(ic); pin.appendChild(el('b', null, name));
-    return new maplibregl.Marker({ element: pin, anchor: 'left', offset: [-15.5, 0] }).setLngLat(ll).addTo(map);
+    var m = new maplibregl.Marker({ element: pin, anchor: 'left', offset: [-15.5, 0] }).setLngLat(ll).addTo(map);
+    m._k = busPinKey(ll); m._c = op.c || ''; return m;
   }
+  // B566 표시를 바로 지우지 않고 지도 그림 크기로 줄인 뒤 지운다
+  function busPinOut(mk) {
+    if (!mk) return;
+    var e = mk.getElement(); if (e.classList.contains('out')) return;
+    e.classList.add('out'); setTimeout(function () { mk.remove(); }, 260);
+  }
+  function busPinSame(key, c) { return !!busSelMk && busSelMk._k === key && busSelMk._c === c && !busSelMk.getElement().classList.contains('out'); }
   function busPinKey(ll) { return ll[0].toFixed(6) + ',' + ll[1].toFixed(6); }
   function busPrePin(s) {
     var y = busTuple(s), ll = [y[3] / 1e5, y[2] / 1e5], k = busPinKey(ll);
-    if (busSelMk) busSelMk.remove();
     clearInterval(busSelT);
-    busSelMk = busPinMk(ll, y[0], {}); busSelMk._pre = k;
-    var mk = busSelMk; setTimeout(function () { if (busSelMk === mk && mk._pre) { mk.remove(); busSelMk = null; } }, 5000);   // 창이 끝내 안 열리면 지운다
+    if (!busPinSame(k, '')) { busPinOut(busSelMk); busSelMk = busPinMk(ll, y[0], {}); }   // B566 열려 있는 그 정류장을 다시 누르면 표시를 그대로 둔다
+    busSelMk._pre = k;
+    var mk = busSelMk; setTimeout(function () { if (busSelMk === mk && mk._pre) { busPinOut(mk); busSelMk = null; } }, 5000);   // 창이 끝내 안 열리면 지운다
     if (!mobile.matches) return;
     var box = map.getContainer().getBoundingClientRect(), ch = $('chips'), t0 = ch && ch.offsetHeight ? ch.getBoundingClientRect().bottom - box.top + 8 : 140;
     var top = window.innerHeight - cafeHalf() - box.top, to = Math.round((t0 + top) / 2 - box.height / 2);
@@ -26536,12 +26567,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var ll = op.ll || [y[3] / 1e5, y[2] / 1e5], key = busPinKey(ll);
     if (!busSelOn) { busSelOn = true; map.on('dragstart', function () { busSelDrag = true; }); }
     busSelDrag = false;
-    var pre = busSelMk && busSelMk._pre === key && !op.c;
-    if (pre) { busSelMk._pre = null; busSelMk.getElement().querySelector('b').textContent = y[0]; }   // B523 누를 때 둔 표시를 이어 쓴다(다시 커지지 않게)
-    else { if (busSelMk) busSelMk.remove(); busSelMk = busPinMk(ll, y[0], op); }
+    // B523 누를 때 둔 표시를 이어 쓴다(다시 커지지 않게). B566 도착 정보로 창을 다시 그릴 때도 같은 표시를 이어 쓰고, 다른 곳이면 전 표시는 줄어들며 사라진다
+    if (busPinSame(key, op.c || '')) { busSelMk._pre = null; busSelMk.getElement().querySelector('b').textContent = y[0]; }
+    else { busPinOut(busSelMk); busSelMk = busPinMk(ll, y[0], op); }
     clearInterval(busSelT);
     var was = false;   // 창은 다음 그림 때 'on'이 붙으므로, 한 번 붙은 뒤에 떨어지거나 창이 빠지면 지운다
-    busSelT = setInterval(function () { var on = o.classList.contains('on'); was = was || on; if (o.isConnected && (on || !was)) return; clearInterval(busSelT); if (busSelMk) { busSelMk.remove(); busSelMk = null; } }, 400);
+    busSelT = setInterval(function () { var on = o.classList.contains('on'); was = was || on; if (o.isConnected && (on || !was)) return; clearInterval(busSelT); busPinOut(busSelMk); busSelMk = null; }, 80);   // B566 시트가 내려가기 시작할 때 같이 줄어들게 자주 본다
     var mvTo = 0, mvEnd = 0;   // B517 지금 옮겨 가는 자리와 끝나는 때
     var preMv = busPreMv && busPreMv.k === key; if (preMv) { mvTo = busPreMv.to; mvEnd = busPreMv.end; } busPreMv = null;   // B523 누를 때 이미 옮기기 시작했다
     var mk = busSelMk, look = function (now) {   // now: true 누른 바로 뒤, 'fix' 시트가 다 올라온 뒤, 없음 나중에   // 창은 도착 정보가 오면서 몇 초에 걸쳐 커지므로 몇 번 잰다. 사람이 지도를 끌면 그만둔다.
