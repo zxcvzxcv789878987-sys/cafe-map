@@ -2726,6 +2726,7 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 .frpg.frshp { max-width: none; background: none; border-radius: 0; padding: 0; animation: frPgIn .3s cubic-bezier(0, 0, .15, 1); }
 .frpg.frshp, .frpg .frpick, .frpg .frstrip { touch-action: auto; }
 .frpg .frpgft { margin-top: 14px; }
+.frpg.frshp.solo { animation: none; }   /* B547 창과 함께 바로 뜨는 그룹 화면은 옆에서 들어오지 않는다 */
 @keyframes frPgIn { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .frpg.frshp { animation: none; } }
 .frgrab { width: 40px; height: 5px; border-radius: 4px; background: var(--line-2); margin: 0 auto 14px; }
@@ -17447,7 +17448,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var q = FR.loc[u], m = frMk[u]; keep[u] = 1;
       if (!m) {
         // B488 친구를 누르면 이름표만 띄우고, 이름표가 떠 있을 때 한 번 더 누르면(이름표를 눌러도) 전처럼 위치 공유 창
-        var w = el('div', 'frmk'), pin = btn('frp', null, (function (u0) { return function (e) { e.stopPropagation(); if (frTagU === u0) openFriends({ mode: 'share', map: true }); else frTagSet(u0); }; })(u)), fm = el('span', 'frme'), tag = el('span', 'frtag');
+        var w = el('div', 'frmk'), pin = btn('frp', null, (function (u0) { return function (e) { e.stopPropagation(); if (frTagU === u0) frOpenShare(FR.loc[u0] && FR.loc[u0].g); else frTagSet(u0); }; })(u)), fm = el('span', 'frme'), tag = el('span', 'frtag');
         fm.innerHTML = '<svg class="cone" viewBox="0 0 84 84" aria-hidden="true"><path class="fan" d="M42 42 L24 4 A40 40 0 0 1 60 4 Z"/><path class="arw" d="M34.32 22.32A21.12 21.12 0 0 1 49.68 22.32L42 10.8Z"/></svg><i class="dot"></i>';
         fm.querySelector('.dot').appendChild(fxIcon('char'));
         fm.querySelectorAll('.dot > .fxs circle').forEach(function (c) { c.setAttribute('r', '1.55'); });   // 눈 크기는 내 위치와 같게
@@ -17480,13 +17481,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!key && !was) return;
     location.href = 'intent://loc?' + q + '#Intent;scheme=cafemap;package=kr.rdh.spot;end';
   }
+  // B547(사용자 2026-12-17: 위치 공유 단추를 누르면 뜨는 첫 창은 필요 없고 그다음 창만 필요함): 공유 중인 그룹이 하나이고 받은 초대가 없으면
+  //  그룹 목록 창을 건너뛰고 바로 그 그룹 화면(위치 공유 중)을 연다. 뒤로와 X는 창을 닫는다. 그룹이 둘 이상이거나 받은 초대가 있으면 고를 수 있게 목록 창
+  function frOpenShare(g) {
+    var gs = signedIn() && FR.ok ? frActive() : [];
+    if (!(g && gs.indexOf(g) >= 0)) g = gs.length === 1 && !Object.keys(FR.inv || {}).length ? gs[0] : null;
+    if (g) openFriends({ g: g, solo: true }); else openFriends({ mode: 'share', map: true });
+  }
   function frPill() {   // B273 공유 중이면 내 위치 단추 위에 둥근 단추(초록 점). 누르면 그룹 창. 예전 위쪽 띠는 뺐다
     frSvc();   // B339
     if (me) me.getElement().classList.toggle('frold', !!frBad());   // B337 더: 내 위치를 못 보내면 지도의 내 위치 캐릭터도 회색
     var gs = signedIn() && FR.ok ? frActive() : [];
     if (!gs.length) { if (frPillEl) frPillEl.hidden = true; return; }
     if (!frPillEl) {
-      frPillEl = btn('cbtn frmapbtn', null, function () { openFriends({ mode: 'share', map: true }); });   // B290 창만 띄운다
+      frPillEl = btn('cbtn frmapbtn', null, function () { frOpenShare(); });   // B290 창만 띄운다. B547 그룹이 하나면 바로 그룹 화면
       frPillEl.innerHTML = FR_PPL + '<i></i>';
       var c = $('ctrl'); if (c) c.insertBefore(frPillEl, c.firstChild); else document.body.appendChild(frPillEl);
     }
@@ -17638,9 +17646,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var sheet = function (fill) {
       // 맨 위 < X 막대(xmbar)는 남긴다. 화면은 상자 첫 칸에 넣어(막대는 order로 위에) 공통 뒤로가 첫 칸이 바뀐 것으로 앞 화면에 간 것을 안다
       var keep = [].filter.call(box.children, function (n) { return !n.classList.contains('xmbar'); }), y = box.scrollTop, p = el('div', 'frshp frpg'), me = { p: p };
+      var solo = !!focus.solo && !pgs.length;   // B547 바로 연 그룹 화면: 밑의 목록으로 돌아가지 않고 창을 닫는다
       keep.forEach(function (n) { n.remove(); });
       var shut = function () {
         var k = pgs.indexOf(me); if (k < 0) return;
+        if (solo) { o.remove(); return; }
         pgs.splice(k).forEach(function (q) { q.p.remove(); });
         var f0 = pgs.length ? box.firstChild : null;
         keep.forEach(function (n) {
@@ -17650,9 +17660,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         box.classList.toggle('onpg', pgs.length > 0); box.scrollTop = y;
         if (typeof queueHist === 'function') queueHist();
       };
-      pgs.push(me); fill(p, shut);
+      pgs.push(me); if (solo) p.classList.add('solo'); fill(p, shut);
       var two = el('div', 'two frpgft');
-      two.appendChild(btn('btn', '뒤로', shut)); two.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
+      if (!solo) two.appendChild(btn('btn', '뒤로', shut));
+      two.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
       p.appendChild(two); box.insertBefore(p, box.firstChild); box.classList.add('onpg'); box.scrollTop = 0;
       if (typeof queueHist === 'function') queueHist();
       return shut;
@@ -18059,7 +18070,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       hkPut();
     }
     draw();
-    if (focus && focus.g && FR.grp[focus.g]) groupSheet(focus.g);
+    if (focus && focus.g && FR.grp[focus.g]) { if (focus.solo) box.scrollTop = 0; groupSheet(focus.g); }
     frPull().then(function () { if ($('xinfo') === o && !o.querySelector('.frsh, .frpg') && !o.querySelector('.frmenu') && !q) draw(); });
   }
   if (TEST) window.testFriends = function () { return FR; };
@@ -24844,7 +24855,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var h = head('길찾기', null, null);
     if (!pick && (signedIn() || loginOn)) {   // B279 위치 공유는 길찾기 탭 안에서. B301 제목 줄 오른쪽 끝으로(사용자 2026-12-13). 공유 중이면 초록 점과 공유 중
       var on = signedIn() && FR.ok && frActive().length > 0;
-      var shr = btn('rtshare' + (on ? ' on' : ''), null, function () { var go = function () { openFriends(signedIn() && FR.ok && frActive().length ? { mode: 'share', map: true } : { mode: 'share' }); }; if (loginOn && !signedIn()) openLogin(go, 'lshare'); else go(); });   // B303 공유 중이면 지도 단추와 같은 창(공유 중인 그룹과 받은 초대만)
+      var shr = btn('rtshare' + (on ? ' on' : ''), null, function () { var go = function () { if (signedIn() && FR.ok && frActive().length) frOpenShare(); else openFriends({ mode: 'share' }); }; if (loginOn && !signedIn()) openLogin(go, 'lshare'); else go(); });   // B303 공유 중이면 지도 단추와 같은 창(공유 중인 그룹과 받은 초대만)
       shr.innerHTML = FR_PPL; shr.appendChild(el('span', null, on ? '공유 중' : '위치 공유'));
       shr.setAttribute('aria-label', on ? '위치 공유 중' : '위치 공유');
       h.appendChild(shr);
@@ -29510,7 +29521,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   setInterval(alDraw, 30000);   // 90분이 지난 승차 알림이 저절로 빠지게
   setTimeout(alDraw, 0);
   function ntGo(go, id) {
-    if (go === 'inv' || go === 'share') openFriends({ mode: 'share', map: true });
+    if (go === 'inv') openFriends({ mode: 'share', map: true });
+    else if (go === 'share') frOpenShare();
     else if (go === 'friends') openFriends({ mode: 'manage' });
     else if (go === 'fb') openMyFb();
     else if (go === 'cafe' && /^[0-9a-z]{1,12}$/.test(id || '')) { var ci = cidIndex()[id]; if (ci !== undefined) selectCafe(ci, true, null); }   // B319 부탁 완료, 제보 반영
