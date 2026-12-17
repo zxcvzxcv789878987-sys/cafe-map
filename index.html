@@ -10619,6 +10619,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       // e, n: 메뉴에 "누구로 로그인했는지" 보여 주려고 이 기기에만 적어 두는 메일과 이름.
       who = { u: d.localId, r: d.refreshToken, p: 'google.com', e: d.email || '', n: d.displayName || '' }; save('cafemap.auth', who);
       idToken = d.idToken; idUntil = Date.now() + (+d.expiresIn - 60) * 1000;
+      setTimeout(pushMigrate, 1500);   // B595 웹뷰 판 앱에서 로그인하면 서버의 알림 설정을 잇는다
       var then = loginThen; closeLogin();
       // 서버에 있던 내 투표를 먼저 받아 온 다음, 누르려던 투표를 이어서 한다.
       Promise.all([pull(), pullGone(), pullWant().then(pullKeep).then(keepMerge), pullFavx(), pullXp(true)]).then(function () {
@@ -16673,10 +16674,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       }).then(function (x) {
         if (!x) return;
         return token().then(function (t) {
-          return (NT.cmt || NT.ask || NT.gone || NT.wgone ? ensureAnon(t).catch(function () { return ''; }) : Promise.resolve('')).then(function (a) { return pushPost('sub', { t: t, s: x.s, e: x.e, p: NT, a: a, nd: ND }); });
-        }).then(function (r) { if (r && r.ok) { save('cafemap.pushEp', x.s ? x.s.endpoint : ''); save('cafemap.pushAt', Date.now()); } });
+          return (NT.cmt || NT.ask || NT.gone || NT.wgone ? ensureAnon(t).catch(function () { return ''; }) : Promise.resolve('')).then(function (a) { return pushPost('sub', { t: t, s: x.s, e: x.e, p: NT, a: a, nd: ND, mig: pushMigOn() && x.s ? 1 : 0 }); });
+        }).then(function (r) { if (r && r.ok) { save('cafemap.pushEp', x.s ? x.s.endpoint : ''); save('cafemap.pushAt', Date.now()); if (pushMigOn() && x.s) save('cafemap.pushMig', 1); } });
       }).catch(function () {});
     }, now ? 0 : 800);
+  }
+  // B595 안드로이드 앱이 웹뷰 판(1.1.0, app=6)으로 바뀌면 앱 저장 공간이 새로 시작해 알림 토글이 모두 꺼져 보인다.
+  //  로그인한 채로 처음 들어오면 서버에 적힌 켠 알림을 받아 그대로 켜고, 이 기기의 새 구독(안드로이드 알림)을 적는다.
+  //  그때 서버는 같은 폰의 크롬 시절 구독을 뺀다(mig). 남겨 두면 크롬이 같은 알림을 한 번 더 띄운다
+  function pushMigOn() { return +load('cafemap.shellv') >= 6 && !load('cafemap.pushMig'); }
+  function pushMigrate() {
+    if (TEST || !pushMigOn() || !signedIn() || !pushOk() || ntAny()) return;
+    token().then(function (t) { return pushPost('sub', { t: t, get: 1 }); }).then(function (r) {
+      if (!r || !r.ok || ntAny()) return;
+      var p = r.p || {};
+      Object.keys(p).forEach(function (k) { if (p[k] === 1 || (p[k] === 0 && (k === 'dst' || k === 'news'))) NT[k] = p[k]; });
+      if (Array.isArray(r.nd)) { ND = r.nd.slice(0, 3); save('cafemap.pushNd', ND); }
+      save('cafemap.push', NT);
+      if (ntAny()) pushSync(true); else save('cafemap.pushMig', 1);
+      if (P.kind === 'menu') renderPanel();
+    }).catch(function () {});
   }
   // 알림 보내기 부탁: 초대, 참여, 팔로우, 댓글, 답장을 저장한 뒤 부른다. 못 보내도 하던 일은 그대로.
   function pushSend(k, b) {
@@ -30476,6 +30493,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   if (SHIN) afterMap(function () { shareIn(SHIN); });
   // B316 폰 알림: 켜 둔 사람은 열 때 구독이 바뀌었는지 보고(폰이 구독을 새로 만들 수 있다), 바뀌었거나 일주일이 지났으면 서버에 다시 적는다.
   if (ntAny() && pushOk()) setTimeout(function () { navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) { if (!s || s.endpoint !== load('cafemap.pushEp') || Date.now() - (load('cafemap.pushAt') || 0) > 7 * 864e5) pushSync(true); }).catch(function () {}); }, 6000);
+  setTimeout(pushMigrate, 4000);   // B595
   // 알림을 누르면 그 화면: 위치 공유는 지도 위 공유 창, 새 팔로워는 친구 관리, 댓글은 그 글의 댓글 시트, 답장은 내 문의
   // 동네 새 카페(B321): newc.json(매달 지도 자료를 만들 때 데이터 만들기/new_cafes.py가 씀)에서 그 동의 새 카페를 찾아
   //  지도를 그 동으로 옮기고 그 카페들만 보이며 목록을 연다. 판을 닫으면 보통 지도로 돌아간다.
