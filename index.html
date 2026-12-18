@@ -14571,8 +14571,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function nshSwap(own) {
     if (!mobile.matches || P.kind !== 'detail' || panel.hidden) return 0;
     var h = Math.round(window.innerHeight - panel.getBoundingClientRect().top);
-    if (own) document.body.classList.add('nsunder'); else closePanel(true);
+    if (own) { document.body.classList.add('nsunder'); nshFade = !REDUCE; } else closePanel(true);
     return h > 40 ? h : 0;
+  }
+  // B710(사용자 2026-12-19 C안): 카페 카드의 매장 정보 탭에서 정류장, 역, 주차장 창을 열면 카페 카드가 0.16초 엷어지며 그 자리에 창이 엷게 나타나고, 그다음 제 높이로 내려앉는다(전에는 순간 바뀌었다).
+  //  창을 끌어내리거나 닫거나 뒤로 가면 창이 끝까지 내려간 뒤 카페 카드가 아래에서 전 자리로 0.3초 올라온다(전에는 창이 사라지자 카페 카드가 그 자리에 바로 떴다).
+  //  창의 출발, 도착을 누른 것처럼 다른 화면으로 가는 닫기(nshNoRise)는 전처럼 바로 넘긴다.
+  var nshFade = false, nshNoRise = false;
+  function nshRise() {
+    if (REDUCE || !P.kind || panel.hidden) return;
+    var d = Math.max(0, Math.round(window.innerHeight - panel.getBoundingClientRect().top)), cur = getComputedStyle(panel).transform;
+    if (!d) return;
+    cur = cur && cur !== 'none' ? cur : '';
+    panel.animate([{ transform: 'translateY(' + d + 'px)' + (cur ? ' ' + cur : '') }, { transform: cur || 'none' }], { duration: 300, easing: 'cubic-bezier(.03, .4, .1, 1)' });   // B510 바텀 시트 열기와 같은 0.3초
   }
   function nsunderOff(fade) {
     if (!document.body.classList.contains('nsunder')) return;
@@ -14645,7 +14656,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var fitOk = !scr.querySelector('.skl');   // B635 반만 열린 높이를 실제 내용으로 정했으면, 그 뒤 내용이 늘거나 바뀌어도(다음 열차, 1초마다 바뀌는 시간) 다시 정하지 않는다. 전에는 세 번에 걸쳐 올라왔다
       var to = st === 'full' ? fullH() : halfH();
       if (st !== 'full') sh._halfTo = Math.round(to);   // B520 지도를 옮길 때 시트가 다 올라온 뒤의 위 끝으로 쓴다
-      if (nshPrevH && Math.abs(nshPrevH - to) > 2) { setH(nshPrevH, false); requestAnimationFrame(function () { requestAnimationFrame(function () { void sh.offsetHeight; setH(to, true); }); }); }
+      var fade = nshFade; nshFade = false;
+      if (fade) { sh.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' }); panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out' }); }   // B710
+      if (nshPrevH && Math.abs(nshPrevH - to) > 2) { setH(nshPrevH, false); if (fade) setTimeout(function () { if (!dragOn) setH(to, true); }, 170); else requestAnimationFrame(function () { requestAnimationFrame(function () { void sh.offsetHeight; setH(to, true); }); }); }
       else sh.style.height = Math.round(to) + 'px';   // B473 transition을 none으로 두면 열 때 아래에서 올라오는 움직임까지 꺼졌다
       if (sh._fit) { sh.classList.add('fit'); document.body.style.setProperty('--nshFit', Math.round(to) + 'px'); }   // B469 줄인 카드 위로 집, 내 위치 단추를 올린다
       // 늦게 오는 내용(도착 정보, 노선의 정류장): 다 늘어난 카드는 내용 높이에 맞춘다
@@ -14656,7 +14669,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       }).observe(scr, { childList: true, subtree: true });
     }
     nshPrevH = 0;
-    if (document.body.classList.contains('nsunder')) new MutationObserver(function (m, ob) { if (o.classList.contains('on') || !o.isConnected) return; ob.disconnect(); if ($('nsheet') !== o) return; o.remove(); document.body.classList.remove('osh-on'); nsunderOff(true); }).observe(o, { attributes: true, attributeFilter: ['class'] });   // B524
+    if (document.body.classList.contains('nsunder')) new MutationObserver(function (m, ob) {
+      if (o.classList.contains('on') || !o.isConnected) return; ob.disconnect(); if ($('nsheet') !== o) return;
+      var go = nshNoRise; nshNoRise = false;
+      if (go || REDUCE) { o.remove(); document.body.classList.remove('osh-on'); nsunderOff(!go); return; }
+      panel.style.opacity = '0'; document.body.classList.remove('osh-on');   // B710 창이 내려가는 동안 카페 카드는 숨겨 둔다
+      setTimeout(function () {
+        var nx = $('nsheet'); if (o.isConnected) o.remove(); panel.style.opacity = '';
+        if (nx && nx !== o) return;   // 그사이 다른 창을 열었다
+        nsunderOff(); nshRise();
+      }, 200);
+    }).observe(o, { attributes: true, attributeFilter: ['class'] });   // B524
     var begin = function () { H0 = sh.offsetHeight; from = st; FH = two ? fullH() : 0; sh.style.transition = 'none'; };
     var follow = function (d) {
       dy = d;
@@ -14924,7 +14947,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         } else stopRouteFromMe([st[2], 0, st[1], st[0]], function () { subSheet(st, cur); }, 'subway');
       });
       mb.appendChild(icon('route')); mb.appendChild(document.createTextNode('길찾기'));
-      if (ci != null && ci >= 0) cont.appendChild(mb);   // 카페에서 연 역 창은 카페에서 역까지 길찾기 그대로
+      if (ci != null && ci >= 0) nshEndsCafe(cont, { name: stName(st), lat: st[1] / 1e5, lng: st[0] / 1e5 }, function () { mb.click(); }, close);   // B710 카페에서 연 역 창도 출발, 도착. 도착은 전의 길찾기(카페에서 역까지)
       else rtEndBtns(cont, stName(st), st[1] / 1e5, st[0] / 1e5, close);   // B390
       sbDeco(L0, dsName);   // B325 고르는 중이면 라디오, 건 열차면 종
     };
@@ -27139,6 +27162,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     cont.appendChild(w);
   }
   // B390의 출발, 도착을 한곳에(B388 지도 길게 누르기도 같이 쓴다)
+  // B710(사용자 2026-12-19) 카페 카드에서 연 정류장, 역, 주차장 창도 길찾기 대신 출발, 도착. 출발은 길찾기 칸의 출발에, 도착은 전의 길찾기 그대로(카페에서 그곳까지)
+  function nshEndsCafe(cont, pt, arrive, close) {
+    var w = el('div', 'nshends');
+    w.appendChild(btn('nshmap', '출발', function () { nshNoRise = true; close(); rtUseEnd(pt, true); }));
+    w.appendChild(btn('nshmap pri', '도착', function () { nshNoRise = true; close(); arrive(); }));
+    cont.appendChild(w);
+  }
   function rtUseEnd(pt, start) {
     if (start) { RT.from = pt; RT.to = null; RT.vias = []; RT.pick = 'to'; rtQ = { q: '', list: [] }; rtOpen(); return; }
     RT.to = pt; if (!RT.from || rtKey(RT.from) === rtKey(pt)) RT.from = { me: true }; RT.vias = []; RT.pick = ''; rtQ = { q: '', list: [] }; rtGo();
@@ -28653,11 +28683,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         pe.appendChild(btn('nshmap pri', '도착', function () { close(); parkRouteFromMe(y); }));
         cont.appendChild(pe);
       }
-      if (to && i >= 0 && side !== 'route') {
-        var mb = btn('nshmap', null, function () { close(); nearGo(i, kind, x, x2, pair ? cur : 0); });
-        // 이름은 길찾기(사용자 2026-11-28: 지도에서 보기 대신). 카페에서 그곳까지 걷는 길을 그린다.
-        mb.appendChild(icon('route')); mb.appendChild(document.createTextNode('길찾기'));
-        cont.appendChild(mb);
+      if (to && i >= 0 && side !== 'route') {   // B710 카페에서 연 창: 출발, 도착(도착은 전의 길찾기, 카페에서 그곳까지 걷는 길)
+        var q3 = y[3] || {}, ept = kind === 'p' ? { name: parkName(y[0], q3.g), lat: q3.y / 1e5, lng: q3.x / 1e5 } : { name: y[0], lat: y[2] / 1e5, lng: y[3] / 1e5 };
+        nshEndsCafe(cont, ept, function () { nearGo(i, kind, x, x2, pair ? cur : 0); }, close);
       }
     };
     fill();
