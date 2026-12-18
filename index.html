@@ -26242,10 +26242,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       rtMyp(list, function (x) { rtPut({ name: mypName(x), lat: x.lat, lng: x.lng }); });   // B133 첫 화면 내 장소와 같은 모습
       return;
     }
-    if (rtQ.msg) { list.appendChild(el('p', 'mypnote', rtQ.msg)); return; }
-    if (rtQ.list === null) { list.appendChild(skelRows(4)); return; }   // B151
-    if (!rtQ.list.length) { list.appendChild(el('p', 'mypnote', '찾은 곳이 없어요')); return; }
-    rtQ.list.forEach(function (x) { row('pin', x.name, x.addr, function () { rtPut(x); }); });
+    var loc = rtQ.loc || [];   // B636 앱이 가진 카페, 역, 정류장을 먼저(카카오가 안 되거나 하루 한도를 넘겨도 이것은 나온다)
+    loc.forEach(function (x) { row(x.ic, x.name, x.addr, function () { rtLocPut(x); }); });
+    if (rtQ.msg) { if (!loc.length) list.appendChild(el('p', 'mypnote', rtQ.msg)); return; }
+    if (rtQ.list === null) { list.appendChild(skelRows(loc.length ? 2 : 4)); return; }   // B151
+    var nk = function (v) { return String(v).replace(/\s/g, ''); };
+    var kk = rtQ.list.filter(function (x) { return !loc.some(function (y) { return nk(y.name) === nk(x.name) && Math.abs(y.lat - x.lat) + Math.abs(y.lng - x.lng) < .003; }); });   // B636 앱 줄과 같은 곳은 한 번만
+    if (!kk.length && !loc.length) { list.appendChild(el('p', 'mypnote', '찾은 곳이 없어요')); return; }
+    kk.forEach(function (x) { row('pin', x.name, x.addr, function () { rtPut(x); }); });
   }
   function rtPut(x) {
     // B589 다른 칸이 이미 내 위치였으면 그 칸을 비우고 바로 그 칸을 찾게 한다(출발 내 위치에서 도착을 내 위치로 고르면 출발지 검색으로)
@@ -26257,10 +26261,48 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     renderPanel();
   }
   // 장소는 카카오 장소 검색, 주소는 주소 검색(내 장소 등록과 같은 방법). 장소를 먼저. 하루 한도는 장소 검색과 같이 센다.
+  // B636(사용자 2026-12-18 "그렇게 고쳐", B(마지막) 빠진 기능 찾기 9번): 길찾기 칸 검색에도 지도 탭 검색처럼 앱이 가진 카페(이름으로), 역, 정류장을 먼저 보인다.
+  //  역이나 정류장 이름이 검색어와 똑같으면(강남역) 교통을 먼저, 아니면 카페를 먼저. 카페는 내 위치(없으면 지도 가운데)에서 가까운 순 5곳, 역과 정류장은 3곳씩.
+  //  정류장 찾기 색인을 받는 중이면(busFind가 null) 받을 때까지 조금씩 기다렸다 다시 그린다.
+  var rtLT = 0;
+  function rtLocal(text) {
+    var words = text.toLowerCase().split(/\s+/).filter(Boolean), core = words.filter(function (x) { return !SEARCH_FILLER[x]; });
+    if (core.length && core.length < words.length) words = core;
+    var joined = words.join(''), out = { list: [], wait: false };
+    if (joined.length < 2) return out;
+    var alts = words.map(wordAlts), ct = myLoc ? myLonLat() : map.getCenter(), cx = (ct.lng + 180) / 360, cy = mercY(ct.lat), k, w;
+    var subs = subFind(words, alts).slice(0, 3).map(function (st) { return { ic: 'subway', name: stName(st), addr: st[3].map(function (L) { return L[0]; }).join(', '), lat: st[1] / 1e5, lng: st[0] / 1e5 }; });
+    var bf = busFind(words, alts); if (bf === null) out.wait = true;
+    var stops = (bf || []).slice(0, 3).map(function (o) { return { ic: 'bus', name: o[0], addr: [o[1], o[2][2] ? '정류장 번호 ' + o[2][2] : ''].filter(Boolean).join(', '), bus: o }; });
+    var cf = [];
+    for (k = 0; k < N; k++) {
+      if (removed[k] === 1 || myGone[k] > 0 && goneHideMe(k)) continue;
+      var nl = D.name[k].toLowerCase(), hay = nl + ' ' + nl.replace(/\s/g, ''), ok = true;
+      for (w = 0; w < alts.length; w++) if (!hayHas(hay, alts[w])) { ok = false; break; }
+      if (ok) cf.push([(mx[k] - cx) * (mx[k] - cx) + (my[k] - cy) * (my[k] - cy), k]);
+    }
+    cf.sort(function (p, q) { return p[0] - q[0]; });
+    var cafes = cf.slice(0, 5).map(function (p) { var ll = mercToLngLat(mx[p[1]], my[p[1]]); return { ic: 'cup', name: D.name[p[1]], addr: fullAddr(p[1]), lat: ll[1], lng: ll[0] }; });
+    var bare = function (v) { return String(v).toLowerCase().replace(/\s/g, '').replace(/역$/, ''); }, jb = bare(joined);
+    var trFirst = subs.some(function (x) { return bare(x.name) === jb; }) || stops.some(function (x) { return bare(x.name) === jb; });
+    out.list = trFirst ? subs.concat(stops, cafes) : cafes.concat(subs, stops);
+    return out;
+  }
+  function rtLocPut(x) {   // B636 정류장은 좌표가 칸 자료에 있어 받은 뒤 넣는다(busGo와 같은 고르기)
+    if (!x.bus) { rtPut(x); return; }
+    var o = x.bus, ps = o.alts || [o[2]], keys = ps.map(function (p) { return p[0]; }).filter(function (k, n, a) { return a.indexOf(k) === n; });
+    busLoad(keys, function () {
+      var cand = ps.map(function (p) { return (busTiles[p[0]] || [])[p[1]]; }).filter(Boolean), want = o[1] === '서울' ? 'SEB' : o[1] === '인천' ? 'ICB' : 'GGB';
+      var st = cand.filter(function (s2) { return String(s2[3]).indexOf(want) === 0; })[0] || cand[0]; if (!st) { toast('정류장 정보를 못 불러왔어요. 다시 찾아 주세요'); return; }
+      rtPut({ name: x.name, lat: st[0] / 1e5, lng: st[1] / 1e5 });
+    });
+  }
   function rtAsk(text, list) {
-    clearTimeout(rtT);
-    rtQ = { q: text, list: text ? null : [] }; rtFill(list);
+    clearTimeout(rtT); clearTimeout(rtLT);
+    rtQ = { q: text, list: text ? null : [], loc: [] }; rtFill(list);
     if (!text) return;
+    var tries = 0, loc = function () { if (rtQ.q !== text) return; var r = rtLocal(text); rtQ.loc = r.list; rtFill(list); if (r.wait && ++tries < 20) rtLT = setTimeout(loc, 300); };   // B636
+    rtLT = setTimeout(loc, 120);
     rtT = setTimeout(function () {
       if (rtQ.q !== text) return;
       if (!placeReady()) { rtQ.msg = placeCapped() ? '오늘은 더 찾을 수 없어요. 내일 다시 해 주세요' : '지금은 찾을 수 없어요. 잠시 뒤에 다시 해 주세요'; rtFill(list); return; }
