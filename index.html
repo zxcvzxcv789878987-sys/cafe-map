@@ -13900,7 +13900,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B635(사용자 2026-12-18: 강남역을 검색해 날아가면 도착한 뒤 초점을 한 번 더 옮기고 바텀 시트가 들썩인다. 성균관대역은 안 그런다)
   //  날아가기는 역 좌표로, 카드의 역 표시와 지도 맞추기는 선 위로 맞춘 자리(stSnapAll)로 가서 도착한 뒤 그 차이만큼 다시 옮겼다(강남역은 약 30px).
   //  또 도착 정보를 카드를 연 뒤에야 물어서, 늦게 오는 역(강남역 1.7초)은 다 올라온 카드가 그때 한 번 더 늘었다. 이제 표시와 같은 자리로 날고 날기 전에 미리 묻는다
-  function subGo(st) { var q = stSnapAll()[SUBWAY.indexOf(st)]; subFetch(st); busFlyThen(q ? [q[0], q[1]] : [st[0] / 1e5, st[1] / 1e5], function () { subSheet(st); }); }
+  //  B635 더(사용자 2026-12-18: 성균관대역도 바텀 시트가 세 번에 걸쳐 올라온다): 카드는 도착 정보를 받은 뒤(늦어도 도착하고 1.5초) 열어서 처음부터 끝 높이로 올라오게 한다
+  function subGo(st) { var q = stSnapAll()[SUBWAY.indexOf(st)], got = subFetch(st); busFlyThen(q ? [q[0], q[1]] : [st[0] / 1e5, st[1] / 1e5], function () { var on = false, go = function () { if (on) return; on = true; subSheet(st); }; got.then(go, go); setTimeout(go, 1500); }); }
   // 한 점에서 가장 가까운 역(maxM 안). 카페 카드 근처 칸에 쓴다. ll: [경도, 위도] → [역, 미터] 또는 null
   function subNearest(ll, maxM) {
     var best = null, bd = maxM;
@@ -14333,6 +14334,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (two) {
       sh.classList.toggle('full', st === 'full');
       fitHalf();
+      var fitOk = !scr.querySelector('.skl');   // B635 반만 열린 높이를 실제 내용으로 정했으면, 그 뒤 내용이 늘거나 바뀌어도(다음 열차, 1초마다 바뀌는 시간) 다시 정하지 않는다. 전에는 세 번에 걸쳐 올라왔다
       var to = st === 'full' ? fullH() : halfH();
       if (st !== 'full') sh._halfTo = Math.round(to);   // B520 지도를 옮길 때 시트가 다 올라온 뒤의 위 끝으로 쓴다
       if (nshPrevH && Math.abs(nshPrevH - to) > 2) { setH(nshPrevH, false); requestAnimationFrame(function () { requestAnimationFrame(function () { void sh.offsetHeight; setH(to, true); }); }); }
@@ -14342,7 +14344,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var fitQ = 0;
       new MutationObserver(function () {
         if (fitQ || dragOn || tst === 1) return;
-        fitQ = requestAnimationFrame(function () { fitQ = 0; if (dragOn || tst === 1) return; if (st !== 'full') { var h0 = halfFit; fitHalf(parseFloat(sh.style.height) || 0); if (halfFit !== h0 && Math.abs(halfH() - parseFloat(sh.style.height)) > 2) { setH(halfH(), true); sh._halfTo = Math.round(halfH()); } return; } var h = fullH(); if (Math.abs(h - parseFloat(sh.style.height)) > 2) setH(h, true); });
+        fitQ = requestAnimationFrame(function () { fitQ = 0; if (dragOn || tst === 1) return; if (st !== 'full') { if (fitOk) return; var h0 = halfFit; fitHalf(parseFloat(sh.style.height) || 0); if (!scr.querySelector('.skl')) fitOk = true; if (halfFit !== h0 && Math.abs(halfH() - parseFloat(sh.style.height)) > 2) { setH(halfH(), true); sh._halfTo = Math.round(halfH()); } return; } var h = fullH(); if (Math.abs(h - parseFloat(sh.style.height)) > 2) setH(h, true); });
       }).observe(scr, { childList: true, subtree: true });
     }
     nshPrevH = 0;
