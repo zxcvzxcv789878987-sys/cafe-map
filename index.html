@@ -551,6 +551,7 @@ body.trbr #panel, body.trbr #rttop { display: none !important; }   /* B430 폰�
 .tl .trno .tm i { font-style: normal; font-size: 13px; font-weight: 500; color: var(--ink-2); }
 .trtxt { flex: 1; min-width: 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
 .trtxt b { display: block; font-size: 14px; font-weight: 800; }
+.tl .trbook { justify-self: start; text-decoration: none; }   /* B693 더 열차 예매 */
 .trlive { flex: none; display: inline-flex; align-items: center; gap: 1px; height: 26px; padding: 0 8px 0 10px; border: 0; border-radius: 999px; background: var(--surface-2); font-size: 12px; font-weight: 700; color: var(--ink); }
 .trlive svg.i { width: 13px; height: 13px; }
 /* B251 하차 알림: 탈것 줄의 단추와 지도 위 승차 중 창(두 정거장 전부터 빨강) */
@@ -25506,7 +25507,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var k = Object.keys(subColMap).filter(function (x) { return name.indexOf(x) >= 0 || x.indexOf(name) >= 0; })[0];
     return k ? subColMap[k] : '#3d5bf5';
   }
-  function trSegColor(g) { var rl = trRail(g); if (rl) return rl === 'K' ? '#005BAC' : '#77777A'; return g.m === 'S' ? subLineColor((g.n || [])[0]) : g.m === 'B' ? busColorOf((g.v || []).join(' ')) : '#6a5ae0'; }
+  function trSegColor(g) { var rl = trRail(g); if (rl) return trRailColor(g); return g.m === 'S' ? subLineColor((g.n || [])[0]) : g.m === 'B' ? busColorOf((g.v || []).join(' ')) : '#6a5ae0'; }
   // B170 걸리는 시간 막대. 구간 시간이 빠진 탈것(일부 자료)은 남는 시간을 거리대로 나눠 채운다.
   //  걷기는 늘 분을 적고(환승 걷기 2분도 보이게), 탈것 칸이 좁으면 분을 빼고 아이콘만 둔다.
   // B199 경유지(via 칸)에서 길을 끊어 구간마다 막대 하나. 구간 시간이 빠진 탈것에 나눠 줄 남는 시간은 길 전체에서 거리대로 나눈다.
@@ -25514,7 +25515,33 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B693(사용자 2026-12-19 시안 A안) 국가교통DB는 열차를 "[고속]수서천안아산부산", "[일반]1경부서울부산"처럼 주어 첫 글자(수, 1)가 지하철처럼 보였다.
   //  고속은 KTX(2026-09-01 코레일과 SR이 합쳐 SRT도 KTX), 일반은 일반 열차. 동그라미에는 글자 대신 열차 그림, 색은 코레일 파랑과 회색
   function trRail(g) { var n = String((g.n || [])[0] || ''); return g.m !== 'S' ? '' : /^\[고속\]/.test(n) ? 'K' : /^\[(일반|ITX|새마을|무궁화|누리로)/.test(n) ? 'G' : ''; }
-  function trRailName(g) { var r = trRail(g); return r === 'K' ? 'KTX' : r === 'G' ? '일반 열차' : ''; }
+  // B693 더(사용자 2026-12-19 "코레일 공식 앱 색으로") 코레일+ 앱 열차 이름표 색: KTX 계열 #1B69F1, ITX-새마을 #00834C, 무궁화호 #DD0077(사용자가 보낸 앱 캡처에서 뽑음).
+  //  앱 캡처로 못 본 종류는 사용자 캡처를 받을 때까지 ITX와 새마을은 ITX-새마을 색, 누리로와 통근열차는 무궁화호 색. 종류를 못 맞춘 일반 열차도 ITX-새마을 색
+  function trRailColor(g) { var t = g.tg || ''; return trRail(g) === 'K' ? '#1B69F1' : /^(무궁화|누리로|통근)/.test(t) ? '#DD0077' : '#00834C'; }
+  function trRailName(g) { var r = trRail(g); return g.tg ? g.tg : r === 'K' ? 'KTX' : r === 'G' ? '일반 열차' : ''; }   // g.tg: TAGO 열차정보에서 찾은 열차 종류(KTX-산천, 무궁화호 등)
+  // B693 더(사용자 2026-12-19 TAGO 열차정보 활용신청) 열차 구간마다 타는 역, 내리는 역, 출발 시각(서버가 준 t0)으로 국토교통부 열차 시각표에서 같은 열차를 찾아
+  //  종류(g.tg), 열차 번호(g.tno), 출발과 도착 시각, 어른 요금(g.tf)을 붙인다. 출발이 1분 넘게 다르면 붙이지 않는다(국가교통DB 시각표가 코레일 시각표와 몇 분씩 달라 다른 열차를 붙일 수 있다)(역 목록에 없는 역도 그대로 KTX, 일반 열차)
+  var trTrainMemo = {};
+  function trTrainFill(routes) {
+    var segs = []; routes.forEach(function (x) { x.s.forEach(function (g) { if (trRail(g) && g.t0 && g.a && g.b) segs.push(g); }); });
+    if (!segs.length) return;
+    var keys = {}; segs.forEach(function (g) { keys[g.a + '|' + g.b + '|' + g.t0.slice(0, 8)] = 1; });
+    Promise.all(Object.keys(keys).map(function (k) {
+      if (trTrainMemo[k]) return trTrainMemo[k];
+      var q = k.split('|');
+      return (trTrainMemo[k] = fetch(BUS_API.replace(/\/bus$/, '/train') + '?a=' + encodeURIComponent(q[0]) + '&b=' + encodeURIComponent(q[1]) + '&d=' + q[2])
+        .then(function (r) { return r.ok ? r.json() : { r: [] }; }).then(function (j) { return { k: k, r: (j && j.r) || [] }; }, function () { delete trTrainMemo[k]; return { k: k, r: [] }; }));
+    })).then(function (all) {
+      var by = {}; all.forEach(function (v) { by[v.k] = v.r; }); var hit = false;
+      var mn = function (h) { return +h.slice(0, 2) * 60 + +h.slice(2, 4); };
+      segs.forEach(function (g) {
+        var t = mn(g.t0.slice(8, 12)), best = null, bd = 2;
+        (by[g.a + '|' + g.b + '|' + g.t0.slice(0, 8)] || []).forEach(function (x) { var dd = Math.abs(mn(x[2]) - t); if (dd < bd && (trRail(g) === 'K') === /^(KTX|SRT)/.test(x[0])) { bd = dd; best = x; } });
+        if (best) { g.tg = best[0].replace(/\((A|B)-type\)$/, ''); g.tno = String(+best[1]); g.td = best[2]; g.ta = best[3]; g.tf = best[4] || 0; hit = true; }
+      });
+      if (hit && P.kind === 'route' && routeInfo && routeInfo.transit && routeInfo.transit.r === routes) renderPanel();
+    });
+  }
   function trMark(e, g) { if (trRail(g)) e.appendChild(icon('subway')); else e.textContent = trLab(g); return e; }   // 노선 동그라미 안: 지하철은 호선 글자, 열차는 그림
   function trLab(g) { if (trRail(g)) return ''; var n = String((g.n || [])[0] || ''), m = n.match(/(\d+)호선$/), w = n.replace(/\[[^\]]*\]|\([^)]*\)/g, '').replace(/[^0-9A-Za-z가-힣]/g, ''); return m ? m[1] : (w || n).charAt(0); }   // B364 "[ITX]"처럼 괄호로 시작하는 이름은 괄호를 빼고
   function trBars(x, dest) {
@@ -25817,7 +25844,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       (trRail(g) ? [trRailName(g)] : (g.n || []).slice(0, 3)).forEach(function (n) {   // B693 열차는 KTX, 일반 열차
         var r1 = el('div', 'trno'), c1 = el('span', 'chip', n);
         if (g.m === 'B' && g.p && g.p[0]) { c1 = btn('chip go', n, function () { trBusMap(g, n, col, c1); }); c1.appendChild(icon('right')); c1.setAttribute('aria-label', n + '번 노선 지도로 보기'); }   // B430
-        c1.style.background = col; r1.appendChild(c1); r1.appendChild(el('span', 'tm')); r1._n = n; rn.appendChild(r1); });
+        c1.style.background = col; r1.appendChild(c1); r1.appendChild(el('span', 'tm')); r1._n = n; rn.appendChild(r1);
+        if (trRail(g) && g.td) { var tm1 = r1.lastChild; tm1.appendChild(document.createTextNode(g.td.slice(0, 2) + ':' + g.td.slice(2) + ' 출발')); if (g.tf) tm1.appendChild(el('i', null, '어른 ' + fmt(g.tf) + '원')); }   // B693 더 열차 시각과 요금
+      });
+      if (trRail(g)) { var bk = el('a', 'trlive trbook'); bk.href = 'https://www.korail.com/ticket/search/general'; bk.target = '_blank'; bk.rel = 'noopener'; bk.appendChild(document.createTextNode('코레일+에서 예매')); bk.appendChild(icon('right')); rn.appendChild(bk); }   // B693 더 예매는 코레일 홈페이지(코레일+ 앱과 같은 예매)
       ct.appendChild(rn);
       if (g.m === 'B' && g.p && g.p[0]) trArr(g, rn);   // B355 탈 버스 도착
       if (g.m === 'S' && g.p && g.p[1]) trSubArr(g, rn);   // B360 탈 지하철 도착
@@ -26107,6 +26137,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       else { mePin(dest); requestDraw(); }
       openPanel('route');
       if (routes.length) transitFit();
+      if (routes.length) trTrainFill(routes);   // B693 더
     }, function (er) {
       if (tok !== meTok) return;
       if (pend && P.kind === 'route') renderPanel();   // B557 받는 동안 띄운 빈 페이지를 거둔다
