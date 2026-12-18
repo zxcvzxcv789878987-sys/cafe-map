@@ -675,6 +675,23 @@ body.pk-far .nearpin.alt.pk { display: none; }
 .fsec { padding: 2px 16px 12px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line); }
 .fsec .sub { display: flex; flex-direction: column; gap: 8px; padding-bottom: 2px; }
 .fsec .sub p { margin: 0; font-size: 13px; color: var(--ink-3); }
+/* B666(사용자 2026-12-18 시안 "아안 연보라 칩") 필터 조건: 토글 네 줄 대신 당근 SEED 칩 크기(높이 36, 글자 14, 아이콘 16, 사이 8)의 연보라 칩 한 줄. 켠 칩은 보라.
+   평수 막대와 콘센트 자리 고르기는 그 칩에서 내려온 연보라 상자에 넣는다. 네 칩이 폭보다 넓으면 줄을 옆으로 민다 */
+.fsec.fcond { padding-top: 12px; gap: 10px; }
+.fchips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 4px; scrollbar-width: none; }
+.fchips::-webkit-scrollbar { display: none; }
+.fchip { position: relative; flex: none; display: inline-flex; align-items: center; height: 36px; padding: 0 8px; border-radius: 999px; cursor: pointer; font-size: 14px; font-weight: 500; line-height: 1; white-space: nowrap; background: color-mix(in srgb, var(--pri) 8%, var(--surface)); color: var(--ink); transition: background-color .15s, color .15s, box-shadow .15s; }
+.fchip input { position: absolute; opacity: 0; width: 0; height: 0; margin: 0; pointer-events: none; }
+.fchip svg.i { flex: none; width: 16px; height: 16px; margin-left: 6px; color: var(--pri); }
+.fchip span { padding: 0 6px 0 5px; }
+.fchip:has(input:checked) { background: var(--pri); color: #fff; box-shadow: 0 2px 8px color-mix(in srgb, var(--pri) 35%, transparent); }
+.fchip:has(input:checked) svg.i { color: #fff; }
+.fchip:has(input:focus-visible) { outline: 2px solid var(--pri); outline-offset: 2px; }
+.ftray { position: relative; padding: 12px 14px 10px; border-radius: 12px; background: color-mix(in srgb, var(--pri) 7%, var(--surface)); }
+.ftray::before { content: ""; position: absolute; top: -6px; left: calc(var(--nx, 40px) - 7px); width: 14px; height: 14px; background: inherit; transform: rotate(45deg); border-radius: 3px; }
+.ftray.nonotch::before { display: none; }
+.ftray .sub { position: relative; }
+.ftray input[type=range] { accent-color: var(--pri); }
 .fsec output { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .fsec output small { font-size: 13px; font-weight: 500; color: var(--ink-3); margin-left: 6px; }
 .ftitle { font-size: 12px; font-weight: 650; color: var(--ink-3); letter-spacing: .03em; padding-top: 10px; }
@@ -24646,19 +24663,43 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     clear.hidden = !anyFilter(); showN();
 
     // 1. 노트북 작업: 대형카페, 콘센트 좌석. 켠 조건의 세부 설정만 그 아래에 펼친다.
-    var lap = el('div', 'fsec'); sc.appendChild(lap);
+    // B666 조건 네 가지를 칩 한 줄로(대형 카페, 콘센트는 노트북 작업, 저가커피, 개인카페는 카페 종류 B231, B232). 켠 조건의 세부 설정은 칩 아래 상자에.
+    var lap = el('div', 'fsec fcond'); sc.appendChild(lap);
+    function chipRow(label, ic, on, fn) {
+      var l = el('label', 'fchip'), cb = el('input'); cb.type = 'checkbox'; cb.checked = on;
+      cb.addEventListener('change', function () { fn(cb.checked); });
+      l.appendChild(icon(ic)); l.appendChild(el('span', null, label)); l.appendChild(cb);
+      return l;
+    }
+    function tray(chip, a) { var t = el('div', 'ftray'); t._c = chip; t.appendChild(a); lap.appendChild(t); }
+    function notch() {   // 상자 위 뾰족한 끝을 그 칩 가운데로(칩 줄을 밀면 따라간다)
+      [].forEach.call(lap.querySelectorAll('.ftray'), function (t) {
+        var a = t._c.getBoundingClientRect(), b = t.getBoundingClientRect(); if (!b.width) return;
+        var x = a.left + a.width / 2 - b.left;
+        t.style.setProperty('--nx', Math.round(Math.max(18, Math.min(b.width - 18, x))) + 'px');
+        t.classList.toggle('nonotch', x < 12 || x > b.width - 12);
+      });
+    }
     function fillLap() {
+      var old = lap.querySelector('.fchips'), sx = old ? old.scrollLeft : 0;
       lap.textContent = '';
-      lap.appendChild(el('div', 'ftitle', '노트북 작업'));
-      lap.appendChild(toggleRow('대형 카페', S.big, function (v) { S.big = v; apply(); fillLap(); }));
+      var row = el('div', 'fchips'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', '조건');
+      var cBig = chipRow('대형 카페', 'size', S.big, function (v) { S.big = v; apply(); fillLap(); });
+      var cOut = chipRow('콘센트', 'plug', S.outlet, function (v) { S.outlet = v; apply(); fillLap(); });
+      row.appendChild(cBig); row.appendChild(cOut);
+      row.appendChild(chipRow('저가커피', 'tag', S.tab === 'low', function (v) { setTab(v ? 'low' : 'all'); brandQ = inp.value = ''; apply(); fillLap(); fill(); }));
+      // B231(사용자 2026-12-12): 개인카페를 켜면 이름 그대로 개인카페만 나오게 브랜드 묶음을 숨기고 고른 브랜드도 푼다(저가커피를 같이 켰으면 저가커피 전체)
+      row.appendChild(chipRow('개인카페', 'cup', S.indie, function (v) { S.indie = v; if (v) setTab(S.tab); brandQ = inp.value = ''; apply(); fillLap(); fill(); }));
+      lap.appendChild(row); row.scrollLeft = sx;
+      row.addEventListener('scroll', notch, { passive: true });
+      bh.hidden = list.hidden = S.indie;
       if (S.big) {
         var a = el('div', 'sub'), out = el('output'), rg = el('input');
         rg.type = 'range'; rg.min = 30; rg.max = 300; rg.step = 10; rg.value = S.bigPy; rg.id = 'bigPy'; rg.setAttribute('aria-label', '대형 카페 기준 평수');
         var lab = function () { out.textContent = S.bigPy + '평 이상'; out.appendChild(el('small', null, Math.round(S.bigPy * PYEONG) + '㎡')); out.appendChild(el('span', 'onote', '넓이를 모르는 카페는 빠져요')); };
         rg.addEventListener('input', function () { S.bigPy = +rg.value; lab(); apply(); });
-        lab(); a.appendChild(out); a.appendChild(rg); lap.appendChild(a);
+        lab(); a.appendChild(out); a.appendChild(rg); tray(cBig, a);
       }
-      lap.appendChild(toggleRow('콘센트 좌석 있는 곳', S.outlet, function (v) { S.outlet = v; apply(); fillLap(); }));
       if (S.outlet) {
         var b = el('div', 'sub'), row = el('div', 'opts');
         CHAIRS.forEach(function (c) {
@@ -24668,12 +24709,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         });
         b.appendChild(row);
         b.appendChild(el('p', null, '지금까지 인증된 곳 ' + fmt(seatCount()) + '곳'));
-        lap.appendChild(b);
+        tray(cOut, b);
       }
+      notch(); requestAnimationFrame(notch); setTimeout(notch, 350);   // 시트가 올라오는 동안에는 자리가 0이라 다시 잰다
     }
 
     // 2. 카페 종류(B231, B232): 저가커피만 보기와 개인카페만 보기. 저가커피만을 켜면 아래 브랜드 목록에 저가커피 브랜드만 나오고 전부 고른 채로 시작한다(하나씩 뺄 수 있다).
-    var tabs = el('div', 'fsec'); sc.appendChild(tabs);
     // 3. 브랜드: 전체 목록에서 고른다.
     var bh = el('div', 'bhead');
     bh.appendChild(el('div', 'ftitle', '브랜드'));
@@ -24689,14 +24730,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     function paintKo() { [].forEach.call(kos.children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.k === brandKo)); }); }
     paintKo(); bh.appendChild(kos);   // B232 저가커피 토글은 위 카페 종류로
     var list = el('div'); sc.appendChild(list);
-    function fillTabs() {
-      tabs.textContent = '';
-      tabs.appendChild(el('div', 'ftitle', '카페 종류'));   // B232
-      tabs.appendChild(toggleRow('저가커피만 보기', S.tab === 'low', function (v) { setTab(v ? 'low' : 'all'); brandQ = inp.value = ''; apply(); fillTabs(); fill(); }));
-      // B231(사용자 2026-12-12): 개인카페만 보기를 켜면 이름 그대로 개인카페만 나오게 브랜드 묶음을 숨기고 고른 브랜드도 푼다(저가커피만 보기를 같이 켰으면 저가커피 전체)
-      tabs.appendChild(toggleRow('개인카페만 보기', S.indie, function (v) { S.indie = v; if (v) setTab(S.tab); brandQ = inp.value = ''; apply(); fillTabs(); fill(); }));
-      bh.hidden = list.hidden = S.indie;
-    }
+    function fillTabs() {}   // B666 카페 종류 토글은 위 칩 줄(fillLap)로 옮겼다
     // 한 줄: 왼쪽을 누르면 그 브랜드를 고르거나 빼고, 오른쪽 압정을 누르면 목록 맨 위에 고정하거나 푼다.
     function brandRow(j) {
       var label = D.brands[j][0], wrap = el('div', 'brow');
@@ -24754,7 +24788,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!rows.length) list.appendChild(el('p', 'note', brandKo && !brandQ ? '그 글자로 시작하는 브랜드가 없어요.' : '그런 이름의 브랜드가 없어요.'));
     }
     inp.addEventListener('input', function () { brandQ = inp.value; fill(); });
-    fillLap(); fillTabs(); fill();
+    fillLap(); fill();
   }
   // ----- 걷는 길 -----
   // 걷기는 앱 안에서: 내 위치에서 카페까지 걷는 길을 오픈스트리트맵 경로 서버에 물어 지도에 선으로 긋는다.
