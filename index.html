@@ -2841,6 +2841,7 @@ body:has(#fral) #toast, body:has(.frmapsh) #toast { z-index: 97; }   /* B648 더
 .frdtx { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .frdtx small { font-size: 12px; font-weight: 700; color: var(--ink-3); }
 .frdtx b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frshp .frdrow.frpre { margin: 14px 0 0; }   /* B643 시작 창의 약속 장소 줄 */
 .frdrow > .i { flex: none; width: 18px; height: 18px; color: var(--ink-3); }
 .freic { flex: none; width: 34px; height: 34px; margin: 0 4px; border-radius: 50%; background: var(--line); display: grid; place-items: center; color: var(--ink-2); }   /* B545 끝나는 시각 줄 */
 .freic .i { width: 20px; height: 20px; }
@@ -17884,16 +17885,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var FR_STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.6 5.5 6 .7-4.4 4.1 1.2 5.9L12 16.5l-5.4 2.9 1.2-5.9L3.4 9.4l6-.7z"/></svg>';
   function frDstPin() { var s = el('span', 'frdpin'); s.innerHTML = FR_STAR; return s; }
   var frDst = null, frDstMk = {}, frRtKey = '', frRtT = 0, frXfKey = '';
-  function frDstStart(g) {
+  function frDstStart(g, pre) {   // B643 pre: 시작 창에서 왔으면(그룹은 아직 없다) 고른 뒤 그 창으로 돌아간다
     var q = $('q');
     if (mypSet) mypEnd();
-    frDst = { g: g, t: Date.now() };
+    frDst = { g: g, t: Date.now(), pre: pre || null };
     if (!q.dataset.ph) q.dataset.ph = q.placeholder;
     q.placeholder = '약속 장소 검색'; q.value = ''; $('qClear').hidden = true;
     try { q.focus(); } catch (e) { /* 그대로 둔다 */ }
     frDstBar();
   }
-  function frDstEnd() { if (!frDst) return; frDst = null; var q = $('q'); q.placeholder = q.dataset.ph || q.placeholder; frDstBar(); }
+  function frDstEnd(back) { if (!frDst) return; var pre = frDst.pre; frDst = null; var q = $('q'); q.placeholder = q.dataset.ph || q.placeholder; frDstBar(); if (back && pre) frPreBack(pre); }   // B643 back: 뒤로 나오면 시작 창으로
+  function frPreBack(pre) { setTimeout(function () { if (P.kind) closePanel(); openFriends({ mode: pre.mode, share: pre }); }, 0); }
   function frDstPick() {   // 지금 열린 카페 카드, 아니면 검색에서 고른 장소
     // B647(사용자 2026-12-18 "교통이면 약속장소로 못정하는문제도 있어서 같이고쳐( 약속장소로 정하기 가 안나오는 게 없도록 )") 정류장, 역, 택시 승강장, 주차장 카드와 지도를 꾹 눌러 고른 곳도
     var ns = $('nsheet'); if (ns && !ns._gone && ns._frd && ns.isConnected) return ns._frd;
@@ -17904,7 +17906,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function frDstBar() {
     var b = $('frdbar');
-    if (frDst && (frActive().indexOf(frDst.g) < 0 || Date.now() - frDst.t > 300000)) frDstEnd();
+    if (frDst && ((!frDst.pre && frActive().indexOf(frDst.g) < 0) || Date.now() - frDst.t > 300000)) frDstEnd();
     var x = frDst ? frDstPick() : null;
     document.body.classList.toggle('frdon', !!x);   // B572 고르는 동안 카드와 장소 시트는 숨긴다
     if (!x) { if (b) b.hidden = true; return; }
@@ -17915,7 +17917,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       frSwipe(b, function () { b.style.transform = ''; b.style.transition = ''; var ns2 = $('nsheet'); if (ns2 && ns2._frd) shutLayer('nsheet'); lpClose(); if (P.kind === 'detail') closePanel(); $('qClear').click(); });   // 끌어내리면 이 장소는 그만두고 다시 검색
       b.appendChild(btn('btn pri', '약속 장소로 정하기', function () {
         var y = frDstPick(); if (!y || !frDst) return;
-        var g = frDst.g; frDstEnd();
+        var g = frDst.g, pre = frDst.pre; frDstEnd();
+        if (pre) { pre.d = y; frPreBack(pre); return; }   // B643 시작 창으로 돌아가 그 줄에 넣는다(그룹은 시작할 때 만든다)
         frDstSet(g, y).then(function () { toast('약속 장소를 정했어요'); }, function () { toast('약속 장소를 정하지 못했어요. 인터넷을 확인해 주세요'); });
       }));
       document.body.appendChild(b);
@@ -18234,7 +18237,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function frInviteLink(g) {
     var q = FR.grp[g]; if (!q) return;
     var url = location.origin + location.pathname + '?lj=' + g + '.' + q.k, nm = XP.nick || '친구';
-    var title = nm + ' 님이 위치 공유에 초대했어요', desc = frUntil(q.e) + ' 서로의 위치가 보여요';
+    var title = nm + ' 님이 위치 공유에 초대했어요', desc = (q.d && q.d.n ? q.d.n + '에서 만나요. ' : '') + frUntil(q.e) + ' 서로의 위치가 보여요';   // B643 약속 장소를 정했으면 맨 앞에
     var text = nm + ' 님이 카페지도 위치 공유에 초대했어요. ' + desc;
     var plain = function () {
       if (navigator.share && shareSheetOk()) navigator.share({ title: '위치 공유 초대', text: text, url: url }).catch(function () {});
@@ -18729,13 +18732,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       };
     };
     // B279 친구를 누르면: 보이는 시간(제한 없음, 1시간, 직접 설정)을 고르고 위치 공유 시작. u가 없으면 카톡 초대장
-    var shareSheet = function (u) {
-      var sel = 0;
+    // B643(사용자 2026-12-18 시안 "시안대로 만들어", "공유 키고 또 들어가서 장소선택하고 있음"): 시작 창에서 약속 장소도 정한다. 줄을 누르면 그룹 화면의 약속 장소 정하기처럼
+    //  검색이나 지도에서 고르고, 고르거나 뒤로 나오면 이 창으로 돌아온다. pre: 돌아올 때 고르던 것(보이는 시간, 직접 설정 시각, 고른 장소). 안 고르면 지금처럼 바로 시작
+    var shareSheet = function (u, pre) {
+      pre = pre || {};
+      var sel = pre.sel || 0;
       sheet(function (p, shut) {
         if (u) { var top = person(u); top.classList.add('frtop'); top.querySelector('b').textContent = frName(u) + ' 님과 위치 공유'; p.appendChild(top); }
         else p.appendChild(el('h3', null, '카톡으로 초대하기'));
         p.appendChild(el('h4', null, '보이는 시간'));
-        var rad = el('div', 'frrad'), wh = frWheel();
+        var rad = el('div', 'frrad'), wh = frWheel(pre.at || undefined);
         rad.setAttribute('role', 'radiogroup'); rad.setAttribute('aria-label', '보이는 시간');
         var bs = ['제한 없음', '1시간', '직접 설정'].map(function (t, k) {
           var b = btn(k === sel ? 'on' : null, t, function () {
@@ -18744,14 +18750,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           });
           b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(k === sel)); rad.appendChild(b); return b;
         });
-        p.appendChild(rad); p.appendChild(wh.box); wh.show(false);
+        p.appendChild(rad); p.appendChild(wh.box); wh.show(sel === 2);
+        var dd = pre.d, dr = btn('frcard frtap frdrow frpre', null, function () {   // B643 약속 장소 줄(그룹 화면의 줄과 같은 모양)
+          var keep = { u: u, sel: sel, at: sel === 2 ? wh.end() : 0, d: dd, mode: mode };
+          shut(); o.remove(); if (P.kind === 'menu') closePanel(); frDstStart(null, keep);
+        }), dtx = el('span', 'frdtx');
+        dr.appendChild(frDstPin());
+        if (dd) { dtx.appendChild(el('small', null, '약속 장소')); dtx.appendChild(el('b', null, dd.n)); } else dtx.appendChild(el('b', null, '약속 장소 정하기'));
+        dr.appendChild(dtx); dr.appendChild(icon('right'));
+        p.appendChild(dr);
         var go = btn('btn pri frcta', u ? '위치 공유 시작' : '시작하고 초대장 보내기', function () {
           go.disabled = true;
           var end = sel === 2 ? wh.end() : Date.now() + (sel === 0 ? FR_NOEND : 3600000);
           frCreate(u ? [u] : [], end).then(function (g) {
             shut(); draw(); frPill();
+            var inv = function () {   // B643 약속 장소를 정했으면 먼저 정해 두어 초대장에도 실린다
             // B375(사용자 2026-12-15, 카카오맵 친구위치처럼): 친구를 골라 시작해도 폰에서는 앱 안 초대와 함께 카톡 초대장 보내기가 바로 열린다. 받은 사람이 카톡에서 참여하기를 누르면 앱이 열리고 참여 창이 뜬다
             if (u && !shareSheetOk()) toast(frName(u) + ' 님에게 위치 공유를 보냈어요'); else frInviteLink(g);
+            };
+            if (dd) frDstSet(g, dd).then(inv, inv); else inv();
           }, function (er) { go.disabled = false; if (!(er && er.message === 'cancel')) fail(); });
         });
         p.appendChild(go);
@@ -19240,6 +19257,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     draw();
     if (focus.req && mode === 'manage') { var rqN = 0, rqGo = function () { if (body.querySelector('.frqrow')) { reqSheet(); if (!frFans().length) toast('이미 처리한 친구 신청이에요'); } else if (++rqN < 40 && $('xinfo') === o) setTimeout(rqGo, 200); }; rqGo(); }   // B601 친구 신청 알림을 누르면 신청 페이지(친구 목록을 받은 뒤)
+    if (focus.share) shareSheet(focus.share.u, focus.share);   // B643 약속 장소를 고르고 돌아온 시작 창
     if (focus && focus.g && FR.grp[focus.g]) { if (focus.solo) box.scrollTop = 0; groupSheet(focus.g); if (focus.ext) extSheet(focus.g); if (focus.chat) chatSheet(focus.g); }   // B545 알림의 연장 단추
     frPull().then(function () { if ($('xinfo') === o && !o.querySelector('.frsh, .frpg') && !o.querySelector('.frmenu') && !q) draw(); });
   }
@@ -24365,7 +24383,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   new MutationObserver(syncSfull).observe(panel, { attributes: true, attributeFilter: ['hidden', 'data-kind', 'data-snap'] });
   mobile.addEventListener('change', syncSfull);
   // 뒤로 화살표는 검색을 그만두는 것이라 친 글자도 지운다(고른 장소 이름이 들어 있으면 그대로 둔다)
-  $('qBack').addEventListener('click', function () { $('q').blur(); if (frDst && !frDstPick()) frDstEnd(); if (mypSet) { if (mypSet.rt) mypBackRt(); else { mypEnd(); renderPanel(); } return; }   // 내 장소 등록 중이면 검색 안내 판으로(B623 길찾기에서 시작했으면 길찾기 탭으로)
+  $('qBack').addEventListener('click', function () { $('q').blur(); if (frDst && !frDstPick()) frDstEnd(true); if (mypSet) { if (mypSet.rt) mypBackRt(); else { mypEnd(); renderPanel(); } return; }   // 내 장소 등록 중이면 검색 안내 판으로(B623 길찾기에서 시작했으면 길찾기 탭으로)
     if (!placeOn()) { $('q').value = ''; $('qClear').hidden = true; } closePanel(); });
   $('q').addEventListener('focus', function () {
     syncSearchBox(); legalLoad();
@@ -30868,7 +30886,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (rtBackOk()) { panel._rtBack(); return true; }   // B299 길찾기 경로 판은 연 카드나 창으로
     if (P.kind === 'search' && mypSet && mypSet.rt) { mypBackRt(); return true; }   // B623 길찾기에서 시작한 내 장소 등록은 길찾기 탭으로
     if (P.kind === 'detail' && P.prev) { cardBack(); return true; }
-    if (P.kind === 'search' && frDst && !frDstPick()) frDstEnd();   // B646(B(마지막) 빠진 기능 찾기 12번) 약속 장소 검색은 폰 뒤로도 검색창 화살표처럼 고르기를 끝낸다. 전에는 지도로 나가도 5분 동안 카페를 누르면 약속 장소로 정하기가 떴다
+    if (P.kind === 'search' && frDst && !frDstPick()) frDstEnd(true);   // B646(B(마지막) 빠진 기능 찾기 12번) 약속 장소 검색은 폰 뒤로도 검색창 화살표처럼 고르기를 끝낸다. 전에는 지도로 나가도 5분 동안 카페를 누르면 약속 장소로 정하기가 떴다
     if (P.kind) { closePanel(); return true; }
     return false;
   }
