@@ -4515,8 +4515,8 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
 /* B621(사용자 2026-12-18 "마이탭처럼") 내 장소, 검색 기록 이름 줄은 흰 묶음 밖 회색 바탕 위에(마이의 묶음 이름 .mgt와 같은 글자와 여백), 흰 묶음에는 줄만 */
 .rtpage > .rtrec:not(:empty), .rtpage > .rtmybox, .rtpage > .rtlist:has(> .ssec) { background: none; border-radius: 0; overflow: visible; padding-bottom: 0; margin: 0 16px; }
 .rtpage > .rtrec > .ssec, .rtpage > .rtmybox > .ssec, .rtpage > .rtlist > .ssec { height: auto; margin: 18px 4px 8px; padding: 0; }
-.rtpage > .rtrec > .ssec b, .rtpage > .rtmybox > .ssec b, .rtpage > .rtlist > .ssec b, .rtpage > .rtrec > .ssec .ssmore { font-size: 13px; font-weight: 650; color: var(--ink-3); }
-.rtpage > .rtrec > .ssec .ssmore { height: auto; padding: 0; }
+.rtpage > .rtrec > .ssec b, .rtpage > .rtmybox > .ssec b, .rtpage > .rtlist > .ssec b, .rtpage > .rtrec > .ssec .ssmore, .rtpage > .rtmybox > .ssec .ssmore { font-size: 13px; font-weight: 650; color: var(--ink-3); }
+.rtpage > .rtrec > .ssec .ssmore, .rtpage > .rtmybox > .ssec .ssmore { height: auto; padding: 0; }   /* B623 내 장소 편집도 */
 .rtpage > .rtmybox > .rtmyp, .rtpage > .rtlist > .rtmyp { background: var(--surface); border-radius: 16px; padding-top: 10px; padding-bottom: 8px; }
 .rtpage > .rtrec > .row { background: var(--surface); }
 .rtpage > .rtrec > .ssec + .row { border-radius: 16px 16px 0 0; }
@@ -23471,11 +23471,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function mypName(x) { return x.k === 'etc' ? x.n : MYP_KIND[x.k][0]; }
   function mypPut(list) { save(MYP_KEY, list); mypDraw(); }
   // 검색 안내 판 맨 위의 내 장소 줄. 저장한 곳을 누르면 그 자리로, 편집은 편집 창(mypEditBox).
+  function mypEmptyCells(row) { ['home', 'work', 'school'].forEach(function (k) { var b = btn('mypi empty', null, function () { mypStart(k); }), c = el('span', 'c'); c.appendChild(icon(MYP_KIND[k][1])); b.appendChild(c); b.appendChild(el('span', 'n', MYP_KIND[k][0])); row.appendChild(b); }); }   // B623
   function mypRow(sc) {
     var all = myPlaces(), row = el('div', 'myp'), items = [];
     // 더하기, 장소 변경, 이름 변경, 삭제는 모두 편집에서(사용자 2026-12-05: 줄에 추가 동그라미를 두지 않는다). 줄에는 저장한 곳만.
     ['home', 'work', 'school', 'etc'].forEach(function (k) { all.forEach(function (x) { if (x.k === k) items.push(x); }); });
-    if (!items.length) { var hd = el('div', 'ssec'); hd.appendChild(el('b', null, '내 장소')); hd.appendChild(btn('ssmore', '편집', mypEditBox)); sc.appendChild(hd); return; }   // 아직 없으면 무엇을 편집하는지 알게 글자를 둔다
+    if (!items.length) mypEmptyCells(row);   // B623(사용자 2026-12-18 시안) 아직 없으면 회색 집, 회사, 학교(누르면 바로 등록), 오른쪽 편집은 그대로
     items.forEach(function (x) {
       var b = btn('mypi', null, function () { mypGo(x); }), c = el('span', 'c');
       c.appendChild(icon(mypIcon(x))); b.appendChild(c); b.appendChild(el('span', 'n', mypName(x)));
@@ -23527,12 +23528,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 등록 시작: 검색창이 주소 찾기로 바뀐다(판 제목 "집 등록"). 뒤로나 닫기로 그만둔다.
   function mypStart(k, was) {   // was: 장소 변경이면 바꿀 저장한 곳
     var q = $('q');
-    mypSet = { k: k, was: was || null }; mypQ = { q: '', list: [] };
+    var fromRt = P.kind === 'menu' && menuTab === 'route' || !!(mypSet && mypSet.rt);   // B623 길찾기 탭에서 시작했는가
+    mypSet = { k: k, was: was || null, rt: fromRt }; mypQ = { q: '', list: [] };
     if (!q.dataset.ph) q.dataset.ph = q.placeholder;
     q.placeholder = (k === 'etc' ? '저장할 곳' : MYP_KIND[k][0]) + '의 주소나 건물 이름';
     q.value = ''; $('qClear').hidden = true;
-    renderPanel(); try { q.focus(); } catch (e) { /* 그대로 둔다 */ }
+    if (P.kind !== 'search') openPanel('search'); else renderPanel();   // B623 길찾기 탭에서 누르면 검색 판을 열어 등록
+    try { q.focus(); } catch (e) { /* 그대로 둔다 */ }
   }
+  function mypBackRt() { mypEnd(); $('q').blur(); menuTab = 'route'; menuSet = false; openPanel('menu'); syncSfull(); tabSync(); }   // B623 길찾기 탭에서 시작한 등록을 마치거나 그만두면 길찾기 탭으로(검색 화면이 숨긴 탭 바를 먼저 풀고 회색 타원을 길찾기에)
   function mypEnd() {
     if (!mypSet) return;
     mypSet = null; clearTimeout(mypT);
@@ -23594,7 +23598,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var k = mypSet.k, was = mypSet.was, put = function (n) {
       var list = myPlaces().filter(function (y) { return was ? !(y.k === was.k && y.t === was.t) : k === 'etc' || y.k !== k; });
       list.push({ k: k, n: n, p: x.name, lat: x.lat, lng: x.lng, t: was ? was.t : Date.now() });
-      mypPut(list); mypEnd(); $('q').blur(); renderPanel();
+      var rt = mypSet.rt; mypPut(list); if (rt) mypBackRt(); else { mypEnd(); $('q').blur(); renderPanel(); }   // B623
       toast(was ? '장소를 바꿨어요' : '내 장소에 저장했어요');
     };
     if (k === 'etc' && !was) mypAskName(x.name, put); else put(was ? was.n : '');
@@ -24194,7 +24198,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   new MutationObserver(syncSfull).observe(panel, { attributes: true, attributeFilter: ['hidden', 'data-kind', 'data-snap'] });
   mobile.addEventListener('change', syncSfull);
   // 뒤로 화살표는 검색을 그만두는 것이라 친 글자도 지운다(고른 장소 이름이 들어 있으면 그대로 둔다)
-  $('qBack').addEventListener('click', function () { $('q').blur(); if (frDst && !frDstPick()) frDstEnd(); if (mypSet) { mypEnd(); renderPanel(); return; }   // 내 장소 등록 중이면 검색 안내 판으로
+  $('qBack').addEventListener('click', function () { $('q').blur(); if (frDst && !frDstPick()) frDstEnd(); if (mypSet) { if (mypSet.rt) mypBackRt(); else { mypEnd(); renderPanel(); } return; }   // 내 장소 등록 중이면 검색 안내 판으로(B623 길찾기에서 시작했으면 길찾기 탭으로)
     if (!placeOn()) { $('q').value = ''; $('qClear').hidden = true; } closePanel(); });
   $('q').addEventListener('focus', function () {
     syncSearchBox(); legalLoad();
@@ -26169,7 +26173,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       setTimeout(function () { try { inp.focus(); } catch (e) { /* 그대로 둔다 */ } }, 30);
     } else {
       // 내 장소(B32): 누르면 도착으로
-      var myb = el('div', 'rtmybox'); rtMyp(myb, function (x) { RT.to = { name: mypName(x), lat: x.lat, lng: x.lng }; if (rtFull()) rtGo(); else renderPanel(); }); if (myb.firstChild) sc.appendChild(myb);   // B599 흰 묶음
+      var myb = el('div', 'rtmybox'); rtMyp(myb, function (x) { RT.to = { name: mypName(x), lat: x.lat, lng: x.lng }; if (rtFull()) rtGo(); else renderPanel(); }, true); if (myb.firstChild) sc.appendChild(myb);   // B599 흰 묶음
     }
     sc.appendChild(recBox);
     // 최근 길찾기(B55, 2026-12-05 사용자: 지우기): 최근 검색과 같게 줄마다 오른쪽 x, 머리에 모두 지우기.
@@ -26191,9 +26195,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!pick) adBottom(sc);   // B275 길찾기 첫 화면(검색 전) 맨 아래 광고. 칸을 고르는 중(글자 입력)에는 넣지 않는다
   }
   // 내 장소 머리와 가로 단추. 길찾기 첫 화면과 칸을 고를 때 같은 모습(B133)
-  function rtMyp(box, go) {
-    var mine = myPlaces(); if (!mine.length) return;
-    var mh = el('div', 'ssec'); mh.appendChild(el('b', null, '내 장소')); box.appendChild(mh);   // 최근 길찾기 머리와 같은 모양(B55)
+  function rtMyp(box, go, first) {   // first: 길찾기 첫 화면(B623 편집 단추, 빈 때 회색 단추)
+    var mine = myPlaces(); if (!mine.length && !first) return;
+    var mh = el('div', 'ssec'); mh.appendChild(el('b', null, '내 장소')); box.appendChild(mh);
+    if (first) { var med = btn('ssmore', '편집', mypEditBox); med.setAttribute('aria-label', '내 장소 편집'); mh.appendChild(med); }   // B623 길찾기 첫 화면에도 편집
+    if (!mine.length) { var er = el('div', 'myp rtmyp'); mypEmptyCells(er); box.appendChild(er); return; }   // B623   // 최근 길찾기 머리와 같은 모양(B55)
     var row = el('div', 'myp rtmyp');   // B428
     mine.forEach(function (x) {
       var b = btn('mypi', null, function () { go(x); }), c = el('span', 'c');
@@ -30536,6 +30542,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (P.kind === 'route' && rtKeepFrom) { closePanel(); return true; }   // B579 띄워 둔 길을 다시 연 판은 다시 띄워 둔 지도로
     if (trMapOn()) { trToList(); return true; }   // B391 지도로 본 대중교통 길은 목록으로
     if (rtBackOk()) { panel._rtBack(); return true; }   // B299 길찾기 경로 판은 연 카드나 창으로
+    if (P.kind === 'search' && mypSet && mypSet.rt) { mypBackRt(); return true; }   // B623 길찾기에서 시작한 내 장소 등록은 길찾기 탭으로
     if (P.kind === 'detail' && P.prev) { cardBack(); return true; }
     if (P.kind) { closePanel(); return true; }
     return false;
