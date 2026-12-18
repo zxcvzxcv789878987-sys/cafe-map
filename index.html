@@ -2913,7 +2913,8 @@ body:not(.rtmode):not(.sfull) #rbar.in { left: var(--rbx); top: var(--rby); widt
 #frdbar .btn { width: 100%; margin: 16px 0 0; }
 @media (max-width: 760px) { #frdbar { left: 0; right: 0; bottom: 0; width: auto; border-radius: 20px 20px 0 0; padding: 10px 20px calc(16px + var(--sab, env(safe-area-inset-bottom, 0px))); box-shadow: 0 -6px 20px rgba(0, 0, 0, .12); } }
 /* B572(사용자 2026-12-17 시안 확인): 약속 장소를 고르는 동안 카드나 장소 시트 대신 이름, 주소, 약속 장소로 정하기만 있는 바텀 시트 */
-body.frdon #panel { visibility: hidden; opacity: 0; pointer-events: none; }
+body.frdon #panel, body.frdon #nsheet { visibility: hidden; opacity: 0; pointer-events: none; }   /* B647 교통 카드도 */
+@media (max-width: 760px) { body.frdon .npair { bottom: calc(var(--frdH, 160px) + 68px) !important; } }   /* B647 뒤로, 처음 자리 단추도 위치 공유와 내 위치 단추 위로(숨긴 교통 카드 높이를 따르지 않게) */
 #frdbar .frdn { display: block; font-size: 20px; font-weight: 700; color: var(--ink); word-break: keep-all; }
 #frdbar .frda { display: flex; gap: 6px; align-items: center; margin-top: 6px; font-size: 15px; color: var(--ink); }
 #frdbar .frda[hidden] { display: none; }
@@ -16019,7 +16020,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  카페, 정류장, 역, 승강장, 주차장 점 위에서는 띄우지 않는다(그 점 누르기가 먼저). 컴퓨터에서는 제자리 오른쪽 클릭으로 같은 말풍선(오른쪽 끌기는 지도 돌리기라 넘긴다).
   //  다른 곳을 누르면 닫힌다. 지도를 밀거나 키워도 핀은 그 자리에 붙어 있다.
   var lpT = 0, lpXY = null, lpIds = {}, lpAt = 0, lpMk = null, lpRc = null;
-  function lpClose() { if (lpMk) { lpMk.remove(); lpMk = null; queueHist(); } }   // B631
+  function lpClose() { if (lpMk) { lpMk.remove(); lpMk = null; queueHist(); if (frDst || $('frdbar')) frDstBar(); } }   // B631
   function lpOpen(cx, cy) {
     var r = map.getContainer().getBoundingClientRect(), pt = new maplibregl.Point(cx - r.left, cy - r.top);
     if (hit(pt) || mypAt(pt) || subAt(pt) || busAt(pt) || taxiAt(pt) || parkAt(pt) || kparkAt(pt)) return;
@@ -16032,7 +16033,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     b.appendChild(btn('', '도착', function () { go(false); }));
     ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick', 'contextmenu'].forEach(function (k) { b.addEventListener(k, function (e) { e.stopPropagation(); }); });
     w.appendChild(b); lpClose();
-    lpMk = new maplibregl.Marker({ element: w, anchor: 'bottom' }).setLngLat(ll).addTo(map); queueHist();   // B631 뒤로 가기로 말풍선만 닫게 한 칸
+    lpMk = new maplibregl.Marker({ element: w, anchor: 'bottom' }).setLngLat(ll).addTo(map); queueHist(); lpMk._at = at; if (frDst) frDstBar();   // B647   // B631 뒤로 가기로 말풍선만 닫게 한 칸
     lpAt = Date.now();
     if (navigator.vibrate) try { navigator.vibrate(15); } catch (er) { /* 진동이 없는 기기 */ }
   }
@@ -17886,6 +17887,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function frDstEnd() { if (!frDst) return; frDst = null; var q = $('q'); q.placeholder = q.dataset.ph || q.placeholder; frDstBar(); }
   function frDstPick() {   // 지금 열린 카페 카드, 아니면 검색에서 고른 장소
+    // B647(사용자 2026-12-18 "교통이면 약속장소로 못정하는문제도 있어서 같이고쳐( 약속장소로 정하기 가 안나오는 게 없도록 )") 정류장, 역, 택시 승강장, 주차장 카드와 지도를 꾹 눌러 고른 곳도
+    var ns = $('nsheet'); if (ns && !ns._gone && ns._frd && ns.isConnected) return ns._frd;
+    if (lpMk && lpMk._at) { var la = lpMk._at, lad = ptAddr[ptKey(la)] || ''; return { n: lad || la.name, a: la.lat, o: la.lng, ad: lad ? la.name : '' }; }
     if (P.kind === 'detail' && P.cafe >= 0) { var i = P.cafe; return { n: D.name[i], a: D.lat[i] / 1e5, o: D.lng[i] / 1e5, ad: D.road[i] ? shortAddr(i) + (D.floor[i] > 0 ? ', ' + D.floor[i] + '층' : D.floor[i] < 0 ? ', 지하' : '') : '' }; }   // 카드의 주소 줄과 같게
     if (placeOn() && P.kind !== 'route' && document.activeElement !== $('q')) return { n: place.name, a: place.lat, o: place.lng, ad: place.dong || '' };   // 검색에서 고른 장소(근처 카페 판이 열려 있을 때)
     return null;
@@ -17900,7 +17904,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       b = el('div'); b.id = 'frdbar'; b.setAttribute('role', 'dialog'); b.setAttribute('aria-label', '약속 장소');
       var ad = el('span', 'frda'); ad.appendChild(icon('pin')); ad.appendChild(el('span'));
       b.appendChild(el('span', 'frgrab')); b.appendChild(el('b', 'frdn')); b.appendChild(ad);
-      frSwipe(b, function () { b.style.transform = ''; b.style.transition = ''; if (P.kind === 'detail') closePanel(); $('qClear').click(); });   // 끌어내리면 이 장소는 그만두고 다시 검색
+      frSwipe(b, function () { b.style.transform = ''; b.style.transition = ''; var ns2 = $('nsheet'); if (ns2 && ns2._frd) shutLayer('nsheet'); lpClose(); if (P.kind === 'detail') closePanel(); $('qClear').click(); });   // 끌어내리면 이 장소는 그만두고 다시 검색
       b.appendChild(btn('btn pri', '약속 장소로 정하기', function () {
         var y = frDstPick(); if (!y || !frDst) return;
         var g = frDst.g; frDstEnd();
@@ -22741,10 +22745,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  고정한 것이 맨 위(이름 오른쪽에 흐린 압정), 그 아래 카페, 교통, 주차장 묶음. 맨 위 오른쪽 "전체"를 누르면 종류를 고르는 펼침 메뉴.
   //  줄을 꾹 누르면(컴퓨터는 오른쪽 클릭) 상단 고정, 고정 해제 메뉴(사용자 2026-12-11, 카카오톡 채팅방 고정처럼). 줄 끝의 하트는 찜 풀기.
   var mineSub = '', mineKind = 'all';
+  // B645(사용자 2026-12-18 "11,12 다 고치고", B(마지막) 빠진 기능 찾기 11번) 찜 탭의 상단 고정 메뉴와 종류 고르기 메뉴(#mcdd)도 뒤로 가기 한 칸. 전에는 메뉴가 남고 찜 탭이 닫혔다
+  function mcShut(m) { if (!m || m._gone) return; m._gone = true; if (m._close) m._close(); else { m.remove(); queueHist(); } }
   function minePinMenu(pk, x, y) {
-    var old = document.getElementById('mcdd'); if (old) old.remove();
+    var old = document.getElementById('mcdd'); if (old) mcShut(old);
     var on = pinHas(pk), m = el('div', 'omenu mcpm'); m.id = 'mcdd'; m.setAttribute('role', 'menu');
-    var close = function (then) { document.removeEventListener('pointerdown', out, true); m.classList.add('out'); setTimeout(function () { m.remove(); if (then) then(); }, 130); };
+    var close = function (then) { m._gone = true; document.removeEventListener('pointerdown', out, true); m.classList.add('out'); setTimeout(function () { m.remove(); queueHist(); if (then) then(); }, 130); };
+    m._close = function () { close(); };
     var out = function (e) { if (!m.contains(e.target)) close(); };
     var it = btn('omi', null, function () { close(function () { pinSet(pk, !on); renderPanel(); }); });
     it.setAttribute('role', 'menuitem'); it.appendChild(el('span', null, on ? '고정 해제' : '상단 고정')); m.appendChild(it);
@@ -22755,6 +22762,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     m.style.top = Math.round(up ? Math.max(8, y - r.height - 12) : y + 12) + 'px';
     m.style.transformOrigin = Math.round(x - lx) + 'px ' + (up ? '100%' : '0');
     setTimeout(function () { document.addEventListener('pointerdown', out, true); }, 0);
+    queueHist();   // B645
   }
   function mineWrap(row, pk, off) {
     var w = el('div', 'mcrow'), on = pinHas(pk);
@@ -22785,9 +22793,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   var MINE_KIND = [['all', '전체'], ['cafe', '카페'], ['tr', '교통'], ['park', '주차장']];
   function mineKindMenu(b, cnt) {
-    var old = document.getElementById('mcdd'); if (old) { old.remove(); return; }
+    var old = document.getElementById('mcdd'); if (old) { mcShut(old); return; }
     var m = el('div', 'omenu mcdd'); m.id = 'mcdd'; m.setAttribute('role', 'menu');
-    var close = function () { m.remove(); document.removeEventListener('pointerdown', out, true); };
+    var close = function () { m._gone = true; m.remove(); document.removeEventListener('pointerdown', out, true); queueHist(); };   // B645
+    m._close = close;
     var out = function (e) { if (!m.contains(e.target) && !b.contains(e.target)) close(); };
     MINE_KIND.forEach(function (k) {
       if (k[0] !== 'all' && !cnt[k[0]]) return;
@@ -22799,6 +22808,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     m.style.top = Math.round(r.bottom + 4) + 'px'; m.style.right = Math.round(window.innerWidth - r.right) + 'px';
     document.body.appendChild(m); document.addEventListener('pointerdown', out, true);
     if (m.getBoundingClientRect().bottom > window.innerHeight - 8) m.style.top = Math.round(Math.max(8, r.top - m.offsetHeight - 4)) + 'px';
+    queueHist();   // B645
   }
   // B436(사용자 2026-12-16 시안): 찜 머리 줄 오른쪽 끝 i 단추로 여는 안내. 인스타, 블로그, 유튜브 글을 카페지도로 공유하면 되는 일과 못 하는 일
   function commHow() {   // B454 커뮤니티 쓰는 법
@@ -22835,7 +22845,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function renderMine() {
     wantInfoSync();
-    var dd0 = document.getElementById('mcdd'); if (dd0) dd0.remove();
+    var dd0 = document.getElementById('mcdd'); if (dd0) mcShut(dd0);   // B645
     var sc = el('div', 'scroll mycafe'), ml = mineMemos(), memoOn = (XP_ON && favOn()) || ml.length;
     if (!memoOn) mineSub = '';
     var all = mineItems(), cnt = { all: all.length, cafe: 0, tr: 0, park: 0 };
@@ -26194,7 +26204,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var need = list.filter(function (e) { return e && e.pt && !ptAddr[ptKey(e)] && !ptAsk[ptKey(e)]; }), left = need.length, got = false;
     need.forEach(function (e) {
       var k = ptKey(e); ptAsk[k] = 1;
-      rtAddrOf(+e.lng, +e.lat, function (a) { if (a) { ptAddr[k] = a; got = true; } if (--left === 0 && got) rtAddrPaint(); });
+      rtAddrOf(+e.lng, +e.lat, function (a) { if (a) { ptAddr[k] = a; got = true; } if (--left === 0 && got) { rtAddrPaint(); if (frDst) frDstBar(); } });   // B647 약속 장소 시트의 이름도 주소로
     });
   }
   function rtRecent() { var r = load(RTR_KEY); return Array.isArray(r) ? r.filter(function (x) { return x && x.f && x.t && (x.t.me || isFinite(x.t.lat)); }).slice(0, REC_MAX) : []; }
@@ -27406,6 +27416,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function busSidePin(o, sh, y, op) {
     op = op || {};
     var ll = op.ll || [y[3] / 1e5, y[2] / 1e5], key = busPinKey(ll);
+    o._frd = { n: y[0], a: ll[1], o: ll[0], ad: { subway: '지하철역', taxi: '택시 승강장', park: '주차장' }[op.ic] || '버스 정류장' };   // B647 약속 장소로 정할 때 쓴다
+    if (frDst) setTimeout(frDstBar, 0);
     if (!busSelOn) { busSelOn = true; map.on('dragstart', function () { busSelDrag = true; }); }
     busSelDrag = false;
     // B523 누를 때 둔 표시를 이어 쓴다(다시 커지지 않게). B566 도착 정보로 창을 다시 그릴 때도 같은 표시를 이어 쓰고, 다른 곳이면 전 표시는 줄어들며 사라진다
@@ -27413,7 +27425,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     else { busPinOut(busSelMk); busSelMk = busPinMk(ll, y[0], op); }
     clearInterval(busSelT);
     var was = false;   // 창은 다음 그림 때 'on'이 붙으므로, 한 번 붙은 뒤에 떨어지거나 창이 빠지면 지운다
-    busSelT = setInterval(function () { var on = o.classList.contains('on'); was = was || on; if (o.isConnected && (on || !was)) return; clearInterval(busSelT); busPinOut(busSelMk); busSelMk = null; }, 80);   // B566 시트가 내려가기 시작할 때 같이 줄어들게 자주 본다
+    busSelT = setInterval(function () { var on = o.classList.contains('on'); was = was || on; if (o.isConnected && (on || !was)) return; clearInterval(busSelT); busPinOut(busSelMk); busSelMk = null; if (frDst || $('frdbar')) frDstBar(); }, 80);   // B566 시트가 내려가기 시작할 때 같이 줄어들게 자주 본다
     var mvTo = 0, mvEnd = 0;   // B517 지금 옮겨 가는 자리와 끝나는 때
     var preMv = busPreMv && busPreMv.k === key; if (preMv) { mvTo = busPreMv.to; mvEnd = busPreMv.end; } busPreMv = null;   // B523 누를 때 이미 옮기기 시작했다
     var mk = busSelMk, look = function (now) {   // now: true 누른 바로 뒤, 'fix' 시트가 다 올라온 뒤, 없음 나중에   // 창은 도착 정보가 오면서 몇 초에 걸쳐 커지므로 몇 번 잰다. 사람이 지도를 끌면 그만둔다.
@@ -30763,6 +30775,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var fa = $('fral'); if (fa) { fa._shut(); histFwd = true; return true; }   // B554 친구 알림 창(참여 요청, 초대 등)은 단추를 누르지 않고 닫기만
     var cs = $('cmpick') || $('cmsheet') || $('ssheet'); if (cs) { cs._close(); return true; }   // 커뮤니티 시트(B52)
     if (shutLayer('omenu')) return true;
+    var mcd = $('mcdd'); if (mcd && !mcd._gone) { mcShut(mcd); return true; }   // B645 찜 탭에서 띄운 메뉴만 닫는다
     if (pileAt) { closePile(); return true; }   // B631 묶음 숫자를 눌러 뜬 카페 목록
     if (lpMk) { lpClose(); return true; }   // B631 지도를 꾹 눌러 뜬 출발, 도착 말풍선
     var egd = document.querySelector('.egdim'); if (egd) { egd.click(); return true; }   // B299 이스터 에그 도감의 알 열기 창만 닫는다
@@ -30794,6 +30807,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (rtBackOk()) { panel._rtBack(); return true; }   // B299 길찾기 경로 판은 연 카드나 창으로
     if (P.kind === 'search' && mypSet && mypSet.rt) { mypBackRt(); return true; }   // B623 길찾기에서 시작한 내 장소 등록은 길찾기 탭으로
     if (P.kind === 'detail' && P.prev) { cardBack(); return true; }
+    if (P.kind === 'search' && frDst && !frDstPick()) frDstEnd();   // B646(B(마지막) 빠진 기능 찾기 12번) 약속 장소 검색은 폰 뒤로도 검색창 화살표처럼 고르기를 끝낸다. 전에는 지도로 나가도 5분 동안 카페를 누르면 약속 장소로 정하기가 떴다
     if (P.kind) { closePanel(); return true; }
     return false;
   }
@@ -30869,7 +30883,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var tabK = function (k) { return !andBack && (k === 'menu' || (k === 'list' && S.seen === 'want')); };   // B272 안드로이드는 탭 판도 한 칸
     if (P.kind && !tabK(P.kind)) n += 1 + (P.prev && !tabK(P.prev) ? 1 : 0) + (P.sameBack ? P.sameBack.length : 0);
     n += ($('coach') ? 1 : 0) + on('xinfo') + (dmOpen ? 1 : 0) + ($('celeb') ? 1 : 0) + ($('lvup') ? 1 : 0) + ($('egrev') ? 1 : 0) + (loginEl && !loginEl.hidden ? 1 : 0);
-    n += on('omenu') + on('bview') + on('pview') + on('rvbig') + on('nsheet') + on('osheet') + (ytEl && ytEl.isConnected ? 1 : 0) + (obMenu && obMenu._w.isConnected ? 1 : 0);   // B512 카드 안 유튜브
+    n += on('omenu') + on('mcdd') + on('bview') + on('pview') + on('rvbig') + on('nsheet') + on('osheet') + (ytEl && ytEl.isConnected ? 1 : 0) + (obMenu && obMenu._w.isConnected ? 1 : 0);   // B512 카드 안 유튜브
     if (trMapOn()) n++;   // B391
     n += (pileAt ? 1 : 0) + (lpMk ? 1 : 0);   // B631 묶음 숫자 목록, 꾹 눌러 뜬 출발, 도착 말풍선
     if (trBrBack) n++;   // B430 길찾기에서 연 버스 노선
