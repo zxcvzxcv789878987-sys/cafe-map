@@ -262,6 +262,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .chip.ghost:hover { color: var(--ink); }
 
 /* 카드 하나: 메뉴, 목록, 카페 정보가 번갈아 나온다 */
+body.rtrest #panel, body.rtrest #rttop, body.rtrest #rtgo { visibility: hidden !important; }   /* B683 남긴 길을 되살리는 동안 */
 #panel { position: absolute; z-index: 25; width: 360px; max-height: calc(100% - 96px); display: flex; flex-direction: column; background: var(--surface); border-radius: 20px; box-shadow: var(--sh-2); overflow: hidden; }
 .ph { display: flex; align-items: center; gap: 6px; padding: 12px 10px 8px 16px; min-height: 52px; flex: none; }
 .ph h2 { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -24874,6 +24875,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function clearRoute() {
     routeOn = false; routeLine = null; offN = 0; onRouteSeen = false; headShow();
     frRtGone();   // B590
+    if (rtKept && !rtRest) save(RTK_SAVE, null);   // B683 남긴 길을 지우면 저장한 것도
     rtKeepHide(); rtKeepK = 0; rtKeepOn = false; rtKeepFrom = false; rtGoBtn(false); if (map.getLayer && map.getLayer('rtk-done')) map.removeLayer('rtk-done'); if (mapSrc('rtk-done')) map.removeSource('rtk-done');   // B541
     if (nearMk) { nearMk.remove(); nearMk = null; }
     viaMk.forEach(function (m) { m.remove(); }); viaMk = [];
@@ -24910,7 +24912,46 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     b.hidden = false; rtKeepDraw(); rtKeepPos();
     if (lastFix) rtKeepTick(lastFix.p);
+    rtKeepSave();
   }
+  // B683(사용자 2026-12-18 버그: 앱을 백그라운드까지 꺼도 남겨 둔 길이 남게) 남긴 길의 출발, 경유지, 도착, 탈것, 고른 대중교통 길을 이 기기에 두고,
+  //  앱에 다시 들어오면 같은 길을 다시 찾아(판은 보이지 않게) 남긴다. 12시간이 지나면 되살리지 않는다. 출발이 내 위치면 지금 자리에서 다시 찾는다.
+  //  출발, 도착 칸이 없는 길(카페에서 역까지 등)은 다시 찾을 방법이 달라 남기지 않는다.
+  var RTK_SAVE = 'cafemap.rtKeepSave', RTK_TTL = 12 * 3600000, rtRest = null;
+  function rtSig(x) { return x ? x.s.filter(function (g) { return g.m === 'S' || g.m === 'B'; }).map(function (g) { return g.m + trLab(g); }).join(',') : ''; }
+  function rtKeepSave() {
+    var r = routeInfo, e = r && rtEndsOf(r); if (!e || rtRest) return;
+    var T = r.transit, x = T && T.r[T.sel], e2 = { from: e.from, to: e.to, vias: e.vias || [] }, m = rtModeOf(r), o = load(RTK_SAVE);
+    var same = o && o.m === m && JSON.stringify(o.e) === JSON.stringify(e2);   // 같은 길을 판으로 다시 열었다 닫으면 처음 남긴 시각 그대로
+    save(RTK_SAVE, { e: e2, m: m, k: T ? T.sel : 0, sig: rtSig(x), t: same && o.t ? o.t : Date.now() });
+  }
+  function rtKeepRestore() {
+    var v = load(RTK_SAVE);
+    if (!v || !v.e || !v.e.from || !v.e.to || !(Date.now() - v.t < RTK_TTL) || routeInfo) { if (v) save(RTK_SAVE, null); return; }
+    rtRest = v; document.body.classList.add('rtrest');
+    var end = function (ok) {
+      clearInterval(iv);
+      if (ok) { rtKept = true; closePanel(); }   // rtRest가 있는 동안이라 rtKeep이 저장 시각을 새로 쓰지 않는다
+      else { if (routeInfo) rtLeave(); save(RTK_SAVE, null); }
+      rtRest = null; setTimeout(function () { document.body.classList.remove('rtrest'); }, 400);
+    };
+    var n = 0, iv = setInterval(function () {
+      if (++n > 60) { end(false); return; }   // 18초 안에 못 받으면 그만둔다
+      var r = routeInfo; if (!r || P.kind !== 'route') return;
+      if (r.fail) { end(false); return; }
+      var T = r.transit;
+      if (T && mobile.matches && !T.map) {
+        if (!T.r || !T.r.length) { if (T.err) end(false); return; }
+        var k = 0; T.r.forEach(function (x, j) { if (rtSig(x) === v.sig && !k) k = j; }); if (!v.sig || rtSig(T.r[k]) !== v.sig) k = Math.min(v.k || 0, T.r.length - 1);
+        T.sel = k; trGoMap(k); return;
+      }
+      if (T && !mobile.matches && T.sel !== v.k && T.r && T.r[v.k] && rtSig(T.r[v.k]) === v.sig) { T.sel = v.k; drawTransit(v.k, true); }
+      if (rtKeepable()) end(true);
+    }, 300);
+    RT.from = v.e.from; RT.to = v.e.to; RT.vias = (v.e.vias || []).slice(); RT.pick = '';
+    rtGo(v.m);
+  }
+  if (TEST) window.testRtKeepSaved = function () { return load(RTK_SAVE); };
   function rtKeepDraw() {
     var b = $('rtkeep'), r = routeInfo; if (!b || !r) return;
     b.textContent = '';
@@ -31512,6 +31553,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       setRegion(dongReg[li], true); hereKind = 'cafe'; $('q').value = ''; $('q').blur(); openPanel('search');   // 지금 화면 반 판(지도가 보이게)
     }).catch(function () { toast('목록을 불러오지 못했어요'); });
   }
+  afterMap(function () { setTimeout(rtKeepRestore, 1200); });   // B683
   // ----- 승차 알림(B325, C8 4단계, 사용자 2026-12-14) -----
   //  정류장 창 ⋮ > 승차 알림에서 고른 버스가 5분 전, 1정거장 전, 2정거장 전에 오면 폰 알림. 중계 서버(push.js /push/board)가 도착 정보를 묻다가 한 번 보낸다.
   //  한 사람에 하나만 걸린다(새로 걸면 바뀐다). 걸린 동안 NT.board를 켜 두어 pushSync가 이 기기 구독을 지우지 않게 하고, 90분이 지나면 푼다(서버도 90분).
