@@ -25564,7 +25564,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function trRailColor(g) { var t = g.tg || ''; return trRail(g) === 'K' ? '#1B69F1' : /^(무궁화|누리로|통근)/.test(t) ? '#DD0077' : '#00834C'; }
   function trRailName(g) { var r = trRail(g); return g.tg ? g.tg : r === 'K' ? 'KTX' : r === 'G' ? '일반 열차' : ''; }   // g.tg: TAGO 열차정보에서 찾은 열차 종류(KTX-산천, 무궁화호 등)
   // B693 더(사용자 2026-12-19 TAGO 열차정보 활용신청) 열차 구간마다 타는 역, 내리는 역, 출발 시각(서버가 준 t0)으로 국토교통부 열차 시각표에서 같은 열차를 찾아
-  //  종류(g.tg), 열차 번호(g.tno), 출발과 도착 시각, 어른 요금(g.tf)을 붙인다. 출발이 1분 넘게 다르면 붙이지 않는다(국가교통DB 시각표가 코레일 시각표와 몇 분씩 달라 다른 열차를 붙일 수 있다)(역 목록에 없는 역도 그대로 KTX, 일반 열차)
+  //  종류(g.tg), 열차 번호(g.tno), 출발과 도착 시각, 어른 요금(g.tf)을 붙인다. 국가교통DB 시각표가 코레일과 몇 분씩 달라 1) 출발 1분 안 2) 20분 안 일찍 떠나 제때 닿는 열차 3) 한 시간 안 가장 가까운 출발 순으로 고르고(사용자 2026-12-19 "정확한 열차로 표기해야지"), 시각과 요금은 코레일 시각표 것을 보인다(역 목록에 없는 역도 그대로 KTX, 일반 열차)
   var trTrainMemo = {};
   function trTrainFill(routes) {
     var segs = []; routes.forEach(function (x) { x.s.forEach(function (g) { if (trRail(g) && g.t0 && g.a && g.b) segs.push(g); }); });
@@ -25579,8 +25579,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var by = {}; all.forEach(function (v) { by[v.k] = v.r; }); var hit = false;
       var mn = function (h) { return +h.slice(0, 2) * 60 + +h.slice(2, 4); };
       segs.forEach(function (g) {
-        var t = mn(g.t0.slice(8, 12)), best = null, bd = 2;
-        (by[g.a + '|' + g.b + '|' + g.t0.slice(0, 8)] || []).forEach(function (x) { var dd = Math.abs(mn(x[2]) - t); if (dd < bd && (trRail(g) === 'K') === /^(KTX|SRT)/.test(x[0])) { bd = dd; best = x; } });
+        var t = mn(g.t0.slice(8, 12)), ar = t + Math.round((g.sec || 0) / 60), K = trRail(g) === 'K';
+        var c = (by[g.a + '|' + g.b + '|' + g.t0.slice(0, 8)] || []).filter(function (x) { return K === /^(KTX|SRT)/.test(x[0]); });
+        var ea = function (x) { var v = mn(x[3]); return v < mn(x[2]) ? v + 1440 : v; };
+        var best = c.filter(function (x) { return Math.abs(mn(x[2]) - t) <= 1; })[0]   // 1) 출발이 1분 안
+          || c.filter(function (x) { return mn(x[2]) >= t - 20 && ea(x) <= ar + 2; }).sort(function (p, q) { return mn(q[2]) - mn(p[2]); })[0]   // 2) 20분 안 일찍 떠나 늦지 않게 닿는 열차 중 가장 늦게 떠나는 것
+          || c.filter(function (x) { return Math.abs(mn(x[2]) - t) <= 60; }).sort(function (p, q) { return Math.abs(mn(p[2]) - t) - Math.abs(mn(q[2]) - t); })[0];   // 3) 한 시간 안 가장 가까운 출발
         if (best) { g.tg = best[0].replace(/\((A|B)-type\)$/, ''); g.tno = String(+best[1]); g.td = best[2]; g.ta = best[3]; g.tf = best[4] || 0; hit = true; }
       });
       if (hit && P.kind === 'route' && routeInfo && routeInfo.transit && routeInfo.transit.r === routes) renderPanel();
