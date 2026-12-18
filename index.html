@@ -17522,6 +17522,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function frHere(g) { return frHereAt(g) > 0; }
   function frHereSet(g, on) { var m = load(frDevKey()) || {}; if (on) m[g] = Date.now() + 120000; else delete m[g]; save(frDevKey(), m); }   // B559 맡은 때를 2분 뒤로 적는다. 전 기기의 앱 위치 보내기는 30초에 한 번만 확인하고 그사이 덮어쓰므로, 바로 물러나면 넘겨받기가 안 된다. 2분 동안은 이 기기(웹과 앱 모두, 앱에는 h로 감)가 물러나지 않고 그사이 전 기기가 물러난다
   // 서버의 내 위치가 다른 기기 것이고 이 기기가 맡은 뒤에 올라온 것이면 이 기기는 보내기를 멈춘다
+  // B627(사용자 2026-12-18) 같은 폰이라도 카카오톡 안 브라우저, 크롬, 앱은 저장 공간이 따로라 기기 표시(cafemap.devId)가 달라 다른 기기로 잡힌다.
+  //  폰을 알아볼 다른 값은 브라우저마다 막혀 있어서, 그룹 화면을 연 기기는 맡은 기기가 2분 넘게 위치를 안 보냈으면 묻지 않고 넘겨받는다(groupSheet)
   function frYield(g, p) { if (p && p.d && p.d !== frDevId && p.t > frHereAt(g)) { frHereSet(g, false); return true; } return false; }
   var frPushAt = 0, frPushLL = null, frSentH = null;
   // B337(사용자 2026-12-15): 같은 버스의 친구 위치가 "4분 전"에 멈췄는데 친구 본인은 몰랐다. 1분 넘게 못 보내면 본인 화면에 이유를 보인다.
@@ -18668,10 +18670,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         p.appendChild(el('h3', null, '위치 공유 중'));
         var lv = el('p', 'frshs frlive', (frNoEnd(gq.e) ? frUntil(gq.e) + ' ' : '') + '그룹 사람끼리 정확한 위치가 보여요'), bb = frHere(g) || TEST ? frBadBox(lv) : null;   // B545 끝나는 시각은 아래 연장 줄에
         p.appendChild(lv); if (bb) p.appendChild(bb);   // B337
-        if (!frHere(g) && !TEST) {   // B269 같은 계정의 다른 기기에서 참여한 그룹
+        var tmo = TEST && /[?&]frother=(live|stale)/.exec(location.search);   // B627 시험: live는 다른 기기가 지금 보내는 중, stale은 멈춘 지 오래
+        if (!frHere(g) && (!TEST || tmo)) {   // B269 같은 계정의 다른 기기에서 참여한 그룹
           var oth = el('div', 'frother'); oth.appendChild(el('span', null, '내 위치는 다른 기기에서 보내고 있어요'));
           oth.appendChild(btn('frbtn', '이 기기에서 보내기', function () { frMine(g); shut(); toast('이 기기에서 내 위치를 보내요'); }));
-          p.appendChild(oth);
+          oth.style.display = 'none'; p.appendChild(oth);   // B627 맡은 기기가 지금도 보내는지 본 뒤에 보인다
+          (tmo ? Promise.resolve({ d: 'x', t: Date.now() - (tmo[1] === 'live' ? 20000 : 600000) }) : frGet('lgl/' + g + '/' + who.u)).then(function (q) {
+            if (q && q.d && q.d !== frDevId && Date.now() - (q.t || 0) <= 120000) { oth.style.display = ''; return; }
+            frMine(g); oth.remove();   // B627 맡은 기기가 2분 넘게 안 보냈으면 묻지 않고 이 기기가 넘겨받는다
+          }, function () { oth.style.display = ''; });
         }
         var ins = [who.u].concat(Object.keys(gq.m || {}).filter(function (u) { return u !== who.u; }));
         var wait = Object.keys(gq.i || {}).filter(function (u) { return ins.indexOf(u) < 0; });
