@@ -11386,7 +11386,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     for (var i = 0; i < nm.length; i++) if (LG.up[i] === -1 && nm[i]) fs.push({ type: 'Feature', properties: { n: nm[i] }, geometry: { type: 'Point', coordinates: [LG.c[2 * i] / 1e5, LG.c[2 * i + 1] / 1e5] } });
     return (lgDongFCv = { type: 'FeatureCollection', features: fs });
   }
-  function lgDongOn() { return !(S.reg >= 0 && S.outline); }
+  function lgDongOn() { return !(S.reg >= 0 && bndOn()); }
   function lgDongVis() {   // 지역을 고르거나 경계를 켜고 끌 때(refilter)
     try { if (!map || !map.getLayer('lm-lgdong')) return; var v = lgDongOn() ? 'visible' : 'none'; if (map.getLayoutProperty('lm-lgdong', 'visibility') !== v) map.setLayoutProperty('lm-lgdong', 'visibility', v); } catch (e) { /* 스타일을 아직 받기 전 */ }
   }
@@ -11769,7 +11769,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     try { drawRings0(sh, scale, ox, oy, dong, line); } finally { ctx.restore(); }
   }
   // B580(사용자 2026-12-17) 지역 경계를 끄면 아래 단계 이름표 대신 그 지역의 카페를 점으로 보이고 경계는 선만 긋는다(동은 전처럼 칠만 지운다)
-  function bndAll() { return !S.outline && (S.reg < 0 || !rLeaf[S.reg]); }
+  // B655(사용자 2026-12-18) 지역 경계 스위치는 구와 동 단위(고른 지역이 동이거나 바로 아래가 동)에서만 둔다. 시 단위 이상(구, 시, 시도 이름표가 보이는 배율)은
+  //  스위치 없이 늘 경계와 이름표로 보인다. 끈 값(S.outline)은 그대로 두어 구 단위로 내려오면 그 상태로 돌아온다
+  function bndBig() { if (S.reg < 0) return true; if (rLeaf[S.reg]) return false; var ks = rKids[S.reg]; return !!(ks && ks.length && rLeaf[ks[0]] !== 1); }
+  function bndOn() { return bndBig() || S.outline; }
+  function bndAll() { return !bndOn() && (S.reg < 0 || !rLeaf[S.reg]); }
   function drawRings0(sh, scale, ox, oy, dong, line) {
     ctx.beginPath();
     for (var k = 0; k < sh.rings.length; k++) {
@@ -12737,16 +12741,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     hits = [];
     focusClear();
     var sfar = shareFar && !focus;   // B543
-    if (sfar && S.reg >= 0) { farDots = true; indiv = true; }   // B624(사용자 2026-12-18 시안 확인) 위치 공유 중 멀리서는 지역 알약 없이 고른 지역 경계와 그 안 카페를 작은 점으로(전체 보기처럼).
+    var sNone = sfar && (S.reg < 0 || bndBig() || !S.outline);   // B655 위치 공유 중 시 단위 이상이거나 경계를 끄면 경계, 카페 점, 이름표 없이 내 위치, 친구, 길만
+    if (sfar && !sNone) { farDots = true; indiv = true; }   // B624(사용자 2026-12-18 시안 확인) 위치 공유 중 멀리서는 지역 알약 없이 고른 지역 경계와 그 안 카페를 작은 점으로(전체 보기처럼).
     //  지역을 고르지 않은 전국에서는 전처럼 아무것도 그리지 않는다(카페 12만 곳이 다 점으로 깔려 내 위치, 친구가 묻힌다)
-    if (legalSel >= 0 && S.outline && !focus && legalShape(legalSel)) drawRings(legalShape(legalSel), scale, ox, oy, true);
-    else if (S.reg >= 0 && S.outline && !focus) {   // 걷는 길을 보는 동안은 경계를 그리지 않는다(길이 또렷하게)
+    if (sNone) { }
+    else if (legalSel >= 0 && bndOn() && !focus && legalShape(legalSel)) drawRings(legalShape(legalSel), scale, ox, oy, true);
+    else if (S.reg >= 0 && bndOn() && !focus) {   // 걷는 길을 보는 동안은 경계를 그리지 않는다(길이 또렷하게)
       drawOutline(S.reg, scale, ox, oy);
       if (rLeaf[S.reg]) dsSave([S.reg]);   // B285
     }
     else if (S.reg >= 0 && bndAll() && !focus) { var sh5 = shapeOf(S.reg); if (sh5) drawRings(sh5, scale, ox, oy, false, true); }   // B580 칠 없이 선만
 
-    if (sfar && S.reg < 0) dotFrame += 2;   // B543 위치 공유 중 전국에서는 지역 이름표도 카페도 그리지 않는다
+    if (sNone) dotFrame += 2;   // B543 위치 공유 중 전국에서는 지역 이름표도 카페도 그리지 않는다
     else if (!indiv) {
       dotFrame += 2;   // 카페별로 그리지 않는 동안: 다시 카페별로 돌아왔을 때 예전 상태와 잇지 않는다
       // 멀리서 볼 때: 지역 이름표에 개수만 적는다.
@@ -22536,9 +22542,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var crumbRT = 0;
   window.addEventListener('resize', function () { if (mobile.matches || dock()) return; clearTimeout(crumbRT); crumbRT = setTimeout(renderChips, 150); });   // B248 태블릿을 돌리면 다시 맞춘다
   function regionChip() {
-    if (S.reg < 0) { var nc = chip('지역', false, 'region', { pic: 'mi_pin', caret: true }); nc.appendChild(bndSw()); return nc; }   // B580 전국에서도 끄면 시도 이름표 대신 점
+    if (S.reg < 0) return chip('지역', false, 'region', { pic: 'mi_pin', caret: true });   // B655 전국은 시 단위 이상이라 스위치 없음   // B580 전국에서도 끄면 시도 이름표 대신 점
     // 폰에서는 들어와 있는 가장 작은 단위 하나만 적는다(경로를 다 적으면 필터 칩이 화면 밖으로 밀린다). 누르면 지역 카드가 열리고 거기서 위 단계로 간다.
-    if (mobile.matches) { var mc = chip(rName[S.reg], true, 'region', { pic: 'mi_pin', caret: true }); mc.appendChild(bndSw()); return mc; }
+    if (mobile.matches) { var mc = chip(rName[S.reg], true, 'region', { pic: 'mi_pin', caret: true }); if (!bndBig()) mc.appendChild(bndSw()); return mc; }
     var c = el('span', 'chip crumb'), chain = regChain(S.reg);
     c.setAttribute('aria-pressed', 'true');
     c.appendChild(fxIcon('mi_pin'));
@@ -22549,7 +22555,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       c.appendChild(icon('right'));
       seg(rName[r], last ? 'region' : 'reg-go-' + r, last);
     });
-    c.appendChild(bndSw());
+    if (!bndBig()) c.appendChild(bndSw());
     return c;
   }
   // B528(사용자 2026-12-17, 시안 2안): 지역 경계 스위치를 지도 왼쪽 아래에서 지역 칩 안 오른쪽 끝으로 옮겼다.
@@ -22593,7 +22599,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     navVis();
     // 구(또는 구가 없는 시, 군)를 골랐을 때만 "전체 보기" 단추를 보여 준다. 누르면 동을 고르지 않고도 그 구의 카페가 전부 점으로 나온다.
     // 새로 오픈만 볼 때는 카페가 적어서 이미 하나씩 보이므로 이 단추를 두지 않는다.
-    var all = $('navAll'), can = canShowAll() && S.outline && !bonusOn('new') && !bonusOn('old');   // B580 경계를 끄면 이미 다 보여서 숨긴다
+    var all = $('navAll'), can = canShowAll() && bndOn() && !bonusOn('new') && !bonusOn('old');   // B580 경계를 끄면 이미 다 보여서 숨긴다
     navAllCan = can; all.hidden = !can || !$('nohere').hidden;   // B234 전국, 가까운 곳 알약이 떠 있으면(이 화면에 걸린 카페가 없으면) 숨긴다
     if (can) { all.textContent = S.showAll ? (rLeaf[rKids[S.reg][0]] === 1 ? '동별로 보기' : '구별로 보기') : rName[S.reg] + ' 전체 보기'; all.setAttribute('aria-pressed', String(S.showAll)); }   // 시 전체 보기를 끄면 구 이름표로
   }
