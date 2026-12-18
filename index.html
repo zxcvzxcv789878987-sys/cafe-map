@@ -727,6 +727,14 @@ body.pk-far .nearpin.alt.pk { display: none; }
 .bhead .switch { padding: 0 2px; }
 /* 브랜드 목록: 고정한 브랜드와 나머지 사이의 얇은 회색 선 */
 .pinsep { height: 1px; margin: 6px 14px; background: var(--line); }
+/* B706 브랜드 필터의 묶음 전체 보기: 20개 아래 줄을 누르면 필터 창 안에서 넘어간 화면. 자음을 바꾸면 목록이 옆으로 밀려 바뀐다 */
+.fallrow { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 4px; padding: 14px 16px; border-top: 1px solid var(--line); background: none; font: inherit; font-weight: 600; color: var(--ink); text-align: left; cursor: pointer; }
+.fallrow > span { flex: 1; }
+.fallrow small { color: var(--ink-3); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fallrow svg.i { width: 18px; height: 18px; color: var(--ink-3); }
+.fallpg { animation: frPgIn .3s cubic-bezier(0, 0, .15, 1); }
+.fallbox { position: relative; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .fallpg { animation: none; } }
 /* 제목 없이 스위치만 있는 칸은 위쪽을 조금 띄운다. */
 .fsec.plain { padding-top: 12px; }
 .bhead .sort { display: grid; grid-template-columns: repeat(3, 1fr); border-radius: 12px; padding: 4px; }
@@ -16850,6 +16858,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     fxQuiet = !!fk && fxPlayed === fk && lastRendered === P.kind; fxPlayed = fk;
     var fxEl = performance.now() - fxT0; if (fxQuiet) panel.querySelectorAll('.fx').forEach(function (f) { f.getAnimations({ subtree: true }).forEach(function (a) { if (a.playState === 'running' && a.currentTime > 0) fxEl = Math.min(fxEl, a.currentTime); }); });   // 지금 돌고 있는 움직임의 시각 그대로 이어 간다
     lastRendered = P.kind;
+    fAllPg = null;   // B706 판을 다시 그리면 전체 보기 화면도 없어진다
     panel.textContent = '';
     if (P.kind === 'region') renderRegion();
     else if (P.kind === 'filter') renderFilter();
@@ -24919,6 +24928,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // ----- 필터: 걸러 보기와 설정을 카드 하나에 모았다. 위에 노트북 작업 조건, 아래에 브랜드 -----
   var brandQ = '', brandKo = '';   // B456 brandKo: 고른 첫 자음(ㄱ부터 ㅎ, 된소리는 예사소리에 넣는다)
   var KO = 'ㄱㄱㄴㄷㄷㄹㅁㅂㅂㅅㅅㅇㅈㅈㅊㅋㅌㅍㅎ';
+  var fAllPg = null;   // B706 브랜드 필터의 전체 보기 화면이 떠 있으면 앞 화면으로 돌아가는 함수(뒤로가기가 한 칸으로 센다)
   function koOf(t) { var c = t.charCodeAt(0); return c >= 0xAC00 && c <= 0xD7A3 ? KO[Math.floor((c - 0xAC00) / 588)] : ''; }
   function toggleRow(label, on, fn) {
     var l = el('label', 'switch'), cb = el('input'); cb.type = 'checkbox'; cb.checked = on;
@@ -25030,7 +25040,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       wrap.appendChild(pb);
       return wrap;
     }
-    var moreOpen = {};
     function fill() {
       list.textContent = '';
       var q = brandQ.replace(/\s/g, '').toLowerCase();
@@ -25049,12 +25058,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           if (!part.length && !pins.length) return;
           list.appendChild(el('div', 'sec', GROUPS[g].label));
           if (pins.length) { pins.forEach(function (j) { list.appendChild(brandRow(j)); }); if (part.length) pinSep(); }
-          // 도감 순서로 20개만 먼저 보여 주고, 나머지는 "더 보기"를 눌러야 나온다. 고른 브랜드는 늘 보인다.
-          var first = part.filter(function (j, n) { return n < 20 || moreOpen[g] || S.brands[j] === true; });
+          // 도감 순서로 20개만 먼저 보여 준다. 고른 브랜드는 늘 보인다.
+          // B706(사용자 2026-12-19): 브랜드가 수백 개라 "더 보기"로 아래에 길게 붙이지 않고, "OO 전체 보기" 줄을 눌러 필터 창 안에서 넘어간 화면에서 고른다.
+          var first = part.filter(function (j, n) { return n < 20 || S.brands[j] === true; });
           first.forEach(function (j) { list.appendChild(brandRow(j)); });
           if (first.length < part.length) {
-            var more = btn('btn sm', GROUPS[g].label + ' ' + (part.length - first.length) + '개 더 보기', function () { moreOpen[g] = true; fill(); });
-            more.style.margin = '6px 14px 2px';
+            var more = btn('fallrow', null, function () { allPage(g); });
+            more.appendChild(el('span', null, GROUPS[g].label + ' 전체 보기')); more.appendChild(el('small', null, fmt(part.length + pins.length) + '개')); more.appendChild(icon('right'));
             list.appendChild(more);
           }
         });
@@ -25065,6 +25075,59 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!rows.length) list.appendChild(el('p', 'note', brandKo && !brandQ ? '그 글자로 시작하는 브랜드가 없어요.' : '그런 이름의 브랜드가 없어요.'));
     }
     inp.addEventListener('input', function () { brandQ = inp.value; fill(); });
+    // B706 묶음 전체 보기 화면: 필터 머리 줄과 내용을 잠깐 숨기고 그 자리에 넘어간 화면을 둔다(적용하기 단추는 그대로).
+    //  목록은 가나다순. 자음을 누르면 그 글자로 시작하는 브랜드만 남고(한 번 더 누르면 전체), 글자를 바꿀 때 목록이 옆으로 밀려 바뀐다(뒤 글자는 오른쪽에서).
+    //  여기서 고르거나 빼면 지도와 필터 첫 화면에 바로 반영된다. 뒤로(< 단추, 휴대폰 뒤로, 밀기)는 필터 첫 화면으로 한 칸.
+    function allPage(g) {
+      var ph = panel.querySelector('.ph'), aq = '', ako = '', KOS = 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ';
+      var pg = el('div', 'scroll fallpg'), all = tabList().filter(function (j) { return brandGroup[j] === g; });
+      all.sort(function (a, b) { var ka = koOf(D.brands[a][0]) ? 0 : 1, kb = koOf(D.brands[b][0]) ? 0 : 1; return ka - kb || D.brands[a][0].localeCompare(D.brands[b][0], 'ko'); });
+      var back = function () {
+        if (fAllPg !== back) return;
+        fAllPg = null; pg.remove(); h2.remove(); ph.hidden = false; sc.hidden = false; fill();
+        if (sc.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) sc.animate([{ transform: 'translateX(-24px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(0, 0, .15, 1)' });
+        queueHist();
+      };
+      var h2 = head(GROUPS[g].label + ' 전체', fmt(all.length) + '개', back); h2.appendChild(closeBtn());
+      var bh2 = el('div', 'bhead'), s2 = el('label', 'search inset'), in2 = el('input');
+      s2.appendChild(icon('search')); in2.type = 'search'; in2.placeholder = '브랜드 이​름'; in2.autocomplete = 'off'; s2.appendChild(in2); bh2.appendChild(s2);
+      var ks = el('div', 'kos'); ks.setAttribute('role', 'group'); ks.setAttribute('aria-label', '첫 글자로 고르기');
+      KOS.split('').forEach(function (k) { var b = btn('', k, function () { pick(ako === k ? '' : k); }); b.dataset.k = k; ks.appendChild(b); });
+      bh2.appendChild(ks); pg.appendChild(bh2);
+      var box = el('div', 'fallbox'), cur = el('div'); box.appendChild(cur); pg.appendChild(box);
+      function build(at) {
+        var q = aq.replace(/\s/g, '').toLowerCase(), last = null, n = 0;
+        all.forEach(function (j) {
+          var nm = D.brands[j][0], k = koOf(nm);
+          if (q && nm.toLowerCase().replace(/\s/g, '').indexOf(q) < 0) return;
+          if (ako && k !== ako) return;
+          if (!ako && !q && k !== last) { last = k; at.appendChild(el('div', 'sec', k || 'A~Z, 숫자')); }
+          at.appendChild(brandRow(j)); n++;
+        });
+        if (!n) at.appendChild(el('p', 'note', ako && !q ? '그 글자로 시작하는 브랜드가 없어요.' : '그런 이름의 브랜드가 없어요.'));
+      }
+      function paint() { [].forEach.call(ks.children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.k === ako)); }); }
+      function swap(dir) {
+        var nl = el('div'); build(nl);
+        var old = cur; cur = nl;
+        if (!dir || !nl.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { box.replaceChild(nl, old); return; }
+        old.style.cssText = 'position:absolute;left:0;right:0;top:0';
+        box.appendChild(nl);
+        var ez = { duration: 280, easing: 'cubic-bezier(.2, 0, 0, 1)' };
+        old.animate([{ transform: 'none' }, { transform: 'translateX(' + (-dir * 100) + '%)' }], ez).onfinish = function () { old.remove(); };
+        nl.animate([{ transform: 'translateX(' + (dir * 100) + '%)' }, { transform: 'none' }], ez);
+      }
+      function pick(k) {
+        var a = KOS.indexOf(ako), b = KOS.indexOf(k);
+        ako = k; paint(); pg.scrollTop = 0;
+        swap(b === a ? 0 : b > a ? 1 : -1);
+      }
+      in2.addEventListener('input', function () { aq = in2.value; swap(0); });
+      build(cur); paint();
+      ph.hidden = true; sc.hidden = true;
+      panel.insertBefore(h2, foot); panel.insertBefore(pg, foot);
+      fAllPg = back; queueHist();
+    }
     fillLap(); fill();
   }
   // ----- 걷는 길 -----
@@ -31728,6 +31791,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (P.kind === 'search' && mypSet && mypSet.rt) { mypBackRt(); return true; }   // B623 길찾기에서 시작한 내 장소 등록은 길찾기 탭으로
     if (P.kind === 'detail' && P.prev) { cardBack(); return true; }
     if (P.kind === 'search' && frDst && !frDstPick()) frDstEnd(true);   // B646(B(마지막) 빠진 기능 찾기 12번) 약속 장소 검색은 폰 뒤로도 검색창 화살표처럼 고르기를 끝낸다. 전에는 지도로 나가도 5분 동안 카페를 누르면 약속 장소로 정하기가 떴다
+    if (fAllPg) { fAllPg(); return true; }   // B706 브랜드 필터의 전체 보기 화면은 필터 첫 화면으로
     if (P.kind) { closePanel(); return true; }
     return false;
   }
@@ -31808,6 +31872,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     n += ($('coach') ? 1 : 0) + on('xinfo') + (dmOpen ? 1 : 0) + ($('celeb') ? 1 : 0) + ($('lvup') ? 1 : 0) + ($('egrev') ? 1 : 0) + (loginEl && !loginEl.hidden ? 1 : 0);
     n += on('omenu') + on('mcdd') + on('bview') + on('pview') + on('rvbig') + on('nsheet') + on('osheet') + (ytEl && ytEl.isConnected ? 1 + (ytEl._full ? 1 : 0) : 0) + (obMenu && obMenu._w.isConnected ? 1 : 0);   // B512 카드 안 유튜브
     if (trMapOn()) n++;   // B391
+    if (fAllPg) n++;   // B706
     n += (pileAt ? 1 : 0) + (lpMk ? 1 : 0);   // B631 묶음 숫자 목록, 꾹 눌러 뜬 출발, 도착 말풍선
     if (trBrBack) n++;   // B430 길찾기에서 연 버스 노선
     if (rtBackOk() && !P.prev) n++;   // B299 내 위치에서 가는 경로 판 밑의 연 곳(카드, 정류장 창, 장소)
