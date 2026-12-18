@@ -18232,7 +18232,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var l = FR.loc[u], p = u === who.u ? (lastFix ? [lastFix.p.coords.longitude, lastFix.p.coords.latitude] : null) : l ? [l.o, l.a] : null;
     return !!(p && distM(p[1], p[0], r.a, r.o) < 80);
   }
+  // B689(사용자 2026-12-19 "길찾기는 인당 1개만"): 한 사람의 길은 그룹마다 한 칸(lgr/그룹/사람)이라 새 길을 찾으면 그 칸을 덮어쓰지만,
+  //  같은 사람과 두 그룹에 함께 있으면 그룹마다 따로 남은 길(이 기기가 위치를 보내지 않는 그룹에는 새 길이 안 올라가 옛 길이 남는다)이 둘 다 그려졌다.
+  //  이제 지도에는 사람마다 가장 최근에 올린 길(t) 하나만 그리고, 이름표도 그 길로 쓴다
+  function frRtPick(u) {
+    var best = null, bt = -1;
+    (FR.ok ? frActive() : []).forEach(function (g) {
+      var r = frRtAny(g, u); if (!r || !frIn((FR.grp[g] || {}).m || {}, u)) return;
+      var t = typeof r.t === 'number' ? r.t : 0; if (t > bt) { bt = t; best = g; }
+    });
+    return best;
+  }
   function frRtTag(u, g) {   // 지도 이름표: "브라운홀릭까지 12분"
+    var g2 = frRtPick(u); if (g2) g = g2;   // B689
     var r = frRtAny(g, u); if (!r || frRtDone(u, r)) return '';
     var d = FR.grp[g] && FR.grp[g].d, nm = typeof r.n === 'string' ? r.n : frRtOk(g, u) ? d.n : '';
     if (nm.length > 14) nm = nm.slice(0, 13) + '…';   // 이름표가 화면 밖으로 길어지지 않게
@@ -18292,7 +18304,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var s2 = '';
       [5, 15, 40, 100].some(function (tl) { s2 = polyEnc(polySimp(line, tl)); return s2.length <= 9000; });
       if (s2.length > 9000) return;
-      var old = FR.rt[g] && FR.rt[g][who.u], r = { p: s2, e: Date.now() + sec * 1000, a: Math.round(end[1] * 1e5) / 1e5, o: Math.round(end[0] * 1e5) / 1e5, m: md }, xs = x ? frXfEnc(x) : '';
+      var old = FR.rt[g] && FR.rt[g][who.u], r = { p: s2, e: Date.now() + sec * 1000, a: Math.round(end[1] * 1e5) / 1e5, o: Math.round(end[0] * 1e5) / 1e5, m: md, t: Date.now() }, xs = x ? frXfEnc(x) : '';   // t: B689 가장 최근 길 고르기
       if (xs) r.x = xs;
       if (nm) r.n = nm;
       if (old && old.p === s2 && (old.x || '') === xs && (old.n || '') === nm && Math.abs(old.e - r.e) < 120000) return;
@@ -18360,6 +18372,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var mem = FR.grp[g].m || {};
       Object.keys(FR.rt[g] || {}).forEach(function (u) {
         var r = frRtAny(g, u); if (!r || !frIn(mem, u) || frIn(FR.blk, u) || frRtDone(u, r)) return;
+        if (frRtPick(u) !== g) return;   // B689 사람마다 가장 최근 길 하나만
         var c = r.c || (r.c = polyDec(r.p)); if (c.length < 2) return;
         var rest = lineRest(c, frNowAt(u)); if (rest.c.length < 2) return;   // B540
         if (u === who.u) { mine = true; return; }   // B577(사용자 2026-12-17) 내 길은 내 색 실선으로 따로 그리지 않는다. 길찾기 선(B541로 판을 닫아도 남음)이 이미 있어 밑에 깔리거나, 판 X 뒤나 대중교통에서 차로 바꾸는 사이에 혼자 남았다. 친구에게 올리는 내 길은 그대로
