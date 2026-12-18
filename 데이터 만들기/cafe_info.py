@@ -13,7 +13,7 @@
 #   m: 1이면 지역사랑상품권(조폐공사 모바일 가맹점, 음료점 562, 계속사업자) 가맹점. 이름이 비슷하고 150m 안인 곳.
 #      사업자등록번호는 받자마자 버리고 어디에도 저장하지 않는다.
 #   f: 1이면 식품안심업소(B707, 사용자 2026-12-19). 식약처 식품접객업소 식품안심업소(위생등급) 지정 현황(식품안전나라 OpenAPI C004, 키는 foodsafety_key.txt).
-#      휴게음식점과 제과점영업 가운데 지정이 살아 있는 곳(지정 종료일이 오늘 뒤, 지정 취소 없음, 폐업 아님)만. 좌표가 없어 같은 시군구, 같은 도로명주소(길 이름과 건물 번호)에
+#      급식소(집단급식소, 위탁급식영업)를 뺀 음식점 가운데 지정이 살아 있는 곳. 카페가 일반음식점으로 신고한 곳도 많아(스타벅스 북오산IC DT 등) 업종으로 거르지 않고 우리 카페와 맞춰 고른다(지정 종료일이 오늘 뒤, 지정 취소 없음, 폐업 아님)만. 좌표가 없어 같은 시군구, 같은 도로명주소(길 이름과 건물 번호)에
 #      이름이 비슷한(0.7) 카페에 붙인다. 인허가 관리번호(3000000-104-…)와 이 자료의 인허가번호(2012…)는 다른 번호라 번호로는 맞출 수 없다.
 #      대표자, 사업자등록번호, 전화번호는 받자마자 버린다. 1,000줄씩 48번쯤이라 15분쯤 걸린다(하루 500번).
 #   e, y, c: 건축물대장(승객용 승강기 수, 사용승인 연도, 건물 주차 대수). building_info.py가 작업/info_src/bld.json에 나눠 받아 둔 것을 붙인다.
@@ -169,7 +169,7 @@ def fetch_safe():
         total = int(d.get('total_count') or 0)
         for it in d.get('row') or []:
             # 대표자, 사업자등록번호, 전화번호는 쓰지 않고 버린다.
-            if it.get('INDUTY_NM') not in ('휴게음식점', '제과점영업') or it.get('ASGN_CANCEL_YMD') or it.get('CLSBIZ_DT') or it.get('CLSBIZ_DVS_CD_NM') != '정상':
+            if it.get('INDUTY_NM') in ('집단급식소', '위탁급식영업') or it.get('ASGN_CANCEL_YMD') or it.get('CLSBIZ_DT') or it.get('CLSBIZ_DVS_CD_NM') != '정상':
                 continue
             if (it.get('ASGN_TO') or '') < today:
                 continue
@@ -178,7 +178,7 @@ def fetch_safe():
     if len(out) < 10000:
         raise RuntimeError('식품안심업소가 너무 적다(%d).' % len(out))
     save_json(out, os.path.join(SRC, 'safe.json'))
-    print('식품안심업소(휴게음식점, 제과점, 지정 중)', len(out), flush=True)
+    print('식품안심업소(급식소 빼고 지정 중)', len(out), flush=True)
 
 
 if FETCH:
@@ -456,7 +456,12 @@ if os.path.exists(sf_path):
         n = norm(nm)
         best, bs = None, 0.7
         for i in dict.fromkeys(cand):
-            v = similar(n, norm(D['name'][i]))
+            m = norm(D['name'][i])
+            v = similar(n, m)
+            # 지점 이름만 같은 다른 가게(핵밥 구월로데오점과 빨콩 구월로데오점)를 막으려고 한쪽이 다른 쪽을 품거나 상호 앞 두 글자가 같아야 한다
+            ca, cb = core(n), core(m)
+            if not ((len(ca) >= 2 and len(cb) >= 2 and (ca in cb or cb in ca)) or ca[:2] == cb[:2]):
+                continue
             if v >= bs:
                 best, bs = i, v
         if best is not None and 'f' not in info[best]:
