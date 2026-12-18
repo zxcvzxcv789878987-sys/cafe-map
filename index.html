@@ -13829,7 +13829,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function busFlyThen(ll, open) {
     var pk = P.kind ? { k: P.kind, tab: menuTab } : pvShut && Date.now() - pvShut.t < 500 ? pvShut : {};   // B299 뒤로 돌아갈 판
     var pv = pk.k === 'search' && srchQ ? { kind: 'search', q: srchQ } : pk.k === 'menu' && pk.tab === 'route' ? { kind: 'menu', tab: 'route' } : null;
-    if (pv) { var open0 = open; open = function () { open0(); var ns = $('nsheet'); if (ns) { ns._nsPrev = pv; queueHist(); } }; }
+    if (pk.k === 'search' && srchView === 'here') pv = { kind: 'search', q: '', here: P.kind === 'search' ? hereSnap() : pk.v };   // B628 이 화면 N곳 목록(교통, 주차장)에서 연 것은 그 목록으로. 전에는 지도로, 옛 검색어가 있으면 옛 검색 결과로 갔다
+    else if (pk.k === 'search' && srchView === 'guide') pv = { kind: 'search', q: '', guide: true };   // B628 검색 안내 판(기록)에서 연 것은 안내 판으로
+    if (pv) { var open0 = open; open = function () { open0(); var tries = 0; (function put() { var ns = $('nsheet'); if (ns && !ns._gone) { if (!ns._nsPrev) { ns._nsPrev = pv; queueHist(); } return; } if (++tries < 40) setTimeout(put, 100); })(); }; }   // B628 정류장 창은 도착 정보를 받은 뒤에 떠서(busPair) 창이 뜰 때까지 4초까지 기다렸다 적는다
     var d = .006, keys = busKeys(ll[0] - d, ll[1] - d, ll[0] + d, ll[1] + d), left = 2, started = false;
     var go0 = function () { if (started) return; started = true; busFlyNow(ll, open); };
     var one = function () { if (--left <= 0) go0(); };
@@ -16309,13 +16311,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // now: 움직임 없이 바로 닫는다(끌어내려 닫을 때는 이미 내려가 있다).
   var routeHold = false;   // 길찾기 중에 카페 카드를 열어 본 상태(길은 지도에 그대로)
+  var srchView = '';   // B628 검색 판이 마지막으로 그린 것: here(이 화면 N곳 목록), guide(안내 판), q(검색 결과)
+  function hereSnap() { var sc0 = panel.querySelector('.scroll'); return { c: map.getCenter(), z: map.getZoom(), top: sc0 ? sc0.scrollTop : 0, half: hereHalf, hk: hereKind, snap: snap }; }   // B628
   var pvShut = null, srchQ = '';   // B299 방금 닫은 판(검색 줄을 누르면 판을 닫은 뒤에 창을 연다)
   function closePanel(now) {
     nsunderOff();   // B524
     if (frDst || $('frdbar')) setTimeout(frDstBar, 30);   // B495
     if (!P.kind) return;
     ytShut();   // B512 카드 안에서 틀던 유튜브도 멈춘다
-    pvShut = { k: P.kind, tab: menuTab, t: Date.now() };
+    pvShut = { k: P.kind, tab: menuTab, t: Date.now(), v: P.kind === 'search' ? hereSnap() : null };   // B628 v: 닫기 전 목록 자리
     if (NEWC) { NEWC = null; setTimeout(function () { refilter(); requestDraw(); }, 0); }   // B321 동네 새 카페 목록을 닫으면 보통 지도로
     fxPlayed = '';   // B250 다음에 열면 그림이 다시 한 번 움직인다
     // B236 넓은 화면에서 찜, 마이를 연 채 연 칩 메뉴(필터, 보너스 카페, 지역)를 닫으면 지도 탭이 아니라 그 페이지로 돌아간다(보던 스크롤 그대로)
@@ -23984,10 +23988,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function srchCenter() { var v = $('q').value.trim(); if (P.kind !== 'search') return map.getCenter(); if (!srchAt || srchAt.q !== v) srchAt = { q: v, c: map.getCenter() }; return srchAt.c; }
   function renderSearch() {
     if (mypSet) { renderMypFind(); return; }   // 내 장소 등록 중(B32)
-    if (placeOn() && document.activeElement !== $('q')) { renderHere(); return; }   // 장소를 고른 뒤: 그 장소 근처 카페
+    if (placeOn() && document.activeElement !== $('q')) { srchView = 'here'; renderHere(); return; }   // 장소를 고른 뒤: 그 장소 근처 카페
     var words = $('q').value.toLowerCase().split(/\s+/).filter(Boolean), k, w, ok;
-    if (!words.length) { if (searchGuide) renderGuide(); else renderHere(); return; }
-    srchQ = $('q').value;   // B299 검색 결과에서 역 창을 열었다가 뒤로 오면 이 검색어로 다시 보인다   // 아무것도 안 쳤으면: 검색창을 눌러 연 것은 안내 판, 이 화면 N곳으로 연 것은 목록
+    if (!words.length) { srchView = searchGuide ? 'guide' : 'here'; if (searchGuide) renderGuide(); else renderHere(); return; }
+    srchQ = $('q').value; srchView = 'q';   // B299 검색 결과에서 역 창을 열었다가 뒤로 오면 이 검색어로 다시 보인다   // 아무것도 안 쳤으면: 검색창을 눌러 연 것은 안내 판, 이 화면 N곳으로 연 것은 목록
     // "연남동 카페", "강남역 근처"처럼 뒤에 붙인 흔한 낱말은 빼고 찾는다. 그 낱말만 쳤으면 그대로 찾는다(B10 점검 8: 지역이 안 나왔다).
     var core = words.filter(function (x) { return !SEARCH_FILLER[x]; });
     if (core.length && core.length < words.length) words = core;
@@ -30513,7 +30517,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return [].filter.call(bx.querySelectorAll('button'), function (b) { return b.textContent.replace(/\s+/g, '') === '뒤로' && !b.closest('.xmbar, .xpghd'); })[0] || bx.querySelector('.psbar button[aria-label="뒤로"]') || null;
   }
   function nsPrevOpen(pv) {   // B299 역, 정류장 창을 연 판으로 돌아간다
-    if (pv.kind === 'search') { $('q').value = pv.q || ''; $('qClear').hidden = !pv.q; searchGuide = false; syncSearchBox(); openPanel('search'); }
+    var h = pv.here;   // B628 이 화면 N곳 목록이면 보던 지도 자리, 고른 칸(카페, 교통, 주차장), 높이, 스크롤 그대로
+    if (pv.kind === 'search') {
+      if (h) { map.jumpTo({ center: h.c, zoom: h.z }); hereKind = h.hk; }
+      $('q').value = pv.q || ''; $('qClear').hidden = !pv.q; searchGuide = !!pv.guide; syncSearchBox(); openPanel('search');
+      if (h) { hereHalf = h.half; if (!h.half) { panel.removeAttribute('data-snap'); panel.style.removeProperty('--snapoff'); panel.style.transition = 'none'; panel.style.transform = ''; panel.classList.remove('rise'); void panel.offsetWidth; panel.classList.add('rise'); renderPanel(); } if (twoStage()) setSnap(h.snap, true); var sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = h.top; requestDraw(); }
+    }
     else { menuTab = pv.tab; menuSet = false; openPanel('menu'); }
   }
   function rtBackOk() { var r = routeInfo; return P.kind === 'route' && !!r && !!panel._rtBack && (P.prev === 'detail' || !!(r.to && r.to.fromMe && r.to.back)); }   // B299
