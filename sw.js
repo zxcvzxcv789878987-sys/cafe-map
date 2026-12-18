@@ -55,9 +55,10 @@ self.addEventListener('push', e => {
   // B549(사용자 2026-12-17 "다 고쳐") 앱 안 창으로도 알리는 위치 공유 알림(초대, 참여 요청, 수락, 끝나기 10분 전)은 앱이 화면에 떠 있으면 폰 알림을 띄우지 않는다.
   //  앱이 30초마다 같은 일을 창으로 띄우고, 알림 모아 보기에는 서버가 이미 남겼다. 앱이 화면에 없으면 지금처럼 띄운다
   const tg = String(d.tag || ''), inApp = /^(inv|req|acc)-/.test(tg) || tg === 'end';
-  e.waitUntil((inApp ? clients.matchAll({ type: 'window', includeUncontrolled: true }) : Promise.resolve([])).then(cs => {
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
     const vis = cs.filter(c => c.visibilityState === 'visible');
-    if (vis.length) { vis.forEach(c => c.postMessage({ type: 'live', k: d.k || '' })); return; }   // B644 떠 있는 앱에 알려 그룹을 바로 다시 읽게 한다(전에는 다음 읽기까지 30~40초)
+    vis.forEach(c => c.postMessage({ type: 'live', k: d.k || '' }));   // B644 앱이 떠 있으면 어떤 알림이든 앱에 알려 바로 다시 읽게 한다(전에는 다음 읽기까지 20~40초)
+    if (inApp && vis.length) return;
     return self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, icon: 'icon-192.png', actions: d.act === 'ext' ? [{ action: 'ext', title: '연장' }] : [], data: { go: d.go || '', id: d.id || '' } });   // B545 끝나기 10분 전 알림의 연장 단추
   }));
 });
