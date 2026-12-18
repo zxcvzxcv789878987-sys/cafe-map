@@ -25471,12 +25471,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function trStationEnds(routes, dest) {
     var nm = function (v) { return String(v || '').replace(/\([^)]*\)/g, '').replace(/\s/g, '').replace(/역$/, ''); };
     var to = nm(dest.name), fr = dest.meFrom ? '' : nm(dest.fromName);
+    var dot = function (n, q) {   // 지도에 보이는 그 역 점(노선에 붙인 자리). 이름이 같고 400m 안의 역, 없으면 노선 점 그대로
+      var at = stSnapAll(), best = null, bd = 400;
+      SUBWAY.forEach(function (a, k) { if (nm(a[2]) !== n) return; var c = at[k] || [a[0] / 1e5, a[1] / 1e5], dd = distM(c[1], c[0], q[1], q[0]); if (dd < bd) { bd = dd; best = [c[0], c[1]]; } });
+      return best || q;
+    };
     var cut = function (x, w) { x.s.splice(x.s.indexOf(w), 1); if (w.sec > 0 && x.t > w.sec) x.t -= w.sec; };
     routes.forEach(function (x) {
       var s = x.s || [], L = s.length, w = s[L - 1], g = s[L - 2], p;
-      if (to && w && g && w.m === 'W' && !w.via && g.m === 'S' && nm(g.b) === to && (p = g.p) && p.length && distM(p[p.length - 1][1], p[p.length - 1][0], dest.to[1], dest.to[0]) < 400) cut(x, w);
+      if (to && w && g && w.m === 'W' && !w.via && g.m === 'S' && nm(g.b) === to && (p = g.p) && p.length && distM(p[p.length - 1][1], p[p.length - 1][0], dest.to[1], dest.to[0]) < 400) { cut(x, w); x.pe = dot(to, p[p.length - 1]); }   // B640 더: 도착 핀도 지도의 그 역 점에
       w = s[0]; g = s[1];
-      if (fr && dest.from && w && g && w.m === 'W' && !w.via && g.m === 'S' && nm(g.a) === fr && (p = g.p) && p.length && distM(p[0][1], p[0][0], dest.from[1], dest.from[0]) < 400) cut(x, w);
+      if (fr && dest.from && w && g && w.m === 'W' && !w.via && g.m === 'S' && nm(g.a) === fr && (p = g.p) && p.length && distM(p[0][1], p[0][0], dest.from[1], dest.from[0]) < 400) { cut(x, w); x.ps = dot(fr, p[0]); }
     });
   }
   function trWalkRoad(k) {
@@ -25508,9 +25513,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function drawTransit(k, noFit) {
     var T = routeInfo.transit, x = T.r[k]; if (!x) return;
     T.sel = k;
-    drawRoute(transitCoords(k), T.me);
+    drawRoute(transitCoords(k), x.ps || T.me);   // B640 더(사용자 2026-12-18 "핀도 딱 역이면") 역 안 걷기를 뺐으면 출발 핀도 탄 노선 점에
     ['walk', 'walk-edge', 'walk-arrow'].forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none'); });   // B389(사용자 2026-12-15) 대중교통 길의 걷는 구간은 점선으로(버스, 지하철 구간은 아래 노선 색 선이 덮는다)
     mePin(routeInfo.to.dest);
+    if (nearMk) nearMk.setLngLat(x.pe || routeInfo.to.dest.to);
     var F = trFeats(x);
     map.addSource('transit', { type: 'geojson', data: F[0] });
     map.addSource('transit-pt', { type: 'geojson', data: F[1] });
