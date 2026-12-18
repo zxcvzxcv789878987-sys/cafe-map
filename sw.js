@@ -42,10 +42,17 @@ self.addEventListener('fetch', e => {
   // 나머지(화면, 설정 파일): 인터넷이 되면 새것을 받고, 안 되면 넣어 둔 것을 쓴다.
   // 브라우저가 따로 넣어 둔 사본(10분 동안 그대로 쓴다)을 그냥 쓰지 않고 늘 서버에 바뀌었는지 묻는다. 그래야 새로고침했을 때 방금 올린 화면이 뜬다.
   //  B1 속도(2026-12-03): no-store는 열 때마다 index.html(1.5MB)을 통째로 다시 받아서, no-cache로 바꿔 안 바뀌었으면 304만 받는다.
-  e.respondWith(fetch(u.href, { cache: 'no-cache' }).then(r => {
-    if (r.ok) { const cp = r.clone(); caches.open(V).then(c => c.put(e.request, cp)); }
-    return r;
-  }).catch(() => caches.match(e.request)));
+  //  B676(2026-12-18) 끝까지 다 받은 뒤에 화면에 준다. 데이터와 와이파이가 바뀌는 순간에 받다가 끊기면 전에는 잘린 화면 파일이 그대로 가서
+  //  켜다가 막혔다(앱을 불러오는 중에 문제가 생겼어요). 이제는 받기가 실패한 것으로 보고 넣어 둔 것을 쓰고, 넣어 둔 것도 없으면 1.5초 뒤에 한 번 더 받는다.
+  const get = () => fetch(u.href, { cache: 'no-cache' }).then(r => {
+    if (!r.ok) return r;
+    return r.blob().then(b => {
+      const res = new Response(b, { status: r.status, statusText: r.statusText, headers: r.headers });
+      const cp = res.clone(); caches.open(V).then(c => c.put(e.request, cp));
+      return res;
+    });
+  });
+  e.respondWith(get().catch(() => caches.match(e.request).then(hit => hit || new Promise(w => setTimeout(w, 1500)).then(get))));
 });
 // 폰 알림(B316, 사용자 2026-12-13 C8 1단계): 중계 서버(카페지도-서버 push.js)가 보낸 알림을 띄운다.
 //  누르면 열려 있는 앱을 앞으로 가져와 그 화면(위치 공유, 친구, 댓글, 문의함)을 열고, 앱이 닫혀 있으면 ?nt=로 앱을 연다.
