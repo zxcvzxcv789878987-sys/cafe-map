@@ -17771,7 +17771,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function frDevKey() { return 'cafemap.lgDev.' + (who && who.u || ''); }
   function frHereAt(g) { var m = load(frDevKey()) || {}; return m[g] || 0; }   // 이 기기가 이 그룹 보내기를 맡은 때
   function frHere(g) { return frHereAt(g) > 0; }
-  function frHereSet(g, on) { var m = load(frDevKey()) || {}; if (on) m[g] = Date.now() + 120000; else delete m[g]; save(frDevKey(), m); }   // B559 맡은 때를 2분 뒤로 적는다. 전 기기의 앱 위치 보내기는 30초에 한 번만 확인하고 그사이 덮어쓰므로, 바로 물러나면 넘겨받기가 안 된다. 2분 동안은 이 기기(웹과 앱 모두, 앱에는 h로 감)가 물러나지 않고 그사이 전 기기가 물러난다
+  function frHereSet(g, on) { var m = load(frDevKey()) || {}; if (on) m[g] = Date.now() + 120000; else delete m[g]; save(frDevKey(), m); if (on && routeOn) frRtSoon(); }   // B679 넘겨받은 기기도 남긴 길을 올린다   // B559 맡은 때를 2분 뒤로 적는다. 전 기기의 앱 위치 보내기는 30초에 한 번만 확인하고 그사이 덮어쓰므로, 바로 물러나면 넘겨받기가 안 된다. 2분 동안은 이 기기(웹과 앱 모두, 앱에는 h로 감)가 물러나지 않고 그사이 전 기기가 물러난다
   // 서버의 내 위치가 다른 기기 것이고 이 기기가 맡은 뒤에 올라온 것이면 이 기기는 보내기를 멈춘다
   // B627(사용자 2026-12-18) 같은 폰이라도 카카오톡 안 브라우저, 크롬, 앱은 저장 공간이 따로라 기기 표시(cafemap.devId)가 달라 다른 기기로 잡힌다.
   //  폰을 알아볼 다른 값은 브라우저마다 막혀 있어서, 그룹 화면을 연 기기는 맡은 기기가 2분 넘게 위치를 안 보냈으면 묻지 않고 넘겨받는다(groupSheet)
@@ -17892,6 +17892,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (TEST) { if (q) FR.grp[g] = q; else delete FR.grp[g]; }
         frLive();
       }, function () {});
+      // B679 친구가 길을 새로 남기거나 지우면 30초를 기다리지 않고 받는다. 길 전체(9000자까지)가 아니라 사람마다 올린 시각(t)만 5초마다 본다
+      var ms = Object.keys((FR.grp[g] || {}).m || {}).filter(function (u) { return !who || u !== who.u; });
+      Promise.all(ms.map(function (u) { return TEST ? Promise.resolve(window.testLgrT ? (window.testLgrT[g] || {})[u] : undefined) : frGet('lgr/' + g + '/' + u + '/t').catch(function () { return undefined; }); })).then(function (ts) {
+        var cur = (FR.rt || {})[g] || {};
+        if (ms.some(function (u, k) { return ts[k] !== undefined && (ts[k] || 0) !== ((cur[u] || {}).t || 0); })) frRtLoad();
+      });
     });
     if (Object.keys(frReqs()).length) frReqCheck();
   }, 5000);
@@ -18646,6 +18652,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     frSvc();   // B339
     if (me) me.getElement().classList.toggle('frold', !!frBad());   // B337 더: 내 위치를 못 보내면 지도의 내 위치 캐릭터도 회색
     var gs = signedIn() && FR.ok ? frActive() : [];
+    // B679(사용자 2026-12-18) 길을 지도에 남겨 둔 뒤 공유를 시작하거나 참여하면 그 길도 바로 그룹에 올린다(전에는 길을 그릴 때만 올려 상대에게 안 보였다)
+    var hk = gs.filter(function (g) { return frHere(g) || TEST; }), hk0 = frPill.hk || [];
+    frPill.hk = hk;
+    if (routeOn && hk.some(function (g) { return hk0.indexOf(g) < 0; })) frRtSoon();
     document.body.classList.toggle('fr-on', gs.length > 0);   // B624 위치 공유 중에는 OO 전체 보기 알약을 숨긴다
     if (!gs.length) { if (frPillEl) frPillEl.hidden = true; return; }
     if (!frPillEl) {
