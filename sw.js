@@ -56,7 +56,8 @@ self.addEventListener('push', e => {
   //  앱이 30초마다 같은 일을 창으로 띄우고, 알림 모아 보기에는 서버가 이미 남겼다. 앱이 화면에 없으면 지금처럼 띄운다
   const tg = String(d.tag || ''), inApp = /^(inv|req|acc)-/.test(tg) || tg === 'end';
   e.waitUntil((inApp ? clients.matchAll({ type: 'window', includeUncontrolled: true }) : Promise.resolve([])).then(cs => {
-    if (cs.some(c => c.visibilityState === 'visible')) return;
+    const vis = cs.filter(c => c.visibilityState === 'visible');
+    if (vis.length) { vis.forEach(c => c.postMessage({ type: 'live', k: d.k || '' })); return; }   // B644 떠 있는 앱에 알려 그룹을 바로 다시 읽게 한다(전에는 다음 읽기까지 30~40초)
     return self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, icon: 'icon-192.png', actions: d.act === 'ext' ? [{ action: 'ext', title: '연장' }] : [], data: { go: d.go || '', id: d.id || '' } });   // B545 끝나기 10분 전 알림의 연장 단추
   }));
 });

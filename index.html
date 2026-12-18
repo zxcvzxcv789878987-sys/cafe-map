@@ -17686,6 +17686,29 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       frPush(); frPull();
     });
   }
+  // B644(사용자 2026-12-18: 위치 공유 수락하고 다른 사람이 알기까지 30초쯤 걸린다): 앱이 화면에 떠 있으면 폰 알림 대신 토스트로 알리는데(B565 규칙 나),
+  //  그룹 목록은 30~40초에 한 번만 다시 읽어서 그만큼 늦었다. 이제 두 길로 바로 안다.
+  //  하나, 참여한 사람이 중계 서버에 알리면 서버가 그룹 사람에게 푸시를 보내고, sw.js가 폰 알림을 숨길 때 떠 있는 앱에 알려 바로 다시 읽는다(frLive).
+  //  둘, 폰 알림을 꺼 두었거나 푸시가 늦을 때를 위해 초대한 지 10분 안의 그룹은 앱이 화면에 있는 동안 5초마다 참여한 사람 목록(lg/그룹/m)만 읽는다
+  var frInvAt = {};   // 이 기기에서 그룹의 초대장을 보낸 때
+  function frWaitG() {
+    var now = Date.now();
+    return frActive().filter(function (g) {
+      var q = FR.grp[g], t = Math.max(q.t || 0, frInvAt[g] || 0);
+      Object.keys(q.i || {}).forEach(function (u) { if (!(q.m || {})[u]) t = Math.max(t, +q.i[u] || 0); });
+      return now - t < 600000;
+    });
+  }
+  function frLive() { if (!FR.ok || document.hidden || frLive.on) return; frLive.on = 1; frTick.full = 0; frTick(); setTimeout(function () { frLive.on = 0; }, 1500); }
+  setInterval(function () {
+    if (document.hidden || !signedIn() || !FR.ok) return;
+    frWaitG().forEach(function (g) {
+      (TEST ? Promise.resolve(window.testLgm && window.testLgm[g]) : frGet('lg/' + g + '/m')).then(function (m) {   // 시험: window.testLgm[그룹]이 서버의 참여한 사람
+        var q = FR.grp[g]; if (!m || !q) return;
+        if (Object.keys(m).sort().join() !== Object.keys(q.m || {}).sort().join()) { q.m = m; frLive(); }
+      }, function () {});
+    });
+  }, 5000);
   afterMap(frRestore); setTimeout(frTick, 1200);   // B373 앱에 들어오면 지난번 친구 위치를 바로 그리고, 새 위치도 일찍 받는다
   setInterval(function () { if (FR.ok && frActive().length) frTick(); else if (Date.now() - (frTick.full || 0) > 30000) frTick(); }, 20000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) frSeenAt = Date.now(); if (!document.hidden && FR.ok) { if (frActive().length && !TEST) { frBackAt = Date.now(); frWake(0); } frTick(); } });
@@ -18198,6 +18221,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function frInviteLink(g) {
     var q = FR.grp[g]; if (!q) return;
+    frInvAt[g] = Date.now();   // B644
     var url = location.origin + location.pathname + '?lj=' + g + '.' + q.k, nm = XP.nick || '친구';
     var title = nm + ' 님이 위치 공유에 초대했어요', desc = frUntil(q.e) + ' 서로의 위치가 보여요';
     var text = nm + ' 님이 카페지도 위치 공유에 초대했어요. ' + desc;
@@ -31178,7 +31202,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (e) { /* 그대로 */ }
       if (go) afterMap(function () { ntGo(go, id); });
     }
-    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { var d = e.data || {}; if (d.type === 'nt') ntGo(d.go, d.id); });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { var d = e.data || {}; if (d.type === 'nt') ntGo(d.go, d.id); else if (d.type === 'live') frLive(); });   // B644 폰 알림을 숨긴 위치 공유 알림은 바로 다시 읽는다
   })();
   if (S.start === 'me' && !WGO && !SHIN && !WPICK && !/[#&](pl|c)=/.test(location.hash)) locStart();   // B314 링크로 연 역, 정류장 창 뒤에서 내 위치로 날아가지 않게. B310 더: 카페 링크(#c=)도
   // 위치를 이미 허락해 둔 사람은 시작 위치와 상관없이 내 위치 점을 실시간으로 보여 준다(지도는 옮기지 않는다).
