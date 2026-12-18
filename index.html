@@ -1579,6 +1579,22 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 .oshbox { width: 100%; max-width: 480px; box-sizing: border-box; background: var(--surface); border-radius: 24px 24px 0 0; padding: 10px 20px calc(22px + var(--sab, env(safe-area-inset-bottom, 0px))); display: flex; flex-direction: column; transform: translateY(100%); transition: transform .2s cubic-bezier(.35, 0, 1, 1); }
 .osh.on .oshbox { transform: none; transition: transform .3s cubic-bezier(.03, .4, .1, 1); }
 .osh:not(.on) .oshbox { transition: transform .2s cubic-bezier(.35, 0, 1, 1); }
+/* B687(사용자 2026-12-18 A안) 자동차 길 판 맨 아래 내비 앱 단추와 앱 고르는 창 */
+#panel .nvdock { position: sticky; bottom: 0; z-index: 3; margin: 0 -18px; padding: 10px 18px 2px; background: var(--surface); box-shadow: 0 -1px 0 var(--line); }
+.nvgo { width: 100%; height: 52px; border: 0; border-radius: 14px; background: var(--pri); color: #fff; font: inherit; font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+.nvgo .nvlg { width: 26px; height: 26px; border-radius: 8px; border: 2px solid rgba(255, 255, 255, .75); box-sizing: border-box; }
+.nvgo svg { width: 20px; height: 20px; }
+.nvch { display: block; margin: 6px auto 0; padding: 6px 10px; border: 0; background: none; font: inherit; color: var(--ink-3); font-size: 13px; font-weight: 600; cursor: pointer; }
+#vsheet .nvr { display: flex; align-items: center; gap: 14px; width: 100%; height: 56px; padding: 0; border: 0; background: none; font: inherit; font-size: 16px; font-weight: 700; color: var(--ink); cursor: pointer; }
+#vsheet .nvr .nvlg { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); box-sizing: border-box; }
+#vsheet .nvr .ck { margin-left: auto; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line-2); box-sizing: border-box; }
+#vsheet .nvr[aria-checked="true"] .ck { border: 7px solid var(--pri); }
+#vsheet h2 { margin-bottom: 6px; }
+#vsheet .nvrem { display: flex; align-items: center; gap: 8px; margin: 8px 0 14px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; color: var(--ink-2); cursor: pointer; }
+#vsheet .nvrem .bx { width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--line-2); box-sizing: border-box; display: grid; place-items: center; color: #fff; }
+#vsheet .nvrem .bx svg { width: 14px; height: 14px; visibility: hidden; }
+#vsheet .nvrem[aria-checked="true"] .bx { background: var(--pri); border-color: var(--pri); }
+#vsheet .nvrem[aria-checked="true"] .bx svg { visibility: visible; }
 .oshgrab { align-self: center; width: 38px; height: 4px; border-radius: 2px; background: var(--line-2); }
 /* 위젯에 넣을 것 고르기(B246) */
 .wspage .wsq { display: flex; align-items: center; gap: 8px; width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 0; background: var(--surface); border-radius: 14px; color: var(--ink-3); font: inherit; font-size: 16px; text-align: left; cursor: text; }   /* B297 */
@@ -25860,6 +25876,69 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function trFare(f) { return f == null ? '' : Array.isArray(f) ? fmt(f[0]) + '~' + fmt(f[1]) + '원' : fmt(f) + '원'; }
   // 카카오맵(네이버를 고른 폰은 네이버지도) 길찾기로 넘기는 단추. mode: 'walk' 걷는 길, 'car' 차 길, 'transit' 대중교통.
   //  내 위치를 모르면(me 없음) 도착지만 넣는다.
+  // B687(사용자 2026-12-18 "길찾기 자동차는 보통 내비를 쓰니 외부 앱으로 넘어가는 단추", 시안 A안 "추천대로"): 자동차 길 판 맨 아래 단추.
+  //  처음 누르면 앱을 고르는 창을 띄우고, 고른 앱은 이 기기에 기억해(cafemap.navi) 다음부터 바로 연다. 목적지만 넘기고 출발은 내비가 지금 위치로 잡는다.
+  //  주소 형식: 네이버지도 nmap://navigation(공식), 카카오내비 Kakao.Navi.start(공식 SDK), 구글 지도 maps/dir(공식), 애플 지도 maps.apple.com(공식),
+  //  티맵 tmap://route와 카카오맵 kakaomap://route는 공개 문서가 없어 널리 쓰이는 형식. 안드로이드는 intent:로 열어 앱이 없으면 플레이 스토어로 간다.
+  var NAVI_K = 'cafemap.navi', NV_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  var NAVIS = [['knavi', '카카오내비'], ['tmap', '티맵'], ['nmap', '네이버지도'], ['kmap', '카카오맵'], ['gmap', '구글 지도']].concat(NV_IOS ? [['amap', '애플 지도']] : []);
+  function naviName(k) { var o = NAVIS.filter(function (x) { return x[0] === k; })[0]; return o ? o[1] : ''; }
+  function naviRo(w) { var c = w.charCodeAt(w.length - 1) - 0xac00, b = c >= 0 && c < 11172 ? c % 28 : 0; return w + (b && b !== 8 ? '으로' : '로'); }   // 티맵으로, 카카오내비로
+  function naviLogo(k) { var im = el('img', 'nvlg'); im.src = 'logos/nv-' + k + '.webp'; im.alt = ''; return im; }
+  function naviGo(k, d) {
+    var la = d.to[1], lo = d.to[0], nm = encodeURIComponent(d.name), and = /Android/i.test(navigator.userAgent);
+    var it = function (path, scheme, pkg) { return and ? 'intent://' + path + '#Intent;scheme=' + scheme + ';package=' + pkg + ';end' : scheme + '://' + path; };
+    var u;
+    if (k === 'knavi') { kakaoSdk().then(function (K) { K.Navi.start({ name: d.name, x: lo, y: la, coordType: 'wgs84' }); }).catch(function () { toast('카카오내비를 열지 못했어요'); }); return; }
+    if (k === 'tmap') u = it('route?goalname=' + nm + '&goalx=' + lo + '&goaly=' + la + '&rGoName=' + nm + '&rGoX=' + lo + '&rGoY=' + la, 'tmap', 'com.skt.tmap.ku');
+    else if (k === 'nmap') u = it('navigation?dlat=' + la + '&dlng=' + lo + '&dname=' + nm + '&appname=' + encodeURIComponent(location.origin + location.pathname), 'nmap', 'com.nhn.android.nmap');
+    else if (k === 'kmap') u = it('route?ep=' + la + ',' + lo + '&by=CAR', 'kakaomap', 'net.daum.android.map');
+    else if (k === 'amap') u = 'https://maps.apple.com/?daddr=' + la + ',' + lo + '&dirflg=d';
+    else u = 'https://www.google.com/maps/dir/?api=1&destination=' + la + ',' + lo + '&travelmode=driving&dir_action=navigate';
+    if (TEST) { window.testNaviUrl = u; return; }
+    if (/^https/.test(u)) { window.open(u, '_blank', 'noopener'); return; }
+    location.href = u;
+    if (!and) setTimeout(function () { if (!document.hidden) toast(naviName(k) + ' 앱이 열리지 않았어요. 앱이 없으면 다른 내비 앱을 골라 주세요'); }, 1800);
+  }
+  function naviDock(sc, d) {
+    if (!d || !d.to || !(shareSheetOk() || TEST)) return;
+    var w = el('div', 'nvdock');
+    w._draw = function () {
+      w.textContent = '';
+      var k = load(NAVI_K), nm = naviName(k);
+      if (k === 'knavi') kakaoSdk().catch(function () {});   // 누를 때 바로 열리게 미리 받아 둔다
+      var go = btn('nvgo', null, function () { if (nm) naviGo(k, d); else naviPick(d, w); });
+      if (nm) { go.appendChild(naviLogo(k)); go.appendChild(document.createTextNode(naviRo(nm) + ' 안내 시작')); }
+      else { go.appendChild(icon('car')); go.appendChild(document.createTextNode('내비 앱으로 안내 시작')); }
+      w.appendChild(go);
+      if (nm) w.appendChild(btn('nvch', '다른 내비 앱 고르기', function () { naviPick(d, w); }));
+    };
+    w._draw(); sc.appendChild(w);
+  }
+  function naviPick(d, w) {
+    var old = $('vsheet'); if (old) old.remove();
+    kakaoSdk().catch(function () {});
+    var o = el('div', 'osh'), sh = el('div', 'oshbox'), sel = naviName(load(NAVI_K)) ? load(NAVI_K) : NAVIS[0][0], keep = true;
+    o.id = 'vsheet'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '내비 앱 고르기');
+    var close = function () { o.classList.remove('on'); document.body.classList.remove('osh-on'); setTimeout(function () { o.remove(); }, 230); };
+    o._close = close;
+    o.addEventListener('click', function (e) { if (e.target === o) close(); });
+    sh.appendChild(el('span', 'oshgrab'));
+    sh.appendChild(el('h2', null, '어느 앱으로 안내할까요?'));
+    var rows = [], go = btn('nvgo', null, function () { if (keep) save(NAVI_K, sel); close(); if (w && w._draw) w._draw(); naviGo(sel, d); });
+    var rem = btn('nvrem', null, function () { keep = !keep; rem.setAttribute('aria-checked', String(keep)); });
+    function show() { rows.forEach(function (r) { r.setAttribute('aria-checked', String(r._k === sel)); }); go.textContent = naviRo(naviName(sel)) + ' 안내 시작'; }
+    NAVIS.forEach(function (x) {
+      var r = btn('nvr', null, function () { sel = x[0]; show(); }); r._k = x[0]; r.setAttribute('role', 'radio');
+      r.appendChild(naviLogo(x[0])); r.appendChild(document.createTextNode(x[1])); r.appendChild(el('i', 'ck'));
+      rows.push(r); sh.appendChild(r);
+    });
+    var bx = el('span', 'bx'); bx.appendChild(icon('check')); rem.appendChild(bx); rem.appendChild(document.createTextNode('다음부터 이 앱으로 바로 열기'));
+    rem.setAttribute('role', 'checkbox'); rem.setAttribute('aria-checked', 'true'); sh.appendChild(rem);
+    sh.appendChild(go); show();
+    o.appendChild(sh); document.body.appendChild(o); document.body.classList.add('osh-on');
+    requestAnimationFrame(function () { void o.offsetWidth; o.classList.add('on'); });
+  }
   function extRouteBy(mode, me, dest) {
     var nm = encodeURIComponent(dest.name), a = el('a', 'btn ext');
     var naver = mobile.matches && S.nav === 'naver';
@@ -27174,7 +27253,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var fe0 = btn('rtfee', null, r.to.open); fe0.appendChild(el('span', null, r.to.fee ? '주차 요금' : '주차장')); fe0.appendChild(el('b', null, r.to.fee || r.to.name));
         var more0 = el('em', null, '자세히'); more0.appendChild(icon('right')); fe0.appendChild(more0); sc.appendChild(fe0);
       }
-      sc.appendChild(routeCredit(r.src || 'geoapify')); rtAd(sc); panel.appendChild(sc); return;
+      sc.appendChild(routeCredit(r.src || 'geoapify')); rtAd(sc); naviDock(sc, r.to.dest); panel.appendChild(sc); return;   // B687
     }
     if (r.to && r.to.car) {
       var cb = el('div', 'rtbig car'); cb.appendChild(el('span', 'rtkind', '자동차')); cb.appendChild(el('b', null, r.to.car.min + '분'));
@@ -31370,7 +31449,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (rb) { rb.click(); return true; }   // B299 노선 화면이면 역이나 정류장으로
     var nsp = ns && !ns._gone && ns._nsPrev;
     if (shutLayer('nsheet')) { if (nsp) nsPrevOpen(nsp); return true; }   // B299 검색 결과, 길찾기에서 연 창이면 그 판으로 돌아간다
-    if (shutLayer('osheet')) return true;
+    if (shutLayer('osheet') || shutLayer('vsheet')) return true;   // B687 내비 앱 고르는 창
     if (obMenu && obMenu._w.isConnected) { obMenu(); return true; }   // B519 SNS 후기의 펼친 드롭박스만 닫는다
     if (ytEl && ytEl._full) { ytFullOff(); return true; }   // B658 앱 화면 가득 키운 영상은 작게만
     if (ytEl && ytEl.isConnected) { ytShut(); return true; }   // B512 카드 안에서 틀던 유튜브만 닫는다
@@ -31468,7 +31547,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (rtBackOk() && !P.prev) n++;   // B299 내 위치에서 가는 경로 판 밑의 연 곳(카드, 정류장 창, 장소)
     if (rideP && rideP.box.isConnected) n++;   // B251 하차 알림 때 고르기
     n += menuSubN();   // B299 마이 판 안의 설정, 위젯 설정과 그 아래 화면(아이폰도 센다. 탭 판 자체만 세지 않는다)
-    n += on('cmpick') + on('cmsheet') + on('ssheet') + (document.querySelector('.egdim') ? 1 : 0);   // B299 커뮤니티 시트, 이스터 에그 알 열기 창
+    n += on('cmpick') + on('cmsheet') + on('ssheet') + on('vsheet') + (document.querySelector('.egdim') ? 1 : 0);   // B299 커뮤니티 시트, 이스터 에그 알 열기 창
     var x9 = $('xinfo'), ns9 = $('nsheet'); if (x9 && !x9._gone && xBackBtn(x9)) n++;   // B299 창 안에서 넘어간 하위 화면(뒤로 단추가 있다)
     if (ns9 && !ns9._gone) n += (ns9.querySelector('.rback') ? 1 : 0) + (ns9._nsPrev ? 1 : 0);   // B299 역, 정류장 창의 노선 화면, 검색이나 길찾기에서 연 창
     if (andBack && guardOk && !exitArm) n += 1;   // B272 지도 첫 화면 칸
