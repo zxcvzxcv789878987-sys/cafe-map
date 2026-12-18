@@ -447,6 +447,8 @@ input[type=range] { width: 100%; accent-color: var(--ink); margin: 0; }
 .trtop { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .trtop b { font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
 .trtop span { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.trtop .trend { font-size: 13px; font-weight: 700; color: #e03131; }   /* B641 지금 운행하지 않는 버스를 타는 길 */
+.trrow.end .trtop b { color: var(--ink-3); }
 /* B557(사용자 2026-12-17) 결과 줄은 테두리 상자 대신 줄 나눔으로, 처음부터 타는 곳과 내리는 곳을 보인다(카카오맵처럼) */
 .trlist { gap: 0; margin: -4px -18px 0; }
 .trlist > .trrow { border: 0; border-radius: 0; border-bottom: 1px solid var(--line); padding: 14px 18px 12px; gap: 6px; background: none; }
@@ -25935,10 +25937,44 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function trWalk(x) { var w = 0; x.s.forEach(function (g) { if (g.m === 'W') w += g.sec || 0; }); return w; }
   // 보일 길(T.r의 번호) 8개까지. 추천은 카카오가 준 차례(o) 그대로(B397, 사용자 2026-12-15: 카카오맵 추천처럼 시간, 갈아타기, 걷기, 요금을 섞은 차례).
   //  카카오 답이 아니면(MOTIS 등) 갈아타기 1번에 10분을 더한 순(서버 trRank와 같음)
+  // B641(사용자 2026-12-18 "고쳐", B(마지막) 빠진 기능 찾기 10번): 새벽 3시에 운행이 끝난 서초09를 타는 길이 "13분"으로 맨 위에 추천됐다.
+  //  길 찾는 곳은 버스가 지금 다니는지 모르고 시간을 셈하므로, 밤(21시부터 아침 7시 전까지)에만 길마다 탈 버스 정류장의 도착 정보(정류장 창과 같은 busFetch)를 한 번 본다.
+  //  탈 노선이 모두 운행 종료나 첫차 전이면(그 정류장 버스가 다 그래도) 그 길을 맨 아래로 내리고 시간 옆에 운행 종료라고 적는다. 낮에는 묻지 않아 버스 한도를 아낀다.
+  //  처음 그린 맨 위 길을 그대로 보고 있으면(펼치거나 고르지 않았으면) 새 맨 위 길을 지도에 그린다. 시험 모드는 버스 상황 "모든 버스 운행 종료"에서도 본다.
+  function trEndCheck(T) {
+    if (T._ec) return; T._ec = 1;
+    var h = new Date().getHours();
+    if (!(h >= 21 || h < 7) && !(TEST && testSit.bus === 'end')) return;
+    var top0 = trView(T)[0], pend = 0, changed = false;
+    var fin = function () {
+      if (--pend || !changed || !routeInfo || routeInfo.transit !== T) return;
+      var v = trView(T);
+      if (T.fold && T.sel === top0 && v.length && v[0] !== top0) drawTransit(v[0]);
+      if (P.kind === 'route') renderPanel();
+    };
+    T.r.forEach(function (x) {
+      (x.s || []).forEach(function (g) {
+        if (g.via || g.m !== 'B' || !g.p || !g.p[0]) return;
+        pend++;
+        trStop(g, function (s0) {
+          if (!s0) { fin(); return; }
+          var y = busTuple(s0);
+          busFetch(y).then(function (d) {
+            if (d && !d.err && d.a) {
+              var a = busMerge(y, d).a || [], want = (g.n || []).map(trNo), zs = a.filter(function (z) { return want.indexOf(trNo(z[0])) >= 0; });
+              var off = busNoRun(a) || zs.length > 0 && zs.every(function (z) { return z[1] < 0 && /^운행 ?종료|^첫차 \d{1,2}:\d\d$/.test(z[7] || ''); });
+              if (off && !x._end) { x._end = 1; changed = true; }
+            }
+            fin();
+          }, fin);
+        });
+      });
+    });
+  }
   function trView(T) {
     var by = T.ord === 'xfer' ? function (a, b) { return a.x - b.x || a.t - b.t; } : T.ord === 'walk' ? function (a, b) { return trWalk(a) - trWalk(b) || a.t - b.t; } : function (a, b) { return a.o != null && b.o != null ? a.o - b.o : (a.t + a.x * 600) - (b.t + b.x * 600) || a.t - b.t; };
     var ix = []; T.r.forEach(function (x, k) { if (!T.tab || trKind(x) === T.tab) ix.push(k); });
-    ix.sort(function (a, b) { return by(T.r[a], T.r[b]) || a - b; });
+    ix.sort(function (a, b) { return (T.r[a]._end ? 1 : 0) - (T.r[b]._end ? 1 : 0) || by(T.r[a], T.r[b]) || a - b; });   // B641 지금 운행하지 않는 버스를 타는 길은 어느 순서든 맨 아래로
     return ix.slice(0, 8);
   }
   // 대중교통 판: 경로 목록. 고른 경로는 펼쳐서 구간마다 보여 주고, 버스, 지하철 구간에는 타는 곳의 실시간 도착 단추.
@@ -26000,6 +26036,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       return;
     }
     if (!window.FAST) fastLoad();   // 빠른 환승 자료(D4)는 대중교통 길을 처음 볼 때 받는다
+    trEndCheck(T);   // B641
     // B164(사용자 2026-12-11): 카카오맵처럼 전체, 버스, 지하철, 버스+지하철 탭(찾은 길이 있는 것만)과 구글 지도처럼 순서 고르기.
     //  탭이나 순서를 바꾸면 그 목록의 맨 위 길을 지도에 그린다.
     var cnt = {}; T.r.forEach(function (x) { var kd = trKind(x); cnt[kd] = (cnt[kd] || 0) + 1; });
@@ -26037,6 +26074,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       row.setAttribute('aria-pressed', String(on));
       var top = el('div', 'trtop');
       top.appendChild(el('b', null, trMin(x.t)));
+      if (x._end) { row.classList.add('end'); top.appendChild(el('span', 'trend', '운행 종료')); }   // B641
       var info = trFare(x.f);   // B185 갈아타기, 걷기 부가 설명은 뺐다(걷기는 막대에 보인다)
       if (info) top.appendChild(el('span', null, info));
       row.appendChild(top);
