@@ -2763,6 +2763,7 @@ button.xlink svg.i { width: 15px; height: 15px; opacity: .5; flex: none; }
 #fral { position: fixed; inset: 0; z-index: 86; display: grid; place-items: center; padding: 18px; background: rgba(15, 20, 30, .5); }
 #fral h2 { word-break: keep-all; }
 #fral.ontop { z-index: 91; }   /* B649 초대장 바텀 시트(90) 위에서 묻는 창(다른 위치 공유에서 나가고 참여할까요?)은 시트 위로 */
+body:has(#fral) #toast, body:has(.frmapsh) #toast { z-index: 97; }   /* B648 더: 토스트는 묻는 창(86, 91)과 초대장 바텀 시트(90) 위에 */
 /* B290 위치 공유 중 시트: 사람은 가로로 넘기는 줄(맨 앞 친구 초대), 친구 고르기는 검색과 체크 */
 .frcnt { font-size: 13px; font-weight: 650; color: var(--ink-3); margin-top: 12px; }
 .frstrip { display: flex; gap: 14px; overflow-x: auto; padding: 6px 2px 4px; margin: 4px -2px 0; scrollbar-width: none; }
@@ -18520,7 +18521,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // B601 새로 나를 팔로우한 사람: 내가 신청했던 사람이면 수락됨(토스트), 아니면 받은 친구 신청(답해야 하니 창)
     var fs = Object.keys(FR.fan || {});
     if (st.fan) fs.forEach(function (u) { if (st.fan.indexOf(u) < 0 && frKnown(u)) frAlQ.push(frIn(FR.fol, u) ? { k: 'facc', u: u } : { k: 'freq', u: u }); });
-    save(frAlKey(), { inv: ni, grp: ng, fan: fs });
+    // B648 더: 아직 랭킹 칸을 못 받은 사람(막 가입했거나 5분 기억 뒤에 생김, frKnown 아님)은 본 것으로 적지 않고 다음에 다시 본다. 전에는 친구 신청과 수락 알림이 영영 빠졌다
+    save(frAlKey(), { inv: ni, grp: ng, fan: st.fan ? fs.filter(function (u) { return st.fan.indexOf(u) >= 0 || frKnown(u) || frIn(FR.blk, u); }) : fs });
     menuDot();   // B609 받은 친구 신청이 생기거나 처리되면 마이 탭 빨간 점
     frAlNext();
   }
@@ -18536,13 +18538,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function frAlNext() {
     clearTimeout(frAlNext.t);
-    if (!frAlQ.length || $('fral')) return;
+    if (!frAlQ.length) return;
+    if ($('fral') && !FR_TOAST[frAlQ[0].k]) { var ti = frAlQ.findIndex(function (q) { return FR_TOAST[q.k]; }); if (ti < 0) return; frAlQ.unshift(frAlQ.splice(ti, 1)[0]); }   // B648 더 창을 기다리는 동안에도 뒤에 줄 선 토스트는 먼저
     var wait = (frAlNext.busy || 0) - Date.now();
     if (document.hidden || wait > 0) { frAlNext.t = setTimeout(frAlNext, Math.max(wait, 2000)); return; }
     if (FR_TOAST[frAlQ[0].k]) {   // B565 토스트는 다른 창이 떠 있어도 띄우고, 다 보일 만큼 기다렸다 다음 것
       var tt = frAlText(frAlQ.shift()); if (!tt) return frAlNext();
       toast(tt); frAlNext.busy = Date.now() + toastMs(tt) + 400; frAlNext.t = setTimeout(frAlNext, toastMs(tt) + 400); return;
     }
+    if ($('fral')) return;   // B648 더(사용자 2026-12-18 "토스트 안 뜨는 게 다른 것도 있었는지") 묻는 창이 떠 있으면 전에는 토스트까지 그 창이 닫힐 때까지 밀렸다. 창만 기다린다(닫힐 때 frAlNext를 다시 부름)
     var x = $('xinfo');   // 다른 작은 창, 친구 페이지의 바텀 시트, 축하 창, 로그인 창이 떠 있거나 앱이 뒤에 있으면 닫힌 뒤에
     if (document.hidden || $('celeb') || (x && x.querySelector('.done, .frsh, .frpg')) || document.querySelector('.frmapsh') || ($('login') && !$('login').hidden)) { frAlNext.t = setTimeout(frAlNext, 2000); return; }   // B571 초대장 바텀 시트가 떠 있어도 닫힌 뒤에
     if (frAlQ[0].k === 'inv' && FR_LJ && !FR_LJ.done && !frGone()) { frAlNext.t = setTimeout(frAlNext, 2000); return; }   // B649 초대장 링크로 들어왔으면 그 시트를 다 볼 때까지 다른 초대 모달도 기다린다(시트를 받는 1~2초 사이에 떠서 시트 뒤에 깔렸다)
