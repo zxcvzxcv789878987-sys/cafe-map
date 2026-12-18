@@ -12,6 +12,10 @@
 #      w, s, h: 평일, 토요일, 공휴일 운영시간 '09:00-18:00', f: [기본시간(분), 기본요금, 추가단위시간(분), 추가단위요금], dp: 1일 주차권 요금}]. 빈 칸은 뺀다. 전국주차장정보 표준데이터 API
 #   m: 1이면 지역사랑상품권(조폐공사 모바일 가맹점, 음료점 562, 계속사업자) 가맹점. 이름이 비슷하고 150m 안인 곳.
 #      사업자등록번호는 받자마자 버리고 어디에도 저장하지 않는다.
+#   f: 1이면 식품안심업소(B707, 사용자 2026-12-19). 식약처 식품접객업소 식품안심업소(위생등급) 지정 현황(식품안전나라 OpenAPI C004, 키는 foodsafety_key.txt).
+#      휴게음식점과 제과점영업 가운데 지정이 살아 있는 곳(지정 종료일이 오늘 뒤, 지정 취소 없음, 폐업 아님)만. 좌표가 없어 같은 시군구, 같은 도로명주소(길 이름과 건물 번호)에
+#      이름이 비슷한(0.7) 카페에 붙인다. 인허가 관리번호(3000000-104-…)와 이 자료의 인허가번호(2012…)는 다른 번호라 번호로는 맞출 수 없다.
+#      대표자, 사업자등록번호, 전화번호는 받자마자 버린다. 1,000줄씩 48번쯤이라 15분쯤 걸린다(하루 500번).
 #   e, y, c: 건축물대장(승객용 승강기 수, 사용승인 연도, 건물 주차 대수). building_info.py가 작업/info_src/bld.json에 나눠 받아 둔 것을 붙인다.
 # 결과: 저장소의 info/<이름표 앞 두 글자>.json = {이름표: {...}}. 이름표는 index.html의 cidOf와 같은 방법(이름|주소의 해시).
 import os, sys, re, csv, json, math, time, difflib, collections, urllib.request, urllib.parse
@@ -148,9 +152,38 @@ def fetch_money():
     print('지역화폐 음료점 가맹점(영업 중)', len(out), flush=True)
 
 
+def fetch_safe():
+    k = open(os.path.join(HERE, 'foodsafety_key.txt'), encoding='utf-8').read().strip()
+    today = time.strftime('%Y%m%d')
+    out, s0, total = [], 1, None
+    while total is None or s0 <= total:
+        url = 'http://openapi.foodsafetykorea.go.kr/api/%s/C004/json/%d/%d' % (k, s0, s0 + 999)
+        for t in range(4):
+            try:
+                d = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': UA}), timeout=120).read().decode('utf-8', 'replace'))['C004']
+                break
+            except Exception as e:
+                if t == 3:
+                    raise RuntimeError('식품안심업소 받기 실패: %s' % type(e).__name__)
+                time.sleep(5 * (t + 1))
+        total = int(d.get('total_count') or 0)
+        for it in d.get('row') or []:
+            # 대표자, 사업자등록번호, 전화번호는 쓰지 않고 버린다.
+            if it.get('INDUTY_NM') not in ('휴게음식점', '제과점영업') or it.get('ASGN_CANCEL_YMD') or it.get('CLSBIZ_DT') or it.get('CLSBIZ_DVS_CD_NM') != '정상':
+                continue
+            if (it.get('ASGN_TO') or '') < today:
+                continue
+            out.append([it.get('BSSH_NM') or '', it.get('ADDR') or ''])
+        s0 += 1000
+    if len(out) < 10000:
+        raise RuntimeError('식품안심업소가 너무 적다(%d).' % len(out))
+    save_json(out, os.path.join(SRC, 'safe.json'))
+    print('식품안심업소(휴게음식점, 제과점, 지정 중)', len(out), flush=True)
+
+
 if FETCH:
     # 하나가 실패해도 멈추지 않고 지난번에 받아 둔 자료로 만든다(받아 둔 것도 없으면 그 항목만 빠진다).
-    for f in (fetch_bus, fetch_subway, fetch_parking, fetch_money):
+    for f in (fetch_bus, fetch_subway, fetch_parking, fetch_money, fetch_safe):
         try:
             f()
         except Exception as e:
@@ -399,6 +432,37 @@ if os.path.exists(mo_path):
             info[i]['m'] = 1
             stat['지역화폐'] += 1
     print('지역화폐 가맹점', len(money), '곳, 붙은 카페', stat['지역화폐'], flush=True)
+
+sf_path = os.path.join(SRC, 'safe.json')
+if os.path.exists(sf_path):
+    RDK = re.compile(r'([가-힣A-Za-z0-9.]+(?:로|길))\s*(\d+(?:-\d+)?)')
+    def road_key(a):
+        m = RDK.search((a or '').split('(')[0])
+        return (m.group(1), m.group(2)) if m else None
+    by = collections.defaultdict(list)
+    for i in range(N):
+        rk = road_key(D['road'][i])
+        if rk:
+            by[(D['sgg'][D['dong'][D['dongOf'][i]][1]][0].replace(' ', ''), rk)].append(i)
+    safe = json.load(open(sf_path, encoding='utf-8'))
+    for nm, ad in safe:
+        rk = road_key(ad)
+        if not rk:
+            continue
+        w = ad.split()
+        cand = []
+        for g in (w[1:2] + w[2:3] + [''.join(w[1:3])]):
+            cand += by.get((g, rk), [])
+        n = norm(nm)
+        best, bs = None, 0.7
+        for i in dict.fromkeys(cand):
+            v = similar(n, norm(D['name'][i]))
+            if v >= bs:
+                best, bs = i, v
+        if best is not None and 'f' not in info[best]:
+            info[best]['f'] = 1
+            stat['식품안심업소'] += 1
+    print('식품안심업소', len(safe), '곳, 붙은 카페', stat['식품안심업소'], flush=True)
 
 bld_path = os.path.join(SRC, 'bld.json')
 if os.path.exists(bld_path):
