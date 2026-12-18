@@ -19071,11 +19071,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           bx.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') return; clearTimeout(tm); tm = setTimeout(open, 450); });
           ['pointerup', 'pointercancel', 'pointerleave', 'pointermove'].forEach(function (n) { bx.addEventListener(n, function (e) { if (n !== 'pointermove' || e.movementX * e.movementX + e.movementY * e.movementY > 25) clearTimeout(tm); }); });
         };
-        ls.addEventListener('scroll', function () { var m = o.querySelector('.frmenu'); if (m) { m.remove(); unOn(); } }, { passive: true });
+        // B685(친구 안드로이드 2026-12-18: 채팅에 다시 들어오면 첫 메시지 자리로 열리고 그 뒤 메시지가 안 보임) 화면은 창에 붙기 전에 그려져서
+        //  맨 아래로 내리기가 먹지 않았고, 그 뒤로는 "맨 아래에 있지 않다"고 보고 내리지 않았다. 맨 아래에 붙어 있는지(stick)를 스크롤할 때만 다시 재고,
+        //  붙어 있으면 그린 뒤와 다음 프레임에 맨 아래로 내린다. 처음 열 때는 늘 붙어 있다
+        var stick = true, bottom = function () { ls.scrollTop = ls.scrollHeight; };
+        ls.addEventListener('scroll', function () {
+          var m = o.querySelector('.frmenu'); if (m) { m.remove(); unOn(); }
+          if (ls.isConnected && ls.clientHeight) stick = ls.scrollHeight - ls.scrollTop - ls.clientHeight < 80;
+        }, { passive: true });
         var draw2 = function (force) {
           var ks = frcVis(g), m = FRC.m[g] || {}, sig = ks.join() + '|' + ks.filter(function (k) { return m[k].p; }).join();
           if (!force && sig === shown) return;
-          var near = !shown || ls.scrollHeight - ls.scrollTop - ls.clientHeight < 80; shown = sig;
+          var near = stick, y0 = ls.scrollTop; shown = sig;
           ls.textContent = '';
           if (!ks.length) ls.appendChild(el('p', 'chnone', '아직 주고받은 메시지가 없어요'));
           ks.forEach(function (k, n) {
@@ -19093,7 +19100,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             col.appendChild(ln); row.appendChild(col); ls.appendChild(row);
             if (!mine) press(bx, q);
           });
-          if (near) ls.scrollTop = ls.scrollHeight;
+          if (near) { bottom(); requestAnimationFrame(function () { if (stick) bottom(); }); } else ls.scrollTop = y0;
           frcSeen(g);
         };
         form.addEventListener('submit', function (e) {
@@ -19101,7 +19108,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           var x = inp.value.trim().slice(0, 200); if (!x || !FR.grp[g]) return;
           inp.value = ''; sd.disabled = true;
           frcSend(g, x).then(function () { draw2(); }, function (er) { draw2(); if (!inp.value) { inp.value = x; sd.disabled = false; } toast(er && (er.st === 401 || er.st === 403) ? '보내지 못했어요. 위치 공유가 이미 끝났을 수 있어요' : '못 보냈어요. 인터넷을 확인해 주세요'); });
-          draw2(); ls.scrollTop = ls.scrollHeight; inp.focus();
+          stick = true; draw2(); bottom(); inp.focus();
         });
         FRC.open = g;
         // B562 자판이 올라오면(보이는 칸이 화면의 3/4보다 작아지면) 창을 보이는 칸에 맞추고 마지막 메시지가 보이게 내린다. 내리면 원래대로
@@ -19123,7 +19130,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             var r = o.querySelector('.xbox').getBoundingClientRect(), f = form.getBoundingClientRect();
             dg.textContent = 'iH ' + innerHeight + ' cH ' + document.documentElement.clientHeight + ' oH ' + outerHeight + ' scr ' + screen.height + ' dpr ' + devicePixelRatio + '\nvv ' + Math.round(vv.height) + ' top ' + Math.round(vv.offsetTop) + ' pTop ' + Math.round(vv.pageTop) + ' sY ' + scrollY + ' on ' + on + '\nbox ' + Math.round(r.top) + '-' + Math.round(r.bottom) + ' form ' + Math.round(f.bottom) + ' o ' + Math.round(o.getBoundingClientRect().bottom);
           }, 300);
-          if (on !== kbOn) { kbOn = on; ls.scrollTop = ls.scrollHeight; }
+          if (on !== kbOn) { kbOn = on; if (stick) bottom(); }
         };
         if (vv) { vv.addEventListener('resize', kbFit); vv.addEventListener('scroll', kbFit); }
         var iv = 0, tick = function () {
