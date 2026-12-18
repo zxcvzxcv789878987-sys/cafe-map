@@ -5260,6 +5260,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   if (!D || !window.maplibregl) { window.cafeBootFail(!D ? '카페 자료를 불러오지 못했어요.' : '지도를 불러오지 못했어요.'); return; }
 
   // ================= 데이터 준비 =================
+  // B702(사용자 2026-12-19 "그렇게해"): 다음 달 자료가 나오기 전에 새로 연 카페(인허가가 새로 나고 카카오에도 카페로 생긴 곳, 중계 서버 /licnew)를 지도에 넣는다.
+  //  지난번에 받아 이 기기에 적어 둔 목록(cafemap.licnew)을 카페 자료 뒤에 붙인다. 앞 N0곳의 번호는 그대로라 pre.js(미리 셈한 것)는 앞 N0곳에만 쓴다.
+  //  목록은 카페 자료를 만든 날(dates.js의 cafe)이 같을 때만 쓴다(새 달 자료에는 이미 들어 있다). 새로 받는 것은 licNewPull(화면이 뜬 뒤, 다음에 들어올 때 보임).
+  var N0 = D.name.length;
+  (function () {
+    var v = null; try { v = JSON.parse(localStorage.getItem((TEST ? 'test.' : '') + 'cafemap.licnew') || 'null'); } catch (e) { v = null; }
+    if (!v || !v.c || !v.c.length || v.cafe !== (window.DATA_DATES || {}).cafe || v.n0 !== N0) return;
+    var keys = Object.keys(D).filter(function (k) { return Array.isArray(D[k]) && D[k].length === N0; });
+    v.c.forEach(function (x) {   // [카카오 장소 번호, 이름, 위도*1e5, 경도*1e5, 도로명(시군구 뒤), 문 연 달 YYYYMM, dongOf, ld, brand]
+      var f = { name: x[1], lat: x[2], lng: x[3], road: x[4], since: x[5], dongOf: x[6], ld: x[7], brand: x[8], kid: +x[0] || 0 };
+      keys.forEach(function (k) { D[k].push(f[k] !== undefined ? f[k] : k === 'road' ? '' : 0); });
+    });
+  })();
   var N = D.name.length;
   // 종류 번호: 0 프랜차이즈, 1 저가커피, 2 개인카페
   var GROUPS = [
@@ -5622,7 +5635,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return h;
   }
   //  pileCalc이나 cidBuild의 셈을 바꾸면 PRE_V를 올리고 pre_build.js를 다시 돌린다(옛 pre.js는 버려지고 켤 때 셈한다).
-  var PRE = window.CAFE_PRE, PRE_V = 1, preOk = !!(PRE && PRE.v === PRE_V && PRE.n === N && PRE.fp === preFp());
+  var PRE = window.CAFE_PRE, PRE_V = 1, preOk = !!(PRE && PRE.v === PRE_V && PRE.n === N0 && (function () { var n = N; N = N0; try { return PRE.fp === preFp(); } finally { N = n; } })());   // B702 지문은 붙이기 전 N0곳으로
   function pileCalc() {
     var at = new Map(), u = new Int32Array(N), ux = [], uy = [], ulat = [], i, j, it, moved, f;
     var bld = new Int32Array(N), byRoad = new Map();
@@ -5969,7 +5982,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   if (!cidHint || !preOk || cidHint.fp !== PRE.fp) cidHint = { fp: preOk ? PRE.fp : 0, m: {} };
   function cidFast(k) {
     var j = cidHint.m[k];
-    if (preOk && j !== undefined && (j < 0 || cidOf(j) === k)) return j < 0 ? undefined : j;
+    if (preOk && j !== undefined && j < N && (j < 0 || cidOf(j) === k)) return j < 0 ? undefined : j;
     j = cidIndex()[k];
     if (preOk) { cidHint.m[k] = j === undefined ? -1 : j; if (!hintNew) { hintNew = true; setTimeout(cidHintSave, 0); } }   // 새로 찾은 것은 이 일이 끝난 뒤 한 번에 적는다
     return j;
@@ -10008,7 +10021,38 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       return n;
     }).catch(function () { return 0; });
   }
-  setTimeout(function () { licGonePull(); }, 3000);   // 켜는 속도에 걸리지 않게 화면이 뜬 뒤에
+  // B702 새로 연 카페 목록을 받아 이 기기에 적어 둔다(다음에 앱에 들어올 때 카페 자료 뒤에 붙는다). 이미 자료에 있는 곳(카카오 장소 번호가 같거나 60m 안에 같은 이름)은 뺀다.
+  //  동네(dongOf, ld)는 가장 가까운 카페의 것, 도로명은 카카오 도로명주소에서 시도와 시군구를 뗀 것, 브랜드는 이름 앞머리가 브랜드 이름인 것.
+  function licNewPull(since) {
+    var cd = (window.DATA_DATES || {}).cafe, t0 = cd ? Date.parse(cd) : NaN;
+    var s0 = since || (isFinite(t0) ? new Date(t0 - 35 * 86400000).toISOString().slice(0, 10).replace(/-/g, '') : '');
+    if (!s0) return Promise.resolve(0);
+    return fetch(BUS_API.replace(/\/bus$/, '/licnew') + '?s=' + s0).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
+      if (!v || !v.c) return -1;
+      var cs = v.c, cell = function (a, o) { return Math.floor(a / 1000) * 4000 + Math.floor(o / 1000); }, want = {}, best = cs.map(function () { return [-1, 1e9]; }), dup = cs.map(function () { return false; }), kids = {};
+      cs.forEach(function (x, k) { kids[x[0]] = k; x.nm = licNm(x[1]); var c = cell(x[2], x[3]); for (var da = -3; da <= 3; da++) for (var dc = -3; dc <= 3; dc++) (want[c + da * 4000 + dc] = want[c + da * 4000 + dc] || []).push(k); });
+      for (var j = 0; j < N0; j++) {
+        if (D.kid[j] && kids[D.kid[j]] !== undefined) dup[kids[D.kid[j]]] = true;
+        var ks = want[cell(D.lat[j], D.lng[j])]; if (!ks) continue;
+        for (var q = 0; q < ks.length; q++) {
+          var x = cs[ks[q]], d = distM(D.lat[j] / 1e5, D.lng[j] / 1e5, x[2] / 1e5, x[3] / 1e5);
+          if (d < best[ks[q]][1]) best[ks[q]] = [j, d];
+          if (d <= 60 && licSame(licNm(D.name[j]), x.nm)) dup[ks[q]] = true;
+        }
+      }
+      var bn = D.brands.map(function (b) { return licNm(b[0]); }), out = [];
+      cs.forEach(function (x, k) {
+        var nb = best[k][0]; if (dup[k] || nb < 0) return;
+        var tk = String(x[4] || '').split(/\s+/), i0 = 1; while (i0 < tk.length - 1 && /(시|군|구)$/.test(tk[i0])) i0++;
+        var br = -1, bl = 0; bn.forEach(function (b, bi) { if (b.length > bl && x.nm.indexOf(b) === 0) { br = bi; bl = b.length; } });
+        out.push([x[0], x[1], x[2], x[3], tk.slice(i0).join(' '), Math.floor(+x[5] / 100) || 0, (D.dongOfA || D.dongOf)[nb], D.ld ? D.ld[nb] : 0, br]);
+      });
+      save('cafemap.licnew', { cafe: cd, n0: N0, t: Date.now(), c: out });
+      return out.length;
+    }).catch(function () { return -1; });
+  }
+  setTimeout(function () { licGonePull(); licNewPull(); }, 3000);   // 켜는 속도에 걸리지 않게 화면이 뜬 뒤에
+  if (TEST) window.testLicNew = function (s) { return licNewPull(s).then(function (n) { return { n: n, N0: N0, N: N, preOk: preOk, extra: D.name.slice(N0) }; }); };
   if (TEST) window.testLicGone = function (s) { return licGonePull(s).then(function (n) { return { n: n, removedN: removed.reduce(function (a, b) { return a + b; }, 0) }; }); };
   // 찜도 로그인한 계정에 저장한다(v2/want/<내 계정>/<카페>: true). 나만 읽고 쓸 수 있다. 폰과 컴퓨터에서 같은 찜이 보인다.
   // 서버에 못 올린 찜(인터넷 끊김 등)은 계정별로 이 기기에 적어 두고, 다음에 맞출 때(pullWant) 먼저 올린다.
