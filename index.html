@@ -14051,21 +14051,27 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  목록 판은 먼저 닫아 지도가 보이게 하고, 이미 그 자리면 바로 연다.
   //  검색이나 찜으로 날아갈 때(정류장, 역, 주차장 모두 이 함수): 날아가기 전에 도착할 자리 둘레의 정류장과 주차장 자료를 받아 지도에 그려 둔다.
   //  전에는 도착한 뒤에 화면의 자료를 전부 받고서야 그려서 표시가 늦게 떴다(사용자 2026-11-29). 받는 데 0.6초가 넘으면 기다리지 않고 날아간다.
+  // B696(사용자 2026-12-19: 찜 탭에서 정류장을 누르고 아주 빠르게 다시 찜 탭을 누르면 찜 탭 위로 정류장 시트가 올라옴) 정류장, 역, 택시 승강장, 주차장 카드는
+  //  자료를 받고(최대 0.6초) 지도가 날아간 뒤(1.2~2초), 정류장은 반대편 정류장을, 역은 도착 정보를 받은 뒤에 열린다. 그사이 탭을 누르거나 판을 열거나 다른 카드를 열면
+  //  NAVG가 바뀌고, 늦게 온 열기는 버린다. 날아가기 자체가 판을 닫으며 생긴 일(길 판으로 돌아가기 등)은 세지 않는다(navQuiet)
+  var NAVG = 0, navQuiet = 0;
+  function navTok() { var g = NAVG; return function () { return g === NAVG; }; }
   function busFlyThen(ll, open) {
+    NAVG++; var navOk = navTok(), open1 = open; open = function () { if (navOk()) open1(); };
     var pk = P.kind ? { k: P.kind, tab: menuTab } : pvShut && Date.now() - pvShut.t < 500 ? pvShut : {};   // B299 뒤로 돌아갈 판
     var pv = pk.k === 'search' && srchQ ? { kind: 'search', q: srchQ } : pk.k === 'menu' && pk.tab === 'route' ? { kind: 'menu', tab: 'route' } : null;
     if (pk.k === 'search' && srchView === 'here') pv = { kind: 'search', q: '', here: P.kind === 'search' ? hereSnap() : pk.v };   // B628 이 화면 N곳 목록(교통, 주차장)에서 연 것은 그 목록으로. 전에는 지도로, 옛 검색어가 있으면 옛 검색 결과로 갔다
     else if (pk.k === 'search' && srchView === 'guide') pv = { kind: 'search', q: '', guide: true };   // B628 검색 안내 판(기록)에서 연 것은 안내 판으로
     if (pv) { var open0 = open; open = function () { open0(); var tries = 0; (function put() { var ns = $('nsheet'); if (ns && !ns._gone) { if (!ns._nsPrev) { ns._nsPrev = pv; queueHist(); } return; } if (++tries < 40) setTimeout(put, 100); })(); }; }   // B628 정류장 창은 도착 정보를 받은 뒤에 떠서(busPair) 창이 뜰 때까지 4초까지 기다렸다 적는다
     var d = .006, keys = busKeys(ll[0] - d, ll[1] - d, ll[0] + d, ll[1] + d), left = 2, started = false;
-    var go0 = function () { if (started) return; started = true; busFlyNow(ll, open); };
+    var go0 = function () { if (started) return; started = true; if (navOk()) busFlyNow(ll, open); };
     var one = function () { if (--left <= 0) go0(); };
     busLoad(keys, function () { busPaint(keys); busKeyStr = ''; one(); });
     parkLoad(keys, function () { parkPaint(keys); parkKeyStr = ''; one(); });
     setTimeout(go0, 600);
   }
   function busFlyNow(ll, open) {
-    if (P.kind) closePanel();
+    if (P.kind) { navQuiet++; try { closePanel(); } finally { navQuiet--; } }
     setFollow(false);
     var z = Math.max(map.getZoom(), 17), c = map.getCenter();
     if (Math.abs(c.lng - ll[0]) < 1e-5 && Math.abs(c.lat - ll[1]) < 1e-5 && Math.abs(map.getZoom() - z) < .01) { open(); return; }
@@ -14112,7 +14118,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  날아가기는 역 좌표로, 카드의 역 표시와 지도 맞추기는 선 위로 맞춘 자리(stSnapAll)로 가서 도착한 뒤 그 차이만큼 다시 옮겼다(강남역은 약 30px).
   //  또 도착 정보를 카드를 연 뒤에야 물어서, 늦게 오는 역(강남역 1.7초)은 다 올라온 카드가 그때 한 번 더 늘었다. 이제 표시와 같은 자리로 날고 날기 전에 미리 묻는다
   //  B635 더(사용자 2026-12-18: 성균관대역도 바텀 시트가 세 번에 걸쳐 올라온다): 카드는 도착 정보를 받은 뒤(늦어도 도착하고 1.5초) 열어서 처음부터 끝 높이로 올라오게 한다
-  function subGo(st) { var q = stSnapAll()[SUBWAY.indexOf(st)], got = subFetch(st); busFlyThen(q ? [q[0], q[1]] : [st[0] / 1e5, st[1] / 1e5], function () { var on = false, go = function () { if (on) return; on = true; subSheet(st); }; got.then(go, go); setTimeout(go, 1500); }); }
+  function subGo(st) { var q = stSnapAll()[SUBWAY.indexOf(st)], got = subFetch(st); busFlyThen(q ? [q[0], q[1]] : [st[0] / 1e5, st[1] / 1e5], function () { var on = false, ok = navTok(), go = function () { if (on) return; on = true; if (ok()) subSheet(st); }; got.then(go, go); setTimeout(go, 1500); }); }
   // 한 점에서 가장 가까운 역(maxM 안). 카페 카드 근처 칸에 쓴다. ll: [경도, 위도] → [역, 미터] 또는 null
   function subNearest(ll, maxM) {
     var best = null, bd = maxM;
@@ -16175,7 +16181,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     document.body.classList.add('broute-on');
     requestDraw();   // 카페와 경계를 지운다
   }
-  function busTap(s) { busPrePin(s); busPair(s, function (o) { nearSheet(-1, 'b', busTuple(s), o ? busTuple(o) : null); }); }
+  function busTap(s) { busPrePin(s); var ok = navTok(); busPair(s, function (o) { if (ok()) nearSheet(-1, 'b', busTuple(s), o ? busTuple(o) : null); }); }   // B696 반대편 정류장을 받는 사이 다른 곳으로 갔으면 열지 않는다
   if (TEST) window.testRouteOnMap = function (d, no, col) { routeOnMap(d, [no || '0'], col || '#3d5afe', function () {}); };   // 시험: /route 답을 주면 지도로 노선보기를 그린다(B5)
   if (TEST) window.testRouteFlow = function (c, r) {   // 시험: 노선 창처럼 받아서 지도에 그리고, 늦게 오는 맞춘 선으로 바뀌는지 본다(B5)
     var rq = BUS_API.replace(/\/bus$/, '/route') + '?c=' + c + '&r=' + r + '&n=&a=';
@@ -16518,6 +16524,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
   }
   function openPanel(kind, anchor) {
+    if (!navQuiet) NAVG++;   // B696
     var was = P.kind;
     if (!mobile.matches && kind !== 'menu' && kind !== 'region' && kind !== 'filter' && kind !== 'bonus') dockPagesClose();   // B229 태블릿 폭도   // 카드나 목록을 열면 떠 있던 페이지를 닫는다(사용자 2026-12-11: 카페를 눌러도 페이지가 남아 < 를 눌러야 카드가 보였다)
     // B140 넓은 화면: 칩 메뉴(지역, 필터, 보너스 카페)를 여는 동안 왼쪽 칸에 보던 판을 그대로 비춰 둔다(판이 하나라 메뉴로 바뀌면 왼쪽이 비었다)
@@ -22790,6 +22797,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function wantOff() { if (S.seen !== 'want') return; S.seen = 'all'; refilter(); draw(); renderChips(); persist(); }
   $('tabbar').addEventListener('click', function (e) {
     var b = e.target.closest('[data-tab]'); if (!b) return;
+    NAVG++;   // B696 늦게 오는 정류장, 역 카드 열기를 버린다
     // B140 더(사용자 2026-12-11): 컴퓨터는 마이 안의 페이지(브랜드 도감, 새 동네 지도 등)가 판 자리에 겹쳐 떠 있어서, 탭을 눌러도 그 페이지가 남아 안 눌린 것처럼 보였다. 탭을 누르면 먼저 닫는다
     if (!mobile.matches) dockPagesClose();
     var t = b.dataset.tab, sc = panel.querySelector('.scroll');
@@ -28081,6 +28089,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     sh._barSync = sync;   // B656 높이를 재기 전에 출발, 도착을 아래 줄로 먼저 옮긴다(옮기기 전에 재면 아래 줄이 낮게 잡혀 내용 끝이 잘렸다)
   }
   function nearSheet(i, kind, x, x2, side) {
+    NAVG++;   // B696 다른 카드를 열면 늦게 오던 열기는 버린다
     var old = $('nsheet'), was = !!old && old.classList.contains('on'); nshPrevH = was && mobile.matches ? old.querySelector('.oshbox').offsetHeight : 0; if (old) old.remove();   // was: 열려 있던 창을 바꿔 끼우면 다시 올라오지 않게
     var sw0 = was ? 0 : nshSwap(i >= 0); if (sw0) { was = true; nshPrevH = sw0; }   // B524
     var o = el('div', 'osh'), sh = el('div', 'oshbox');
