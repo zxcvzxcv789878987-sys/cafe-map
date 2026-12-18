@@ -1100,7 +1100,7 @@ body.pk-far .nearpin.alt.pk { display: none; }
 .bdbox .go:disabled { opacity: .4; }
 .bdmk { display: inline-flex; align-items: center; color: var(--pri); margin-right: 4px; }
 .bdmk svg.i { width: 16px; height: 16px; color: var(--pri); }
-.subage { display: flex; justify-content: flex-end; margin: 2px 0 -6px; }
+.subage { display: flex; justify-content: flex-end; align-items: center; gap: 4px; margin: 2px 0 -6px; }
 .subage .age { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .subage .age.old { color: #e8590c; font-weight: 600; }
 /* B325 지하철 승차 알림: 고르는 동안 맨 위 줄은 뒤로와 제목, 열차 줄 앞에 라디오 */
@@ -1304,7 +1304,15 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 .substrip .stn span { flex: none; }   /* 가장 긴 역 이름(국제금융센터·부산은행)도 다 보이게, 양 끝 역 이름이 줄어든다 */
 .substrip .stn i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--lc); color: #fff; font-style: normal; font-size: 13px; font-weight: 800; display: grid; place-items: center; }
 .substrip .stn i.dt { width: 12px; height: 12px; margin-left: 6px; }
-.subcols { display: grid; grid-template-columns: 1fr 1fr; margin-top: 6px; }
+.subcols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; position: relative; margin-top: 6px; padding-top: 4px; }
+/* B637(사용자 2026-12-18) 두 방면의 열차 줄, 그다음 열차 줄, 첫차 막차 줄을 같은 격자 줄에 짝지어 놓아 한쪽 줄이 짧거나(도착은 둘째 줄이 없음) 열차 수가 달라도 가로선이 늘 맞게. 가운데 세로선은 칸 사이에 따로 긋는다 */
+.subcols > .subdir, .subcols > .subdir > .alist { display: contents; }
+.subcols > .subdir > *, .subcols .alist > * { min-width: 0; }
+.subcols .rt > .ds { flex: none; }   /* 줄이 짝 칸만큼 높아져도 가는 곳과 남은 시간은 위에 붙여 둔다 */
+.subcols:not(.one)::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; margin-left: -.5px; background: var(--line); }
+.subage .rf { flex: none; padding: 6px; margin: -6px -6px -6px 0; border: 0; background: none; color: var(--ink-2); }   /* B637 역 카드 새로고침(버스 정류장 카드와 같은 그림) */
+.subage .rf svg.i { width: 19px; height: 19px; display: block; }
+.subage .rf.spin svg.i { animation: rfspin .5s ease; }
 .subcols.one { grid-template-columns: 1fr; }
 .subcols > .subdir { margin: 0; padding: 4px 12px 0; border-top: 0; min-width: 0; }
 .subcols > .subdir:first-child { padding-left: 0; }
@@ -14529,7 +14537,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         return;
       }
       // 실시간 노선은 받은 때를 맨 위 오른쪽에 작게(A32). 시간표로 보여 줄 때는 적지 않는다(아래에 "시간표 기준"이라고 적는다).
-      if (L.rt) { var sa = el('div', 'subage'), ag = el('span', 'age'); ag.dataset.t = data.t0 - (L.ag || 0) * 1000; sa.appendChild(ag); box.appendChild(sa); agePaint(ag, cont, Date.now()); }
+      if (L.rt) {
+        var sa = el('div', 'subage'), ag = el('span', 'age'); ag.dataset.t = data.t0 - (L.ag || 0) * 1000; sa.appendChild(ag);
+        // B637(사용자 2026-12-18 "지하철도 버스정류장처럼 새로고침"): 받은 때 옆에 버스 정류장 카드와 같은 새로 보기 단추. 서버가 역마다 20초 기억하니 여러 번 눌러도 서울 실시간 한도는 20초에 한 번까지만 닳는다
+        var rf = btn('rf', null, function () { rf.classList.remove('spin'); void rf.offsetWidth; rf.classList.add('spin'); lastAsk = Date.now(); ask(true); });
+        rf.setAttribute('aria-label', '새로 보기'); rf.appendChild(icon('refresh')); sa.appendChild(rf);
+        box.appendChild(sa); agePaint(ag, cont, Date.now());
+      }
       // 종점역은 한쪽 방향에 떠나는 열차가 없다(시간표가 빔). 다른 쪽에 열차가 있으면 빈 쪽은 보여 주지 않는다.
       var gs = L.g.some(function (g) { return !g.nt; }) ? L.g.filter(function (g) { return !g.nt; }) : L.g;
       // D32(사용자 2026-12-13, 카카오맵처럼): 노선 색 띠 가운데 지금 역, 양 끝에 두 방면(이웃 역). 그 아래 두 방면을 양옆 두 칸으로. 방면 제목 줄 대신 띠 끝이 노선 창을 연다
@@ -14545,6 +14559,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       me.appendChild(num ? el('i', null, num[1]) : el('i', 'dt')); me.appendChild(el('span', null, st[2]));
       strip.appendChild(gs[0] ? sideOf(gs[0], false) : el('div', 'sd')); strip.appendChild(me); strip.appendChild(gs[1] ? sideOf(gs[1], true) : el('div', 'sd r'));
       box.appendChild(strip); box.appendChild(cols);
+      var secs = [];   // B637 방면마다 [열차 줄들, 그다음 열차 줄, 첫차 막차 줄]
       gs.forEach(function (g) {
         var blk = el('div', 'nsharr subdir');
         var canLine = !!subPath(L0[0], st, g), openLine = function () { subRouteSheet(st, cur, g.k, ci); };   // 노선 순서를 아는 노선은 세로 노선 창을 연다(B9). 열차 줄을 눌러도 같은 창
@@ -14568,15 +14583,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           r.appendChild(tm); list.appendChild(r);
         });
         blk.appendChild(list);
+        var sec = { t: [].slice.call(list.children), m: null, f: null }; secs.push(sec);
         // 그다음 열차는 가까운 두 대 바로 아래 줄에서 > 로 연다(사용자 2026-11-28: 위에 두면 순서가 헷갈린다).
         if (g.m && g.m.length) {
-          var mo = btn('smore', null, function () { more = g.k; draw(); sh.scrollTop = 0; });
+          var mo = sec.m = btn('smore', null, function () { more = g.k; draw(); sh.scrollTop = 0; });
           mo.appendChild(el('span', null, '그다음 열차 ' + g.m.length + '대')); mo.appendChild(icon('right'));
           blk.appendChild(mo);
         }
-        if (g.f) { var fe = el('div', 'sfe', '첫차 ' + g.f); fe.appendChild(el('br')); fe.appendChild(document.createTextNode('막차 ' + g.e + (g.et ? ' ' + g.et + '행' : ''))); blk.appendChild(fe); }   // D32 좁은 칸이라 두 줄로
+        if (g.f) { var fe = sec.f = el('div', 'sfe', '첫차 ' + g.f); fe.appendChild(el('br')); fe.appendChild(document.createTextNode('막차 ' + g.e + (g.et ? ' ' + g.et + '행' : ''))); blk.appendChild(fe); }   // D32 좁은 칸이라 두 줄로
         cols.appendChild(blk);
       });
+      (function () {   // B637 같은 차례의 줄은 같은 격자 줄에(열차가 적은 쪽은 빈칸)
+        var nT = Math.max.apply(null, secs.map(function (x) { return x.t.length; })), hasM = secs.some(function (x) { return x.m; });
+        secs.forEach(function (x, c) {
+          var put = function (e, r) { if (e) { e.style.gridColumn = String(c + 1); e.style.gridRow = String(r); } };
+          x.t.forEach(function (e, i) { put(e, i + 1); }); put(x.m, nT + 1); put(x.f, nT + (hasM ? 2 : 1));
+        });
+      })();
       // 시간표로 보여 줄 때는 실시간이 아니라고 한 번만 적는다. 서울 실시간의 출처(열린데이터광장 약관: 저작자와 출처 표시)는 지도 자료 창에 있어 역 창에서는 뺀다(사용자 2026-12-14).
       // 서울 실시간이 되는 노선(L0[3])인데 지금 실시간이 없으면(새벽, 운행 전후, 자료가 잠깐 안 올 때) "실시간이 없는 노선"이라고 하지 않는다(사용자 2026-11-29).
       if (L.rt) { /* 실시간이면 따로 적지 않는다 */ }
@@ -21167,7 +21190,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (url.indexOf(SUB_API + '?') === 0 && testSit.sub) {
       if (testSit.sub === 'err') return J({}, 500);
       if (testSit.sub === 'none') return J({ L: [] });
-      var ss = testSit.sub, rt = ss === 'rt' || ss === 'old';
+      var ss = testSit.sub, rt = ss === 'rt' || ss === 'old' || ss === 'arr';
       return J({ L: (q.l || '').split('|').map(function (w) {
         var ln = w.split('~')[0], tn = TS_LINES[ln] || ['상행 종점', '하행 종점'];
         var gd = function (k, e) {
@@ -21175,6 +21198,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           if (ss === 'end') { g.t = []; g.end = 1; }
           else if (ss === 'nt') { g.t = []; g.nt = 1; delete g.f; }
           else if (ss === 'dawn') { g.t = []; g.m = [[1500, e, 0, 0], [2100, e, 0, 0], [2700, e, 1, 0]]; }
+          else if (ss === 'arr') { g.t = k === 'U' ? [[-1, e + '행', '도착', 0, 0, 0, '2201'], [58, e + '행', '1정거장 전', 0, 0, 0, '2203']] : [[78, e + '행', '1정거장 전', 0, 1, 0, '2301']]; g.m = [[1200, e, 0, 0], [1680, e, 1, 0]]; }   // B637 시험: 도착한 열차, 양쪽 대수 다름
           else if (ss === 'last') { g.t = [[k === 'U' ? 70 : 380, e + '행', rt ? '2정거장 전' : '', 1, 0]]; }
           else g.t = rt ? [[k === 'U' ? 0 : 95, e + '행', k === 'U' ? '전역 도착' : '1정거장 전', 0, 0, 0, k === 'U' ? '2201' : '2301'], [k === 'U' ? 260 : 540, e + '행', k === 'U' ? '3정거장 전' : '5정거장 전', 0, 1, 0, k === 'U' ? '2203' : '2303']]   // 끝 칸: 열차 번호(B325 승차 알림)
             : [[k === 'U' ? 180 : 420, e + '행', '', 0, 0], [k === 'U' ? 600 : 960, e + '행', '', 0, 1]];
@@ -21278,6 +21302,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       ]],
       ['지하철역 상황', [
         ['실시간 (곧 도착, 급행, 그다음 열차)', sit('sub', 'rt', testSubOpen), '', null, isOn('sub', 'rt')],
+        ['실시간 (도착한 열차, 양쪽 대수 다름)', sit('sub', 'arr', testSubOpen), '', null, isOn('sub', 'arr')],
         ['받은 지 1분 넘음 (흐려짐)', sit('sub', 'old', testSubOpen), '', null, isOn('sub', 'old')],
         ['시간표만 (실시간이 안 올 때)', sit('sub', 'tt', testSubOpen), '', null, isOn('sub', 'tt')],
         ['막차만 남음', sit('sub', 'last', testSubOpen), '', null, isOn('sub', 'last')],
