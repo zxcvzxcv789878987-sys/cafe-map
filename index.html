@@ -2965,6 +2965,15 @@ body:has(#fral) #toast, body:has(.frmapsh) #toast { z-index: 97; }   /* B648 더
 .chm .chx { background: var(--surface-2); color: var(--ink); font-size: 15.5px; line-height: 1.38; padding: 9px 13px; border-radius: 4px 17px 17px 17px; overflow-wrap: anywhere; white-space: pre-wrap; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .chm.chcont .chx { border-radius: 17px; }
 .chm time { flex: none; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
+/* B682(사용자 2026-12-18 "카톡처럼 안 읽으면 1, 읽으면 사라짐", "툭 생기지 말고 올라가게") 안 읽은 사람 수는 시각 위에. 보낸 말풍선은 입력창에서 올라오고, 받은 것은 살짝 떠오른다 */
+.chm .chmt { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.chm.chmy .chmt { align-items: flex-end; }
+.chm .chrd { font-size: 11.5px; font-weight: 800; line-height: 1.1; color: var(--pri); }
+@keyframes chUp { from { transform: translateY(52px) scale(.9); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes chIn { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+.chm.chnew.chmy .chx { transform-origin: 100% 100%; animation: chUp .34s cubic-bezier(.2, .9, .25, 1) both; animation-delay: var(--chd, 0ms); }
+.chm.chnew:not(.chmy) { animation: chIn .26s cubic-bezier(.2, .8, .3, 1) both; animation-delay: var(--chd, 0ms); }
+@media (prefers-reduced-motion: reduce) { .chm.chnew.chmy .chx, .chm.chnew:not(.chmy) { animation: none; } }
 .chm.chmy { justify-content: flex-end; }
 .chm.chmy .chl { flex-direction: row-reverse; }
 .chm.chmy .chx { background: var(--pri); color: var(--on-pri); border-radius: 17px 4px 17px 17px; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
@@ -17773,7 +17782,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var live = Object.keys(mine).filter(function (g) {
         if (mine[g] > now) return true;
         var e2 = es[old.indexOf(g)]; if (typeof e2 === 'number' && e2 > now) { mine[g] = e2; frSend('PUT', 'lgm/' + who.u + '/' + g, e2).catch(function () {}); return true; }
-        gone['lgm/' + who.u + '/' + g] = null; gone['lgl/' + g] = null; gone['lg/' + g] = null; frHereSet(g, false); frSend('DELETE', 'lgr/' + g).catch(function () {}); frSend('DELETE', 'lgt/' + g).catch(function () {}); delete FRC.m[g];   /* B537 채팅도 */   // B495 길은 따로(규칙을 아직 게시하지 않았어도 위의 것은 막히지 않게)   // 끝난 그룹은 위치와 그룹째 치운다(규칙이 끝난 그룹만 아무나 지우게 한다)
+        gone['lgm/' + who.u + '/' + g] = null; gone['lgl/' + g] = null; gone['lg/' + g] = null; frHereSet(g, false); frSend('DELETE', 'lgr/' + g).catch(function () {}); frSend('DELETE', 'lgt/' + g).catch(function () {}); frSend('DELETE', 'lgs/' + g).catch(function () {}); delete FRC.m[g]; delete FRC.rd[g];   /* B537 채팅도 */   // B495 길은 따로(규칙을 아직 게시하지 않았어도 위의 것은 막히지 않게)   // 끝난 그룹은 위치와 그룹째 치운다(규칙이 끝난 그룹만 아무나 지우게 한다)
         return false;
       });
       if (Object.keys(gone).length) frSend('PATCH', '', gone).catch(function () {});
@@ -18353,7 +18362,24 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B537 위치 공유 채팅(사용자 2026-12-17, 시안 확인): 그룹 사람끼리 글자만 주고받는다(사진 없음). 메시지는 v2/lgt/그룹/키 { u, x, t }.
   //  키는 보낸 시각(36진수)과 무작위 글자라서 키 순서가 보낸 순서다. 채팅 화면이 열려 있는 동안만 3초마다 새 메시지를 받고(연결을 붙잡아 두지 않아 동시 접속 한도와 상관없다),
   //  그 밖에는 20초마다 안 읽은 수만 센다. 그룹 사람만 읽을 수 있고, 그룹이 끝나면 위치처럼 지운다. 차단한 사람의 메시지는 보이지 않는다.
-  var FRC = { m: {}, open: '', row: null };
+  var FRC = { m: {}, open: '', row: null, rd: {}, mk: {} };
+  // B682 읽음: 그룹 사람마다 채팅 화면에서 마지막으로 본 메시지 키를 v2/lgs/그룹/사람에 둔다. 채팅 화면이 열려 있을 때만 3초마다 받고, 내가 새로 본 것이 있을 때만 쓴다
+  function frcRdGet(g) {
+    if (TEST) {   // 시험: f1만 앞의 것까지 읽고 나머지는 다 읽음. 시험에서 FRC.rd를 바꾸면 다음 받기에 다시 그린다
+      if (!FRC.rd[g]) { var ks = frcKeys(g), l = ks[ks.length - 1] || ''; FRC.rd[g] = { f7: l, f8: l, f9: l, f1: ks[ks.length - 4] || '' }; }
+      var j = JSON.stringify(FRC.rd[g]), ch = FRC.rdT !== undefined && FRC.rdT !== j; FRC.rdT = j; return Promise.resolve(ch);
+    }
+    return frGet('lgs/' + g).then(function (v) { v = v || {}; var a = JSON.stringify(v) !== JSON.stringify(FRC.rd[g] || {}); FRC.rd[g] = v; return a; });
+  }
+  function frcRdPut(g) {
+    var ks = frcKeys(g).filter(function (k) { return !FRC.m[g][k].p; }), k = ks[ks.length - 1];
+    if (!k || TEST || document.hidden || (FRC.mk[g] || '') >= k) return;
+    FRC.mk[g] = k; frSend('PUT', 'lgs/' + g + '/' + who.u, k).catch(function () { FRC.mk[g] = ''; });
+  }
+  function frcLeft(g, k, from) {   // 그 메시지를 아직 안 읽은 사람 수(보낸 사람과 나는 빼고, 지금 그룹에 있는 사람만)
+    var m = FR.grp[g] && FR.grp[g].m, rd = FRC.rd[g]; if (!m || !rd) return 0;   // 읽음을 아직 못 받았으면(규칙 게시 전 등) 숫자를 두지 않는다
+    return Object.keys(m).filter(function (u) { return u !== from && u !== who.u && !((rd[u] || '') >= k); }).length;
+  }
   function frcReadAll() { return load('cafemap.frcRead') || {}; }
   function frcRead(g) { return frcReadAll()[g] || ''; }
   function frcKeys(g) { return Object.keys(FRC.m[g] || {}).sort(); }
@@ -18409,13 +18435,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (FRC.tn[g] === undefined) { FRC.tn[g] = k; return; }
       if (k <= FRC.tn[g]) return;
       FRC.tn[g] = k;
-      if (q.u !== who.u && k > frcRead(g)) { frAlQ.push({ k: 'chat', t: frName(q.u) + ' 님이 위치 공유 채팅을 보냈어요' }); frAlNext(); }
+      if (q.u !== who.u && k > frcRead(g)) { frAlQ.push({ k: 'chat', t: frName(q.u) + ': ' + (q.x.length > 40 ? q.x.slice(0, 40) + '…' : q.x) }); frAlNext(); }   // B682 카톡처럼 누가 뭐라고 했는지
     });
   }
   setInterval(function () { if (!document.hidden && FR.ok && !TEST && frActive().length) frcPollAll(); }, 5000);   // B644 더 20초에서 5초로
   function frLeave(g) {
     pushSend('bye', { g: g });   // B319 끝나기 10분 전 알림 목록에서 나를 뺀다
     var b = {}; b['lg/' + g + '/m/' + who.u] = null; b['lgl/' + g + '/' + who.u] = null; b['lgm/' + who.u + '/' + g] = null;
+    frSend('DELETE', 'lgs/' + g + '/' + who.u).catch(function () {});   // B682 내 읽음 표시도
     frSend('DELETE', 'lgr/' + g + '/' + who.u).catch(function () {});   // B495 내가 고른 길도 지운다
     if (!frActive().filter(function (x) { return x !== g; }).length) b['lgc/' + who.u] = null;   // B374 다른 방이 남아 있으면(예전에 여럿 든 경우) 그대로 둔다
     return frSend('PATCH', '', b).catch(function (er) { if (!('lgc/' + who.u in b)) throw er; delete b['lgc/' + who.u]; return frSend('PATCH', '', b); }).then(function () { frHereSet(g, false); delete FR.grp[g]; frAlForget(g); Object.keys(FR.loc).forEach(function (u) { if (FR.loc[u].g === g) delete FR.loc[u]; }); frMapDraw(); frPill(); });
@@ -19100,8 +19127,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           var m = o.querySelector('.frmenu'); if (m) { m.remove(); unOn(); }
           if (ls.isConnected && ls.clientHeight) stick = ls.scrollHeight - ls.scrollTop - ls.clientHeight < 80;
         }, { passive: true });
+        var born = null;   // B682 처음 그린 뒤에 생긴 메시지와 생긴 때. 다시 그려도 움직임이 끊기지 않게 지난 시간만큼 앞당겨 잇는다
         var draw2 = function (force) {
-          var ks = frcVis(g), m = FRC.m[g] || {}, sig = ks.join() + '|' + ks.filter(function (k) { return m[k].p; }).join();
+          var ks = frcVis(g), m = FRC.m[g] || {}, sig = ks.join() + '|' + ks.filter(function (k) { return m[k].p; }).join() + '|' + JSON.stringify(FRC.rd[g] || {});
+          var now = Date.now();
+          if (!born) { born = {}; ks.forEach(function (k) { born[k] = 0; }); } else ks.forEach(function (k) { if (born[k] === undefined) born[k] = now; });
           if (!force && sig === shown) return;
           var near = stick, y0 = ls.scrollTop; shown = sig;
           ls.textContent = '';
@@ -19110,19 +19140,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             var q = m[k], pq = n ? m[ks[n - 1]] : null, nq = m[ks[n + 1]], mine = q.u === who.u;
             var same = !!pq && pq.u === q.u && q.t - pq.t < 120000;   // 같은 사람이 2분 안에 이어 보낸 것은 얼굴과 닉네임을 한 번만
             var lastOf = !(nq && nq.u === q.u && Math.floor(nq.t / 60000) === Math.floor(q.t / 60000));   // 시각은 같은 분에 이어 보낸 것 중 마지막에만
-            var row = el('div', 'chm' + (mine ? ' chmy' : '') + (same ? ' chcont' : '') + (q.p ? ' chp' : ''));
+            var age = born[k] ? now - born[k] : 1e9, row = el('div', 'chm' + (mine ? ' chmy' : '') + (same ? ' chcont' : '') + (q.p ? ' chp' : '') + (age < 400 ? ' chnew' : ''));
+            if (age < 400) row.style.setProperty('--chd', -age + 'ms');
             if (!mine) {
               if (same) row.appendChild(el('span', 'chgap'));
               else { var av = frPic(el('span', 'frav'), q.u); if (frIn(FR.grp[g] && FR.grp[g].m, q.u)) { av.classList.add('fc'); av.style.setProperty('--fc', frColor(g, q.u)); } row.appendChild(av); }
             }
             var col = el('div', 'chb'), ln = el('div', 'chl'), bx = el('span', 'chx', q.x);
             if (!mine && !same) col.appendChild(el('b', null, frName(q.u)));
-            ln.appendChild(bx); if (lastOf) ln.appendChild(el('time', null, frcTime(q.t)));
+            var left = q.p ? 0 : frcLeft(g, k, q.u), mt = el('span', 'chmt');
+            if (left) mt.appendChild(el('span', 'chrd', String(left)));
+            if (lastOf) mt.appendChild(el('time', null, frcTime(q.t)));
+            ln.appendChild(bx); if (left || lastOf) ln.appendChild(mt);
             col.appendChild(ln); row.appendChild(col); ls.appendChild(row);
             if (!mine) press(bx, q);
           });
           if (near) { bottom(); requestAnimationFrame(function () { if (stick) bottom(); }); } else ls.scrollTop = y0;
-          frcSeen(g);
+          frcSeen(g); frcRdPut(g);
         };
         form.addEventListener('submit', function (e) {
           e.preventDefault();
@@ -19156,10 +19190,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (vv) { vv.addEventListener('resize', kbFit); vv.addEventListener('scroll', kbFit); }
         var iv = 0, tick = function () {
           if (!p.isConnected) { clearInterval(iv); if (FRC.open === g) FRC.open = ''; frcRows(); return; }
-          if (!document.hidden) frcGet(g).then(function (a) { if (a) draw2(); }, function () {});
+          if (!document.hidden) Promise.all([frcGet(g), frcRdGet(g).catch(function () { return false; })]).then(function (a) { if (a[0] || a[1]) draw2(); else frcRdPut(g); }, function () {});
         };
         iv = setInterval(tick, 3000);
-        frcGet(g).then(function () { draw2(true); }, function () { draw2(true); }); draw2(true);
+        Promise.all([frcGet(g).catch(function () {}), frcRdGet(g).catch(function () {})]).then(function () { draw2(true); }); draw2(true);
       });
     };
     var extSheet = function (g, up) {
