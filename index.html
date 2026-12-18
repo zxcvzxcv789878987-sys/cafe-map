@@ -297,6 +297,13 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .mcmark svg.i { width: 24px; height: 24px; }
 .mcmark.keep { color: var(--pri); } .mcmark.keep svg.i { fill: currentColor; }
 .mcmark.like { color: #F8312F; } .mcmark.like svg.i { fill: currentColor; }
+.mcmark.like.gone { color: var(--ink-3); } .mcmark.like.gone svg.i { fill: none; }   /* B651 푼 줄은 빈 하트 */
+.mcrow.mcoff > .row { opacity: .45; }
+.mcbox .mcrow.mcheld, .mcrow.mcheld > .row { background: color-mix(in srgb, var(--ink) 8%, var(--surface)); }   /* B652 메뉴가 떠 있는 동안 누른 줄 전체 */
+#mcundo { position: fixed; z-index: 70; left: 50%; bottom: 24px; transform: translateX(-50%); width: calc(100% - 32px); max-width: 420px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 18px; min-height: 48px; border-radius: 12px; background: var(--inv); color: var(--on-inv); font-weight: 600; box-shadow: var(--sh-2); animation: tIn .24s cubic-bezier(.2, .8, .2, 1); }
+#mcundo > span { flex: 1; min-width: 0; }
+#mcundo .mcub { flex: none; height: 40px; padding: 0 10px; border: 0; background: none; color: #a99bff; font: inherit; font-weight: 700; border-radius: 8px; cursor: pointer; }
+#mcundo.out { animation: tOut .2s ease-in forwards; }
 /* B139 메모한 카페: 상자의 줄은 메모 아이콘(노랑), 따로 페이지는 카페 줄 밑에 메모 글 */
 .mcmemo { flex: 1; min-width: 0; }
 .mcmemo > .memol { width: auto; margin: -4px 0 8px 64px; }
@@ -16501,6 +16508,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function renderPanel() {
     var oldSc = panel.querySelector('.scroll'), keepTop = lastRendered === P.kind && oldSc ? oldSc.scrollTop : 0;
     if (menuSet !== 'w' || P.kind !== 'menu' || menuTab !== 'me') wsFlush();   // B246 위젯 화면을 떠났다
+    if (!(P.kind === 'menu' && menuTab === 'want')) { mcUndoOff(); if (P.kind === 'menu') mineReset(); }   // B651 찜 탭을 떠나면 되돌리기 알림을 지운다
     var fk = P.kind === 'menu' ? 'menu|' + menuTab + '|' + menuSet : '';   // B250
     fxQuiet = !!fk && fxPlayed === fk && lastRendered === P.kind; fxPlayed = fk;
     var fxEl = performance.now() - fxT0; if (fxQuiet) panel.querySelectorAll('.fx').forEach(function (f) { f.getAnimations({ subtree: true }).forEach(function (a) { if (a.playState === 'running' && a.currentTime > 0) fxEl = Math.min(fxEl, a.currentTime); }); });   // 지금 돌고 있는 움직임의 시각 그대로 이어 간다
@@ -22435,7 +22443,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (t === 'map') { var pg = P.kind === 'menu' || P.kind === 'list'; if (P.kind) closePanel(); if (pg) wantOff(); return; }   // 찜 페이지에서 지도 칸으로 오면 전체 카페로
     // 내 카페(B136): 마이처럼 페이지를 연다. 지도는 거르지 않는다. 좋아요 페이지를 보던 중 다시 누르면 내 카페 처음으로.
     if (t === 'want' && P.kind === 'menu' && menuTab === 'want' && mineSub) { mineSub = ''; renderPanel(); return; }
-    if (t === 'want' && !(P.kind === 'menu' && menuTab === 'want')) mineSub = '';
+    if (t === 'want' && !(P.kind === 'menu' && menuTab === 'want')) { mineSub = ''; mineReset(); }   // B651 새로 들어오면 푼 줄은 없다
     // 마이(B47: 활동과 더보기를 합침)
     if (P.kind === 'menu' && menuTab === t && menuSet) { menuSet = false; renderPanel(); if (sc = panel.querySelector('.scroll')) sc.scrollTop = 0; return; }   // B65 설정 화면에서 마이 탭을 다시 누르면 마이로
     if (P.kind === 'menu' && menuTab === t) { if (sc) sc.scrollTo({ top: 0, behavior: 'smooth' }); return; }
@@ -22758,35 +22766,66 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var mineSub = '', mineKind = 'all';
   // B645(사용자 2026-12-18 "11,12 다 고치고", B(마지막) 빠진 기능 찾기 11번) 찜 탭의 상단 고정 메뉴와 종류 고르기 메뉴(#mcdd)도 뒤로 가기 한 칸. 전에는 메뉴가 남고 찜 탭이 닫혔다
   function mcShut(m) { if (!m || m._gone) return; m._gone = true; if (m._close) m._close(); else { m.remove(); queueHist(); } }
-  function minePinMenu(pk, x, y) {
+  // B652(사용자 2026-12-18 시안 "시안대로 넣어"): 메뉴는 손가락 자리 대신 꾹 누른 줄 바로 아래 오른쪽(하트 밑)에 늘 같은 자리로 뜬다. 아래에 자리가 없으면 줄 바로 위 오른쪽. 떠 있는 동안 줄 전체를 눌린 색으로
+  function minePinMenu(pk, w) {
     var old = document.getElementById('mcdd'); if (old) mcShut(old);
     var on = pinHas(pk), m = el('div', 'omenu mcpm'); m.id = 'mcdd'; m.setAttribute('role', 'menu');
-    var close = function (then) { m._gone = true; document.removeEventListener('pointerdown', out, true); m.classList.add('out'); setTimeout(function () { m.remove(); queueHist(); if (then) then(); }, 130); };
+    w.classList.add('mcheld');
+    var close = function (then) { m._gone = true; w.classList.remove('mcheld'); document.removeEventListener('pointerdown', out, true); m.classList.add('out'); setTimeout(function () { m.remove(); queueHist(); if (then) then(); }, 130); };
     m._close = function () { close(); };
     var out = function (e) { if (!m.contains(e.target)) close(); };
     var it = btn('omi', null, function () { close(function () { pinSet(pk, !on); renderPanel(); }); });
     it.setAttribute('role', 'menuitem'); it.appendChild(el('span', null, on ? '고정 해제' : '상단 고정')); m.appendChild(it);
     document.body.appendChild(m);
-    var r = { width: m.offsetWidth, height: m.offsetHeight };   // 부푸는 애니메이션 중이라 화면 크기 대신 본래 크기로 잰다
-    m.style.left = Math.round(Math.min(Math.max(8, x - r.width / 2), window.innerWidth - r.width - 8)) + 'px';
-    var up = y + 12 + r.height > window.innerHeight - 8, lx = Math.min(Math.max(8, x - r.width / 2), window.innerWidth - r.width - 8);
-    m.style.top = Math.round(up ? Math.max(8, y - r.height - 12) : y + 12) + 'px';
-    m.style.transformOrigin = Math.round(x - lx) + 'px ' + (up ? '100%' : '0');
+    var r = { width: m.offsetWidth, height: m.offsetHeight }, wr = w.getBoundingClientRect();   // 부푸는 애니메이션 중이라 화면 크기 대신 본래 크기로 잰다
+    var tb = $('tabbar'), tr = tb && tb.getClientRects().length ? tb.getBoundingClientRect() : null, lim = tr && tr.top > window.innerHeight / 2 ? tr.top : window.innerHeight;   // 폰은 탭 바 위까지
+    var up = wr.bottom + 6 + r.height > lim - 8;
+    m.style.left = Math.round(Math.max(8, Math.min(wr.right - 6, window.innerWidth - 8) - r.width)) + 'px';
+    m.style.top = Math.round(up ? Math.max(8, wr.top - r.height - 6) : wr.bottom + 6) + 'px';
+    m.style.transformOrigin = '100% ' + (up ? '100%' : '0');
     setTimeout(function () { document.addEventListener('pointerdown', out, true); }, 0);
     queueHist();   // B645
   }
-  function mineWrap(row, pk, off) {
-    var w = el('div', 'mcrow'), on = pinHas(pk);
+  // B651(사용자 2026-12-18 시안 "시안대로 넣어"): 찜 탭에서 하트를 누르면 줄이 바로 사라져 되돌리려면 검색해서 다시 찜해야 했다.
+  //  이제 찜은 바로 풀되 줄은 찜 탭에서 나갈 때까지 흐리게 제자리에 남고 빈 하트가 된다. 빈 하트나 아래 알림의 되돌리기를 누르면 다시 찜(고정했던 것은 고정도).
+  //  줄 차례는 찜 탭에 들어올 때 정해 두어, 풀고 되돌려도 줄이 움직이지 않는다. 찜 탭에 다시 들어오면 푼 줄은 없다.
+  var mineOff = {}, mineOrd = null;
+  function mineReset() { mineOff = {}; mineOrd = null; mcUndoOff(); }
+  function mcUndoOff() { var u = $('mcundo'); if (u) { clearTimeout(u._t); u.remove(); } }
+  function mcRestore(pk) {
+    var o = mineOff[pk]; if (!o) return;
+    delete mineOff[pk]; mcUndoOff();
+    o.x[4]();
+    if (o.pin) { var po = pinObj(); po[pk] = o.pin; if (signedIn() && XP) xpSave(); else save('cafemap.pin', pinLocal); }
+    renderPanel();
+  }
+  function mcUndo(pk) {
+    mcUndoOff();
+    var u = el('div'); u.id = 'mcundo'; u.setAttribute('role', 'status');
+    u.appendChild(el('span', null, '찜을 해제했어요'));
+    u.appendChild(btn('mcub', '되돌리기', function () { mcRestore(pk); }));
+    var tb = $('tabbar'), tr = tb && tb.getClientRects().length ? tb.getBoundingClientRect() : null;
+    if (tr && tr.top > window.innerHeight / 2) u.style.bottom = Math.round(window.innerHeight - tr.top + 12) + 'px';   // 폰은 탭 바 바로 위
+    document.body.appendChild(u);
+    u._t = setTimeout(function () { u.classList.add('out'); u._t = setTimeout(function () { u.remove(); }, 200); }, 5000);
+  }
+  function mineWrap(row, pk, off, x) {
+    var w = el('div', 'mcrow'), on = pinHas(pk), gone = !!mineOff[pk];
+    if (gone) w.classList.add('mcoff');
     if (on) { var nm = row.querySelector('.name'); if (nm) { var pi = icon('pinned'); pi.classList.add('mcpin'); pi.setAttribute('aria-label', '고정됨'); nm.appendChild(pi); } }
     // 꾹 누르기: 0.5초 누르고 있으면 메뉴. 그사이 손가락이 움직이면(목록 밀기) 그만둔다. 메뉴를 띄운 뒤의 클릭은 카드를 열지 않는다.
     var t0 = 0, held = false, x0 = 0, y0 = 0;
-    row.addEventListener('pointerdown', function (e) { held = false; x0 = e.clientX; y0 = e.clientY; clearTimeout(t0); t0 = setTimeout(function () { held = true; if (navigator.vibrate) navigator.vibrate(12); minePinMenu(pk, x0, y0); }, 500); });
+    row.addEventListener('pointerdown', function (e) { held = false; x0 = e.clientX; y0 = e.clientY; clearTimeout(t0); if (gone) return; t0 = setTimeout(function () { held = true; if (navigator.vibrate) navigator.vibrate(12); minePinMenu(pk, w); }, 500); });
     row.addEventListener('pointermove', function (e) { if (Math.hypot(e.clientX - x0, e.clientY - y0) > 8) clearTimeout(t0); });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { row.addEventListener(ev, function () { clearTimeout(t0); }); });
-    row.addEventListener('contextmenu', function (e) { e.preventDefault(); if (held) return; clearTimeout(t0); held = true; minePinMenu(pk, e.clientX, e.clientY); });
+    row.addEventListener('contextmenu', function (e) { e.preventDefault(); if (held || gone) return; clearTimeout(t0); held = true; minePinMenu(pk, w); });
     row.addEventListener('click', function (e) { if (held) { held = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-    var h = btn('mcmark like', null, function () { off(); pinSet(pk, false); renderPanel(); });
-    h.appendChild(icon('heart')); h.setAttribute('aria-label', '찜 취소'); h.title = '찜 취소';
+    var h = btn('mcmark like' + (gone ? ' gone' : ''), null, function () {
+      if (mineOff[pk]) { mcRestore(pk); return; }
+      mineOff[pk] = { x: x, pin: pinObj()[pk] || 0 };
+      off(); pinSet(pk, false); renderPanel(); mcUndo(pk);
+    });
+    h.appendChild(icon('heart')); h.setAttribute('aria-label', gone ? '다시 찜' : '찜 취소'); h.title = gone ? '다시 찜' : '찜 취소';
     w.appendChild(row); w.appendChild(h); return w;
   }
   // 최근에 넣은 것이 위(이 기기에 적힌 차례의 반대)
@@ -22794,12 +22833,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 찜한 것 모두: [종류, 고정 이름표, 줄 만들기, 찜 풀기]
   function mineItems() {
     var out = [];
-    mineList(wanted, want).forEach(function (i) { out.push(['cafe', pinKey('c', cidOf(i)), function () { return cafeRow(i, true, P.kind === 'menu' ? 'menu' : 'list', null, false, true); }, function () { setWant(i, false); requestDraw(); }]); });
-    wantClosed(wanted).forEach(function (x) { out.push(['cafe', pinKey('c', x.k), function () { return shutRow(x); }, function () { unwantKey(x.k); }]); });
-    subFavs.forEach(function (f) { var st = subOf(f); if (st) out.push(['tr', pinKey('s', f[2] + '|' + f[0] + '|' + f[1]), function () { return subRow(st); }, function () { subFavSet(st, false); }]); });
-    busFavs.forEach(function (f) { out.push(['tr', pinKey('b', f[3] + '|' + f[4]), function () { return busFavRow(f); }, function () { busFavSet([f[2], 0, f[0], f[1], f[3], f[4], f[5]], false); }]); });
-    taxiFavs.forEach(function (f) { out.push(['tr', pinKey('t', taxiKeyOf(f)), function () { return taxiFavRow(f); }, function () { taxiFavSet([f[2], 0, f[0], f[1], f[3], f[4], f[5] && f[5].n], false); }]); });
-    parkFavs.slice().forEach(function (f) { out.push(['park', pinKey('p', parkKeyOf(f)), function () { return parkFavRow(f); }, function () { parkFavSet(f, false); }]); });
+    mineList(wanted, want).forEach(function (i) { out.push(['cafe', pinKey('c', cidOf(i)), function () { return cafeRow(i, true, P.kind === 'menu' ? 'menu' : 'list', null, false, true); }, function () { setWant(i, false); requestDraw(); }, function () { setWant(i, true); requestDraw(); }]); });
+    wantClosed(wanted).forEach(function (x) { var inf = wantInfo[x.k]; out.push(['cafe', pinKey('c', x.k), function () { return shutRow(x); }, function () { unwantKey(x.k); }, function () {
+      if (x.i >= 0) setWant(x.i, true); else { wanted[x.k] = 1; save('cafemap.want', wanted); pushWantKey(x.k, true); }
+      if (inf && !wantInfo[x.k]) { wantInfo[x.k] = inf; save('cafemap.wantinfo', wantInfo); }
+      wantInfoSync();
+    }]); });
+    subFavs.forEach(function (f) { var st = subOf(f); if (st) out.push(['tr', pinKey('s', f[2] + '|' + f[0] + '|' + f[1]), function () { return subRow(st); }, function () { subFavSet(st, false); }, function () { subFavSet(st, true); }]); });
+    busFavs.forEach(function (f) { out.push(['tr', pinKey('b', f[3] + '|' + f[4]), function () { return busFavRow(f); }, function () { busFavSet([f[2], 0, f[0], f[1], f[3], f[4], f[5]], false); }, function () { busFavSet([f[2], 0, f[0], f[1], f[3], f[4], f[5]], true); }]); });
+    taxiFavs.forEach(function (f) { out.push(['tr', pinKey('t', taxiKeyOf(f)), function () { return taxiFavRow(f); }, function () { taxiFavSet([f[2], 0, f[0], f[1], f[3], f[4], f[5] && f[5].n], false); }, function () { taxiFavSet([f[2], 0, f[0], f[1], f[3], f[4], f[5] && f[5].n], true); }]); });
+    parkFavs.slice().forEach(function (f) { out.push(['park', pinKey('p', parkKeyOf(f)), function () { return parkFavRow(f); }, function () { parkFavSet(f, false); }, function () { parkFavSet(f, true); }]); });
     return out;
   }
   var MINE_KIND = [['all', '전체'], ['cafe', '카페'], ['tr', '교통'], ['park', '주차장']];
@@ -22895,13 +22938,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       });
       mcBox(sc); return;
     }
-    if (!all.length) {
+    // B651 푼 줄도 찜 탭에서 나갈 때까지 들어올 때의 차례대로 보인다(새로 찜한 것은 맨 위)
+    if (!mineOff) mineOff = {};
+    var vis = all.concat(Object.keys(mineOff).map(function (k) { return mineOff[k].x; }).filter(function (x) { return !all.some(function (y) { return y[1] === x[1]; }); }));
+    if (!mineOrd) mineOrd = all.map(function (x) { return x[1]; });
+    var oi = {}; mineOrd.forEach(function (k, n) { oi[k] = n; });
+    vis = vis.map(function (x, n) { return [x, n]; }).sort(function (p, q) { var a = p[0][1] in oi ? oi[p[0][1]] : -1, b = q[0][1] in oi ? oi[q[0][1]] : -1; return a - b || p[1] - q[1]; }).map(function (p) { return p[0]; });
+    if (!vis.length) {
       var e0 = el('div', 'empty'); e0.appendChild(el('b', null, '아직 찜한 곳이 없어요'));
       e0.appendChild(el('span', null, '하트를 누른 곳이 여기에 모여요.'));
       sc.appendChild(e0); adBottom(sc); return;   // B275 찜이 없어도 광고 칸
     }
-    var shown = all.filter(function (x) { return mineKind === 'all' || x[0] === mineKind; });
-    var po = pinObj(), KO = { cafe: 0, tr: 1, park: 2 }, pinned = shown.filter(function (x) { return po[x[1]]; }).sort(function (p, q) { return KO[p[0]] - KO[q[0]] || po[q[1]] - po[p[1]]; });   // 고정도 카페, 교통, 주차장 차례로, 같은 종류 안에서는 최근에 고정한 것이 위
+    var shown = vis.filter(function (x) { return mineKind === 'all' || x[0] === mineKind; });
+    var po0 = pinObj(), po = {}; Object.keys(po0).forEach(function (k) { po[k] = po0[k]; }); Object.keys(mineOff).forEach(function (k) { if (mineOff[k].pin) po[k] = mineOff[k].pin; });   // B651 푼 줄도 고정 자리에 남는다
+    var KO = { cafe: 0, tr: 1, park: 2 }, pinned = shown.filter(function (x) { return po[x[1]]; }).sort(function (p, q) { return KO[p[0]] - KO[q[0]] || po[q[1]] - po[p[1]]; });   // 고정도 카페, 교통, 주차장 차례로, 같은 종류 안에서는 최근에 고정한 것이 위
     var kinds = MINE_KIND.filter(function (k) { return k[0] !== 'all' && cnt[k[0]]; });
     if (kinds.length > 1) {
       var bar = el('div', 'mcbar'), kb = btn('mckind', null, function () { mineKindMenu(kb, cnt); });
@@ -22909,12 +22959,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       kb.setAttribute('aria-haspopup', 'menu'); bar.appendChild(kb); sc.appendChild(bar);
     }
     if (pinned.length) { var ph = el('div', 'sec mcsec'); ph.appendChild(el('span', null, '고정 ' + fmt(pinned.length))); sc.appendChild(ph); }   // B602(사용자 2026-12-18) 고정한 줄 묶음에도 카페, 교통처럼 이름 줄
-    pinned.forEach(function (x) { sc.appendChild(mineWrap(x[2](), x[1], x[3])); });
+    pinned.forEach(function (x) { sc.appendChild(mineWrap(x[2](), x[1], x[3], x)); });
     [['cafe', '카페'], ['tr', '교통'], ['park', '주차장']].forEach(function (k) {
       var rows = shown.filter(function (x) { return x[0] === k[0] && !po[x[1]]; });
       if (!rows.length) return;
       var h = el('div', 'sec mcsec'); h.appendChild(el('span', null, k[1] + ' ' + fmt(rows.length))); sc.appendChild(h);
-      rows.forEach(function (x) { sc.appendChild(mineWrap(x[2](), x[1], x[3])); });
+      rows.forEach(function (x) { sc.appendChild(mineWrap(x[2](), x[1], x[3], x)); });
     });
     mcBox(sc); adBottom(sc);   // B274 찜 맨 아래 광고(탭바 바로 위)
   }
