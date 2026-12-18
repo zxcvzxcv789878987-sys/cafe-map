@@ -25410,6 +25410,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (tok !== meTok) return;
       var routes = d.j.r || [];
       trWalkFix(routes, d.me, dest.to);   // B362
+      trStationEnds(routes, dest);   // B640
       var near = d.near != null ? d.near : distM(d.me[1], d.me[0], dest.to[1], dest.to[0]) < 1000;
       var err = !d.ok ? (d.j.q ? 'quota' : 'fail') : (!routes.length ? (near ? 'none' : 'fail') : '');
       clearRoute();
@@ -25453,6 +25454,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (!(g.d > 0) && a && b) g.d = Math.round(distM(a[1], a[0], b[1], b[0]));
         if (!(g.sec > 0) && g.d > 0) g.sec = Math.round(g.d / 70 * 60);
       });
+    });
+  }
+  // B640(사용자 2026-12-18 "강남역 도보 왜 저러는지") 도착지가 강남역인데 2호선 강남에서 내린 뒤 "걷기 1분"을 그렸다. 카카오 답의 마지막 걷기는
+  //  내린 승강장 점과 도착지 두 점뿐이라 걷는 길을 다시 받는데(trWalkRoad), 큰 사거리 둘레라 길을 건너려고 아래 횡단보도까지 갔다 오는 두 갈래로 그려졌다.
+  //  카카오맵처럼 출발지나 도착지가 그 역 자체(이름이 같고 400m 안)면 역 안의 걷기는 빼고 지하철에서 바로 끝낸다(타는 쪽도 같게)
+  function trStationEnds(routes, dest) {
+    var nm = function (v) { return String(v || '').replace(/\([^)]*\)/g, '').replace(/\s/g, '').replace(/역$/, ''); };
+    var to = nm(dest.name), fr = dest.meFrom ? '' : nm(dest.fromName);
+    var cut = function (x, w) { x.s.splice(x.s.indexOf(w), 1); if (w.sec > 0 && x.t > w.sec) x.t -= w.sec; };
+    routes.forEach(function (x) {
+      var s = x.s || [], L = s.length, w = s[L - 1], g = s[L - 2], p;
+      if (to && w && g && w.m === 'W' && !w.via && g.m === 'S' && nm(g.b) === to && (p = g.p) && p.length && distM(p[p.length - 1][1], p[p.length - 1][0], dest.to[1], dest.to[0]) < 400) cut(x, w);
+      w = s[0]; g = s[1];
+      if (fr && dest.from && w && g && w.m === 'W' && !w.via && g.m === 'S' && nm(g.a) === fr && (p = g.p) && p.length && distM(p[0][1], p[0][0], dest.from[1], dest.from[0]) < 400) cut(x, w);
     });
   }
   function trWalkRoad(k) {
