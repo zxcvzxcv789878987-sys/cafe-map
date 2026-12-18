@@ -12015,24 +12015,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     for (var k = 0; k < hoverMask.length; k++) { hoverMask[k] = 0; for (var q = dongReg[k]; q >= 0; q = rParent[q]) if (q === r) { hoverMask[k] = 1; break; } }
   }
   function requestDraw() { if (!queued) { queued = true; requestAnimationFrame(function () { queued = false; draw(); }); } }
-  // B543(사용자 2026-12-17) 위치 공유 중 동이 보이는 배율(POINT_ZOOM)보다 멀리서는 경계, 지역 이름표, 카페(캔버스)와 배경 지도의 길, 경계선을 숨기고
-  //  내 위치, 친구, 길, 약속 장소만 남긴다. 길찾기 화면(focus)은 그 규칙대로 둔다. 확대하면 다시 나온다
-  var shareFar = false, shareHid = [];
+  // B543(사용자 2026-12-17) 위치 공유 중 동이 보이는 배율(POINT_ZOOM)보다 멀리서는 지역 이름표를 그리지 않는다(B624부터 고른 지역 경계와 그 안 카페는 작은 점).
+  //  B626(사용자 2026-12-18 캡처: 같은 배율인데 공유 중에만 길이 없다) 배경 지도의 길과 경계선은 숨기지 않고 공유하지 않을 때와 같게 둔다.
+  //  길찾기 화면(focus)은 그 규칙대로 둔다
+  var shareFar = false;
   function shareFarSync() {
-    // B(마지막) 성능(2026-12-18): map.getStyle()은 스타일 전체(층 119개와 그 자료)를 복사해 돌려준다. 카페 점을 그릴 때마다(끄는 동안 매 장면) 여기서 맨 먼저 불러
-    //  시간을 꽤 썼다. 스타일이 다 읽혔는지는 위치 공유 중 멀리 볼 때만 보면 되므로 맨 뒤로 옮겼다(나머지는 값만 읽는 검사라 결과는 같다)
-    var on = !!(typeof FR !== 'undefined' && FR && FR.ok && signedIn() && frActive().length && map.getZoom() < POINT_ZOOM && !routeBar && !routing() && !shareDong() && map.getStyle());
+    var on = !!(typeof FR !== 'undefined' && FR && FR.ok && signedIn() && frActive().length && map.getZoom() < POINT_ZOOM && !routeBar && !routing() && !shareDong());
     if (on === shareFar) return;
     shareFar = on;
-    if (on) {
-      shareHid = (map.getStyle().layers || []).filter(function (l) {
-        return (l['source-layer'] === 'transportation' || l['source-layer'] === 'boundary') && (l.layout || {}).visibility !== 'none';
-      }).map(function (l) { return l.id; });
-      shareHid.forEach(function (id) { map.setLayoutProperty(id, 'visibility', 'none'); });
-    } else {
-      shareHid.forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible'); });
-      shareHid = [];
-    }
     requestDraw();
   }
   // B617(사용자 2026-12-18 캡처: 율전동을 골라 보는데 공유 중이라 길, 카페, 경계가 다 숨어 지도가 비어 보임) 확대 14 아래라도 고른 동이 화면에 크게 보이면
@@ -12042,7 +12032,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var o = S.reg * 4, c = map.getContainer(), s = Math.max(rBox[o + 2] - rBox[o], rBox[o + 3] - rBox[o + 1]) * 512 * Math.pow(2, map.getZoom());
     return s >= .3 * Math.min(c.clientWidth, c.clientHeight);
   }
-  map.on('style.load', function () { shareFar = false; shareHid = []; shareFarSync(); });   // 화면 모드를 바꿔 지도를 새로 입히면 다시 숨긴다
   function rr(x, y, w, h, r) {
     ctx.beginPath();
     if (ctx.roundRect) { ctx.roundRect(x, y, w, h, r); return; }
