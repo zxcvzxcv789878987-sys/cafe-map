@@ -14934,7 +14934,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function parkLook(id, k) {
     var a = PARK_LOOK[id], sz = .2 + .8 * k; if (!map.getLayer(id)) return;
     map.setLayoutProperty(id, 'icon-size', ['interpolate', ['linear'], ['zoom'], a[0], a[1] * sz, a[2], a[3] * sz]);
-    map.setPaintProperty(id, 'icon-opacity', a[4] * k);
+    pinOpBase(id, a[4] * k);   // B633 누른 주차장을 숨긴 동안에도 그대로 숨게
     if (id === 'lm-parking') map.setPaintProperty(id, 'text-opacity', k);   // lm-parking-old는 숫자 없이 그림만
   }
   function parkAnim(id, dir, done) {
@@ -27224,8 +27224,51 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (op.ic === 'park') return { id: op.f === '#9fb4da' ? 'ic-kparking' : 'ic-parking', k: lin(15, LM_IC15, 17, .79) };   // B634 정류장과 같은 크기
     return { id: 'ic-bus', k: lin(15, LM_IC15, 17, .79) };
   }
+  // B633(사용자 2026-12-18: 정류장을 누르면 원래 아이콘 위에 커진 아이콘이 어긋나 덮인다) 커지는 표시를 정류장 자료의 좌표에 두었는데,
+  //  지도에 그린 아이콘은 지도 조각 안의 좌표라 강남역 정류장에서 4px, 10px 어긋났다. 이제 누른 자리 가까이 지도에 그려진 그 아이콘(지물)을 찾아
+  //  그 좌표, 그 그림(찜한 곳 그림 포함), 그 층의 크기에서 키우고, 표시가 있는 동안 지도의 그 아이콘은 숨겨 아이콘 자체가 커졌다 줄어드는 것처럼 보이게 한다
+  var PIN_LY = { bus: ['lm-bus'], taxi: ['lm-taxi', 'lm-taxi-air'], subway: ['lm-station-ic'], park: ['lm-parking-sel', 'lm-parking', 'lm-kparking'] }, pinHid = {}, pinOp0 = {};
+  function pinZ(v) {   // 층의 icon-size(숫자이거나 줌 linear interpolate)를 지금 배율로
+    if (typeof v === 'number') return v;
+    if (!Array.isArray(v) || v[0] !== 'interpolate') return 1;
+    var z = map.getZoom(), s = v.slice(3);
+    if (z <= s[0]) return s[1];
+    for (var i = 2; i < s.length; i += 2) if (z <= s[i]) return s[i - 1] + (s[i + 1] - s[i - 1]) * (z - s[i - 2]) / (s[i] - s[i - 2]);
+    return s[s.length - 1];
+  }
+  function pinFeat(ll, op) {
+    var ly = (PIN_LY[op.img ? 'subway' : op.ic || 'bus'] || []).filter(function (id) { return map.getLayer(id); });
+    if (!ly.length) return null;
+    var p = map.project(ll), fs = map.queryRenderedFeatures([[p.x - 30, p.y - 30], [p.x + 30, p.y + 30]], { layers: ly }), best = null, bd = 1e9;
+    fs.forEach(function (f) { if (!f.geometry || f.geometry.type !== 'Point') return; var q = map.project(f.geometry.coordinates), d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = f; } });
+    if (!best) return null;
+    var pr = best.properties || {}, lid = best.layer.id, img = lid === 'lm-station-ic' ? pr.b : lid === 'lm-kparking' ? 'ic-kparking' : (lid === 'lm-bus' ? 'ic-bus' : /taxi/.test(lid) ? 'ic-taxi' : 'ic-parking') + (pr.f === 1 ? '-fav' : '');
+    var keys = 'k' in pr && 'j' in pr ? ['k', 'j'] : 'i' in pr ? ['i'] : ['name'], m = ['all'];   // 정류장, 택시, 주차장은 칸과 번호, 역은 번호. 찜(f), 고름(s)처럼 바뀌는 값은 넣지 않는다
+    keys.forEach(function (k) { m.push(['==', ['get', k], pr[k]]); });
+    var src = best.layer.source, lys = ly.filter(function (id) { return map.getLayer(id).source === src; });   // 고른 주차장 층처럼 같은 자료를 그리는 층도 같이 숨긴다
+    return { ll: best.geometry.coordinates.slice(), ly: lid, lys: lys, img: img, m: m };
+  }
+  function pinApply(id) {
+    if (!map.getLayer(id)) return;
+    if (!(id in pinOp0)) { var o = map.getPaintProperty(id, 'icon-opacity'); pinOp0[id] = o == null ? 1 : o; map.setPaintProperty(id, 'icon-opacity-transition', { duration: 0, delay: 0 }); }   // 서서히 바뀌면 원래 아이콘이 잠깐 겹쳐 보인다
+    var a = pinHid[id] || [];
+    map.setPaintProperty(id, 'icon-opacity', a.length ? ['case', ['any'].concat(a), 0, pinOp0[id]] : pinOp0[id]);
+  }
+  function pinOpBase(id, v) { pinOp0[id] = v; pinApply(id); }   // 주차장이 커지며 나오는 움직임(parkLook)도 진하기를 여기로 바꿔, 숨긴 아이콘이 다시 나오지 않게 한다
+  function pinHide(h, on) {   // 지도의 그 아이콘을 숨기거나 다시 보인다(같은 층에 표시가 둘이면 둘 다)
+    if (!h) return;
+    h.lys.forEach(function (id) {
+      var a = pinHid[id] || (pinHid[id] = []), i = a.indexOf(h.m);
+      if (on && i < 0) a.push(h.m); else if (!on && i >= 0) a.splice(i, 1); else return;
+      pinApply(id);
+    });
+  }
+  map.on('style.load', function () { pinHid = {}; pinOp0 = {}; });
+  function pinK(mk) { var h = mk && mk._h; return h && map.getLayer(h.ly) ? pinZ(map.getLayoutProperty(h.ly, 'icon-size')) : pinImg((mk && mk._op) || {}).k; }
   function busPinMk(ll, name, op) {
-    var pin = document.createElement('div'), ic = el('span', 'ic img'), q = pinImg(op), im = icImg(q.id), w = 31;
+    var key = busPinKey(ll), h = pinFeat(ll, op); if (h) ll = h.ll;
+    var pin = document.createElement('div'), ic = el('span', 'ic img'), q = pinImg(op), im = icImg(h ? h.img : q.id), w = 31;
+    if (h) q = { id: h.img, k: pinZ(map.getLayoutProperty(h.ly, 'icon-size')) };
     pin.className = 'nearpin morph';   // B470 morph
     if (im) {
       var cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
@@ -27235,14 +27278,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     ic.style.setProperty('--s0', (q.k / PIN_BIG).toFixed(3));
     pin.appendChild(ic); pin.appendChild(el('b', null, name));
     var m = new maplibregl.Marker({ element: pin, anchor: 'left', offset: [-w / 2, 0] }).setLngLat(ll).addTo(map);
-    m._k = busPinKey(ll); m._c = op.c || ''; m._op = op; return m;
+    m._k = key; m._c = op.c || ''; m._op = op; m._h = h; pinHide(h, true); return m;
   }
   // B566 표시를 바로 지우지 않고 지도 그림 크기로 줄인 뒤 지운다
   function busPinOut(mk) {
     if (!mk) return;
     var e = mk.getElement(); if (e.classList.contains('out')) return;
-    var ic = e.querySelector('.ic'); if (ic) ic.style.setProperty('--s0', (pinImg(mk._op || {}).k / PIN_BIG).toFixed(3));   // B607 줄어들 때도 지금 배율의 지도 그림 크기로
-    e.classList.add('out'); setTimeout(function () { mk.remove(); }, 260);
+    var ic = e.querySelector('.ic'); if (ic) ic.style.setProperty('--s0', (pinK(mk) / PIN_BIG).toFixed(3));   // B607 줄어들 때도 지금 배율의 지도 그림 크기로
+    e.classList.add('out'); setTimeout(function () { pinHide(mk._h, false); mk.remove(); }, 260);   // B633 다 줄어든 뒤 지도 아이콘을 다시 보이고 표시를 지운다
   }
   function busPinSame(key, c) { return !!busSelMk && busSelMk._k === key && busSelMk._c === c && !busSelMk.getElement().classList.contains('out'); }
   function busPinKey(ll) { return ll[0].toFixed(6) + ',' + ll[1].toFixed(6); }
