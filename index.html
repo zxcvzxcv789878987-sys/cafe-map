@@ -13422,7 +13422,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 같은 건물 묶음을 눌렀을 때 점 위에 뜨는 작은 목록
   var pileBox = document.createElement('div'), pileAt = null;
   pileBox.id = 'pile'; pileBox.hidden = true; $('app').appendChild(pileBox);
-  function closePile() { pileAt = null; pileBox.hidden = true; }
+  function closePile() { var was = !!pileAt; pileAt = null; pileBox.hidden = true; if (was) queueHist(); }   // B631 뒤로 가기 칸도 맞춘다
   document.addEventListener('pointerdown', function (e) { if (pileAt && !pileBox.contains(e.target) && !(e.target.closest && e.target.closest('#map'))) closePile(); }, true);
   function openPile(mem) {
     pileBox.textContent = '';
@@ -13434,7 +13434,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       pileBox.appendChild(row);
     });
     pileAt = { x: mx[mem[0]], y: my[mem[0]] };
-    pileBox.hidden = false; pileBox.scrollTop = 0;
+    pileBox.hidden = false; pileBox.scrollTop = 0; queueHist();   // B631 뒤로 가기로 이 목록만 닫게 한 칸
     requestDraw();
   }
   function placePile(scale, ox, oy) {
@@ -15968,7 +15968,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  카페, 정류장, 역, 승강장, 주차장 점 위에서는 띄우지 않는다(그 점 누르기가 먼저). 컴퓨터에서는 제자리 오른쪽 클릭으로 같은 말풍선(오른쪽 끌기는 지도 돌리기라 넘긴다).
   //  다른 곳을 누르면 닫힌다. 지도를 밀거나 키워도 핀은 그 자리에 붙어 있다.
   var lpT = 0, lpXY = null, lpIds = {}, lpAt = 0, lpMk = null, lpRc = null;
-  function lpClose() { if (lpMk) { lpMk.remove(); lpMk = null; } }
+  function lpClose() { if (lpMk) { lpMk.remove(); lpMk = null; queueHist(); } }   // B631
   function lpOpen(cx, cy) {
     var r = map.getContainer().getBoundingClientRect(), pt = new maplibregl.Point(cx - r.left, cy - r.top);
     if (hit(pt) || mypAt(pt) || subAt(pt) || busAt(pt) || taxiAt(pt) || parkAt(pt) || kparkAt(pt)) return;
@@ -15981,7 +15981,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     b.appendChild(btn('', '도착', function () { go(false); }));
     ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick', 'contextmenu'].forEach(function (k) { b.addEventListener(k, function (e) { e.stopPropagation(); }); });
     w.appendChild(b); lpClose();
-    lpMk = new maplibregl.Marker({ element: w, anchor: 'bottom' }).setLngLat(ll).addTo(map);
+    lpMk = new maplibregl.Marker({ element: w, anchor: 'bottom' }).setLngLat(ll).addTo(map); queueHist();   // B631 뒤로 가기로 말풍선만 닫게 한 칸
     lpAt = Date.now();
     if (navigator.vibrate) try { navigator.vibrate(15); } catch (er) { /* 진동이 없는 기기 */ }
   }
@@ -30539,6 +30539,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var fa = $('fral'); if (fa) { fa._shut(); histFwd = true; return true; }   // B554 친구 알림 창(참여 요청, 초대 등)은 단추를 누르지 않고 닫기만
     var cs = $('cmpick') || $('cmsheet') || $('ssheet'); if (cs) { cs._close(); return true; }   // 커뮤니티 시트(B52)
     if (shutLayer('omenu')) return true;
+    if (pileAt) { closePile(); return true; }   // B631 묶음 숫자를 눌러 뜬 카페 목록
+    if (lpMk) { lpClose(); return true; }   // B631 지도를 꾹 눌러 뜬 출발, 도착 말풍선
     var egd = document.querySelector('.egdim'); if (egd) { egd.click(); return true; }   // B299 이스터 에그 도감의 알 열기 창만 닫는다
     var x = $('xinfo'); if (x && x._gone) x = null;   // 밀려 나가는 중인 페이지는 건너뛴다
     if (x && x._pgBack) { x._pgBack(); return true; }   // B91 페이지로 연 창은 맨 위 < 단추와 같게
@@ -30645,6 +30647,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     n += ($('coach') ? 1 : 0) + on('xinfo') + (dmOpen ? 1 : 0) + ($('celeb') ? 1 : 0) + ($('lvup') ? 1 : 0) + ($('egrev') ? 1 : 0) + (loginEl && !loginEl.hidden ? 1 : 0);
     n += on('omenu') + on('bview') + on('pview') + on('rvbig') + on('nsheet') + on('osheet') + (ytEl && ytEl.isConnected ? 1 : 0) + (obMenu && obMenu._w.isConnected ? 1 : 0);   // B512 카드 안 유튜브
     if (trMapOn()) n++;   // B391
+    n += (pileAt ? 1 : 0) + (lpMk ? 1 : 0);   // B631 묶음 숫자 목록, 꾹 눌러 뜬 출발, 도착 말풍선
     if (trBrBack) n++;   // B430 길찾기에서 연 버스 노선
     if (rtBackOk() && !P.prev) n++;   // B299 내 위치에서 가는 경로 판 밑의 연 곳(카드, 정류장 창, 장소)
     if (rideP && rideP.box.isConnected) n++;   // B251 하차 알림 때 고르기
