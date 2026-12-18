@@ -1321,9 +1321,12 @@ a.nshmap { text-decoration: none; box-sizing: border-box; }
 .nearpin.out .ic { animation: pinMorphOut .25s cubic-bezier(.4, 0, 1, 1) both; }
 .nearpin.out b { animation: pinLblOut .12s linear both; }
 /* B607(사용자 2026-12-18) 지도 그림을 그대로 키운다: 색과 모양은 지도와 같고 크기와 그림자만 바뀐다 */
-.nearpin.morph .ic.img { width: auto; height: auto; background: none; border-radius: 0; box-shadow: none; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .22)); animation-name: pinGrow; }
+.nearpin.morph .ic.img { width: auto; height: auto; background: none; border-radius: 0; box-shadow: none; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .22)); animation: pinGrow .3s cubic-bezier(.33, 1, .68, 1) both; }
+/* B674(사용자 2026-12-18 "카페 점과 같이"): 교통 그림도 카페 점과 같은 곡선(점점 느려짐, easeOut), 같은 시간(커질 때 .3초, 줄어들 때 .25초), 이름표는 바로 나오고 줄어들 때는 바로 숨는다 */
+.nearpin.morph:has(.ic.img) b { animation: none; }
+.nearpin.out:has(.ic.img) b { animation: none; visibility: hidden; }
 .nearpin.morph .ic.img canvas { display: block; }
-.nearpin.out .ic.img { animation-name: pinShrink; }
+.nearpin.out .ic.img { animation: pinShrink .25s cubic-bezier(.33, 1, .68, 1) both; }
 @keyframes pinGrow { from { transform: scale(var(--s0, .7)); filter: none; } }
 @keyframes pinShrink { to { transform: scale(var(--s0, .7)); filter: none; } }
 @keyframes pinMorphOut { to { transform: scale(var(--s0, .56)); background: var(--from, #3f78e8); border-radius: 6px; box-shadow: none; } }
@@ -10000,8 +10003,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         subFavs = got.s; busFavs = got.b; taxiFavs = got.t; parkFavs = got.p;
         save('cafemap.subfav', subFavs); save('cafemap.busfav', busFavs); save('cafemap.taxifav', taxiFavs); save('cafemap.parkfav', parkFavs);
         taxiFavIndex(); parkFavIndex();
-        var src = mapSrc('lm-stations'); if (src && SUBWAY.length) src.setData(subFC());   // 지도의 하트도 바로 고친다
-        busKeyStr = ''; busRefresh(); taxiKeyStr = ''; taxiRefresh(); parkKeyStr = ''; parkRefresh();
+        transFavMap();   // 지도의 하트도 바로 고친다(B674 한 길로)
         if ((P.kind === 'menu' && menuTab === 'want') || (P.kind === 'list' && S.seen === 'want')) renderPanel();
       })
       .catch(function () { /* 못 받으면 이 기기의 찜을 그대로 쓴다 */ });
@@ -11343,7 +11345,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function drawStation(id) {
     var m = /^st:(.*?)(:f)?$/.exec(id), parts = stParts(m[1]);
-    var R = 2, H = ST_H, P = ST_P, GAP = ST_GAP, HP = m[2] ? 8 : 0, dk = isDark();
+    var R = 2 * IC_K, H = ST_H, P = ST_P, GAP = ST_GAP, HP = m[2] ? 3 : 0, dk = isDark();
     var c = document.createElement('canvas'), g;
     var W = parts.W, TH = H + P * 2;
     c.width = Math.ceil((W + HP * 2) * R); c.height = Math.ceil((TH + HP * 2) * R);
@@ -11356,7 +11358,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       g.font = q.f; g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(q.t, x + q.w / 2, P + H / 2 + .6);
       x += q.w + GAP;
     });
-    if (m[2] && HEART_P) { g.save(); g.translate(W, TH); g.scale(.5, .5); g.translate(-16, -15.8); g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = '#FFFFFF'; g.stroke(HEART_P); g.fillStyle = '#F8312F'; g.fill(HEART_P); g.restore(); }
+    // B674(사용자 2026-12-18 "역 하트는 너무 큼"): 역 아이콘 높이의 80%였다. 정류장 아이콘처럼 아이콘 높이의 4할쯤, 오른쪽 아래 모서리 조금 안쪽에
+    if (m[2] && HEART_P) { g.save(); g.translate(W - 2.8, TH - 2.8); g.scale(.25, .25); g.translate(-16, -15.8); g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = '#FFFFFF'; g.stroke(HEART_P); g.fillStyle = '#F8312F'; g.fill(HEART_P); g.restore(); }
     var d = c.getContext('2d').getImageData(0, 0, c.width, c.height);
     return { width: c.width, height: c.height, data: d.data };
   }
@@ -11383,8 +11386,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     g.beginPath(); g.arc(11, 11, 8.2, 0, 6.2832); g.fillStyle = '#FFD200'; g.fill();
     var d = g.getImageData(0, 0, S, S); return { width: S, height: S, data: d.data, pixelRatio: 2 };
   }
+  var IC_K = 1;   // B674 커진 그림(busPinMk)은 그 크기로 그린다(작은 그림을 늘리면 흐려진다). icImgK로만 바꾼다
+  function icImgK(id, k) { IC_K = k; try { return icImg(id); } finally { IC_K = 1; } }
   function drawIcon(color, glyph, sq, px) {
-    var S = px || 44, c = document.createElement('canvas'); c.width = c.height = S;
+    var S = Math.round((px || 44) * IC_K), c = document.createElement('canvas'); c.width = c.height = S;
     var g = c.getContext('2d', { willReadFrequently: true }), dk = isDark(), mark = dk ? '#262a31' : '#ffffff';   // B346 읽기용 캔버스
     if (dk) color = ICON_DK[color] || color;
     g.scale(S / 22, S / 22);
@@ -11431,13 +11436,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 찜한 정류장 아이콘(사용자 2026-11-28: 카페처럼 하트): 같은 아이콘의 오른쪽 아래에 카페 찜과 같은 빨간 하트(흰 테두리).
   //  하트가 동그라미 밖으로 나가서 판을 넓히되 동그라미는 가운데 그대로 둔다(지도에서 자리가 어긋나지 않게).
   function drawIconFav(color, glyph, sq) {
-    var base = drawIcon(color, glyph, sq), S = 60, c = document.createElement('canvas'); c.width = c.height = S;
+    var base = drawIcon(color, glyph, sq), K = IC_K, S = base.width + 2 * Math.round(8 * K), c = document.createElement('canvas'); c.width = c.height = S;
     var g = c.getContext('2d', { willReadFrequently: true }), tmp = document.createElement('canvas'); tmp.width = tmp.height = base.width;   // B346 읽기용 캔버스
     tmp.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(base.data), base.width, base.height), 0, 0);
     g.drawImage(tmp, (S - base.width) / 2, (S - base.width) / 2);
-    var hx = S / 2 + 15, hy = S / 2 + 15;
-    if (HEART_P) { g.save(); g.translate(hx, hy); g.scale(.58, .58); g.translate(-16, -15.8); g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = '#FFFFFF'; g.stroke(HEART_P); g.fillStyle = '#F8312F'; g.fill(HEART_P); g.restore(); }
-    else { g.beginPath(); g.arc(hx, hy, 8, 0, 6.2832); g.fillStyle = '#6741d9'; g.fill(); }
+    var hx = S / 2 + 15 * K, hy = S / 2 + 15 * K;
+    if (HEART_P) { g.save(); g.translate(hx, hy); g.scale(.58 * K, .58 * K); g.translate(-16, -15.8); g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = '#FFFFFF'; g.stroke(HEART_P); g.fillStyle = '#F8312F'; g.fill(HEART_P); g.restore(); }
+    else { g.beginPath(); g.arc(hx, hy, 8 * K, 0, 6.2832); g.fillStyle = '#6741d9'; g.fill(); }
     var d = g.getImageData(0, 0, S, S);
     return { width: S, height: S, data: d.data };
   }
@@ -13948,12 +13953,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 정류장 찜: 이 기기에 저장한다(cafemap.busfav). 한 줄: [위도*1e5, 경도*1e5, 이름, 정류장 아이디, 도시 코드, 정류장 번호]
   var busFavs = load('cafemap.busfav') || [];
   function busFavHas(y) { return busFavs.some(function (f) { return f[3] === y[4] && f[4] === y[5]; }); }
+  // B674(사용자 2026-12-18 "교통 찜할 때는 바로 하트가 아이콘에 안 생김, 카페 점과 똑같은 방식으로"): 카페 점은 그릴 때마다 찜(want)을 읽어 하트를 다는데
+  //  교통 아이콘은 지도 자료의 찜 표시(f)로 그림을 고르고, 누른 아이콘은 그 위에 얹은 커진 그림(busPinMk)이 누를 때의 그림을 그대로 들고 있었다.
+  //  그래서 카드에서 찜하면 밑의 지도 아이콘만 바뀌고 보이는 커진 그림에는 하트가 안 붙었다. 이제 역, 정류장, 택시, 주차장 찜이 바뀌면 모두 이 한 길로
+  //  지도 자료를 다시 쓰고, 커진 그림도 지도에 새로 그려진 그 아이콘의 그림으로 바꾼다(pinSync).
+  function transFavMap() {
+    var src = mapSrc('lm-stations'); if (src && SUBWAY.length) src.setData(subFC());
+    busKeyStr = ''; busRefresh(); taxiKeyStr = ''; taxiRefresh(); parkKeyStr = ''; parkRefresh();
+    pinSync();
+  }
   function busFavSet(y, on) {
     var gone = busFavs.filter(function (f) { return f[3] === y[4] && f[4] === y[5]; });
     busFavs = busFavs.filter(function (f) { return !(f[3] === y[4] && f[4] === y[5]); });
     if (on) busFavs.unshift([y[2], y[3], y[0], y[4], y[5], y[6]]);
     save('cafemap.busfav', busFavs); favxSync('b', gone, on ? busFavs[0] : null);   // 계정에도
-    busKeyStr = ''; busRefresh();   // 지도의 정류장 하트를 바로 고친다
+    transFavMap();   // 지도의 정류장 하트를 바로 고친다(B674 한 길로)
     if (P.kind === 'list' && S.seen === 'want') renderPanel();
   }
   // 정류장으로 지도를 옮긴 뒤(움직임이 끝나면) 정류장 창을 연다(사용자 2026-11-28: 찜한 정류장을 누르면 이동이 끝나고 창이 열리게).
@@ -14036,7 +14050,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     subFavs = subFavs.filter(function (f) { return !subSame(f, st); });
     if (on) subFavs.unshift([st[0], st[1], st[2]]);
     save('cafemap.subfav', subFavs); favxSync('s', gone, on ? subFavs[0] : null);   // 계정에도
-    var src = mapSrc('lm-stations'); if (src && SUBWAY.length) src.setData(subFC());   // 지도의 역 하트를 바로 고친다
+    transFavMap();   // 지도의 역 하트를 바로 고친다(B674 한 길로)
     if (P.kind === 'list' && S.seen === 'want') renderPanel();
   }
   // 찜 목록과 검색에 쓰는 역 한 줄: 지하철 그림, 역 이름, 노선들. 누르면 역으로 날아간 뒤 역 창.
@@ -15244,7 +15258,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     taxiFavs = taxiFavs.filter(function (f) { return taxiKeyOf(f) !== k; });
     if (on) taxiFavs.unshift(r);
     save('cafemap.taxifav', taxiFavs); taxiFavIndex(); favxSync('t', gone, on ? r : null);   // 계정에도
-    taxiKeyStr = ''; taxiRefresh();   // 지도의 하트를 바로 고친다
+    transFavMap();   // 지도의 하트를 바로 고친다(B674 한 길로)
     if (P.kind === 'list' && S.seen === 'want') renderPanel();
   }
   function taxiFavRow(f) {
@@ -15371,7 +15385,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     parkFavs = parkFavs.filter(function (f) { return parkKeyOf(f) !== k; });
     if (on) parkFavs.unshift(r);
     save('cafemap.parkfav', parkFavs); parkFavIndex(); favxSync('p', gone, on ? r : null);   // 계정에도
-    parkKeyStr = ''; parkRefresh();   // 지도의 주차장 하트를 바로 고친다
+    transFavMap();   // 지도의 주차장 하트를 바로 고친다(B674 한 길로)
     if (P.kind === 'list' && S.seen === 'want') renderPanel();
   }
   function parkFavRow(f) {
@@ -27693,25 +27707,40 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function pinK(mk) { var h = mk && mk._h; return h && map.getLayer(h.ly) ? pinZ(map.getLayoutProperty(h.ly, 'icon-size')) : pinImg((mk && mk._op) || {}).k; }
   function busPinMk(ll, name, op) {
     var key = busPinKey(ll), h = pinFeat(ll, op); if (h) ll = h.ll;
-    var pin = document.createElement('div'), ic = el('span', 'ic img'), q = pinImg(op), im = icImg(h ? h.img : q.id), w = 31;
+    var pin = document.createElement('div'), ic = el('span', 'ic img'), q = pinImg(op), im = icImgK(h ? h.img : q.id, PIN_BIG), w = 31, ht = 31;   // B674 커진 크기로 그린 그림
     if (h) q = { id: h.img, k: pinZ(map.getLayoutProperty(h.ly, 'icon-size')) };
     pin.className = 'nearpin morph';   // B470 morph
     if (im) {
       var cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
       cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.data), im.width, im.height), 0, 0);
-      w = im.width / 2 * PIN_BIG; cv.style.width = w + 'px'; cv.style.height = (im.height / 2 * PIN_BIG) + 'px'; ic.appendChild(cv);
+      w = im.width / 2; ht = im.height / 2; cv.style.width = w + 'px'; cv.style.height = ht + 'px'; ic.appendChild(cv);
     }
     ic.style.setProperty('--s0', (q.k / PIN_BIG).toFixed(3));
     pin.appendChild(ic); pin.appendChild(el('b', null, name));
     var m = new maplibregl.Marker({ element: pin, anchor: 'left', offset: [-w / 2, 0] }).setLngLat(ll).addTo(map);
-    m._k = key; m._c = op.c || ''; m._op = op; m._h = h; pinHide(h, true); return m;
+    m._k = key; m._c = op.c || ''; m._op = op; m._h = h; m._w0 = w; m._h0 = ht; return m;   // B674 지도 아이콘은 숨기지 않는다(아래 busPinOut)
+  }
+  function pinSync() {   // B674 찜이 바뀌면 커진 그림도 지도에 새로 그려진 아이콘 그림(하트 있고 없음)으로
+    var mk = busSelMk; if (!mk || !mk._h) return;
+    var go = function () {
+      if (busSelMk !== mk || mk.getElement().classList.contains('out')) return;
+      var h = pinFeat(mk.getLngLat().toArray(), mk._op); if (!h || h.img === mk._h.img) return;
+      var im = icImgK(h.img, PIN_BIG), cv = mk.getElement().querySelector('.ic canvas'); if (!im || !cv) return;
+      cv.width = im.width; cv.height = im.height; cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.data), im.width, im.height), 0, 0);
+      var w = im.width / 2, ht = im.height / 2; cv.style.width = w + 'px'; cv.style.height = ht + 'px';
+      cv.style.margin = (-(ht - mk._h0) / 2) + 'px ' + (-(w - mk._w0) / 2) + 'px'; mk._h = h;   // 하트가 붙어 그림이 넓어져도 자리와 이름표는 그대로
+    };
+    map.once('idle', go); setTimeout(go, 700);
   }
   // B566 표시를 바로 지우지 않고 지도 그림 크기로 줄인 뒤 지운다
   function busPinOut(mk) {
     if (!mk) return;
     var e = mk.getElement(); if (e.classList.contains('out')) return;
     var ic = e.querySelector('.ic'); if (ic) ic.style.setProperty('--s0', (pinK(mk) / PIN_BIG).toFixed(3));   // B607 줄어들 때도 지금 배율의 지도 그림 크기로
-    e.classList.add('out'); setTimeout(function () { pinHide(mk._h, false); mk.remove(); }, 260);   // B633 다 줄어든 뒤 지도 아이콘을 다시 보이고 표시를 지운다
+    e.classList.add('out'); setTimeout(function () { mk.remove(); }, 260);
+    // B674(사용자 2026-12-18 "교통 커지고 작아질 때 번쩍이는 문제, 카페 점과 같이"): 전에는 커진 그림이 있는 동안 지도 아이콘을 숨겼다가(B633) 다시 보였는데,
+    //  숨기고 보일 때마다 지도가 그 층의 아이콘을 다시 계산해 아이콘들이 번쩍였다. 커진 그림은 지도 아이콘과 같은 자리, 같은 그림, 같은 크기에서 커지고
+    //  같은 크기로 줄어든 뒤 지워지므로, 밑의 지도 아이콘은 그대로 두어도 겹쳐 보이지 않는다. 카페 점처럼 그 자리에서 커졌다 줄어든다.
   }
   function busPinSame(key, c) { return !!busSelMk && busSelMk._k === key && busSelMk._c === c && !busSelMk.getElement().classList.contains('out'); }
   function busPinKey(ll) { return ll[0].toFixed(6) + ',' + ll[1].toFixed(6); }
