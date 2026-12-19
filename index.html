@@ -2414,7 +2414,8 @@ button.xlink .xbadge.rank, .xbox.rank { --pri: #6a5ae0; --pri2: #8b7bf2; }
 .rkprz .rkpzl > span { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
 .rkprz .rkpzl > span.nomed { padding-left: 24px; }
 .rkprz .rkmed { width: 18px; height: 21px; }
-.rkprz .rkpzn { margin: 4px 0 0; color: var(--ink); font-size: 13px; line-height: 1.45; }
+.rkprz .rkpzn { margin: 4px 0 0; padding-left: 18px; list-style: disc; color: var(--ink); font-size: 13px; line-height: 1.45; }
+.rkprz .rkpzn li + li { margin-top: 2px; }
 /* 링크 부탁(B51): 블로그 후기 칸 제목 밑 한 줄, 부탁 목록의 종류 글씨 */
 .obask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 10px; }
 /* 카페 카드 탭(B62): 콘센트 아래 블로그, 방문 후기, 근처. 노란 칸 대신 테두리 알약(.omask)과 단추 안 알약(.omgoc) */
@@ -6705,7 +6706,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (r.ok) nbPush();   // B256 대표 이름표는 따로 올린다(서버 규칙이 아직 옛것이어도 위의 것은 막히지 않게)
       // 쓴 원두(A22, 사용자 2026-12-02: 랭킹에 사용한 원두, 남은 원두, 총 원두): 따로 올려서 서버 규칙이 아직 옛것이어도 위의 것은 막히지 않게 한다.
       //  B22: 도감 수와 주 랭킹 최고 기록도 여기에. 닉네임이 랭킹 칸에 올라간 뒤 이번 주 줄을 올린다(규칙이 두 닉네임이 같은지 본다).
-      if (r.ok) { weekPush(); ppPush(); miPush(); fcPush(); return token().then(function (t) { return fetch(SHARE.db + '/v2/rank/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rankExtra()) }); }); }
+      if (r.ok) { weekPush(); rkAchPush(); ppPush(); miPush(); fcPush(); return token().then(function (t) { return fetch(SHARE.db + '/v2/rank/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rankExtra()) }); }); }
     }).catch(function () { /* 그냥 넘어간다 */ });
   }
   // XP 기록이 생기기 전에 모은 XP를 저장된 방문과 투표로 다시 만든다. 날짜는 알 수 없어서 0으로 둔다("예전 기록").
@@ -20054,19 +20055,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return o;
   }
   // 이번 주 줄. B724: 이번 주에 모은 것이 없어도 0점으로 만든다(주 랭킹에도 0점이 보이게)
+  //  B724(사용자 2026-12-19 "같은 점수는 먼저 달성한 사람이 위"): t는 앱에 들어올 때마다 바뀌어서, 칸마다 그 값이 된 때(ax, ab, ad)를 따로 둔다.
+  //  줄은 고치기(PATCH)로 올려 ax, ab, ad가 남게 하고, 값이 바뀐 칸의 때만 따로 올린다(서버 규칙이 옛것이어도 위의 것은 막히지 않게)
   function weekPush() {
     if (!loginOn || !signedIn() || !XP.nick || !XP.nickOk) return;
-    var n = wkNo(Date.now()), m = weekMine(n);
+    var n = wkNo(Date.now()), m = weekMine(n), wa = XP.wka && XP.wka.k === n ? XP.wka : { k: n }, ach = rkAch(wa, m);
     token().then(function (t) {
-      return fetch(SHARE.db + '/v2/week/' + n + '/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ n: XP.nick, k: n, x: m.x, b: m.b, d: m.d, t: { '.sv': 'timestamp' } }) });
-    }).then(function (r) { if (r.ok && XP.wkp !== n) { XP.wkp = n; if (xpKey()) save(xpKey(), XP); } }).catch(function () { /* 다음에 바뀔 때 다시 올린다 */ });
+      var u = SHARE.db + '/v2/week/' + n + '/' + who.u + '.json?auth=' + encodeURIComponent(t);
+      return fetch(u, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ n: XP.nick, k: n, x: m.x, b: m.b, d: m.d, t: { '.sv': 'timestamp' } }) }).then(function (r) {
+        if (r.ok && XP.wkp !== n) { XP.wkp = n; if (xpKey()) save(xpKey(), XP); }
+        if (r.ok && ach) return fetch(u, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ach) }).then(function (r2) { if (r2.ok) { XP.wka = { k: n, x: m.x, b: m.b, d: m.d }; if (xpKey()) save(xpKey(), XP); } });
+      });
+    }).catch(function () { /* 다음에 바뀔 때 다시 올린다 */ });
+  }
+  // 지난번에 올린 값(old)과 달라진 칸의 달성 시각. 없으면 null
+  function rkAch(old, cur) { var o = null; ['x', 'b', 'd'].forEach(function (f) { if (old[f] !== cur[f]) { o = o || {}; o['a' + f] = { '.sv': 'timestamp' }; } }); return o; }
+  // 누적 줄의 달성 시각(위 weekPush와 같은 방식)
+  function rkAchPush() {
+    var cur = { x: XP.xp, b: dexHave(), d: xpCount(XP.dong) }, ach = rkAch(XP.rka || {}, cur);
+    if (!ach) return;
+    token().then(function (t) { return fetch(SHARE.db + '/v2/rank/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ach) }); })
+      .then(function (r) { if (r.ok) { XP.rka = cur; if (xpKey()) save(xpKey(), XP); } }).catch(function () { /* 다음에 다시 */ });
   }
   // 받은 줄을 값 순으로 세우고 등수를 붙인다(같은 값은 같은 등수). wk가 있으면 그 주 줄만 센다.
   //  B724(사용자 2026-12-19): 0점도 넣는다(처음에 사람이 적어도 한 명이라도 많아 보이게). 값이 없는 칸은 0점. 보상은 그대로 0점에 안 주고 50명에도 안 센다(rkPeople, weekReward)
   function rkRanked(all, t, wk) {
     var list = [], u, v;
-    for (u in all || {}) { v = all[u]; if (v && v.n && (wk === undefined || v.k === wk)) list.push({ u: u, n: v.n, val: typeof v[t] === 'number' ? v[t] : 0, t: v.t || 0, row: v }); }
-    list.sort(function (a, b) { return b.val - a.val || a.t - b.t; });
+    for (u in all || {}) { v = all[u];       if (v && v.n && (wk === undefined || v.k === wk)) list.push({ u: u, n: v.n, val: typeof v[t] === 'number' ? v[t] : 0, t: v.t || 0, a: typeof v['a' + t] === 'number' ? v['a' + t] : v.t || 0, row: v }); }
+    // 같은 점수는 그 값이 먼저 된 사람이 위(a, 달성 시각이 없는 옛 줄은 t). B724 0점끼리는 최근에 들어온 사람이 위(사용자 2026-12-19)
+    list.sort(function (a, b) { return b.val - a.val || (a.val ? a.a - b.a : b.t - a.t); });
     var no = 0, prev = -1;
     list.forEach(function (q, k) { if (q.val !== prev) { no = k + 1; prev = q.val; } q.no = no; });
     return list;
@@ -20387,7 +20404,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         l.appendChild(document.createTextNode(q[0] === q[1] ? q[0] + '등' : q[0] + '~' + q[1] + '등'));
         r.appendChild(l); r.appendChild(bean(el('b', null, '+' + fmt(q[2]) + ' 원두'))); prz.appendChild(r);
       });
-      prz.appendChild(el('p', 'rkpzn', '그 주에 하나라도 모은 사람이 ' + RK_MIN + '명 이상일 때만 받고, 0점이면 순위에 있어도 받지 않아요.'));   // B724 0점도 순위에 보여서 누구를 세는지 밝힌다   // B475(사용자 2026-12-16): 1초 늦게 뜨던 사람 수 문장은 뺐다
+      var pzn = el('ul', 'rkpzn'); ['그 주에 하나라도 모은 사람이 ' + RK_MIN + '명 이상일 때만 받아요', '0점이면 순위에 있어도 받지 않아요', '같은 점수면 먼저 달성한 사람이 순위가 높아요'].forEach(function (x) { pzn.appendChild(el('li', null, x)); }); prz.appendChild(pzn);   // B724 0점도 순위에 보여서 누구를 세는지와 같은 점수 순서를 점 목록으로(사용자 2026-12-19)   // B475(사용자 2026-12-16): 1초 늦게 뜨던 사람 수 문장은 뺐다
     };
     var showInfo = function (p) {
       clearInterval(tick); info.textContent = ''; info.hidden = p === 'a';
@@ -20429,7 +20446,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           if (p === 'a') myRow = rkMeRow();
           else if (p === 'w') { var m = weekMine(cur); myRow = { n: XP.nick, k: cur, x: m.x, b: m.b, d: m.d, t: Date.now() }; }
           else myRow = res[1] && res[1].k === wk ? res[1] : null;
-          if (all[me] && myRow) myRow.t = all[me].t || myRow.t;
+          if (all[me] && myRow) { myRow.t = all[me].t || myRow.t; ['ax', 'ab', 'ad'].forEach(function (f) { if (all[me][f]) myRow[f] = all[me][f]; }); }
           if (myRow) all[me] = myRow; else delete all[me];
         }
         var list = rkRanked(all, t, wk).slice(0, RK_SHOW), mine = null;
