@@ -1129,7 +1129,16 @@ body.ytfull #tabbar, body.ytfull #toast { visibility: hidden; }
 .obdd.on .obddb { border-color: var(--pri); border-bottom-color: var(--line); border-radius: 12px 12px 0 0; }
 .obdd.on .obddb svg.i { transform: rotate(180deg); }
 .obddl { position: absolute; left: 0; right: 0; top: 100%; padding: 4px 0; border: 1.5px solid var(--pri); border-top: 0; border-radius: 0 0 12px 12px; background: var(--surface); box-shadow: 0 8px 24px rgba(0, 0, 0, .08); }
-@media (prefers-reduced-motion: no-preference) { .obddl { animation: omIn .16s cubic-bezier(.2, .8, .2, 1); transform-origin: top center; } }   /* B714(사용자 2026-12-19 "SNS 전체 드롭박스 애니메이션 없어서 넣기") 찜 탭 종류 고르기 드롭박스(omenu)와 같은 움직임. 닫을 때도 그것처럼 바로 */
+/* B717(사용자 2026-12-19 "툭 나오지 말고 아래로 내려오는 모습", "눌리는 순간 줄어들어 전체 부근이 아래 항목보다 작아지지 않게"): 드롭박스 목록은 단추 밑에서 아래로 펼쳐지고(0.24초) 줄들도 조금 위에서 내려온다.
+   닫을 때는 위로 말려 들어간다(0.16초). 크기는 바꾸지 않아 목록 폭이 늘 단추와 같다(B714의 omIn은 0.96배에서 커져 처음에 좁았다). SNS 종류와 올리기, 찜 탭 종류, 보너스 고르기 */
+@keyframes ddDown { from { clip-path: inset(0 -30px 100% -30px); } to { clip-path: inset(0 -30px -30px -30px); } }
+@keyframes ddDownRow { from { transform: translateY(-10px); opacity: .3; } to { transform: none; opacity: 1; } }
+@keyframes ddUp { from { clip-path: inset(0 -30px -30px -30px); } to { clip-path: inset(0 -30px 100% -30px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .obddl, .obupl, .omenu.mcdd, .bdd .bddl.ddin { animation: ddDown .24s cubic-bezier(.2, .8, .2, 1) both; }
+  .obddl > *, .obupl > *, .omenu.mcdd > *, .bdd .bddl.ddin > * { animation: ddDownRow .24s cubic-bezier(.2, .8, .2, 1) both; }
+  .obddl.out, .obupl.out, .omenu.mcdd.out, .bdd .bddl.out { animation: ddUp .16s cubic-bezier(.4, 0, 1, 1) both; pointer-events: none; }
+}
 .obddr { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 650; text-align: left; white-space: nowrap; }
 .obddr small { margin-left: auto; font-size: 13px; font-weight: 650; color: var(--ink-3); }
 .obddr.on { color: var(--pri); }
@@ -7062,17 +7071,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     hasLoad();   // 첫 링크, 첫 후기 목록(B108)
     // B119(사용자 2026-12-06: 종류가 많아져 어지럽다): 드롭다운 "보너스 고르기"를 펼쳐 체크박스(줄 오른쪽 끝)로 고르고, 켠 것만 아래 "켠 보너스"에 줄로 보인다(줄의 X로 끈다).
     //  아무것도 안 켰으면 펼친 채로 연다. 곳 수는 켰을 때만(B99).
-    var sec = el('div', 'fsec bsec bdd'), okN = el('small', null, S.bonus ? fmt(totalPass) + '곳' : ''), ddOpen = !S.bonus, paint, bddTop = 0, bddMax = 0;
+    var sec = el('div', 'fsec bsec bdd'), okN = el('small', null, S.bonus ? fmt(totalPass) + '곳' : ''), ddOpen = !S.bonus, paint, bddTop = 0, bddMax = 0, bddIn = false;
     var amt = function (x, into) { if (x[4]) into.appendChild(bean(el('small', null, '+' + fmt(x[4]) + ' 원두'))); else if (x[0] === 'asks') into.appendChild(bean(el('small', null, '+' + fmt(ASK_MIN) + ' 이상 원두'))); };   // 부탁은 카페마다 걸린 값이 달라 한 번에 걸 수 있는 가장 적은 값부터(B35, 사용자 2026-12-18 +1,000 이상)
     var setOn = function (k, v) { bonusSet(k, v); S.showAll = false; refilter(); draw(); renderChips(); persist(); okN.textContent = S.bonus ? fmt(totalPass) + '곳' : ''; paint(); };
     paint = function () {
       var ol = sec.querySelector('.bddl'); if (ol) bddTop = ol.scrollTop;   // B455 다시 그리기 직전의 목록 스크롤 자리
       sec.textContent = '';
-      var n = bonusList().length, wr = el('div', 'bddw'), dd = btn('bddb', null, function () { ddOpen = !ddOpen; if (ddOpen) { sc.scrollTop = 0; bddTop = 0; } paint(); });
+      var n = bonusList().length, wr = el('div', 'bddw'), dd = btn('bddb', null, function () {
+        var ol = sec.querySelector('.bddl');
+        if (ol && ol.classList.contains('out')) return;
+        ddOpen = !ddOpen; if (ddOpen) { sc.scrollTop = 0; bddTop = 0; bddIn = true; }
+        if (!ddOpen && ol && !REDUCE) { ol.classList.add('out'); dd.setAttribute('aria-expanded', 'false'); setTimeout(paint, 160); } else paint();   // B717 위로 말려 들어간 뒤 다시 그린다
+      });
       dd.setAttribute('aria-expanded', String(ddOpen)); dd.appendChild(el('b', null, '보너스 고르기')); if (n) dd.appendChild(el('span', 'bddn', n + '개')); dd.appendChild(icon('down'));
       wr.appendChild(dd); sec.appendChild(wr);
       if (ddOpen) {
-        var ls = el('div', 'bddl');
+        var ls = el('div', 'bddl' + (bddIn ? ' ddin' : '')); bddIn = false;   // B717 펼친 그때만 내려온다(고를 때마다 다시 그리므로)
         BONUS_OPT.forEach(function (x) {
           var soon = x[0] === 'old' && !OLD_ON, on = bonusOn(x[0]);   // 오랜만의 기록은 출시 5~6개월 잠금(B98)
           var r = btn('bddr' + (soon ? ' soon' : '') + (on ? ' on' : ''), null, soon ? null : function () { setOn(x[0], !on); }), ck = el('span', 'bck');
@@ -23361,7 +23375,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function mineKindMenu(b, cnt) {
     var old = document.getElementById('mcdd'); if (old) { mcShut(old); return; }
     var m = el('div', 'omenu mcdd'); m.id = 'mcdd'; m.setAttribute('role', 'menu');
-    var close = function () { m._gone = true; m.remove(); document.removeEventListener('pointerdown', out, true); queueHist(); };   // B645
+    var close = function () { m._gone = true; m.id = ''; document.removeEventListener('pointerdown', out, true); queueHist(); if (REDUCE) m.remove(); else { m.classList.add('out'); setTimeout(function () { m.remove(); }, 160); } };   // B645, B717 위로 말려 들어간 뒤 뗀다
     m._close = close;
     var out = function (e) { if (!m.contains(e.target) && !b.contains(e.target)) close(); };
     MINE_KIND.forEach(function (k) {
@@ -30192,7 +30206,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function obPop(w, make, on) {
     if (obMenu) obMenu();
     var l = make(); w.appendChild(l); if (on) on.classList.add('on');
-    var shut = function () { l.remove(); if (on) on.classList.remove('on'); if (obMenu === shut) obMenu = null; };
+    var shut = function () {   // B717 위로 말려 들어간 뒤 뗀다. 그사이 다시 열었으면 단추 모양(on)은 그대로 둔다
+      if (obMenu === shut) obMenu = null;
+      if (REDUCE) { l.remove(); if (on) on.classList.remove('on'); return; }
+      l.classList.add('out'); setTimeout(function () { l.remove(); if (on && !(obMenu && obMenu._w === w)) on.classList.remove('on'); }, 160);
+    };
     shut._w = w; obMenu = shut;
   }
   document.addEventListener('pointerdown', function (e) { if (obMenu && !(obMenu._w.isConnected && obMenu._w.contains(e.target))) obMenu(); }, true);
