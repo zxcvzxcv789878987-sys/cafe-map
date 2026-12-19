@@ -734,6 +734,14 @@ body.pk-far .nearpin.alt.pk { display: none; }
 .fchip:has(input:checked) { background: var(--pri); color: #fff; box-shadow: 0 2px 8px color-mix(in srgb, var(--pri) 35%, transparent); }
 .fchip:has(input:checked) svg.i { color: #fff; }
 .fchip:has(input:focus-visible) { outline: 2px solid var(--pri); outline-offset: 2px; }
+/* B726(사용자 2026-12-19 "필터 저가커피 글자 오른쪽에 아주 작은 i, 누르면 기준이 아메리카노 2,500원 이하라고 풍선, 지도 오른쪽 아래 i처럼 꼬리 잘 맞추고"):
+   칩 글자 오른쪽의 흐린 작은 i. 누르면 칩을 켜고 끄지 않고, 칩 줄 밖(화면)에 말풍선을 i 밑에 띄운다. 꼬리는 지도 출처(i) 말풍선 꼬리를 위로 돌린 모양으로 끝이 i 가운데를 가리킨다 */
+.fchip .fchi { flex: none; display: grid; place-items: center; width: 20px; height: 36px; margin: 0 -3px 0 -4px; opacity: .5; }
+.fchip .fchi svg.i { width: 13px; height: 13px; margin: 0; color: currentColor; stroke-width: 2.2; }
+.fchip:has(input:checked) .fchi { opacity: .8; }
+.fchip:has(input:checked) .fchi svg.i { color: #fff; }
+.fbub { position: fixed; z-index: 300; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 5px 10px; border-radius: 10px; background: var(--surface); color: var(--ink-2); font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .3)); pointer-events: none; }
+.fbub::before { content: ""; position: absolute; left: calc(var(--tx) - 8px); top: -9px; width: 13px; height: 15px; background: var(--surface); clip-path: path('M3 15 L3 9.5 Q5.5 6 8 1.5 Q11 7 11.8 13.5 Z'); }
 .ftray { position: relative; padding: 12px 14px 10px; border-radius: 12px; background: color-mix(in srgb, var(--pri) 7%, var(--surface)); }
 .ftray::before { content: ""; position: absolute; top: -6px; left: calc(var(--nx, 40px) - 7px); width: 14px; height: 14px; background: inherit; transform: rotate(45deg); border-radius: 3px; }
 .ftray.nonotch::before { display: none; }
@@ -25250,6 +25258,24 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       l.appendChild(icon(ic)); l.appendChild(el('span', null, label)); l.appendChild(cb);
       return l;
     }
+    // B726 저가커피 기준 말풍선. i를 다시 누르거나 다른 곳을 누르거나 칩 줄을 밀면 닫힌다
+    var fbub = null;
+    function bubShut() { if (fbub) { fbub.remove(); fbub = null; document.removeEventListener('pointerdown', bubOut, true); } }
+    function bubOut(e) { if (fbub && !(e.target.closest && e.target.closest('.fchi'))) bubShut(); }
+    function lowInfo() {
+      var b = el('span', 'fchi'); b.setAttribute('role', 'button'); b.setAttribute('aria-label', '저가커피 기준'); b.appendChild(icon('info'));
+      b.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();   // 칩(label)을 켜고 끄지 않는다
+        if (fbub) { bubShut(); return; }
+        var r = b.querySelector('svg').getBoundingClientRect(), ix = r.left + r.width / 2;
+        fbub = el('div', 'fbub', '아메리카노 정가 2,500원 이하인 브랜드예요'); fbub.setAttribute('role', 'tooltip'); document.body.appendChild(fbub);
+        var w = fbub.offsetWidth, x = Math.max(8, Math.min(window.innerWidth - w - 8, ix - 22));
+        fbub.style.left = Math.round(x) + 'px'; fbub.style.top = Math.round(r.bottom + 9) + 'px'; fbub.style.setProperty('--tx', Math.round(ix - x) + 'px');
+        document.addEventListener('pointerdown', bubOut, true);
+        (function chk() { if (!fbub) return; if (!b.isConnected || !b.offsetParent) { bubShut(); return; } requestAnimationFrame(chk); })();   // 필터 판이 닫히면(뒤로 가기 등) 같이 닫는다
+      });
+      return b;
+    }
     function tray(chip, a) { var t = el('div', 'ftray'); t._c = chip; t.appendChild(a); lap.appendChild(t); }
     function notch() {   // 상자 위 뾰족한 끝을 그 칩 가운데로(칩 줄을 밀면 따라간다)
       [].forEach.call(lap.querySelectorAll('.ftray'), function (t) {
@@ -25266,11 +25292,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var cBig = chipRow('대형 카페', 'size', S.big, function (v) { S.big = v; apply(); fillLap(); });
       var cOut = chipRow('콘센트', 'plug', S.outlet, function (v) { S.outlet = v; apply(); fillLap(); });
       row.appendChild(cBig); row.appendChild(cOut);
-      row.appendChild(chipRow('저가커피', 'tag', S.tab === 'low', function (v) { setTab(v ? 'low' : 'all'); brandQ = inp.value = ''; apply(); fillLap(); fill(); }));
+      var cLow = chipRow('저가커피', 'tag', S.tab === 'low', function (v) { setTab(v ? 'low' : 'all'); brandQ = inp.value = ''; apply(); fillLap(); fill(); });
+      cLow.appendChild(lowInfo()); row.appendChild(cLow);
       // B231(사용자 2026-12-12): 개인카페를 켜면 이름 그대로 개인카페만 나오게 브랜드 묶음을 숨기고 고른 브랜드도 푼다(저가커피를 같이 켰으면 저가커피 전체)
       row.appendChild(chipRow('개인카페', 'cup', S.indie, function (v) { S.indie = v; if (v) setTab(S.tab); brandQ = inp.value = ''; apply(); fillLap(); fill(); }));
       lap.appendChild(row); row.scrollLeft = sx;
-      row.addEventListener('scroll', notch, { passive: true });
+      row.addEventListener('scroll', notch, { passive: true }); row.addEventListener('scroll', bubShut, { passive: true });   // B726
       bh.hidden = list.hidden = S.indie;
       if (S.big) {
         var a = el('div', 'sub'), out = el('output'), rg = el('input');
