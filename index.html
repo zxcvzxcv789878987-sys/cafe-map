@@ -1935,6 +1935,10 @@ body.chainmap #count, body.chainmap #tabbar { visibility: hidden; }
 .oshgold { margin-top: 18px; }
 .oshgo { margin-top: 12px; height: 54px; border-radius: 14px; border: 0; background: var(--pri); color: var(--on-pri); font-size: 16px; font-weight: 800; }
 .oshgo:disabled { background: var(--surface-2); color: var(--ink-3); }
+.pren { margin: 14px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); text-align: center; }   /* B810 출시 전 기록은 첫 기록으로 세지 않는다는 한 줄 */
+.pren + .omgo, .pren + .oshgold { margin-top: 10px; }
+.oshbox .pren { margin-top: 18px; }
+.ocmrv .pren, .oblog .pren { margin: 4px 0 12px; text-align: left; }
 .oshnote { margin: 12px 0 0; text-align: center; font-size: 13px; color: var(--ink-2); }
 body.osh-on #toast { z-index: 95; }
 /* 작은 창(#xinfo 85), 새 동네 지도(#dmap 80), 사진(.pview 82), 글 보기(.bview 84), 로그인 창(96) 위에서 부른 안내도 그 어두운 막 아래에 깔리지 않게 맨 위로(2026-12-03 B10) */
@@ -10560,6 +10564,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function firstBlocks(admin, t) { return !admin && !preLaunch(t); }
   // 이 카페의 첫 인증 자리를 막는 남의 기록 수
   function firstN(i) { var n = 0; (voters[i] || []).forEach(function (x) { if (!x.me && firstBlocks(x.admin, x.t)) n++; }); return n; }
+  // B810(사용자 2026-12-22 "해당하는 카페가 아주 적으니 그곳 열 때만 알 수 있게"): 출시한 뒤, 출시 전 기록만 있어 다음 사람이 첫 기록이 되는 카페에서만 한 줄을 보인다.
+  //  기록이 없는 카페, 출시 뒤 첫 기록이 나온 카페, 내가 이미 기록한 카페, 운영자에게는 보이지 않는다. k: v 인증, r 피드(l 그 카페 글), l 링크
+  var PRE_SAY = { v: '출시 전 인증은 세지 않아서 지금 하면 첫 인증이에요', r: '출시 전 피드는 세지 않아서 지금 올리면 첫 피드예요', l: '출시 전 링크는 세지 않아서 지금 올리면 첫 링크예요' };
+  function preNote(k, i, l) {
+    if (!XP_ON || !loginOn || !preLaunch(1) || isAdmin()) return null;
+    var c = cidOf(i), ok = false;
+    if (k === 'v') ok = !myO[i] && !dayFull(i) && !firstN(i) && (voters[i] || []).some(function (x) { return !x.me && !x.admin; });
+    if (k === 'r') ok = !!l && !HAS.myr[i] && rvHeld(c) <= 0 && commRvNone(l) && l.some(function (p) { return !isAdminKey(p.a); }) && !l.some(function (p) { return p.a === commMe(); });
+    if (k === 'l') ok = !!HAS.l[i] && preLaunch(HAS.l[i]) && !HAS.myl[i] && !(XP.log || []).some(function (e) { return e.k === c && SHARE_WHY.indexOf(e.r) >= 0; });
+    return ok ? el('p', 'pren', PRE_SAY[k]) : null;
+  }
   function isAdmin() { return !!(who && SHARE.admin && who.u === SHARE.admin); }
   function pull() {
     if (!shareOn) return Promise.resolve();
@@ -11733,13 +11748,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 링크나 후기가 하나라도 보이는 카페(B108): 중계 서버 /has(1번 방, 숨긴 것 뺌, 서버가 10분 기억)에서 받아 카페 번호로 바꿔 둔다.
   //  myl, myr: 내가 방금 링크나 후기를 올린 카페(서버 기억이 늦어도 바로 빠지게). 후기를 못 읽은 때(rbad)는 1분 뒤 다시 받는다.
   var HAS = { l: {}, r: {}, myl: {}, myr: {}, t: 0 };
+  function hasThen(f) { if (HAS.ok) f(); else { (HAS.w = HAS.w || []).push(f); hasLoad(); } }   // B810 목록을 받은 뒤에 부른다
   function hasLoad() {
     if (HAS.t && Date.now() - HAS.t < 600000) return; HAS.t = Date.now();
     fetch(BLOG_API.replace(/\/blog$/, '/has')).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
       var ix = cidIndex(), l = {}, rv = {};
       (d.l || []).forEach(function (c) { if (ix[c] !== undefined) l[ix[c]] = d.lt && d.lt[c] || Infinity; });   // B801 lt, rt: 그 카페의 가장 늦은 링크와 후기 때. 서버가 안 주면 전처럼 막는 것으로
       (d.r || []).forEach(function (c) { if (ix[c] !== undefined) rv[ix[c]] = d.rt && d.rt[c] || Infinity; });
-      HAS.l = l; HAS.r = rv; if (d.rbad) HAS.t = Date.now() - 540000;
+      HAS.l = l; HAS.r = rv; HAS.ok = 1; (HAS.w || []).splice(0).forEach(function (f) { f(); }); if (d.rbad) HAS.t = Date.now() - 540000;
       if (bonusOn('flink') || bonusOn('frv')) changed();
     }).catch(function () { HAS.t = Date.now() - 540000; });
   }
@@ -18562,6 +18578,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
     box.appendChild(ll);
     if (list.some(function (x) { return x.admin; })) box.appendChild(el('p', 'xadm', '운영자 인증은 첫 콘센트 인증에 영향이 없어요. 운영자만 인증한 카페는 다음 사람이 첫 콘센트 인증 원두를 받아요.'));
+    var pn = preNote('v', i); if (pn) { pn.className = 'xadm'; box.appendChild(pn); }   // B810
     box.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
     o.appendChild(box); document.body.appendChild(o);
   }
@@ -23690,7 +23707,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     commCafePosts(i).then(function (l) {
       if (!box.isConnected) return;
       if (l === null) { rows.appendChild(el('p', 'cmrvno', '피드를 불러오지 못했어요')); return; }
-      var all = l.length; l = l.filter(function (p) { return !commOff(p); }).slice().sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
+      var l0 = l, all = l.length; l = l.filter(function (p) { return !commOff(p); }).slice().sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
       var rl = RASK.line(i, all > 0, function () { redraw(); }); if (rl) box.appendChild(rl);   // 피드 부탁(B60), 칸 맨 아래(B62)
       if (!l.length) {
         hd.hidden = true;
@@ -23699,6 +23716,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         rows.appendChild(em); return;
       }
       cnt.textContent = l.length + '개';
+      var pn = preNote('r', i, l0); if (pn) box.insertBefore(pn, rows);   // B810
       var draw = function () { rows.textContent = ''; rows.appendChild(feedGrid(l.slice(0, shown), function (n) { feedView(l, n, D.name[i], function () { redraw(true); }); })); };
       if (otAtTop(box)) shown = l.length;   // B715
       draw();
@@ -23712,7 +23730,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 후기 쓰기 시트: 글(2~500자)과 사진 4장까지. 그 카페 동네의 이야기 글로 적는다(d, dn은 그 카페의 동).
   function commReview(i, box, redrawPics) {
     var s = commSheet('피드 올리기'), pics = [], busy = false, c = cidOf(i), first = false;
-    commCafePosts(i).then(function (l) { first = commRvNone(l); });
+    commCafePosts(i).then(function (l) { first = commRvNone(l); var pn = preNote('r', i, l); if (pn && bn && bn.parentNode) bn.parentNode.insertBefore(pn, bn); });   // B810
     s.box.classList.add('fdw'); s.box.appendChild(el('b', 'fdwn', D.name[i]));   // B752
     var ta = el('textarea', 'cmta'); ta.maxLength = COMM_MAX; ta.placeholder = '다녀온 이야기를 남겨 주세요';
     var thumbs = el('div', 'cmthumbs'), fi = el('input');
@@ -30189,6 +30207,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       else {
         var gob = btn('omgo' + (full ? ' full' : ''), full ? '오늘은 3곳을 다 인증했어요' : '콘센트 인증하기', function () { if (full) { dayFullBox(); return; } outletSheet(); });
         if (gsum) gob.appendChild(el('span', 'omgoc', '+' + fmt(gsum)));
+        var pn = preNote('v', i); if (pn) box.appendChild(pn);   // B810
         box.appendChild(gob);
       }
     }
@@ -30219,7 +30238,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var none = btn('oshnone', '기록 없이 방문 인증', function () { pick(function () { if (selO === -1) selO = 0; else { selO = -1; selB = 0; } }); });
       sh.appendChild(none);
       var gw = el('div'); sh.appendChild(gw);
-      var gold = function () { gw.textContent = ''; var rw = outletReward(selO === -1); if (rw.length) { var gb = goldBox(rw); gb.classList.add('oshgold'); gw.appendChild(gb); } };
+      var gold = function () { gw.textContent = ''; var pn = preNote('v', i), rw = outletReward(selO === -1); if (pn) gw.appendChild(pn); if (rw.length) { var gb = goldBox(rw); gb.classList.add('oshgold'); gw.appendChild(gb); } };
       var go = btn('oshgo', mo ? '수정하기' : '인증하기', function () { if (!selO) return; if (okd) castChecked(selO, selB, close); else castSet(selO, selB, close); });
       sh.appendChild(go);
       if (mo) sh.appendChild(btn('oshdel', '내 인증 지우기', function () { close(); removeMine(); }));
@@ -32255,6 +32274,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var shown = 3, rows = el('div', 'obrows');
     imgs = blogPics(list, imgs).imgs;
     box.appendChild(rows);
+    if (i != null && preLaunch(1) && list.some(function (y) { return y.sh; })) hasThen(function () { var pn = rows.parentNode === box && preNote('l', i); if (pn) box.insertBefore(pn, rows); });   // B810 출시 전에는 부르지 않는다
     var draw = function () {
       var all = otAtTop(box);   // B715 지우기 전에 본다(지우면 카드가 짧아져 맨 위에서 내려올 수 있다)
       rows.textContent = '';
