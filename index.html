@@ -6932,7 +6932,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  다르면 서버 것을 받아 이 기기에만 있는 것을 합친 뒤 올린다(xpMerge).
   function xpPush() {
     if (!loginOn || !signedIn()) return;
-    rankPush(); pubPush();
+    rankPush().then(pubPush);   // B824 공개본의 닉네임은 랭킹 줄의 닉네임과 같아야 받는다
     var sent = null, u0 = who.u;
     token().then(function (t) {
       var base = SHARE.db + '/v2/xp/' + u0, q = '.json?auth=' + encodeURIComponent(t), get = function (p) { return fetch(base + p + q).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }); };
@@ -7274,19 +7274,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 랭킹 칸: 닉네임과 XP만 올린다. 누구나 읽을 수 있는 곳이라 다른 것은 넣지 않는다. 실패해도 다음에 바뀔 때 다시 올린다.
   // 고치기(PATCH)로 올려서 서버의 nt(닉네임 바꾼 때)를 지우지 않는다. 닉네임을 바꾼 뒤 처음 올릴 때만 nt를 서버 시각으로 보낸다(XP.nickP).
+  // B823 서버 규칙이 24시간에 늘 수 있는 원두를 RK_DAY까지로 막는다(앱을 거치지 않고 올려 1등이 되는 것). dx는 24시간을 세기 시작할 때의 원두, dt는 그때.
+  //  더 많이 모았으면 받는 만큼만 올리고 나머지는 24시간 뒤에 올라간다. 내 줄은 이 기기의 원두로 그려서 그대로 보인다. 운영자는 막지 않는다.
+  var RK_DAY = 100000, RK_LATE = 600000, rkSentX;
+  function rkWin(old, roll) {
+    if (isAdmin() || old === undefined) return null;
+    var x = old && typeof old.x === 'number' ? old.x : 0;
+    if (old && old.dt && (!roll || Date.now() - old.dt < 86400000 + RK_LATE)) return { lim: Math.max(x, (old.dx || 0) + RK_DAY) };
+    return roll ? { lim: x + RK_DAY, set: { dx: x, dt: { '.sv': 'timestamp' } } } : null;   // 규칙이 아직 옛것이면 전처럼 올린다
+  }
   function rankPush() {
-    if (!loginOn || !signedIn() || !XP.nick || !XP.nickOk) return;
+    if (!loginOn || !signedIn() || !XP.nick || !XP.nickOk) return Promise.resolve();
     var body = { n: XP.nick, x: XP.xp, v: xpCount(XP.vote), d: xpCount(XP.dong), o: xpLogCount('새로 연 카페'), r: xpLogCount('오랜만의 인증'), t: { '.sv': 'timestamp' } }, sent = !!XP.nickP;
     if (sent) body.nt = { '.sv': 'timestamp' };
     var old;   // B724 지금 서버에 있는 내 줄(달성 시각을 새로 적을 칸을 고른다)
-    rkOld('/v2/rank/' + who.u).then(function (v) { old = v; return token(); }).then(function (t) {
-      return fetch(SHARE.db + '/v2/rank/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rkAch(body, old, ['x', 'd'])) });
+    return rkOld('/v2/rank/' + who.u).then(function (v) { old = v; return token(); }).then(function (t) {
+      var put = function (roll) {
+        var w = rkWin(old, roll), o = Object.assign({}, body), k;
+        if (w) { o.x = Math.min(o.x, w.lim); for (k in w.set || {}) o[k] = w.set[k]; }
+        if (!isAdmin()) o.d = Math.min(o.d, Math.floor(o.x / 500));   // 새 동네 하나에 500 원두라 이보다 많을 수 없다(규칙도 같다)
+        rkSentX = o.x;
+        return fetch(SHARE.db + '/v2/rank/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rkAch(o, old, ['x', 'd'])) });
+      };
+      return put(true).then(function (r) { return r.ok || isAdmin() ? r : put(false); });
     }).then(function (r) {
       if (r.ok && sent) { delete XP.nickP; if (xpKey()) save(xpKey(), XP); }
       if (r.ok) nbPush();   // B256 대표 이름표는 따로 올린다(서버 규칙이 아직 옛것이어도 위의 것은 막히지 않게)
       // 쓴 원두(A22, 사용자 2026-12-02: 랭킹에 사용한 원두, 남은 원두, 총 원두): 따로 올려서 서버 규칙이 아직 옛것이어도 위의 것은 막히지 않게 한다.
       //  B22: 도감 수와 주 랭킹 최고 기록도 여기에. 닉네임이 랭킹 칸에 올라간 뒤 이번 주 줄을 올린다(규칙이 두 닉네임이 같은지 본다).
-      if (r.ok) { rkBasePush(); weekPush(); ppPush(); miPush(); fcPush(); return token().then(function (t) { return fetch(SHARE.db + '/v2/rank/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rkAch(rankExtra(), old, ['b'])) }); }); }
+      if (r.ok) { rkBasePush(); weekPush(); ppPush(); miPush(); fcPush(); return token().then(function (t) { var o = rankExtra(); if (!isAdmin()) o.b = Math.min(o.b, Math.floor(rkSentX / 500)); return fetch(SHARE.db + '/v2/rank/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rkAch(o, old, ['b'])) }); }); }
     }).catch(function () { /* 그냥 넘어간다 */ });
   }
   // XP 기록이 생기기 전에 모은 XP를 저장된 방문과 투표로 다시 만든다. 날짜는 알 수 없어서 0으로 둔다("예전 기록").
@@ -21159,6 +21175,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function weekPush() {
     if (!loginOn || !signedIn() || !XP.nick || !XP.nickOk) return;
     var n = wkNo(Date.now()), m = weekMine(n), pa = '/v2/week/' + n + '/' + who.u, old;
+    if (!isAdmin()) {   // B823 규칙이 받는 만큼만: 랭킹 줄의 원두까지, 하루에 원두 RK_DAY, 새 브랜드와 새 동네는 다섯까지(인증이 하루 3곳)
+      var dn = 1 + Math.max(0, Date.now() - RK_LATE - wkStart(n)) / 86400000;
+      m.x = Math.min(m.x, Math.floor(RK_DAY * dn)); if (rkSentX !== undefined) m.x = Math.min(m.x, rkSentX);
+      m.b = Math.min(m.b, Math.floor(5 * dn)); m.d = Math.min(m.d, Math.floor(5 * dn));
+    }
     rkOld(pa).then(function (v) { old = v; return token(); }).then(function (t) {
       return fetch(SHARE.db + pa + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rkAch({ n: XP.nick, k: n, x: m.x, b: m.b, d: m.d, t: { '.sv': 'timestamp' } }, old, ['x', 'b', 'd'])) });
     }).then(function (r) { if (r.ok && XP.wkp !== n) { XP.wkp = n; if (xpKey()) save(xpKey(), XP); } }).catch(function () { /* 다음에 바뀔 때 다시 올린다 */ });
@@ -21911,14 +21932,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var show = function () { banBtn.textContent = banned ? '랭킹 되돌리기' : '랭킹에서 빼기'; };
     fetch(db + 'ban/' + u + q).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) { banned = !!v; show(); }).catch(function () {});
     banBtn.addEventListener('click', function () {
-      var job = banned ? put('ban/' + u, null, 'DELETE') : put('ban/' + u, { t: { '.sv': 'timestamp' } }).then(function (r) { if (!r.ok) throw new Error('db'); var wk = wkNo(Date.now()); put('week/' + wk + '/' + u, null, 'DELETE'); put('week/' + (wk - 1) + '/' + u, null, 'DELETE'); return put('rank/' + u, null, 'DELETE'); });
+      var job = banned ? put('ban/' + u, null, 'DELETE') : fetch(db + 'rank/' + u + '/n.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (n) { var b = { t: { '.sv': 'timestamp' } }; if (n) b.n = n; return put('ban/' + u, b).then(function (r) { return r.ok || !n ? r : put('ban/' + u, { t: { '.sv': 'timestamp' } }); }); }).then(function (r) { if (!r.ok) throw new Error('db'); var wk = wkNo(Date.now()); put('week/' + wk + '/' + u, null, 'DELETE'); put('week/' + (wk - 1) + '/' + u, null, 'DELETE'); return put('rank/' + u, null, 'DELETE'); });
       job.then(function (r) { if (!r.ok) throw new Error('db'); banned = !banned; show(); toast(banned ? '랭킹에서 뺐어요. 다시 올라오지 못해요' : '되돌렸어요. 그 사람이 앱에 들어오면 랭킹에 다시 올라가요'); })
         .catch(function () { toast('하지 못했어요. 서버 규칙이 올라갔는지 확인해 주세요'); });
     });
     var nickBtn = btn('btn', '닉네임 초기화', function () {
       var n = randomNick();
       put('nickreset/' + u, { n: n, t: { '.sv': 'timestamp' } })
-        .then(function (r) { if (!r.ok) throw new Error('db'); return Promise.all([put('rank/' + u, { n: n }, 'PATCH'), put('pub/' + u, { n: n }, 'PATCH')]); })
+        .then(function (r) { if (!r.ok) throw new Error('db'); if (banned) put('ban/' + u, { n: n }, 'PATCH'); return Promise.all([put('rank/' + u, { n: n }, 'PATCH'), put('pub/' + u, { n: n }, 'PATCH')]); })
         .then(function () { toast('닉네임을 ' + n + '(으)로 바꿨어요'); pushSend('nick', { to: u }); })   // B565 그 사람에게 알림
         .catch(function () { toast('하지 못했어요. 서버 규칙이 올라갔는지 확인해 주세요'); });
     });
@@ -23681,6 +23702,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   var COMM_WHY = {
     login: '로그인이 풀렸어요. 다시 로그인해 주세요',
+    nick: '닉네임을 먼저 정해 주세요',
     type: '사진 파일만 올릴 수 있어요',
     big: '사진이 너무 커요. 다른 사진으로 해 주세요',
     many: '사진은 하루 20장까지예요. 내일 올려 주세요',
@@ -23705,9 +23727,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function commPicDel(t, id) { var fd = new FormData(); fd.append('t', t); fd.append('id', id); return fetch(commPicBase() + '/del', { method: 'POST', body: fd }).then(function (r) { return r.ok; }, function () { return false; }); }
   // 실제 서버에 글 올리기: 사진을 하나씩 올리고, 다 되면 글을 적는다. 글을 못 적으면 올린 사진을 지운다.
+  // B824 글과 댓글의 닉네임은 랭킹 줄의 내 닉네임과 같아야 서버가 받는다. 방금 정했거나 바꿨으면 랭킹 줄부터 올리고, 랭킹에서 빠진 사람은 빠질 때의 닉네임을 쓴다
+  function postName(t) {
+    if (!XP.nickOk) { openNickFirst(); var e = new Error('nick'); e.why = 'nick'; return Promise.reject(e); }
+    var u = who.u, get = function (pa) { return fetch(SHARE.db + '/v2/' + pa).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }, mine = function () { return get('rank/' + u + '/n.json'); };
+    return mine().then(function (n) { return n === XP.nick ? n : rankPush().then(mine); })
+      .then(function (n) { return n || get('ban/' + u + '/n.json?auth=' + encodeURIComponent(t)); })
+      .then(function (n) { return n || XP.nick; });
+  }
   function commSend(p, pics) {
     return token().then(function (t) {
-      return ensureAnon(t).then(function (aid) {
+      return postName(t).then(function (nm) { p.n = nm; return ensureAnon(t); }).then(function (aid) {
         p.a = aid;
         return pics.reduce(function (pr, d) { return pr.then(function (ids) { return commThumb(d).then(function (g) { return commPicUp(t, d, g); }).then(function (id) { return ids.concat(id); }); }); }, Promise.resolve([])).then(function (ids) {
           var body = { a: aid, n: p.n, lv: p.lv, t: { '.sv': 'timestamp' }, x: p.x, d: p.d, dn: p.dn };
@@ -24047,7 +24077,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function cmtSend(m) {
     return token().then(function (t) {
-      return ensureAnon(t).then(function (aid) {
+      return postName(t).then(function (nm) { m.n = nm; return ensureAnon(t); }).then(function (aid) {
         m.a = aid;
         var body = { p: m.p, d: m.d, a: aid, n: m.n, lv: m.lv, t: { '.sv': 'timestamp' }, x: m.x };
         if (m.pp) body.pp = m.pp;
@@ -24176,7 +24206,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (TEST) { var a = cmtLoad(); a.push(m); if (!cmtSave(a)) { toast('이 기기에 자리가 모자라요'); return; } done(); return; }
       busy = true; sync();
       cmtSend(m).then(function () { busy = false; var c = commCmt[dk]; if (c && c.list) c.list.push(m); else commCmt[dk] = { list: [m], at: Date.now() }; done(); },
-        function () { busy = false; sync(); toast('못 올렸어요. 잠시 뒤 다시 해 주세요'); });
+        function (e) { busy = false; sync(); toast(e && e.why === 'nick' ? COMM_WHY.nick : '못 올렸어요. 잠시 뒤 다시 해 주세요'); });
     });
     // 쓰는 칸은 한 줄로 시작해 글이 길어지면 네 줄까지 늘어난다
     var fit = function () { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 108) + 'px'; };
@@ -26291,7 +26321,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (TEST || !nq) return;
     var rec = { q: q.slice(0, 40), p: String(name).slice(0, 80), t: { '.sv': 'timestamp' } };
     if (a) rec.a = a.slice(0, 40);
-    fetch(SHARE.db + '/v2/qpick.json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }).catch(function () { /* 못 보내도 검색은 그대로 */ });
+    // B826 자리는 s0에서 s9999까지. 찬 자리에 걸리면 이번 것은 버린다(로그인 없이 쓰는 곳이라 끝없이 쌓이지 않게)
+    fetch(SHARE.db + '/v2/qpick/s' + Math.floor(Math.random() * 10000) + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }).catch(function () { /* 못 보내도 검색은 그대로 */ });
   }
   var placeP = '';   // B154 기다리는 중인 검색어(같은 말로 또 부르면 기다림을 처음부터 다시 세지 않는다)
   // B781(사용자 2026-12-22 "길찾기검색도 일반검색과 결과 같게") 길찾기의 출발, 도착 칸도 지도 탭 검색과 같은 결과를 그린다. 지금 찾는 말과 다시 그리기를 두 곳이 같이 쓴다
