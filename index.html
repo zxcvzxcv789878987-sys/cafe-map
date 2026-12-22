@@ -28581,12 +28581,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           else if (d <= o.R) L.push({ x: px, y: py, d: Math.max(0, d - 2), off: 0, id: t[6] * 2 });
           return;
         }
-        if (d <= o.R) L.push({ x: px, y: py, d: t.bw ? Math.max(0, d - 6) : d, off: t[5], id: t[6] });   // 버스는 버스전용차로를 먼저
+        if (d <= o.R) L.push({ x: px, y: py, d: t.bw ? Math.max(0, d - 6) : d, off: t[5], id: t[6], t: t });   // 버스는 버스전용차로를 먼저
       });
-      L.sort(function (p, q) { return p.d - q.d; }); L = L.slice(0, 6);
+      L.sort(function (p, q) { return p.d - q.d; });
+      // 같은 길의 이웃 마디는 하나만 남긴다. 짧은 마디가 많은 길이 여섯 자리를 다 차지하면 나란한 옆길이 후보에서 빠져 건너뛰게 된다(B767)
+      L = L.reduce(function (r, c) { if (r.length < 7 && !r.some(function (o) { return o.id === c.id && Math.hypot(o.x - c.x, o.y - c.y) < 5; })) r.push(c); return r; }, []);
       L.push({ x: q[0], y: q[1], d: o.R, off: null, id: -1, none: 1 });   // 길 없음
       return L;
     });
+    // B767(사용자 2026-12-22 "경로 자체가 직진인데 왜 꺾여"): 나란한 두 길 사이를 지날 때 그때그때 가까운 길을 골라 옆길로 옮겨 갔다. 두 길이 만나는 곳에서는 그냥 옮기고, 떨어진 길로 건너뛰면 떨어진 만큼 크게 벌점을 준다.
+    var sd = function (x, y, t) { var vx = t[2] - t[0], vy = t[3] - t[1], u = Math.max(0, Math.min(1, ((x - t[0]) * vx + (y - t[1]) * vy) / (vx * vx + vy * vy))); return Math.hypot(x - t[0] - vx * u, y - t[1] - vy * u); };
+    var gap = function (c, p) { if (m === 'S' || m === 'W' || c.none && p.none) return 0; var g = c.none ? p.d : p.none ? c.d : c.t === p.t ? 0 : Math.min(sd(p.x, p.y, c.t), sd(c.x, c.y, p.t)); return g > 2 ? (g - 2) * 6 : 0; };
     var sg = o.R / 3, cost = cand[0].map(function (c) { return (c.d / sg) * (c.d / sg) + (c.none ? 4 : 0); }), back = [];
     for (var k = 1; k < P.length; k++) {
       var st = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]), nc = [], bk = [];
@@ -28594,7 +28599,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var best = 1e18, bi = 0;
         cand[k - 1].forEach(function (p, pi) {
           var tr = c.none || p.none ? (c.none && p.none ? 0 : 6) : Math.abs(Math.hypot(c.x - p.x, c.y - p.y) - st) * .6 + (c.id === p.id ? 0 : 2.5);
-          var v = cost[pi] + tr; if (v < best) { best = v; bi = pi; }
+          var v = cost[pi] + tr; if (v >= best) return; v += gap(c, p); if (v < best) { best = v; bi = pi; }
         });
         nc.push(best + (c.d / sg) * (c.d / sg) + (c.none ? 4 : 0)); bk.push(bi);
       });
