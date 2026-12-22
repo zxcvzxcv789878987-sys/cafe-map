@@ -40,25 +40,27 @@
 <meta name="apple-mobile-web-app-title" content="카페지도">
 <meta name="color-scheme" content="light">
 <script>
+window.CAFE_LAUNCH_T = 0;   // 정식 출시일(밀리초). 출시 날 여기 하나만 넣는다(아래 LAUNCH_T가 이 값을 쓴다)
 // B570(사용자 2026-12-17) 카톡에서 위치 공유 초대장(?lj=)을 누르면 카톡 안 브라우저가 지도 엔진과 카페 자료(약 13MB)를 다 받은 뒤에야 앱으로 넘겨서
 //  카톡 안 화면이 몇 초 보였다. 넘기는 일(B273)을 페이지 맨 앞으로 옮겨 아무것도 받기 전에 넘긴다.
 //  안드로이드는 카페지도 앱으로(intent, 앱이 없으면 lx=1로 돌아와 크롬으로), 아이폰은 사파리로. 넘어가면(화면이 가려지면) gone이 켜져 카톡 안 페이지에는 참여 창을 띄우지 않는다.
 (function () {
   var q = new URLSearchParams(location.search), v = q.get('lj'), ua = navigator.userAgent;
-  var c = q.get('cafe'), pl = q.get('pl'), p = v ? '?lj=' + v : c ? '?cafe=' + c : pl ? '?pl=' + pl : '';   // B779 카톡으로 보낸 카페, 역, 정류장, 주차장 카드(?cafe=, ?pl=)도 같은 방법으로 앱이나 바깥 브라우저로 넘긴다
-  if (!p || !/KAKAOTALK/i.test(ua) || !(v ? /^[0-9a-z.]{9,49}$/.test(v) : c ? /^[0-9a-z]{1,16}$/.test(c) : /^[sbtp][0-9]{1,8}_[0-9]{1,9}$/.test(pl))) return;
+  var c = q.get('cafe'), pl = q.get('pl'), ap = q.get('ap') === '1', p = v ? '?lj=' + v : c ? '?cafe=' + c : pl ? '?pl=' + pl : ap ? '?ap=1' : '';   // B779 카톡으로 보낸 카페, 역, 정류장, 주차장 카드(?cafe=, ?pl=)도 같은 방법으로 앱이나 바깥 브라우저로 넘긴다
+  if (!p || !/KAKAOTALK/i.test(ua) || !(v ? /^[0-9a-z.]{9,49}$/.test(v) : c ? /^[0-9a-z]{1,16}$/.test(c) : ap || /^[sbtp][0-9]{1,8}_[0-9]{1,9}$/.test(pl))) return;
   var https = location.origin + location.pathname + p, ext = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(https), k = window.frKakao = { gone: false };
   document.addEventListener('visibilitychange', function () { if (document.hidden) k.gone = true; });
   if (/Android/i.test(ua) && !q.get('lx')) {
-    location.href = 'intent://' + location.host + location.pathname + p + '#Intent;scheme=https;package=kr.rdh.spot;S.browser_fallback_url=' + encodeURIComponent(https + '&lx=1') + ';end';
+    location.href = 'intent://' + location.host + location.pathname + p + '#Intent;scheme=https;package=kr.rdh.spot;S.browser_fallback_url=' +
+      encodeURIComponent(p === '?ap=1' && CAFE_LAUNCH_T && Date.now() >= CAFE_LAUNCH_T ? 'https://play.google.com/store/apps/details?id=kr.rdh.spot' : https + '&lx=1') + ';end';   // B840 앱 소개 카드: 앱이 없으면 출시 뒤에는 스토어로(출시 전에는 테스터만 스토어를 볼 수 있어 웹으로)
     setTimeout(function () { if (!k.gone) location.href = ext; }, 1500);
   } else location.href = ext;
 })();
 // B310(사용자 2026-12-13) 공유받은 카페 링크로 앱이 켜지면 주소가 ?cafe=이름표로 온다(앱을 여는 intent 주소에는 #을 못 넣어서).
 //  그리기 전에 예전처럼 #c=이름표로 바꿔 둔다. lx=1은 앱이 없어 웹으로 넘어왔다는 표시라 지운다.
 (function () {
-  var q = new URLSearchParams(location.search), c = q.get('cafe'), pl = q.get('pl'); if (!c && !pl && !q.has('lx')) return;
-  q.delete('cafe'); q.delete('pl'); if (!q.has('lj')) q.delete('lx');   // B314 역, 정류장, 택시 승강장, 주차장 링크는 ?pl=종류위도_경도
+  var q = new URLSearchParams(location.search), c = q.get('cafe'), pl = q.get('pl'); if (!c && !pl && !q.has('lx') && !q.has('ap')) return;
+  q.delete('cafe'); q.delete('pl'); q.delete('ap'); if (!q.has('lj')) q.delete('lx');   // B314 역, 정류장, 택시 승강장, 주차장 링크는 ?pl=종류위도_경도
   var rest = q.toString(), h = c && /^[0-9a-z]{1,16}$/.test(c) ? '#c=' + c : pl && /^[sbtp][0-9]{1,8}_[0-9]{1,9}$/.test(pl) ? '#pl=' + pl : location.hash;
   try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + h); } catch (e) { /* 그대로 */ }
 })();
@@ -5737,7 +5739,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  LAUNCH_T: 정식 출시일(밀리초). 0(출시 전)이면 늘 안 보이고 6개월도 차지 않는다(B10 출시한 날 넣기, 예: Date.parse('2027-01-15T00:00:00+09:00')).
   //  OLD_STAGE: 0 안 보임, 1 COMING SOON, 2 켜짐. 시험 모드는 지금처럼 늘 켜 두고 6개월도 기록한 날부터 센다(사용자 2026-12-06: 눈으로 계속 보게).
   //  시험 모드에서 단계를 미리 볼 때만 주소에 &old=0, &old=1을 붙인다.
-  var LAUNCH_T = 0, OLD_STAGE = (function () { var f = TEST && /[?&]old=([0-2])/.exec(location.search); if (f) return +f[1]; if (TEST) return 2; if (!LAUNCH_T) return 0; var d = Date.now() - LAUNCH_T; return d >= 180 * 86400000 ? 2 : d >= 150 * 86400000 ? 1 : 0; })(), OLD_ON = OLD_STAGE === 2;
+  var LAUNCH_T = window.CAFE_LAUNCH_T || 0, OLD_STAGE = (function () { var f = TEST && /[?&]old=([0-2])/.exec(location.search); if (f) return +f[1]; if (TEST) return 2; if (!LAUNCH_T) return 0; var d = Date.now() - LAUNCH_T; return d >= 180 * 86400000 ? 2 : d >= 150 * 86400000 ? 1 : 0; })(), OLD_ON = OLD_STAGE === 2;
   if (TEST) (function () {
     var real = window.fetch.bind(window);
     var ok = function (v) { return Promise.resolve(new Response(JSON.stringify(v), { status: 200, headers: { 'Content-Type': 'application/json' } })); };
@@ -14701,7 +14703,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function shareOpen(c) {
     var old = $('vsheet'); if (old) old.remove();
     var o = el('div', 'osh'), sh = el('div', 'oshbox'), w = el('div', 'shw');
-    o.id = 'vsheet'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '공유하기');
+    o.id = 'vsheet'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '공유하기'); if ($('xinfo')) o.style.zIndex = 96;   /* B840 위치 공유 모달에서 열리면 그 위로 */
     var close = function () { o.classList.remove('on'); document.body.classList.remove('osh-on'); setTimeout(function () { o.remove(); }, 230); };
     o._close = close;
     o.addEventListener('click', function (e) { if (e.target === o) close(); });
@@ -14721,6 +14723,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     sh.appendChild(w); o.appendChild(sh); document.body.appendChild(o); document.body.classList.add('osh-on');
     requestAnimationFrame(function () { void o.offsetWidth; o.classList.add('on'); });
     kakaoSdk().catch(function () {});   // 누른 뒤 기다리지 않게 미리
+  }
+  // B840(사용자 2026-12-22 "앱만들어갈수있게해야해") 앱 아이콘을 길게 눌러 나오는 앱 공유. 전에는 앱이 스토어 주소를 글로 보냈다. 앱(1.2.5부터)이 ?sa=1로 열거나, 떠 있으면 이 함수를 부른다
+  window.cafeShareApp = function () {
+    shareOpen({ t: '카페지도', d: '전국 카페를 지도에서 찾아보세요', pic: 'share_app', b: '카페지도 보기', q: '?ap=1', url: location.origin + location.pathname });
+  };
+  if (/[?&]sa=1(&|$)/.test(location.search)) {
+    try { var saQ = new URLSearchParams(location.search); saQ.delete('sa'); saQ = saQ.toString(); history.replaceState(history.state, '', location.pathname + (saQ ? '?' + saQ : '') + location.hash); } catch (e) { /* 그대로 */ }
+    afterMap(function () { window.cafeShareApp(); });
   }
   function placeShare(p) {
     var key = placeKey(p), url = BLOG_API.replace(/\/blog$/, '/s/') + key, x = SHARE_PL[key.charAt(0)];
@@ -20248,7 +20258,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         content: { title: title, description: desc, imageUrl: new URL('share_loc.png', location.href).href   /* B491(사용자 2026-12-17 B안): 위치 공유 초대는 앱 소개 그림 대신 컵 셋이 한 카페로 모이는 그림 */, imageWidth: 1024, imageHeight: 500, link: link },
         buttons: [{ title: '초대 수락하기', link: link }]   // B550(사용자 2026-12-17): 카카오맵처럼 "초대 수락하기"
       });
-    }).catch(plain);
+    }).catch(function () { shareOpen({ t: title, d: desc, pic: 'share_loc', b: '초대 수락하기', q: '?lj=' + g + '.' + q.k, url: url }); });   // B840 카카오 도구를 못 받으면 주소 글을 보내는 대신 공유 창에서 다시 고르게
   }
   // 초대장 링크로 연 경우: 주소의 lj를 지우고, 로그인한 뒤 참여 창을 띄운다
   //  B273 카톡 안 브라우저면 앱이나 바깥 브라우저로 넘기는 일은 B570부터 페이지 맨 앞(window.frKakao)에서 한다.
