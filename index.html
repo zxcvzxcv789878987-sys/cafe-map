@@ -3907,6 +3907,15 @@ body:has(#fdview) #toast { z-index: 97; }
 .fdact { position: relative; margin: 4px 16px 0; min-height: 34px; align-items: center; }
 .fdact .cmcmt { min-width: 44px; min-height: 34px; color: var(--ink); font-size: 14px; }
 .fdact .cmcmt svg.i { width: 21px; height: 21px; }
+.fdact { gap: 10px; }
+.cmlike { display: inline-flex; align-items: center; gap: 4px; min-width: 44px; min-height: 34px; padding: 0; color: var(--ink); font-size: 14px; font-weight: 700; }
+.cmlike .lkic { display: grid; } .cmlike .lkic svg.i { width: 23px; height: 23px; }
+.cmlike[aria-pressed=true] .lkic svg.i { color: #F8312F; fill: #F8312F; }
+.lkic.hpop svg.i { animation: hpop .35s ease-out; }
+.cmlike .ohn, .cmcmt .ohn { line-height: 1; font-variant-numeric: tabular-nums; } .cmlike .ohn:empty, .cmcmt .ohn:empty { display: none; }
+.fdlk { position: absolute; right: 8px; bottom: 11px; display: flex; align-items: center; gap: 3px; color: #fff; font-size: 12px; font-weight: 700; line-height: 1; }
+.fdlk[hidden] { display: none; } .fdlk svg.i { width: 13px; height: 13px; fill: currentColor; }
+.fdc.tx .fdlk { color: var(--ink-2); }
 .fdds { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; }
 .fdds i { width: 6px; height: 6px; border-radius: 50%; background: var(--line-2); }
 .fdds i.on { background: var(--pri); }
@@ -23555,7 +23564,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function commDelSrv(p) {
     return token().then(function (t) {
-      return cmtDelOf(t, p).then(function () { return fetch(SHARE.db + '/v2/comm/' + p.id + '.json?auth=' + encodeURIComponent(t), { method: 'DELETE' }).then(function (r) {
+      return cmtDelOf(t, p).then(function () { return likeDelOf(t, p); }).then(function () { return fetch(SHARE.db + '/v2/comm/' + p.id + '.json?auth=' + encodeURIComponent(t), { method: 'DELETE' }).then(function (r) {
         if (!r.ok) throw new Error('db');
         return Promise.all((p.pid || []).map(function (id) { return commPicDel(t, id); }));
       }); });
@@ -23565,13 +23574,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function commDelAll(t, aid) {
     var a = encodeURIComponent(t), fd = new FormData(); fd.append('t', t);
     var posts = commQuery('a', aid).then(function (o) {
-      return Promise.all(Object.keys(o || {}).map(function (id) { return fetch(SHARE.db + '/v2/comm/' + id + '.json?auth=' + a, { method: 'DELETE' }); }));
+      return Promise.all(Object.keys(o || {}).map(function (id) { return likeDelOf(t, { id: id, c: (o[id] || {}).c }).then(function () { return fetch(SHARE.db + '/v2/comm/' + id + '.json?auth=' + a, { method: 'DELETE' }); }); }));
     }).then(function (rs) { return rs.every(function (r) { return r.ok; }); });
     var pics = fetch(commPicBase() + '/delall', { method: 'POST', body: fd }).then(function (r) { return r.ok; }, function () { return false; });
     var cmts = fetch(SHARE.db + '/v2/cmt.json?orderBy=' + encodeURIComponent('"a"') + '&equalTo=' + encodeURIComponent(JSON.stringify(aid))).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (o) {
       return Promise.all(Object.keys(o || {}).map(function (id) { return cmtDelSrv(t, id); }));
     }).then(function (x) { return x.every(Boolean); });   // 내 댓글(B52)
-    posts = Promise.all([posts, cmts]).then(function (x) { return x[0] && x[1]; });
+    posts = Promise.all([posts, cmts, likeDelAll(t, aid)]).then(function (x) { return x[0] && x[1] && x[2]; });   // 누른 하트(B752)도
     return Promise.all([posts, pics]).then(function (x) { return { ok: x[0] && x[1] }; }, function () { return { ok: false }; });
   }
   // 글이 바뀌면 그 카페 카드 사진 줄도 새로 받게 한다
@@ -23665,7 +23674,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (id) { ids.push([id, function () { set(fdTh[id] || p.p[0]); }]); } else set(p.p[0]);
         if (p.p.length > 1) { var m = el('span', 'fdm'); m.innerHTML = FD_MULTI; b.appendChild(m); }
       } else b.appendChild(el('span', 'fdt', p.x));
-      if (nm) b.appendChild(el('b', 'fdn', nm(p)));
+      if (nm) { b.appendChild(el('b', 'fdn', nm(p))); if (p.c) b.appendChild(likeTag(p)); }
       if (p.h) b.appendChild(el('em', null, '운영자가 숨김'));
       b.setAttribute('aria-label', (nm ? nm(p) : p.n || '') + ' 피드, ' + String(p.x || '').slice(0, 40)); g.appendChild(b);
     });
@@ -23696,7 +23705,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (p.h) w.appendChild(el('p', 'fdhid', '운영자가 숨긴 피드예요'));
     w.appendChild(pa);
     if (opt.go) { var cf = btn('fdcf', null, function () { opt.go(p); }); cf.appendChild(el('span', null, p.cn || '')); cf.appendChild(icon('right')); w.appendChild(cf); }
-    var ac = el('div', 'cmact fdact'); ac.appendChild(cmtBtn(p, 1));
+    var ac = el('div', 'cmact fdact'); if (c && !/^ex/.test(p.id || '')) ac.appendChild(likeBtn(p)); ac.appendChild(cmtBtn(p, 1));
     if (n) {
       var box = el('div', 'fdph'), st = el('div', 'fdst'), ct = el('span', 'fdct', '1/' + n), ds = el('span', 'fdds');
       p.p.forEach(function (u, k) {
@@ -23889,18 +23898,90 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!p.d) return Promise.resolve();
     return cmtGet(p.d, true).then(function (l) { return Promise.all((l || []).filter(function (m) { return m.p === p.id; }).map(function (m) { return cmtDelSrv(t, m.id); })); });
   }
+  // ----- B752 피드 하트(사용자 2026-12-22 "추천대로, 찜처럼, 숫자 움직임도 똑같이") -----
+  //  저장: v2/like/<카페>/<글 번호>/<무작위 번호> = 1. 카페 하나를 한 번 읽으면 그 카페 피드의 하트를 다 안다. 계정을 지울 때 찾으려고 v2/likeby/<계정>/<글 번호> = 카페도 같이 적는다(본인만 읽는다).
+  //  화면에는 수만 보인다(누가 눌렀는지는 안 보임). 원두, 알림은 없고 피드 순서도 바꾸지 않는다. 규칙에 like가 없으면(게시 전) 단추를 숨긴다.
+  var LK_KEY = 'cafemap.likes', likeC = {}, likeMe = {};   // likeMe: 이번 실행에서 내가 누른 것(내 번호와 글 번호로) { on: 보이는 것, ok: 서버에 적힌 것, busy }
+  LOGIN_TEXT.like = ['로그인하고 하트 누르기', '피드에는 하트 수만 보이고, 누가 눌렀는지는 보이지 않아요.'];
+  function likeGet(c) {   // 그 카페 피드의 하트 전부. 받지 못하면 null
+    if (TEST) return Promise.resolve((load(LK_KEY) || {})[c] || {});
+    var q = likeC[c];
+    if (q && (q.wait || Date.now() - q.at < 60000)) return q.wait || Promise.resolve(q.o);
+    var w = fetch(SHARE.db + '/v2/like/' + c + '.json').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); })
+      .then(function (o) { likeC[c] = { o: o || {}, at: Date.now() }; return likeC[c].o; }, function () { delete likeC[c]; return null; });
+    likeC[c] = { wait: w }; return w;
+  }
+  function likeOf(o, id) { var m = (o || {})[id] || {}, me = commMe(), q = likeMe[me + '|' + id], on = q ? q.on : !!m[me]; return { on: on, n: Object.keys(m).filter(function (a) { return a !== me; }).length + (on ? 1 : 0) }; }
+  function likeNum(n) { return !n ? '' : n < 10000 ? fmt(n) : (Math.floor(n / 1000) / 10) + '만'; }
+  function likePut(p, on) {
+    if (TEST) { var o = load(LK_KEY) || {}, m = (o[p.c] = o[p.c] || {}), k = (m[p.id] = m[p.id] || {}); if (on) k[commMe()] = 1; else delete k[commMe()]; save(LK_KEY, o); return Promise.resolve(); }
+    return token().then(function (t) {
+      return ensureAnon(t).then(function (aid) {
+        var body = {}; body['like/' + p.c + '/' + p.id + '/' + aid] = on ? 1 : null; body['likeby/' + who.u + '/' + p.id] = on ? p.c : null;
+        return fetch(SHARE.db + '/v2.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
+          if (!r.ok) throw new Error('db');
+          var q = likeC[p.c]; if (q && q.o) { var m = q.o[p.id] = q.o[p.id] || {}; if (on) m[aid] = 1; else delete m[aid]; }
+        });
+      });
+    });
+  }
+  // 빠르게 여러 번 눌러도 마지막 것만 서버에 남게 한 번씩 차례로 보낸다. 못 보내면 서버에 적힌 것으로 되돌린다.
+  function likeSend(p, q, draw) {
+    if (q.busy || q.on === q.ok) return;
+    var want = q.on; q.busy = 1;
+    likePut(p, want).then(function () { q.busy = 0; q.ok = want; likeSend(p, q, draw); }, function () { q.busy = 0; q.on = q.ok; draw(); toast('하트를 저장하지 못했어요. 잠시 뒤 다시 해 주세요'); });
+  }
+  // 글을 지우기 전에 그 글의 하트를 지운다. 못 지워도 글 지우기는 막지 않는다
+  function likeDelOf(t, p) { return p.c ? fetch(SHARE.db + '/v2/like/' + p.c + '/' + p.id + '.json?auth=' + encodeURIComponent(t), { method: 'DELETE' }).then(function () {}, function () {}) : Promise.resolve(); }
+  // 계정을 지울 때 내가 누른 하트를 모두 지운다
+  function likeDelAll(t, aid) {
+    var a = encodeURIComponent(t), u = SHARE.db + '/v2/likeby/' + who.u + '.json?auth=' + a;
+    return fetch(u).then(function (r) { if (r.ok) return r.json(); if (r.status === 401) return null; throw new Error('db'); }).then(function (o) {
+      return Promise.all(Object.keys(o || {}).map(function (id) { return fetch(SHARE.db + '/v2/like/' + o[id] + '/' + id + '/' + aid + '.json?auth=' + a, { method: 'DELETE' }).then(function (r) { return r.ok; }); }))
+        .then(function (x) { if (!x.length) return true; return x.every(Boolean) && fetch(u, { method: 'DELETE' }).then(function (r) { return r.ok; }); });
+    }).catch(function () { return false; });
+  }
+  // 피드 아래 하트 단추. 누르면 찜처럼 하트가 튀며 작은 하트가 터지고 수가 굴러간다
+  function likeBtn(p) {
+    var ic = el('span', 'lkic'), n = el('span', 'ohn'), o = {}, b;
+    var draw = function (tap) {
+      var s = likeOf(o, p.id), t = likeNum(s.n);
+      b.setAttribute('aria-pressed', String(s.on)); b.setAttribute('aria-label', (s.on ? '하트 취소' : '하트') + (s.n ? ', ' + fmt(s.n) + '개' : ''));
+      if (tap === true) numRoll(n, t, s.on); else if (n._n !== t) { clearTimeout(n._nt); n.classList.remove('nroll'); n.style.width = ''; n._n = n.textContent = t; }
+      [].forEach.call(document.querySelectorAll('.fdlk'), function (x) { if (x._id === p.id) x._set(s.n); });
+    };
+    var set = function (on) {
+      var k = commMe() + '|' + p.id, q = likeMe[k]; if (!q) q = likeMe[k] = { on: likeOf(o, p.id).on, ok: likeOf(o, p.id).on };
+      if (q.on === on) return;
+      q.on = on; draw(true); if (on) heartBurst(ic); likeSend(p, q, draw);
+    };
+    b = btn('cmlike', null, function () { var ask = loginOn && !signedIn(); needLogin(function () { if (!ask) { set(!likeOf(o, p.id).on); return; } likeGet(p.c).then(function (x) { o = x || o; draw(); set(true); }); }, 'like'); });   // 로그인하고 온 것이면 끄지 않고 켜기만
+    ic.appendChild(icon('heart')); b.appendChild(ic); b.appendChild(n); draw();
+    likeGet(p.c).then(function (x) { if (x) { o = x; draw(); } else b.remove(); });
+    return b;
+  }
+  // 내 피드 격자의 받은 하트 수(하나도 없으면 안 보인다)
+  function likeTag(p) {
+    var s = el('span', 'fdlk'), n = el('span'); s._id = p.id; s.hidden = true; s.appendChild(icon('heart')); s.appendChild(n);
+    s._set = function (k) { s.hidden = !k; n.textContent = likeNum(k); if (s.previousSibling) s.previousSibling.style.paddingRight = k ? 28 + n.textContent.length * 8 + 'px' : ''; s.setAttribute('aria-label', '하트 ' + k + '개'); };
+    likeGet(p.c).then(function (o) { if (o) s._set(likeOf(o, p.id).n); });
+    return s;
+  }
   // 글 아래 댓글 단추. 수는 그 동의 댓글을 받은 뒤 채운다.
   function cmtBtn(p, only) {   // only: 피드에서는 그림과 수만(B752)
-    var n = el('span', null, only ? '' : '댓글'), b = btn('cmlink cmcmt', null, function () { cmtOpen(p, set); }); if (only) b.setAttribute('aria-label', '댓글');
-    b.appendChild(icon('chat')); b.appendChild(n);
-    var set = function (l) { var k = cmtOf(l, p.id).length; n.textContent = only ? k || '' : k ? '댓글 ' + k : '댓글'; if (only) b.setAttribute('aria-label', k ? '댓글 ' + k + '개' : '댓글'); };
+    // 수는 하트처럼 굴러간다. 댓글 창이 가리고 있으니 창이 다 내려간 뒤에 굴린다. 창을 열자마자 받은 수는 바로 바꾼다
+    var n = el('span', 'ohn'), was = 0, now = 0, open = 0, b = btn('cmlink cmcmt', null, function () { open = 1; cmtOpen(p, set); }); if (only) b.setAttribute('aria-label', '댓글');
+    b.appendChild(icon('chat')); if (!only) b.appendChild(el('span', null, '댓글')); b.appendChild(n);
+    var put = function (roll) { var t = likeNum(now); if (roll) numRoll(n, t, now > was); else if (n._n !== t) { clearTimeout(n._nt); n.classList.remove('nroll'); n.style.width = ''; n._n = n.textContent = t; } was = now; };
+    var set = function (l) { var k = now = cmtOf(l, p.id).length; if (open < 2) put(false); if (open) open = 2; if (only) b.setAttribute('aria-label', k ? '댓글 ' + k + '개' : '댓글'); };
+    set.off = function () { open = 0; setTimeout(function () { if (!open) put(now !== was); }, 210); };
     if (p.d) { if (commCmt[p.d] && commCmt[p.d].list) set(commCmt[p.d].list); cmtGet(p.d).then(function (l) { if (l) set(l); }); }
     return b;
   }
   // 댓글 시트: 위에 원글, 가운데 댓글들, 아래 쓰기 줄
   function cmtOpen(p, onChange) {
     var dk = p.d, s = commSheet('댓글'), list = el('div', 'cmtlist'), foot = el('div', 'cmtfoot'), busy = false;
-    s.box.classList.add('cmtsheet');
+    s.box.classList.add('cmtsheet'); if (onChange) s.off = onChange.off;
     s.box.appendChild(el('div', 'cmmine', p.x));
     var cad = adSlot(); if (cad) s.box.appendChild(cad);   // B286 원글과 댓글 사이 광고
     s.box.appendChild(list); s.box.appendChild(foot);
@@ -24173,14 +24254,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var o = el('div', 'cmdim'), box = el('div', 'cmsheet'), sh = el('div', 'cmsh');
     o.id = id; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', title);
     var key = function (e) { if (e.key === 'Escape') close(); };
-    var close = function () { if (o._gone) return; o._gone = true; o.id = ''; document.removeEventListener('keydown', key); o.classList.add('off'); setTimeout(function () { o.remove(); }, 210); };   // B510 0.2초에 내려간 뒤 지운다
+    var close = function () { if (o._gone) return; o._gone = true; o.id = ''; document.removeEventListener('keydown', key); o.classList.add('off'); if (r.off) r.off(); setTimeout(function () { o.remove(); }, 210); };   // B510 0.2초에 내려간 뒤 지운다
     box.appendChild(el('span', 'cmgrab')); sh.appendChild(el('h3', null, title));
     var x = btn('ib', null, close); x.setAttribute('aria-label', '닫기'); x.appendChild(icon('x')); sh.appendChild(x);
     box.appendChild(sh); o.appendChild(box); document.body.appendChild(o);
     o.addEventListener('click', function (e) { if (e.target === o) close(); });
     document.addEventListener('keydown', key);
     o._close = close;
-    return { o: o, box: box, close: close };
+    var r = { o: o, box: box, close: close };   // off: 닫힐 때 부를 것
+    return r;
   }
   function commWrite(dong, dk, near) {
     var s = commSheet('글쓰기'), pics = [], cafe = -1, busy = false, first = false;   // first: 붙인 카페에 아직 후기가 없음(D20 원두)
