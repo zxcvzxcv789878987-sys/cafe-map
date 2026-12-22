@@ -28518,6 +28518,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
     return out;
   }
+  // B767(사용자 2026-12-22 과천 봉담과천로와 과천갈현대로, 경수대로 캡처): 나란한 두 도로가 합쳐지거나 갈라지는 곳에서 원래 선은 반듯한데 붙인 선만 옆 도로로 한 점 만에 건너뛰어 ㄱ자로 꺾였다.
+  //  원래 선(P)이 앞뒤로 곧은데 붙인 자리(out)가 옆으로 2m 넘게 건너뛴 곳은, 건너뛴 거리의 네 배씩(20~60m) 앞뒤로 나눠 차선을 바꾸듯 비스듬히 잇는다. 진짜 모퉁이는 건드리지 않는다.
+  function snEase(out, P) {
+    var n = P.length, J = [], A = [0], k;
+    for (k = 1; k < n; k++) A.push(A[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]));
+    var hd = function (i, d) { var j = i; while (j + d >= 0 && j + d < n && Math.abs(A[j] - A[i]) < 12) j += d; var s = d > 0 ? 1 : -1, x = (P[j][0] - P[i][0]) * s, y = (P[j][1] - P[i][1]) * s, l = Math.hypot(x, y); return l ? [x / l, y / l] : null; };
+    for (k = 1; k < n; k++) {
+      var ex = out[k][0] - P[k][0] - out[k - 1][0] + P[k - 1][0], ey = out[k][1] - P[k][1] - out[k - 1][1] + P[k - 1][1], e = Math.hypot(ex, ey); if (e < 2) continue;
+      var H = Math.max(20, Math.min(60, e * 4)), h0 = hd(k, -1) || hd(k, 1), same = function (h) { return !h || h[0] * h0[0] + h[1] * h0[1] > .94; }, a = k - 1, b = k; if (!h0 || !same(hd(k, 1))) continue;
+      var px = P[k][0] - P[k - 1][0], py = P[k][1] - P[k - 1][1]; if (Math.abs(py * h0[0] - px * h0[1]) > .8 || Math.abs(ey * h0[0] - ex * h0[1]) < 2) continue;   // 원래 선이 옆으로 나갔다 오는 짧은 가시(자동차 길의 경유점)는 건너뛴 것이 아니다
+      while (a > 0 && A[k] - A[a - 1] <= H && same(hd(a - 1, -1))) a--;
+      while (b < n - 1 && A[b + 1] - A[k] <= H && same(hd(b + 1, 1))) b++;
+      J.push([k, a, b, ex, ey]);
+    }
+    J.forEach(function (j) {
+      var k = j[0], m = (A[k - 1] + A[k]) / 2, l0 = m - A[j[1]] || 1, l1 = A[j[2]] - m || 1;
+      for (var i = j[1]; i <= j[2]; i++) { var t = i < k ? (A[i] - A[j[1]]) / l0 : (A[j[2]] - A[i]) / l1, w = t * t / 2 * (i < k ? 1 : -1); out[i][0] += j[3] * w; out[i][1] += j[4] * w; }
+    });
+  }
   function snLine(p, m, col, segs, noOff) {
     if (!p || p.length < 2 || !segs.length) return null;
     var o = SNR[m], lat0 = p[0][1], kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110540, x0 = p[0][0];
@@ -28587,6 +28606,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var out = [], hit = 0;
     P.forEach(function (q, k) { var c = cand[k][pick[k]]; if (!c.none) hit++; out.push([c.x, c.y, c.off]); });
     if (!hit || m === 'S' && hit < P.length * .6) return null;   // 지하철은 많이 못 붙으면 카카오 선 그대로. 버스는 화면에 받은 지도 조각 안만 붙는다(밖은 카카오 선, 옮기면 다시 붙임)
+    snEase(out, P);   // B767
     // 오른쪽 차선으로 민다(버스). 못 붙은 점은 앞뒤 값으로
     var lastOff = 0; out.forEach(function (q) { if (q[2] == null) q[2] = lastOff; else lastOff = q[2]; });
     if ((m === 'B' || m === 'D') && !noOff) {
