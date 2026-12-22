@@ -1626,7 +1626,14 @@ if 'loose_rows' in globals() and loose_rows:
     # 허용 목록 카페는 '다른 카페'로 세지 않는다(청온담을 넣자 같은 건물 3층 텀어스가 빠졌다, B458 2026-12-17).
     _alw = set(globals().get('allow_rows') or ())
     _others = collections.Counter(_rk(i) for i in range(len(names)) if i not in drop and not _is_loose[i] and (names[i], roads[i]) not in _alw)
-    _crowd = [i for i in range(len(names)) if i not in drop and _is_loose[i] and _rk(i) and _others[_rk(i)] > 0]
+    # 지금 지도에 있는 가게는 그대로 둔다. 같은 주소에 새 카페가 생겼다고 잘 있던 카페가 빠지면 안 된다(2026-12-22, 시험으로 만들어 보니 53곳이 그렇게 빠졌다).
+    _pm = os.path.join(os.path.dirname(here), 'cafes.js')
+    _prev = set()
+    if os.path.exists(_pm):
+        with open(_pm, encoding='utf-8') as f:
+            _ps = f.read()
+        _prev = {str(k) for k in json.loads(_ps[_ps.index('{'):_ps.rindex('}') + 1])['kid'] if k}
+    _crowd = [i for i in range(len(names)) if i not in drop and _is_loose[i] and str(kid[i]) not in _prev and _rk(i) and _others[_rk(i)] > 0]
     drop.update(_crowd)
     _gone = {str(kid[i]) for i in _crowd}
     with open(os.path.join(workdir, 'loose_added.tsv'), 'w', encoding='utf-8') as f:

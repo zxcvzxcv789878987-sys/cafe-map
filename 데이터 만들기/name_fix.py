@@ -9,7 +9,7 @@
 import json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from brands import BRANDS, CLOSED
+from brands import BRANDS, CLOSED, NOT_BRAND
 
 # 브랜드 뒤에 붙어도 지점 이름이 아닌 말(커피, 코리아 등). 이런 말로 시작하면 고치지 않는다.
 # 매장 이름 앞에 붙은 운영 회사 이름. 이름을 고칠 때 떼어 낸다(풍전에프앤비그라찌에동남보건대혜주 정관점 → 그라찌에 동남보건대혜주정관점).
@@ -26,12 +26,21 @@ def _prefixes(b):
     return _pref[b]
 
 
+# 공공 자료에 브랜드 이름이 틀리게 적힌 것(2026-12-22). 바른 이름으로 보여 준다.
+TYPO = (('투섬플레이스', '투썸플레이스'), ('더밴티', '더벤티'), ('메머드커피익스프레스', '매머드익스프레스'), ('메머드', '매머드'), ('쥬시', '쥬씨'), ('디에떼 아이에떼 커피', '아이에떼커피'))
+
+
 def fix_name(name, b):
     """고친 이름. 고칠 게 없으면 그대로."""
     if b is None or b < 0 or b >= len(BRANDS):
         return name
+    for w, r in TYPO:
+        if name.startswith(w):
+            name = r + name[len(w):]
     raw = name.replace(' ', '')
     for a in _prefixes(b):
+        if raw == a:
+            return name          # 이름이 브랜드 이름 그대로(정지영커피로스터즈)면 더 짧은 이름으로 가르지 않는다
         if raw.startswith(a) and len(raw) > len(a):
             rest = raw[len(a):]
             # "메가엠지씨" + "커피" + "대전성모오거리점"처럼 브랜드 글자 뒤에 붙은 커피, 플레이스 같은 말은 브랜드 쪽에 붙인다.
@@ -61,6 +70,8 @@ def fix_semi(name):
 def prune_brands(d):
     """매장이 한 곳도 없는 브랜드를 브랜드 목록(도감)에서 뺀다(사용자 2026-12-02 A17). 매장의 브랜드 번호는 새 목록에 맞춰 다시 매긴다.
     도감 기록은 브랜드 이름으로 저장돼서 번호가 바뀌어도 이어진다. 뺀 브랜드 이름 목록을 돌려준다."""
+    # 이름만 같은 남의 가게(brands.NOT_BRAND)는 개인 카페로 돌린다.
+    d['brand'] = [-1 if k and int(k) in NOT_BRAND else b for b, k in zip(d['brand'], d['kid'])]
     cnt = [0] * len(d['brands'])
     for b in d['brand']:
         if b is not None and 0 <= b < len(cnt):
