@@ -3450,7 +3450,17 @@ body.hdarw .cone .arw { display: inline; }
   #panel.rtmin .rtbody > :not(.rtbig):not(.trlist):not(.trmsg):not(.skl):not(.rtsrc) { display: none !important; }
   #panel.rtmin .trlist > :not(.trrow.on) { display: none !important; }
   /* 길찾기 중 지도를 누르면 판과 위 검색 줄이 비켜 지도만 보인다 */
-  #bar { transition: opacity .2s cubic-bezier(.35, 0, .35, 1); }
+  #bar { transition: opacity .2s cubic-bezier(.35, 0, .35, 1), transform .3s cubic-bezier(0, 0, .15, 1); }
+  /* B745(사용자 2026-12-22 "지도빈곳 터치시 위아래로 검색창, 필터, 탭바 스르륵 사라지도 지도만 보이게 다시터치하면 다시 나오고") 위의 것은 위로, 아래 것은 아래로 비킨다.
+     비킬 때와 돌아올 때의 빠르기는 길찾기 판(rtSheetShow)과 같다. 지도 자료 출처(i), 하차 알림처럼 지금 알리고 있는 것은 그대로 둔다 */
+  :is(#count, #nohere, #ctrl, #ctrlL, #navAll, .npair, #north, #rbar) { transition: opacity .3s cubic-bezier(0, 0, .15, 1), translate .3s cubic-bezier(0, 0, .15, 1); }
+  body.maponly :is(#bar, #tabbar, #count, #nohere, #ctrl, #ctrlL, #navAll, .npair, #north, #rbar) { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s cubic-bezier(.35, 0, 1, 1), transform .2s cubic-bezier(.35, 0, 1, 1), translate .2s cubic-bezier(.35, 0, 1, 1), visibility 0s .2s; }
+  body.maponly :is(#bar, #tabbar, #count, #nohere, #ctrl, #ctrlL, #navAll, .npair, #north, #rbar) * { pointer-events: none !important; }
+  body.maponly #bar { transform: translateY(calc(-100% - 20px - var(--sat, 0px))); }
+  body.maponly #tabbar { transform: translate(-50%, calc(100% + 24px)); }
+  body.maponly :is(#count, #nohere, #ctrl, #ctrlL, .npair) { translate: 0 40px; }
+  body.maponly #navAll { translate: -50% 40px; }
+  body.maponly :is(#north, #rbar) { translate: 0 -40px; }
   body.rtmap #bar { opacity: 0; }
   /* B177(사용자 2026-12-11: 길찾기 중 검색창, 지역, 필터, 보너스 카페는 쓸 일 없이 자리만 차지) 길 판이 떠 있는 동안 맨 위 줄을 통째로 숨긴다 */
   body.rtmode #bar { display: none; }
@@ -16597,6 +16607,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   };
   if (TEST) window.testRouteDrawn = function () { var g = map.getSource('br-line'); g = g && g._data; return g ? { n: g.geometry.coordinates.length, bus: routeGeo ? Object.keys(routeGeo.B).length : 0, geoN: routeGeo ? routeGeo.G.n : 0 } : null; };
   map.on('click', function (e) {
+    var idle = mapIdle();   // B745 lpClose 전에 본다
     if (Date.now() - lpAt < 800) return;   // B388 길게 누른 손을 뗄 때 오는 누름은 넘긴다
     lpClose();
     // B394(사용자 2026-12-15) 폰에서 길찾기 판이 떠 있을 때 지도를 누르면 위아래 판만 비키고 카페, 정류장 점은 눌리지 않는다. 판이 비킨 뒤부터 점이 눌린다
@@ -16616,7 +16627,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     closePile();
     // 길찾기 중에는 빈 지도를 눌러도 길이 그대로 남는다(사용자 2026-12-02: 줌을 바꿔도 길찾기가 안 풀리게. 두 번 톡 쳐서 확대할 때 첫 톡이 빈 곳 누름으로 들어와 길 판이 닫혔다).
     //  길은 판의 뒤로, 닫기나 판을 끌어내려야 풀린다.
-    if (!h) { if (routing()) { if (mobile.matches) rtMapTap(); return; } closePanel(); return; }
+    if (!h) { if (routing()) { if (mobile.matches) rtMapTap(); return; } if (idle) mapOnlyTap(); else closePanel(); return; }
+    mapOnlySet(false);   // B745 점이나 지역을 누르면 돌아온다
     if (h.reg !== undefined) { closePanel(); setRegion(h.reg, true); return; }
     selectCafe(h.i, false, null);
   });
@@ -16848,7 +16860,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (rtTapT) { clearTimeout(rtTapT); rtTapT = 0; return; }
     rtTapT = setTimeout(function () { rtTapT = 0; if (rtSheet()) rtSheetShow(!rtHide); }, 300);
   }
-  map.on('movestart', function () { if (rtTapT) { clearTimeout(rtTapT); rtTapT = 0; } });
+  map.on('movestart', function () { if (rtTapT) { clearTimeout(rtTapT); rtTapT = 0; } if (moTapT) { clearTimeout(moTapT); moTapT = 0; } });
+  // B745(사용자 2026-12-22) 폰에서 지도의 빈 곳을 누르면 검색창, 필터, 탭 바와 지도 위 단추가 비켜 지도만 보이고, 다시 누르면 돌아온다.
+  //  카드나 판, 묶음 목록, 말풍선이 떠 있으면 첫 누름은 전처럼 그것만 닫는다. 두 번 톡 쳐서 확대하는 것과 안 부딪치게 0.3초 기다린다(rtMapTap과 같다).
+  //  무엇이든 열리거나(뒤로 가기 칸이 생기는 것, 친구 알림 창), 폰 뒤로 가기, 앱에 다시 들어올 때 돌아온다.
+  var mapOnly = false, moTapT = 0;
+  function mapIdle() {
+    var ns = $('nsheet');
+    return mobile.matches && !P.kind && !pileAt && !lpMk && !frDst && !(ns && !ns._gone) && !document.querySelector('.frmk.tag, .frdmk.tag');
+  }
+  function mapOnlySet(on) {
+    if (moTapT) { clearTimeout(moTapT); moTapT = 0; }
+    if (mapOnly === on) return;
+    mapOnly = on; document.body.classList.toggle('maponly', on); queueHist();
+  }
+  function mapOnlyTap() {
+    if (moTapT) { clearTimeout(moTapT); moTapT = 0; return; }
+    moTapT = setTimeout(function () { moTapT = 0; if (mapOnly || mapIdle()) mapOnlySet(!mapOnly); }, 300);
+  }
+  function mapOnlyChk() { if (mapOnly && (!mobile.matches || $('fral') || layerDepth() > (andBack && guardOk && !exitArm ? 2 : 1))) mapOnlySet(false); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) mapOnlySet(false); });
   // 가장 낮은 단계의 손길: 누르거나 끌어올리면 펼친다.
   //  B677(사용자 2026-12-18 "한 번 더 내려질 수 있게, 지도 터치랑 똑같이 상단 시트도 사라지며 이 길로 가기 버튼") 끌어내리면 손가락을 따라오고, 40px 넘게 내리면 지도를 누를 때처럼 판과 위 칸이 비킨다
   (function () {
@@ -32406,6 +32437,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (P.kind === 'search' && frDst && !frDstPick()) frDstEnd(true);   // B646(B(마지막) 빠진 기능 찾기 12번) 약속 장소 검색은 폰 뒤로도 검색창 화살표처럼 고르기를 끝낸다. 전에는 지도로 나가도 5분 동안 카페를 누르면 약속 장소로 정하기가 떴다
     if (fAllPg) { fAllPg(); return true; }   // B706 브랜드 필터의 전체 보기 화면은 필터 첫 화면으로
     if (P.kind) { closePanel(); return true; }
+    if (mapOnly) { mapOnlySet(false); return true; }   // B745
     return false;
   }
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeTop(); });
@@ -32485,6 +32517,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     n += ($('coach') ? 1 : 0) + on('xinfo') + (dmOpen ? 1 : 0) + ($('celeb') ? 1 : 0) + ($('lvup') ? 1 : 0) + ($('egrev') ? 1 : 0) + (loginEl && !loginEl.hidden ? 1 : 0);
     n += on('omenu') + on('mcdd') + on('bview') + on('pview') + on('rvbig') + on('nsheet') + on('osheet') + (ytEl && ytEl.isConnected ? 1 + (ytEl._full ? 1 : 0) : 0) + (obMenu && obMenu._w.isConnected ? 1 : 0);   // B512 카드 안 유튜브
     if (trMapOn()) n++;   // B391
+    if (mapOnly) n++;   // B745
     if (fAllPg) n++;   // B706
     n += (pileAt ? 1 : 0) + (lpMk ? 1 : 0);   // B631 묶음 숫자 목록, 꾹 눌러 뜬 출발, 도착 말풍선
     if (trBrBack) n++;   // B430 길찾기에서 연 버스 노선
@@ -32498,7 +32531,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return n;
   }
   function syncHist() {
-    histQ = false;
+    histQ = false; mapOnlyChk();   // B745
     if (histSkip) return;   // 우리가 뺀 칸이 아직 다 빠지지 않았다. 빠지면(popstate) 다시 맞춘다. 그 전에 쌓으면 순서가 꼬인다
     var d = layerDepth(), fw = histFwd; histFwd = false;   // B554 친구 알림 창을 뒤로로 닫았으면 지도 첫 화면 칸도 앞으로 가서 되찾는다
     try {
