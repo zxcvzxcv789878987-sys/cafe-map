@@ -32,6 +32,10 @@ TYPO = (('투섬플레이스', '투썸플레이스'), ('더밴티', '더벤티')
 
 def fix_name(name, b):
     """고친 이름. 고칠 게 없으면 그대로."""
+    # 세라젬 웰카페는 2026년에 웰라운지로 이름을 바꿨다(사용자 2026-12-22 "이름만 고치기"). 인허가에는 옛 이름으로 남아 있다. 음료도 팔아서 지도에 둔다
+    z = name.replace(' ', '')
+    if z == '세라젬' or z.startswith('세라젬웰카페'):
+        return ('세라젬 웰라운지 ' + z[len('세라젬웰카페'):]).strip()
     if b is None or b < 0 or b >= len(BRANDS):
         return name
     for w, r in TYPO:
