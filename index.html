@@ -22043,9 +22043,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var GONE_XP = 10000;
   // B732(사용자 2026-12-22 "정보 수정 제안 보상 10,000 원두로 통일"): 전에 3,000을 받은 줄은 받은 때 그대로 10,000으로 고치고 모자란 7,000을 원두에 더한다.
   //  이미 고친 줄은 다시 더하지 않는다. 다른 기기의 옛 기록과 합쳐져(xpMerge) 같은 줄이 3,000과 10,000으로 둘이 되면 3,000 줄을 뺀다. 바뀐 것이 있으면 true.
+  //  앱 오류, 개선 제안, 기타 문의로 3,000을 받은 줄도 같다(사용자 2026-12-22 "10000 통일").
   function xpFixUp() {
     if (!Array.isArray(XP.log)) return false;
-    var has = {}, ch = false, is = function (e) { return !!e && (e.r === '정보 수정 제안' || e.r === '영업시간 제보'); }, key = function (e) { return [e.t, e.r, e.c || '', e.k || ''].join('|'); };
+    var has = {}, ch = false, is = function (e) { return !!e && (e.r === '정보 수정 제안' || e.r === '영업시간 제보' || /^(앱 오류|개선 제안|기타 문의|문의) 반영$/.test(e.r || '')); }, key = function (e) { return [e.t, e.r, e.c || '', e.k || ''].join('|'); };
     XP.log.forEach(function (e) { if (is(e) && e.a === GONE_XP) has[key(e)] = 1; });
     XP.log = XP.log.filter(function (e) {
       if (!is(e) || e.a !== 3000) return true;
@@ -22121,6 +22122,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  제보: v2/hrs/<카페>/<무작위 번호> = { h: 월~일 일곱 칸을 쉼표로 이은 글("1000-2200", 쉬는 날은 "x"), p: 사진 번호(골라서), t }. 누구나 읽고 자기 칸만 쓴다.
   //  운영자 결정: v2/hrsdec/<카페> = { d: 1 반영, 0 반영 안 함, h: 그때부터 보일 시간, a: 그 시간을 반영한 때, t: 정한 때 }. 운영자만 쓴다.
   //  보이는 시간: 운영자가 반영한 시간, 또는 결정 뒤에 서로 다른 두 사람이 같은 시간을 낸 것 중 늦은 쪽.
+  //  원두는 운영자가 확인하고 반영한 시간을 낸 사람만 받는다(사용자 2026-12-22 "확인한 뒤만"). 두 사람이 같은 시간을 내면 바로 보이지만 원두는 확인한 뒤다. 한 사람이 계정 둘로 받는 것을 막는다.
+  //  그래서 v2/hrsdec의 h는 늘 운영자가 확인한 시간만 담는다. 반영 안 함을 고르면 두 사람이 내서 보이던 시간도 내려가고 전에 확인한 시간으로 돌아간다.
   //  한 사람만 낸 제보는 사진이 있든 없든 운영자가 받은 영업시간 제보에서 확인한다. 사진은 커뮤니티 사진과 같은 우리 서버에 올린다.
   //  반영되면 그 시간을 낸 사람에게 10,000 원두(정보 수정 제안과 같은 값, B732). 이미 보이는 시간을 다시 낸 것은 원두가 없다. 운영자는 자기 제보로 원두를 받지 않는다.
   var HRS_XP = GONE_XP, HRS_DAY = ['월', '화', '수', '목', '금', '토', '일'];
@@ -22151,12 +22154,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function hrsReward() {
     if (!XP_ON || !xpReady || !signedIn() || isAdmin()) return;
-    var a = myA(), ix = cidIndex(), items = [], now = Date.now(), k, r, sh;
+    var a = myA(), ix = cidIndex(), items = [], now = Date.now(), k, r, dec;
     if (!a) return;
     XP.hw = XP.hw || {};
     for (k in hrsAll) {
-      r = (hrsAll[k] || {})[a]; sh = hrsShow[k];
-      if (!r || !sh || XP.hw[k] || r.h !== sh.h || (r.t || 0) > sh.t || ix[k] === undefined) continue;
+      r = (hrsAll[k] || {})[a]; dec = hrsDec[k];
+      if (!r || !dec || !hrsOk(dec.h) || XP.hw[k] || r.h !== dec.h || (r.t || 0) > (dec.a || dec.t || 0) || ix[k] === undefined) continue;
       XP.hw[k] = now; items.push([HRS_XP, '영업시간 제보', D.name[ix[k]], k]);
     }
     if (items.length) xpGive(items);
@@ -22228,7 +22231,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     box.appendChild(el('h2', null, '영업시간 제보'));
     var gq = el('div', 'gq'), gcup = el('span', 'gcup'), gbub = el('div', 'gbub');
     gcup.innerHTML = GONE_CUP_SVG; gq.appendChild(gcup);
-    gbub.appendChild(el('b', null, D.name[i])); gbub.appendChild(document.createTextNode(sh ? ', 바뀐 영업시간을 알려 주세요. 반영되면 ' : ', 몇 시에 열고 닫나요? 반영되면 '));
+    gbub.appendChild(el('b', null, D.name[i])); gbub.appendChild(document.createTextNode(sh ? ', 바뀐 영업시간을 알려 주세요. 운영자가 확인하고 반영하면 ' : ', 몇 시에 열고 닫나요? 운영자가 확인하고 반영하면 '));
     gbub.appendChild(el('b', 'gxp', fmt(HRS_XP) + ' 원두')); gbub.appendChild(document.createTextNode('를 드려요.'));
     gq.appendChild(gbub); box.appendChild(gq);
     // 고른 값: 요일마다 [여는 때, 닫는 때]와 쉬는 날. 보이는 시간이 있으면 그것으로 채워 둔다.
@@ -22303,7 +22306,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       sending = true; busyText(send, '보내는 중');
       hrsSend(k, h, pic).then(function () {
         o.remove();
-        doneBox('plane', '영업시간 제보를 보냈어요', '운영자가 확인하거나 다른 한 사람이 같은 시간을 알려 주면 반영돼요. 반영되면 ' + fmt(HRS_XP) + ' 원두를 드려요.');
+        doneBox('plane', '영업시간 제보를 보냈어요', '운영자가 확인하고 반영하면 ' + fmt(HRS_XP) + ' 원두를 드려요.');
       }, function (e) { sending = false; send.textContent = '보내기'; toast(e && e.why && COMM_WHY[e.why] ? COMM_WHY[e.why] : '못 보냈어요. 잠시 뒤 다시 해 주세요'); });
     });
     two.appendChild(btn('btn', '닫기', function () { o.remove(); })); two.appendChild(send);
@@ -22327,7 +22330,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       });
     });
   }
-  // 운영자: 확인할 영업시간 제보. 결정 뒤에 들어온 제보 중 지금 보이는 시간과 다른 것(두 사람이 같은 시간을 낸 것은 이미 보인다).
+  // 운영자: 확인할 영업시간 제보. 결정 뒤에 들어온 제보 중 이미 확인한 시간이 그대로 보이는 것은 뺀다. 두 사람이 같은 시간을 내서 이미 보이는 것도 확인 전이면 넣는다(원두는 확인한 뒤에 준다).
   function adminHrs() {
     var ix = cidIndex(), todo = [], k, u, r, dec, sh, x;
     for (k in hrsAll) {
@@ -22335,7 +22338,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       dec = hrsDec[k] || null; sh = hrsShow[k] || null; x = { k: k, j: ix[k], rs: [], last: 0 };
       for (u in hrsAll[k]) {
         r = hrsAll[k][u] || {};
-        if (!hrsOk(r.h) || (dec && (r.t || 0) <= (dec.t || 0)) || (sh && r.h === sh.h)) continue;
+        if (!hrsOk(r.h) || (dec && (r.t || 0) <= (dec.t || 0)) || (sh && r.h === sh.h && dec && dec.h === sh.h)) continue;
         x.rs.push({ h: r.h, p: r.p || '', t: r.t || 0 }); x.last = Math.max(x.last, r.t || 0);
       }
       if (x.rs.length) { x.rs.sort(function (a, b) { return b.t - a.t; }); todo.push(x); }
@@ -22361,15 +22364,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       ll.textContent = ''; ll.className = 'fbd';
       ll.appendChild(el('div', 'fbq', fullAddr(x.j)));
       var look = btn('btn', '카페 보기', function () { o.remove(); selectCafe(x.j, true); }); look.classList.add('gsee'); ll.appendChild(look);
-      if (sh) { var now0 = el('div', 'hrsadm'); now0.appendChild(el('b', null, '지금 보이는 시간')); now0.appendChild(hrsWk(sh.h, -1)); ll.appendChild(now0); }
+      var dec0 = hrsDec[x.k], okH = dec0 && hrsOk(dec0.h) ? dec0.h : '', by = [];
+      x.rs.forEach(function (r) { var g = by.filter(function (q) { return q[0].h === r.h; })[0]; if (g) g.push(r); else by.push([r]); });
+      if (sh && !by.some(function (g) { return g[0].h === sh.h; })) { var now0 = el('div', 'hrsadm'); now0.appendChild(el('b', null, '지금 보이는 시간')); now0.appendChild(hrsWk(sh.h, -1)); ll.appendChild(now0); }
       var put = function (d, h) {
         if (sending) return; sending = true;
         var rec = { d: d, t: { '.sv': 'timestamp' } };
-        if (d === 1) { rec.h = h; rec.a = { '.sv': 'timestamp' }; } else if (sh) { rec.h = sh.h; rec.a = sh.t; }
+        var up = d === 1 && sh && sh.h === h && h !== okH;   // 이미 보이던 시간을 확인한 것: 보이기 시작한 때를 그대로 둔다
+        if (d === 1) { rec.h = h; rec.a = up ? sh.t : { '.sv': 'timestamp' }; } else if (okH) { rec.h = okH; rec.a = dec0.a || dec0.t; }
         (TEST ? Promise.resolve({ ok: true }) : fetch(SHARE.db + '/v2/hrsdec/' + x.k + '.json?auth=' + tk, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }))
           .then(function (rr) {
             if (!rr.ok) throw new Error('db');
-            var now = Date.now(); hrsDec[x.k] = { d: d, t: now, h: rec.h, a: d === 1 ? now : rec.a };
+            var now = Date.now(); hrsDec[x.k] = { d: d, t: now, h: rec.h, a: d === 1 && !up ? now : rec.a };
             if (!rec.h) delete hrsDec[x.k].h;
             if (TEST) { testHrs().dec[x.k] = hrsDec[x.k]; setTimeout(hrsReward, 300); }
             hrsRecount(); if (hrsRepaint) hrsRepaint();
@@ -22379,11 +22385,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           })
           .catch(function () { sending = false; toast('저장하지 못했어요'); });
       };
-      x.rs.forEach(function (r) {
-        var c = el('div', 'hrsadm');
-        c.appendChild(el('b', null, fbWhen(r.t) + '에 받은 제보'));
+      by.forEach(function (g) {
+        var c = el('div', 'hrsadm'), r = g[0], ps = g.filter(function (q) { return q.p; });
+        c.appendChild(el('b', null, g.length > 1 ? g.length + '명이 같은 시간을 보냈어요' : fbWhen(r.t) + '에 받은 제보'));
         c.appendChild(hrsWk(r.h, -1));
-        if (r.p) { var im = document.createElement('img'); im.src = hrsPicSrc(r.p); im.alt = '제보 사진'; c.appendChild(im); } else c.appendChild(el('span', null, '사진은 없어요.'));
+        if (sh && sh.h === r.h) c.appendChild(el('span', null, '카드에 이미 보이는 시간이에요.'));
+        ps.forEach(function (q) { var im = document.createElement('img'); im.src = hrsPicSrc(q.p); im.alt = '제보 사진'; c.appendChild(im); });
+        if (!ps.length) c.appendChild(el('span', null, '사진은 없어요.'));
         c.appendChild(btn('btn pri', '이 시간으로 반영', function () { put(1, r.h); }));
         ll.appendChild(c);
       });
@@ -22408,8 +22416,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function isCafeFb(x) { return !!x && x.k === 'cafe'; }
   // 정보 수정 제안의 "그 밖에 틀린 정보"(문의로 들어온 것). 반영되면 10,000 원두(B732, 폐업 제안과 같은 값).
   function isFixFb(x) { return !!x && x.k === 'etc' && /^\[정보 수정 제안\]/.test(x.m || ''); }
-  // 앱 오류, 개선 제안, 기타 문의(앱 발전에 쓰인 것)도 운영자가 반영하면 원두(사용자 2026-11-28). 카페 정보가 아니라 3,000 그대로다(B732).
-  var FB_XP = 3000;
+  // 앱 오류, 개선 제안, 기타 문의(앱 발전에 쓰인 것)도 운영자가 반영하면 원두(사용자 2026-11-28). 다른 제보와 같은 10,000(사용자 2026-12-22 "10000 통일", 전에는 3,000).
+  var FB_XP = GONE_XP;
   function isAppFb(x) { return !!x && (x.k === 'bug' || x.k === 'idea' || x.k === 'etc') && !isFixFb(x); }
   function fbReward(x) { return isCafeFb(x) ? CAFE_ADD_XP : isFixFb(x) ? GONE_XP : FB_XP; }
   // 문의 창의 원두 띠 문구. 원두는 로그인한 계정으로 보낸 것만 받는다.
