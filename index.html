@@ -6200,6 +6200,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     im.src = u;
     return (brandImg[j] = im);
   }
+  // B764(사용자 2026-12-22 "한 브랜드에 이름이 두개라 생각하고"): 커피빈은 매장마다 차례로 커피서울로 간판을 바꾼다. 도감과 필터는 한 브랜드로 두고,
+  //  이름이 커피서울로 바뀐 매장만 새 이름과 새 로고로 보인다. ALT_KID는 바뀐 것을 확인한 매장의 카카오 장소 번호(매달 자료를 만들 때 더한다).
+  //  그 사이에 바뀐 매장은 카카오에 물어 받은 지금 이름이 커피서울일 때 그 화면에서 바꾼다(altLive, 이름은 저장하지 않는다). 원래 이름은 cname에 두어 찜과 기록이 이어진다.
+  var ALT_KID = { 17101536: 1 }, ALT_B = -1, ALT_N = '커피서울', ALT_U = 'logos/coffeeseoul-f.webp', altImg = null;
+  D.brands.forEach(function (b, j) { if (b[0] === '커피빈') ALT_B = j; });
+  if (ALT_B >= 0 && D.kid) for (var ai = 0; ai < N; ai++) if (D.brand[ai] === ALT_B && ALT_KID[D.kid[ai]]) {
+    if (!D.cname) D.cname = {};
+    if (!D.cname[ai]) D.cname[ai] = D.name[ai];
+    D.name[ai] = D.name[ai].replace(/^커피빈(코리아)?/, ALT_N).replace(/코리아$/, '');
+  }
+  function isAlt(i) { return D.brand[i] === ALT_B && ALT_B >= 0 && D.name[i].indexOf(ALT_N) === 0; }
+  function brandImC(i) {   // 카페 하나의 로고(이름이 바뀐 매장은 새 로고)
+    if (!isAlt(i)) return brandIm(D.brand[i]);
+    if (altImg) return altImg;
+    var im = new Image(); im.onload = function () { im.ok = true; if (typeof requestDraw === 'function') requestDraw(); }; im.full = true; im.src = ALT_U;
+    return (altImg = im);
+  }
   // B357 작은 점의 로고는 그리기를 마친 뒤 쉴 때 받기 시작한다(켤 때 첫 그리기에서 로고 그림 수십 개를 만드느라 태블릿에서 약 60ms 멈췄다).
   var brandWait = null;
   function brandSoon(j) {
@@ -12571,7 +12588,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  앱을 켜자마자 전부 받지는 않는다(B1: 지도 바탕과 다툰다). 작은 점을 그릴 때도 받기 시작한다(아래 그리기).
   function preLogos() {
     if (map.getZoom() < 12.5) return;
-    for (var k = 0; k < vc; k++) { var i = viewIdx[k]; if (grp[i] !== 2) brandIm(D.brand[i]); }
+    for (var k = 0; k < vc; k++) { var i = viewIdx[k]; if (grp[i] !== 2) brandImC(i); }
     warmDots(); warmLabels();
   }
   // viewIdx[0, vcIn): 화면 안 카페, [vcIn, vc): 화면 둘레(SLIDE_M) 카페. 그리기는 vc까지, 개수와 목록은 vcIn까지 쓴다.
@@ -13066,9 +13083,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (warmQ) return;
     var rb = Math.round(ICON_R * 2) / 2, seen = {}, q = [];
     for (var k = 0; k < vc; k++) {
-      var i = viewIdx[k], g = grp[i], im = g !== 2 ? brandIm(D.brand[i]) : null;
+      var i = viewIdx[k], g = grp[i], im = g !== 2 ? brandImC(i) : null;
       if (im && !im.ok) continue;
-      var key = (im ? 'b' + D.brand[i] : 'g') + '|' + g + '|' + rb;
+      var key = (im ? (isAlt(i) ? 'a' : 'b') + D.brand[i] : 'g') + '|' + g + '|' + rb;
       if (dotSprites[key] || seen[key]) continue;
       seen[key] = 1; q.push([i, key]);
     }
@@ -13101,8 +13118,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     idle(step);
   }
   function stampDot(i, px, py, r, sc) {
-    var g = grp[i], rb = Math.round(r * 2) / 2, im = g !== 2 && rb >= SAME_R ? brandIm(D.brand[i]) : null;
-    var key = (im && im.ok ? 'b' + D.brand[i] : 'g') + '|' + g + '|' + rb, sp = dotSprites[key], half = rb + 2;
+    var g = grp[i], rb = Math.round(r * 2) / 2, im = g !== 2 && rb >= SAME_R ? brandImC(i) : null;
+    var key = (im && im.ok ? (isAlt(i) ? 'a' : 'b') + D.brand[i] : 'g') + '|' + g + '|' + rb, sp = dotSprites[key], half = rb + 2;
     var small = sc !== undefined && sc < 1;
     if (!sp && spriteOver()) {
       if (!small) { drawDot(i, px, py, rb); return; }
@@ -13358,7 +13375,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function drawDot(i, px, py, r) { paintDot(i, px, py, r); if (want[i] === 1) wantBadge(px, py, r); if (isNew(i)) newBadge(px, py, r); if (askIdx[i]) askBadge(px, py, r, i); }
   function paintDot(i, px, py, r) {
-    var g = grp[i], im = g !== 2 && r >= SAME_R ? brandIm(D.brand[i]) : null;
+    var g = grp[i], im = g !== 2 && r >= SAME_R ? brandImC(i) : null;
     if (im && im.ok) {
       // 실제 아이콘: 흰 바탕에 아이콘을 넣고 테두리를 종류 색으로 두른다.
       ctx.beginPath(); ctx.arc(px, py, r, 0, 6.2832); ctx.fillStyle = '#ffffff'; ctx.fill();
@@ -14127,14 +14144,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (P.kind === 'detail' && P.cafe === i) { var h1 = panel.querySelector('.otl h1'); if (h1) h1.textContent = nm; }   // 카드는 다시 그리지 않고 이름 글자만 바꾼다(다시 그리면 카드 높이가 바뀐다)
     requestDraw();
   }
+  // B764 커피빈 매장의 지금 이름이 커피서울이면 바꾼다(다른 이름 차이는 그대로 둔다)
+  function altLive(i, nm) { if (D.brand[i] !== ALT_B || ALT_B < 0 || isAlt(i) || !nm || nm.indexOf(ALT_N) !== 0) return; kqName(i, nm); flat = null; flatCho = null; }
   function kqAsk(i) {
-    if (!kqSet || !kqSet.has(i) || kqDone[i] || !liveKey || liveCapped()) return;
+    var alt = ALT_B >= 0 && D.brand[i] === ALT_B && D.kid[i] && !isAlt(i);
+    if (!alt && (!kqSet || !kqSet.has(i)) || kqDone[i] || !liveKey || liveCapped()) return;
     kqDone[i] = 1;
     liveSdkLoad(function () {
       liveSpent();
       livePlaces.categorySearch('CE7', function (data, status) {
         if (status !== kakao.maps.services.Status.OK) return;
-        for (var k = 0; k < data.length; k++) if (+data[k].id === D.kid[i]) return kqName(i, data[k].place_name);
+        for (var k = 0; k < data.length; k++) if (+data[k].id === D.kid[i]) return alt ? altLive(i, data[k].place_name) : kqName(i, data[k].place_name);
       }, { x: D.lng[i] / 1e5, y: D.lat[i] / 1e5, radius: 150, sort: kakao.maps.services.SortBy.DISTANCE });
     });
   }
@@ -14156,6 +14176,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       for (var k = 0; k < data.length; k++) {
         var i = kidIndex.get(+data[k].id);
         if (i !== undefined && kqSet && kqSet.has(i) && !kqDone[i]) kqName(i, data[k].place_name);   // B152
+        else if (i !== undefined) altLive(i, data[k].place_name);   // B764
         if (i === undefined || live[i]) continue;
         liveApply(i, +data[k].x, +data[k].y, got);
       }
@@ -17267,8 +17288,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function btn(cls, text, fn) { var b = el('button', cls, text); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; }
   function dotEl(g) { var d = el('span', 'dot'); d.style.background = 'var(' + GROUPS[g].css + ')'; return d; }
   // 브랜드 아이콘 하나. 실제 아이콘이 있으면 그것을, 없으면 커피잔을 넣는다. (묶음 줄만 글자를 쓴다.)
-  function brandPin(j, g, letter) {
-    var p = el('span', 'pin'), u = j >= 0 ? iconUrl(j) : '';
+  function brandPin(j, g, letter, u2) {
+    var p = el('span', 'pin'), u = u2 || (j >= 0 ? iconUrl(j) : '');
     p.style.setProperty('--c', 'var(' + GROUPS[g].css + ')'); p.style.setProperty('--t', TXT[g]);
     if (!u) { if (j < 0) p.textContent = letter; else p.appendChild(fxIcon('charb')); return p; }
     var im = el('img'); im.alt = ''; im.loading = 'lazy'; im.src = u;
@@ -17278,7 +17299,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function pinEl(i) {
     var g = grp[i];
-    if (g !== 2) return brandPin(D.brand[i], g, brandInitial[D.brand[i]]);
+    if (g !== 2) return brandPin(D.brand[i], g, brandInitial[D.brand[i]], isAlt(i) ? ALT_U : '');
     // 개인카페도 같은 크기의 동그라미에 커피잔을 넣는다.
     var p = el('span', 'pin');
     p.style.setProperty('--c', 'var(' + GROUPS[g].css + ')'); p.style.setProperty('--t', TXT[g]);
@@ -25896,9 +25917,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 카페 이름의 영어 표기와 자주 틀리는 표기(다음의 국문, 영문 혼용 동의어처럼). 붙여 쓴 영어 낱말로 찾는다.
   var CAFE_ALIAS = {
     starbucks: ['스타벅스'], twosome: ['투썸'], twosomeplace: ['투썸플레이스'], ediya: ['이디야'], mega: ['메가'], megacoffee: ['메가'], compose: ['컴포즈'], paik: ['빽다방'], paiks: ['빽다방'],
-    hollys: ['할리스'], coffeebean: ['커피빈'], bluebottle: ['블루보틀'], angelinus: ['엔제리너스'], paulbassett: ['폴바셋'], tomntoms: ['탐앤탐스'], pascucci: ['파스쿠찌'], gongcha: ['공차'],
+    hollys: ['할리스'], coffeebean: ['커피빈', '커피서울'], bluebottle: ['블루보틀'], angelinus: ['엔제리너스'], paulbassett: ['폴바셋'], tomntoms: ['탐앤탐스'], pascucci: ['파스쿠찌'], gongcha: ['공차'],
     dunkin: ['던킨'], mammoth: ['매머드'], theventi: ['더벤티'], venti: ['벤티'], caffebene: ['카페베네'], cafebene: ['카페베네'], baskin: ['배스킨'], paris: ['파리바게뜨'], tous: ['뚜레쥬르'],
-    '스벅': ['스타벅스'], '커빈': ['커피빈'], '커피서울': ['커피빈'], coffeeseoul: ['커피빈'], '폴바': ['폴바셋'], '엔젤리너스': ['엔제리너스'], '탐탐': ['탐앤탐스'], '투썸플레이스': ['투썸'], '빽다': ['빽다방'], '파바': ['파리바게뜨'], '뚜쥬': ['뚜레쥬르']
+    '스벅': ['스타벅스'], '커빈': ['커피빈'], '커피서울': ['커피빈'], '커피빈': ['커피서울'], coffeeseoul: ['커피빈', '커피서울'], '폴바': ['폴바셋'], '엔젤리너스': ['엔제리너스'], '탐탐': ['탐앤탐스'], '투썸플레이스': ['투썸'], '빽다': ['빽다방'], '파바': ['파리바게뜨'], '뚜쥬': ['뚜레쥬르']
   };
   // 낱말 하나를 같은 뜻으로 볼 낱말들로(맨 앞은 친 그대로).
   function wordAlts(w) {
@@ -26341,7 +26362,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         it = [(mx[k] - cx) * (mx[k] - cx) + (my[k] - cy) * (my[k] - cy), k];
         found.push(it); (inName ? byName : byAddr).push(it);
       }
-      byName.sort(function (p, q) { return p[0] - q[0]; }); byAddr.sort(function (p, q) { return p[0] - q[0]; });
+      var lit = words[0] === ALT_N ? function (p) { return isAlt(p[1]) ? 0 : 1; } : function () { return 0; };   // B764 커피서울로 찾으면 간판이 바뀐 매장을 먼저
+      byName.sort(function (p, q) { return lit(p) - lit(q) || p[0] - q[0]; }); byAddr.sort(function (p, q) { return p[0] - q[0]; });
       // 줄임말로 찾은 카페는 이름으로 찾은 카페 바로 뒤에(이름에 그대로 든 것이 먼저).
       byAbbr.sort(function (p, q) { return p[0] - q[0]; }); byName = byName.concat(byAbbr); found = found.concat(byAbbr);
     }
@@ -26698,7 +26720,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var pk = btn('pick', null, function () { if (S.brands[j]) delete S.brands[j]; else S.brands[j] = true; pk.setAttribute('aria-pressed', String(S.brands[j] === true)); apply(); });
       pk.setAttribute('aria-pressed', String(S.brands[j] === true));
       pk.appendChild(brandPin(j, brandGroup[j], ''));
-      pk.appendChild(el('span', 'name', label));
+      if (j === ALT_B) { var p2 = brandPin(j, brandGroup[j], '', ALT_U); p2.style.marginLeft = '-6px'; pk.appendChild(p2); }   // B764 이름이 둘인 브랜드
+      pk.appendChild(el('span', 'name', j === ALT_B ? label + ', ' + ALT_N : label));
       pk.appendChild(el('small', null, fmt(brandCount[j])));
       var bx = el('span', 'box'); bx.appendChild(icon('check')); pk.appendChild(bx);
       wrap.appendChild(pk);
