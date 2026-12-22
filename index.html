@@ -1499,6 +1499,22 @@ body.ytfull #tabbar, body.ytfull #toast { visibility: hidden; }
 .rvl .rvtag b:empty { display: none; }
 .rsched { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; }
 .rsched:has(> div) { display: block; } .rsched > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; min-height: 22px; } .rsched > div > i { margin-right: -4px; } .rsched em { font-style: normal; color: var(--ink-3); font-size: 13px; }   /* B742 */
+.rsched span { white-space: nowrap; }   /* B842 요일 이름과 시각이 줄 끝에서 갈라지지 않게 */
+.rsched > div:has(> i) { padding-left: 35px; } .rsched > div > i { width: 35px; margin: 0 -14px 0 -35px; }   /* B842 다음 줄로 넘어간 요일도 첫 요일 아래에 맞춘다 */
+/* B850(사용자 2026-12-22) 지하철 노선 창의 시간표 단추와 시간표 화면 */
+.rshd .ttb { position: relative; flex: none; margin-left: auto; height: 32px; padding: 0 10px 0 14px; border-radius: 999px; background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 2px; }
+.rshd .ttb[hidden] { display: inline-flex; visibility: hidden; } .rshd .ttb::after { content: ''; position: absolute; inset: -6px; } .rshd .ttb svg.i { width: 14px; height: 14px; color: var(--ink-2); }
+.ttseg { flex: none; display: flex; margin-top: 14px; padding: 4px; border-radius: 12px; background: var(--surface-2); }
+.ttseg button { flex: 1; height: 36px; border-radius: 9px; font-size: 14px; font-weight: 700; color: var(--ink-2); }
+.ttseg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .14); }
+.ttn { flex: none; margin-top: 12px; font-size: 13px; color: var(--ink-2); }
+.rvl.ttl { padding-top: 0; }
+.tth { display: grid; grid-template-columns: 46px 1fr; border-bottom: 1px solid var(--line); padding: 9px 0 7px; }
+.tth > b { font-size: 15px; font-weight: 800; color: var(--ink); line-height: 26px; } .tth.now > b { color: color-mix(in srgb, var(--rc) 75%, var(--ink)); }
+.ttm { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 2px 4px; }
+.ttm span { min-width: 36px; padding: 0 4px; box-sizing: border-box; text-align: center; font-size: 15px; font-weight: 600; line-height: 26px; border-radius: 7px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ttm small { display: block; margin: -3px 0 4px; font-size: 11px; font-weight: 600; line-height: 13px; letter-spacing: -.03em; color: var(--ink-2); }
+.ttm .past { color: var(--ink-3); font-weight: 500; } .ttm .nx { background: var(--rc); color: #fff; font-weight: 800; } .ttm .nx small { color: #fff; }
 .rsched i { font-style: normal; color: var(--ink-2); margin-right: 6px; }
 .rsched b { font-weight: 700; color: var(--ink); }
 .rvl .rs .bi { position: absolute; left: 6px; top: 50%; width: 26px; height: 26px; margin-top: -14px; border-radius: 50%; display: grid; place-items: center; box-shadow: 0 2px 5px rgba(0, 0, 0, .25); }
@@ -16285,6 +16301,81 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       m.tag.style.visibility = tg ? '' : 'hidden';
     });
   }
+  // B842 노선 창의 요일별 첫차, 막차, 배차: 중계 서버 /subweek가 { d 오늘(0 평일, 1 토요일, 2 휴일), w [방향마다 [평일, 토요일, 휴일의 [첫차, 막차, 종착역, 배차]]] }를 준다
+  var subWkP = {};
+  function subWeekGet(st, L0) {
+    var key = st[2] + '/' + L0[0];
+    if (subWkP[key]) return subWkP[key];
+    var q = fetch(SUB_API + 'week?n=' + encodeURIComponent(st[2]) + '&l=' + encodeURIComponent(L0[0] + '~' + L0[2])).then(function (r) { if (!r.ok) throw new Error('week'); return r.json(); }).then(function (r) { if (!(r.w || []).length) throw new Error('week'); return r; });
+    var p = Promise.race([q, new Promise(function (ok, no) { setTimeout(function () { no(new Error('late')); }, 6000); })]);
+    p.catch(function () { delete subWkP[key]; });
+    return (subWkP[key] = p);
+  }
+  // 이 방향의 줄: 오늘 요일의 첫차, 막차, 종착역이 지금 창의 값과 같은 것
+  function subWeekOf(r, g) {
+    var w = (r.w || []).filter(function (w) { var x = w[r.d]; return x && x[0] === g.f && x[1] === g.e && (!x[2] || x[2] === g.et); })[0] || null;
+    if (w) { w.d = r.d; w.k = r.w.indexOf(w); w.n = r.n; w.s = r.s; w.t = r.t && r.t[w.k]; if (!w.t || !(w.t[w.d] === 1 ? w.t[2] : w.t[w.d]).length) w.t = null; }
+    return w;
+  }
+  // B850(사용자 2026-12-22 "카카오는 시간표를 아예 버튼으로 넣어놓고 사용자가 직접 열어볼수있게해놨어") 노선 창의 첫차, 막차, 배차가 나온 시간표 그대로.
+  //  시마다 한 줄에 떠나는 분을 적고, 가장 많은 행선지가 아닌 열차만 분 아래에 행선지를 적는다. 오늘 요일이면 지난 열차는 흐리게, 다음 열차는 노선 색으로.
+  function subTimeSheet(st, li, k, ci, W, g) {
+    var L0 = st[3][li || 0], col = L0[1], line = L0[0];
+    var old = $('nsheet'), was = !!old && old.classList.contains('on'); nshPrevH = was && mobile.matches ? old.querySelector('.oshbox').offsetHeight : 0; if (old) old.remove(); if (was && !REDUCE) nshFade = 'kids';
+    var o = el('div', 'osh'), sh = el('div', 'oshbox rsheet'), way = g.h || (k === 'U' ? '상행' : '하행');
+    o.id = 'nsheet'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', line + ' ' + way + ' 시간표');
+    if (old && old._nsPrev) o._nsPrev = old._nsPrev;
+    var close = function () { o.classList.remove('on'); document.body.classList.remove('osh-on'); setTimeout(function () { o.remove(); }, 230); };
+    o.addEventListener('click', function (e) { if (e.target === o) close(); });
+    sh.appendChild(el('span', 'oshgrab'));
+    var hd = el('div', 'rshd'), bk = btn('rback', null, function () { subRouteSheet(st, li, k, ci); }); bk.setAttribute('aria-label', '노선으로 돌아가기'); bk.appendChild(icon('back')); hd.appendChild(bk);
+    var no = el('span', 'no', line); no.style.background = col; hd.appendChild(no);
+    var tt = el('div', 'rtt'); tt.appendChild(el('b', null, way + ' 시간표')); tt.appendChild(el('span', null, (/역$/.test(st[2]) ? st[2] : st[2] + '역') + '에서')); hd.appendChild(tt);
+    sh.appendChild(hd);
+    var tab = function (q) { return (W.t[q] === 1 ? W.t[2] : W.t[q]) || []; }, same = function (a, b) { return String(tab(a)) === String(tab(b)); };
+    // 요일 탭: 세 요일의 시간표가 모두 같으면 없음, 토요일과 일요일이 같으면 평일과 주말. 못 받은 요일은 뺀다
+    var D = same(1, 2) ? (same(0, 1) ? [[0, '']] : [[0, '평일'], [2, '주말']]) : [[0, '평일'], [1, '토요일'], [2, '일요일']];
+    D = D.filter(function (x) { return tab(x[0]).length; });
+    var cur = (D.filter(function (x) { return x[0] === W.d; })[0] || D[D.length - 1])[0], live = null;
+    var seg = null;
+    if (D.length > 1) { seg = el('div', 'ttseg'); D.forEach(function (x) { var b = btn('', x[1], function () { cur = x[0]; draw(); }); b._d = x[0]; seg.appendChild(b); }); sh.appendChild(seg); }
+    var nt = el('div', 'ttn'), list = el('div', 'rvl ttl'); list.style.setProperty('--rc', col); sh.appendChild(nt); sh.appendChild(list);
+    var src = el('div', 'ssrc'); sh.appendChild(src);
+    var today = function () { return cur === W.d || (cur === 2 && W.d === 1 && same(1, 2)) || D.length === 1; };
+    var nowMin = function () { var n = new Date(), m = n.getHours() * 60 + n.getMinutes(); return m < 180 ? m + 1440 : m; };
+    // 2호선 본선의 성수행은 한 바퀴를 도는 열차라 내선순환, 외선순환으로 적는다(지선 네 역은 그대로)
+    var loop = line === '2호선' && ['용답', '신답', '용두', '신설동'].indexOf(st[2]) < 0;
+    var ds = function (nm) { return loop && nm === '성수' ? (W.k ? '외선순환' : '내선순환') : nm + '행'; };
+    var mark = function () {
+      var m = today() ? nowMin() : -1, nx = null;
+      (live || []).forEach(function (x) { var past = x[0] < m, n = m >= 0 && !past && !nx; if (n) nx = x; x[1].className = past ? 'past' : n ? 'nx' : ''; });
+      [].forEach.call(list.children, function (r) { r.classList.toggle('now', !!nx && r.contains(nx[1])); });
+      return nx;
+    };
+    var draw = function () {
+      if (seg) [].forEach.call(seg.children, function (b) { b.setAttribute('aria-pressed', b._d === cur ? 'true' : 'false'); });
+      src.textContent = '자료: ' + ((W.s || [])[cur] ? '서울교통공사' : '국토교통부') + ' 지하철 시간표';
+      var T = tab(cur), c = {}, H = {}, q; list.textContent = ''; live = [];
+      for (q = 1; q < T.length; q += 2) c[T[q]] = (c[T[q]] || 0) + 1;
+      // 행선지를 모르는 열차가 있으면 아는 열차에는 모두 적는다(가장 많은 행선지를 빼면 모르는 열차가 그 행선지로 읽힌다)
+      var K = Object.keys(c).sort(function (a, b) { return c[b] - c[a]; }), un = K.some(function (i) { return !W.n[i]; }), top = un ? null : K[0], many = K.length > 1;
+      nt.hidden = !many; nt.textContent = !many ? '' : un ? '행선지를 알 수 없는 열차는 시간만 적었어요' : '행선지가 없는 열차는 ' + ds(W.n[top]) + '이에요';
+      for (q = 0; q < T.length; q += 2) {
+        var h = Math.floor(T[q] / 60), row = H[h];
+        if (!row) { var r = el('div', 'tth'); r.appendChild(el('b', null, (h % 24) + '시')); row = H[h] = el('div', 'ttm'); r.appendChild(row); list.appendChild(r); }
+        var s = el('span', null, String(T[q] % 60).padStart(2, '0')), nm = W.n[T[q + 1]];
+        if (String(T[q + 1]) !== top && nm) s.appendChild(el('small', null, loop && nm === '성수' ? ds(nm) : nm));
+        row.appendChild(s); live.push([T[q], s]);
+      }
+      var nx = mark(), at = nx ? nx[1].parentNode.parentNode : null;
+      requestAnimationFrame(function () { list.scrollTop = at ? at.offsetTop - list.clientHeight / 3 : 0; });
+    };
+    draw();
+    o.appendChild(sh); document.body.appendChild(o); document.body.classList.add('osh-on');
+    nshSheet(o, sh, close, true);
+    if (was) { o.classList.add('now', 'on'); requestAnimationFrame(function () { o.classList.remove('now'); }); } else requestAnimationFrame(function () { void o.offsetWidth; o.classList.add('on'); });
+    var tick = setInterval(function () { if (!list.isConnected) { clearInterval(tick); return; } if (!document.hidden) mark(); }, 15000);
+  }
   // 세로 노선 창: 한 방향의 역들, 첫차와 막차, 서울 노선은 열차가 실시간으로 움직인다(버스 노선 창과 같은 모양).
   function subRouteSheet(st, li, k, ci) {
     var L0 = st[3][li || 0], col = L0[1], line = L0[0];
@@ -16300,8 +16391,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var no = el('span', 'no', line); no.style.background = col; hd.appendChild(no);
     // 서울역은 "서울역역"이 되지 않게(B10 점검 11)
     var tt = el('div', 'rtt'), tb = el('b', null, ''), ts = el('span', null, (/역$/.test(st[2]) ? st[2] : st[2] + '역') + '에서'); tt.appendChild(tb); tt.appendChild(ts); hd.appendChild(tt);
+    var ttb = btn('ttb', '시간표', null); ttb.appendChild(icon('right')); ttb.hidden = true; hd.appendChild(ttb);   // B850 시간표를 받으면 보인다
     sh.appendChild(hd);
-    var sc = skelSched(); sh.appendChild(sc);   // B747
+    var sc = skelSched(3); sh.appendChild(sc);   // B747, B842
     var list = el('div', 'rvl'); list.style.setProperty('--rc', col); list.appendChild(skelRows(skelFill(40), { k: 'rs' }));   /* B151, B650 */ sh.appendChild(list);
     tb.textContent = '\u00a0'; var note = el('div', 'ssrc', L0[3] ? '실시간 열차 위치: 서울특별시 공공데이터' : '실시간 열차 위치가 없는 노선이에요'); sh.appendChild(note);   // B747 받은 뒤 줄이 밀리지 않게 자리를 미리
     var mb = btn('nshmap', null, null); mb.appendChild(icon('map')); mb.appendChild(document.createTextNode('지도로 노선보기')); mb.disabled = true;
@@ -16322,9 +16414,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       list.textContent = '';
       if (!P) { list.appendChild(el('div', 'msg', '이 노선의 역 순서를 몰라요')); return; }
       tb.textContent = g.h || (k === 'U' ? '상행' : '하행');
-      sc.textContent = '';
-      [['첫차', g.f], ['막차', g.e ? g.e + (g.et ? '(' + g.et + '행)' : '') : '']].forEach(function (w) {
-        if (!w[1]) return; var sp = el('span'); sp.appendChild(el('i', null, w[0])); sp.appendChild(el('b', null, w[1])); sc.appendChild(sp);
+      // B842 요일마다의 첫차, 막차, 배차(공식 시간표). 못 받으면 오늘 것만
+      var td = { f: g.f || '', l: g.e ? g.e + (g.et ? '(' + g.et + '행)' : '') : '' };
+      subWeekGet(st, L0).then(function (r) { return subWeekOf(r, g); }, function () { return null; }).then(function (W) {
+        var full = W && W[0] && W[1] && W[2], tm = full && W.map(function (x) { return [x[0], x[1] + (x[2] ? '(' + x[2] + '행)' : '')]; });
+        schedFill(sc, full ? { f: tm[0][0], l: tm[0][1], w: W.map(function (x) { return x[3]; }), fw: tm.every(function (x) { return String(x) === String(tm[0]); }) ? null : tm } : td);
+        if (!sc.firstChild) sc.remove();
+        if (!W || !W.t) { ttb.remove(); return; }
+        ttb.hidden = false; ttb.onclick = function () { subTimeSheet(st, li, k, ci, W, g); };
       });
       // 버스 노선 창과 같은 자료 모양: s: [이름, 위도, 경도, 순번], l: 선(역끼리 곧게).
       // B411 역 점은 지도 역 그림 자리(지도 지하철 선 위), 선은 두 역 사이 지도 지하철 선을 따라
@@ -16866,6 +16963,29 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       routeGeo.G = G1;
     }
   }
+  // B842(사용자 2026-12-22: 세로 노선 창에 첫차, 막차, 배차를 평일과 주말 따라) 버스와 지하철 노선 창이 같이 쓴다.
+  //  t: { f 첫차, l 막차, g 배차, w [평일, 토요일, 일요일 배차], fw [평일, 토요일, 일요일의 [첫차, 막차], 0은 운행 없음], o 1 기점 출발, 2 회차지 출발 }
+  //  요일마다 같은 값은 한 번만 적는다. 토요일과 일요일이 같으면 주말로 묶는다.
+  function schedFill(sc, t) {
+    var put = function (p, a, b) { if (!b) return; var sp = el('span'); if (a) sp.appendChild(el('i', null, a)); sp.appendChild(el('b', null, b)); p.appendChild(sp); };
+    var off = (t.fw || []).map(function (x) { return x === 0; }), no = off.indexOf(true) >= 0, L = [];
+    var row = function (name, v) {
+      var d = el('div'); L.push(d);
+      if (!no && v[0] === v[1] && v[1] === v[2]) { put(d, name, v[0]); return d; }
+      d.appendChild(el('i', null, name)); put(d, '평일', v[0]);
+      if (v[1] === v[2]) put(d, '주말', v[1]); else { put(d, '토요일', v[1]); put(d, '일요일', v[2]); }
+      return d;
+    };
+    var one = t.f === t.l && t.f, r1;
+    if (t.fw) {
+      r1 = row('첫차', t.fw.map(function (x) { return x ? x[0] : '운행 없음'; }));
+      row('막차', t.fw.map(function (x) { return x ? x[1] : ''; }));
+    } else { r1 = el('div'); L.push(r1); put(r1, one ? '하루 한 번' : '첫차', t.f); if (!one) put(r1, '막차', t.l); }
+    if (r1.firstChild && t.o) r1.appendChild(el('em', null, t.o === 2 ? '회차지 출발' : '기점 출발'));
+    if (t.w && t.w.some(Boolean)) row('배차', t.w.map(function (x, k) { return off[k] ? '' : x; }));
+    else if (t.g) { var r2 = el('div'); L.push(r2); put(r2, '배차', t.g.replace(/^배차 /, '')); }
+    sc.removeAttribute('aria-hidden'); sc.textContent = ''; L.forEach(function (d) { if (d.firstChild) sc.appendChild(d); });
+  }
   function routeSheet(z, y, col, back) {
     var old = $('nsheet'), was = !!old && old.classList.contains('on'); nshPrevH = was && mobile.matches ? old.querySelector('.oshbox').offsetHeight : 0; if (old) old.remove(); if (was && !REDUCE) nshFade = 'kids';   // B722
     var o = el('div', 'osh'), sh = el('div', 'oshbox rsheet');
@@ -16900,14 +17020,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         // 첫차, 막차, 배차(사용자 2026-11-28). 첫차와 막차는 기점 출발 시각이다.
         if (d.t && (d.t.f || d.t.l || d.t.g)) {
           // B742(사용자 2026-12-22) 배차는 평일과 주말을 둘 다, 첫차와 막차는 보고 있는 정류장의 시간(서울, 대구). 정류장별 시간이 공식 자료에 없는 곳은 기점이나 회차지 출발이라고 적는다
-          var sc = el('div', 'rsched'), one = d.t.f === d.t.l && d.t.f, r1 = el('div'), r2 = el('div'), put = function (p, a, b) { if (!b) return; var sp = el('span'); if (a) sp.appendChild(el('i', null, a)); sp.appendChild(el('b', null, b)); p.appendChild(sp); };
-          put(r1, one ? '하루 한 번' : '첫차', d.t.f); if (!one) put(r1, '막차', d.t.l);
-          if (r1.firstChild && d.t.o) r1.appendChild(el('em', null, d.t.o === 2 ? '회차지 출발' : '기점 출발'));
-          var w3 = d.t.w;
-          if (!w3) put(r2, '배차', d.t.g ? d.t.g.replace(/^배차 /, '') : '');
-          else if (w3[0] === w3[1] && w3[1] === w3[2]) put(r2, '배차', w3[0]);
-          else { r2.appendChild(el('i', null, '배차')); put(r2, '평일', w3[0]); if (w3[1] === w3[2]) put(r2, '주말', w3[1]); else { put(r2, '토요일', w3[1]); put(r2, '일요일', w3[2]); } }
-          [r1, r2].forEach(function (q) { if (q.firstChild) sc.appendChild(q); });
+          var sc = el('div', 'rsched'); schedFill(sc, d.t);
           if (sc.firstChild) sh.insertBefore(sc, list);
         }
         d.s.forEach(function (q, k) {
@@ -17677,7 +17790,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   if (TEST) window.testToast = function (t) { toast(t); };   // B151 시험: 기다리는 토스트 모습 보기
   // B747(사용자 2026-12-22 "새로노선 스켈레톤이 아래가 안나옴 잘림") 화면 아래 끝까지 채울 줄 수. 노선 창은 받는 동안 끝까지 올라와 있는데 줄은 아홉(360px)뿐이라 아래가 비어 있었다. h: 줄 높이, top: 줄이 시작하는 자리
   function skelFill(h, top) { return Math.max(3, Math.ceil((window.innerHeight - (top || 0)) / h)); }
-  function skelSched(two) { var b = el('div', 'rsched'); b.setAttribute('aria-hidden', 'true'); (two ? [[84, 84], [180]] : [[84, 84, 96]]).forEach(function (r) { var d = two ? el('div') : b; r.forEach(function (w) { var q = el('span', 'sksl'); q.style.height = two ? '22px' : '20px'; q.appendChild(skelBar(12, w + 'px')); d.appendChild(q); }); if (two) b.appendChild(d); }); return b; }   // 첫차, 막차, 배차 줄 자리(받은 뒤 목록이 내려가지 않게). two: 버스는 두 줄(B742)
+  function skelSched(two) { var b = el('div', 'rsched'); b.setAttribute('aria-hidden', 'true'); (two === 3 ? [[150], [190], [170]] : two ? [[84, 84], [180]] : [[84, 84, 96]]).forEach(function (r) { var d = two ? el('div') : b; r.forEach(function (w) { var q = el('span', 'sksl'); q.style.height = two ? '22px' : '20px'; q.appendChild(skelBar(12, w + 'px')); d.appendChild(q); }); if (two) b.appendChild(d); }); return b; }   // 첫차, 막차, 배차 줄 자리(받은 뒤 목록이 내려가지 않게). two: 버스는 두 줄(B742)
   function skelInline() { var b = el('span', 'skb inl'); b.setAttribute('role', 'status'); b.setAttribute('aria-label', '불러오는 중'); return b; }
   // 더 보기 점 세 개(A26, 사용자 2026-12-02: 카카오톡도 아이폰은 가로, 안드로이드는 세로): 애플 기기는 미트볼(⋯), 그 밖은 케밥(⋮).
   var APPLE = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
@@ -35227,7 +35340,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     n += menuSubN();   // B299 마이 판 안의 설정, 위젯 설정과 그 아래 화면(아이폰도 센다. 탭 판 자체만 세지 않는다)
     n += on('cmpick') + on('cmsheet') + on('ssheet') + on('vsheet') + (document.querySelector('.egdim') ? 1 : 0);   // B299 커뮤니티 시트, 이스터 에그 알 열기 창
     var x9 = $('xinfo'), ns9 = $('nsheet'); if (x9 && !x9._gone && xBackBtn(x9)) n++;   // B299 창 안에서 넘어간 하위 화면(뒤로 단추가 있다)
-    if (ns9 && !ns9._gone) n += (ns9.querySelector('.rback') ? 1 : 0) + (ns9._nsPrev ? 1 : 0);   // B299 역, 정류장 창의 노선 화면, 검색이나 길찾기에서 연 창
+    if (ns9 && !ns9._gone) n += (ns9.querySelector('.rback') ? 1 : 0) + (ns9.querySelector('.ttl') ? 1 : 0) + (ns9._nsPrev ? 1 : 0);   // B299 역, 정류장 창의 노선 화면, 검색이나 길찾기에서 연 창
     if (andBack && guardOk && !exitArm) n += 1;   // B272 지도 첫 화면 칸
     return n;
   }
