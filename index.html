@@ -681,6 +681,8 @@ body.trbr #panel, body.trbr #rttop { display: none !important; }   /* B430 폰�
 /* B467 모핑(사용자 2026-12-16 "말풍선 말고 모핑으로, 폰 가로 길이에 맞게"): 종 단추 56px. 누르면 단추가 그 자리에서 폰 폭(양쪽 10px)의 카드로 늘어나고, 닫으면 다시 단추로 줄어든다 */
 .omenu.alfd { min-width: 0; padding: 1px 14px; border-radius: 20px; box-sizing: border-box; animation: none; }
 .omenu.alfd.mo { box-shadow: none; }
+.omenu.alfd.isl { border-radius: 28px; padding-top: calc(var(--sat, 0px) - 4px); }   /* B768 카메라 구멍을 감싸며 커진 판. 글은 시계 줄 아래부터 */
+.omenu.alfd.isl .alnow { padding-top: 6px; }
 .alhd .alhr { display: flex; align-items: center; gap: 8px; }
 .alhd.lft .alhr { flex-direction: row-reverse; }
 .alhd .aloff { height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
@@ -34952,10 +34954,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!anim) { void b.offsetWidth; b.classList.remove('nt'); }
   }
   // B768 지금 내릴 때: 단추가 연분홍 판으로 저절로 커진다. 다른 창에 가려 안 보이면 토스트로 알린다(B421의 빨간 종 울림을 대신한다)
+  //  카메라 구멍이 가운데인 안드로이드 앱에서는 단추가 아니라 구멍에서 커진다. 자리는 앱이 준다(CafeApp.hole, 바뀌면 cafeHole). "왼쪽,위,폭,높이" CSS px, 없으면 ""
+  var HOLE = null;
+  window.cafeHole = function (v) { var a = String(v || '').split(',').map(Number); HOLE = a.length === 4 && a.every(isFinite) && a[2] > 0 && a[3] > 0 ? { l: a[0], t: a[1], w: a[2], h: a[3] } : null; };
+  try { if (window.CafeApp && CafeApp.hole) window.cafeHole(CafeApp.hole()); } catch (e) { /* 옛 앱 */ }
+  function alHole() {   // 작고, 맨 위 가운데이고, 세로 화면일 때만
+    var h = HOLE, w = window.innerWidth; if (!h || w > 760 || window.innerHeight <= w || h.w > 64 || h.h > 64 || h.t + h.h > 64) return null;
+    return Math.abs(h.l + h.w / 2 - w / 2) <= 14 ? h : null;
+  }
   function alNow() {
     alDraw();
     var b = $('alfab'), m = $('omenu'); if (!b) { toast('지금 내리세요!'); return; }
-    if (!m || m._from !== b) { alOpen(b); m = $('omenu'); }
+    if (m && m._from === b && !m._hole && alHole()) { m._close(true); m = null; }
+    if (!m || m._from !== b) { alOpen(b, alHole()); m = $('omenu'); }
     if (!m) { toast('지금 내리세요!'); return; }
     m.classList.add('ring');
     setTimeout(function () { var q = m.getBoundingClientRect(), e = m.isConnected && document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); if (ride && ride.now && !(e && m.contains(e))) toast('지금 내리세요!'); }, 400);
@@ -35036,38 +35047,39 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       m.appendChild(row);
     });
   }
-  function alOpen(b) {
+  function alOpen(b, hole) {
     var old = $('omenu'); if (old) { var same = old._from === b; old._close(); if (same) return; }
     var m = el('div', 'omenu alfd'); m.id = 'omenu'; m._from = b;
     var close = function () { m.remove(); document.removeEventListener('pointerdown', out, true); queueHist(); };
     var out = function (e) { if (!m.contains(e.target) && !b.contains(e.target)) close(); };
+    if (hole) { m._hole = hole; m.classList.add('isl'); }
     alFill(m, alRows());
     // B467 모핑: 카드는 폰 폭(양쪽 10px)이고 윗선을 단추 윗선에 맞춘다(탭 바에 닿으면 위로). 단추 자리의 동그라미를 잘라 보이다가(clip-path) 카드 전체로 넓히며 단추 색에서 흰 바탕으로 바꾼다.
     //  닫을 때는 거꾸로 줄어들어 단추로 돌아간다. 움직임을 줄인 기기는 바로 열고 닫는다.
-    var r = b.getBoundingClientRect(), vw = window.innerWidth, w = vw - 20;
+    var r = hole ? { left: hole.l, right: hole.l + hole.w, top: hole.t, bottom: hole.t + hole.h, width: Math.max(hole.w, hole.h) } : b.getBoundingClientRect(), vw = window.innerWidth, w = vw - 20;
     m.style.width = w + 'px'; m.style.left = '10px';
     document.body.appendChild(m); document.addEventListener('pointerdown', out, true);
-    var tb = $('tabbar'), lim = tb && tb.getClientRects().length ? tb.getBoundingClientRect().top - 8 : window.innerHeight - 8, H = m.offsetHeight, top = Math.max(8, Math.min(r.top, lim - H));
+    var tb = $('tabbar'), lim = tb && tb.getClientRects().length ? tb.getBoundingClientRect().top - 8 : window.innerHeight - 8, H = m.offsetHeight, top = hole ? Math.max(0, Math.min(2, hole.t)) : Math.max(8, Math.min(r.top, lim - H));
     m.style.top = Math.round(top) + 'px';
     var still = matchMedia('(prefers-reduced-motion: reduce)').matches || !m.animate, D = 300, E = 'cubic-bezier(.2, .8, .2, 1)';
     var dot = 'inset(' + Math.round(r.top - top) + 'px ' + Math.round(10 + w - r.right) + 'px ' + Math.round(top + H - r.bottom) + 'px ' + Math.round(r.left - 10) + 'px round ' + r.width / 2 + 'px)';
-    var bg = getComputedStyle(b).backgroundColor, sf = getComputedStyle(m).backgroundColor, an = [];
+    var bg = hole ? '#000' : getComputedStyle(b).backgroundColor, sf = getComputedStyle(m).backgroundColor, an = [];
     var run = function (back, done) {
       if (still) { done(); return; }
       an.forEach(function (a) { a.cancel(); });
       var o = { duration: D, easing: E, fill: 'both', direction: back ? 'reverse' : 'normal' };
       m.classList.add('mo');
-      an = [m.animate([{ clipPath: dot, backgroundColor: bg }, { clipPath: 'inset(0px 0px 0px 0px round 18px)', backgroundColor: sf }], o)];
+      an = [m.animate([{ clipPath: dot, backgroundColor: bg }, { clipPath: 'inset(0px 0px 0px 0px round ' + (hole ? 28 : 18) + 'px)', backgroundColor: sf }], o)];
       [].forEach.call(m.children, function (c) { an.push(c.animate([{ opacity: 0 }, { opacity: 0, offset: .45 }, { opacity: 1 }], { duration: D, fill: 'both', direction: back ? 'reverse' : 'normal' })); });
       an[0].onfinish = function () { if (!back) { an.forEach(function (a) { a.cancel(); }); an = []; m.classList.remove('mo'); } done(); };
     };
     var shut = false;
-    close = function () {
+    close = function (fast) {
       if (shut) return; shut = true;
       document.removeEventListener('pointerdown', out, true); m.style.pointerEvents = 'none'; queueHist();
-      if (b.isConnected) { b.style.visibility = ''; bg = getComputedStyle(b).backgroundColor; sf = getComputedStyle(m).backgroundColor; }   // 펼친 사이 연분홍으로 바뀌었을 수 있다
-      if (still || !b.isConnected) { m.remove(); return; }
-      b.style.opacity = '0';
+      if (b.isConnected) { b.style.visibility = ''; if (!hole) bg = getComputedStyle(b).backgroundColor; sf = getComputedStyle(m).backgroundColor; }   // 펼친 사이 연분홍으로 바뀌었을 수 있다
+      if (still || fast === true || !b.isConnected) { m.remove(); return; }
+      if (!hole) b.style.opacity = '0';
       run(true, function () { m.remove(); b.style.opacity = ''; });
     };
     m._close = close;
