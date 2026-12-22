@@ -1648,6 +1648,11 @@ if drop:
 print(len(names), dict(stat))
 ys = collections.Counter(y for y in since if y)
 print('문 연 달을 아는 카페(남은 것)', sum(ys.values()), '최근 달:', sorted(ys.items())[-14:])
+# 인허가에 적힌 면적이 매장 전체로 보기 어려운 카페는 넓이를 비운다(B748, 사용자 2026-12-22: 정지영커피로스터즈 국립농업박물관점이 2평으로 나옴. 인허가 시설총규모가 5.84제곱미터).
+AREA_OFF = {('정지영커피로스터즈 국립농업박물관점', '수인로 154')}
+for i in range(len(names)):
+    if (names[i], roads[i]) in AREA_OFF:
+        areas[i] = 0
 got = [a for a in areas if a > 0]
 print('면적 있음', len(got), '%.1f%%' % (100 * len(got) / len(names)))
 for t in (100, 200, 330, 500, 1000):
