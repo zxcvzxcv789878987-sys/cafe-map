@@ -1648,6 +1648,17 @@ if drop:
 print(len(names), dict(stat))
 ys = collections.Counter(y for y in since if y)
 print('문 연 달을 아는 카페(남은 것)', sum(ys.values()), '최근 달:', sorted(ys.items())[-14:])
+# 같은 이름의 인허가가 여럿이면 가장 큰 넓이를 쓴다(B748, same_area.py). 매장 안 제과점 칸만 따로 신고한 넓이가 매장 넓이로 나오지 않게.
+from same_area import best_area
+_sd9, _sg9, _dn9 = {v: k for k, v in sido_ix.items()}, {v: k for k, v in sgg_ix.items()}, {v: k for k, v in dong_ix.items()}
+_n9 = 0
+for i in range(len(names)):
+    _s9, _g9 = _sg9[_dn9[dongs[i]][0]]
+    _k9 = addr_key(roads[i] if roads[i].startswith(_sd9[_s9]) else _sd9[_s9] + ' ' + ('' if _g9 == _sd9[_s9] else _g9 + ' ') + roads[i])
+    _a9 = best_area(names[i], areas[i], [(c[0], c[4], c[3], c[5]) for c in lic_all.get(_k9, ())], norm, similar) if _k9 else areas[i]
+    _n9 += _a9 != areas[i]
+    areas[i] = _a9
+print('같은 이름의 더 큰 인허가로 넓이를 고친 카페', _n9)
 # 인허가에 적힌 면적이 매장 전체로 보기 어려운 카페는 넓이를 비운다(B748, 사용자 2026-12-22: 정지영커피로스터즈 국립농업박물관점이 2평으로 나옴. 인허가 시설총규모가 5.84제곱미터).
 AREA_OFF = {('정지영커피로스터즈 국립농업박물관점', '수인로 154')}
 for i in range(len(names)):
