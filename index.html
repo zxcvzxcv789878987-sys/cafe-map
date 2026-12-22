@@ -250,6 +250,11 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .chip .sub { display: grid; place-items: center; width: 22px; height: 22px; margin-right: -8px; border-radius: 50%; opacity: .75; }
 .chip .sub:hover { opacity: 1; background: rgba(128, 128, 128, .35); }
 .chip.crumb { padding: 0 6px 0 12px; gap: 1px; cursor: default; }
+/* B786 길찾기 중 카페 보기 스위치 */
+#chips.rthid > :not(.rtcf) { display: none; }
+#rttop > .rtcfw { position: absolute; top: 100%; left: 10px; padding-top: 10px; }
+body.trpage #rttop > .rtcfw { display: none; }
+.chip.rtcf .bndsw[aria-checked="true"] .bndk { background: var(--pri); }
 /* B528 지역 칩 안 지역 경계 스위치. 누르는 칸은 칩 높이 전체, 켜면 손잡이가 오른쪽 */
 .chip .bndsw { display: grid; align-items: center; align-self: stretch; padding: 0 8px 0 6px; margin: 0 -10px 0 2px; cursor: pointer; }
 .chip.crumb .bndsw { margin-right: -2px; }
@@ -13322,7 +13327,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 길찾기와 지도로 노선보기(사용자 2026-12-02 확정): 지역 이름표와 경계는 그리지 않는다.
     //  동이 보이는 배율(POINT_ZOOM, 14)보다 멀리서는 카페를 그리지 않고(길찾기의 도착 카페만 남김),
     //  그만큼 확대하면 고른 지역과 상관없이 화면 안의 카페를 점으로 그린다. 카페 숨기기 토글은 이 규칙으로 바뀌어 없앴다.
-    var focus = !!routeBar || routing();
+    rtCafeSync(); var hid = rtHid(), focus = !!routeBar || routing() || hid;   // B786
     var z = map.getZoom(), scale = 512 * Math.pow(2, z), ct = map.getCenter();
     var ox = (ct.lng + 180) / 360 * scale - W / 2, oy = mercY(ct.lat) * scale - H / 2;
     slideZ = zoomMove ? -1 : z; slideX = ox + W / 2; slideY = oy + H / 2;
@@ -13336,9 +13341,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     vc = 0;
     // 걷는 길 판에서 "다른 카페 숨기기"를 켰으면 도착 카페 하나만 그린다.
     //  2026-12-02(사용자: 모든 길찾기에 카페 숨기기): 정류장, 역, 주차장으로 가는 길과 대중교통 길에서도 숨긴다. 그때는 도착 카페가 없어 카페를 하나도 그리지 않는다.
-    var hideCafes = focus && z < POINT_ZOOM, only = hideCafes && routing() ? routeInfo.i : -1;
+    var far86 = !hid && !routeBar && routing() && z < POINT_ZOOM, hideCafes = focus && z < POINT_ZOOM && !far86 || hid, only = hideCafes && (hid || routing()) ? routeInfo.i : -1;
     // 크게 그릴 카페: 고른 카페, 걷는 길 판에서는 길이 닿는 카페(브랜드 로고를 크게, 사용자 2026-11-28).
-    var big = sel >= 0 ? sel : routing() ? routeInfo.i : -1;
+    var big = sel >= 0 ? sel : hid || routing() ? routeInfo.i : -1;
+    if (hid && sel >= 0 && sel !== only && mx[sel] >= x0 && mx[sel] < x1 && my[sel] >= y0 && my[sel] < y1) viewIdx[vc++] = sel;   // B786 고른 카페
     if (hideCafes) { if (only >= 0 && mx[only] >= x0 && mx[only] < x1 && my[only] >= y0 && my[only] < y1) viewIdx[vc++] = only; }
     else if (focus) for (i = 0; i < N; i++) { if ((fpass[i] || (routing() && i === routeInfo.i)) && mx[i] >= x0 && mx[i] < x1 && my[i] >= y0 && my[i] < y1) viewIdx[vc++] = i; }
     else for (i = 0; i < N; i++) if (pass[i] && mx[i] >= x0 && mx[i] < x1 && my[i] >= y0 && my[i] < y1) viewIdx[vc++] = i;
@@ -13354,7 +13360,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 동 이름표 대신 점이 나와 버려서(사용자 2026-11-27, 장안구에서 93곳) 조건을 붙였다.
     indiv = focus || (S.reg >= 0 && rLeaf[S.reg] === 1) || (bndAll() && canShowAll()) || z >= POINT_ZOOM || (vcIn <= 150 && (anyFilter() || S.seen === 'want' || !!S.bonus));
     // B226(사용자 2026-12-11): 필터를 걸었으면 전국, 도처럼 멀리서도 걸린 카페를 아이콘 없이 작은 점으로만 찍는다(필터 없을 때는 지역 이름표 그대로)
-    var farDots = !indiv && (!!anyFilter() || bndAll());   // B580 경계를 끄면 시, 도, 전국도 이름표 대신 작은 점
+    var farDots = far86 || !indiv && (!!anyFilter() || bndAll());   // B580 경계를 끄면 시, 도, 전국도 이름표 대신 작은 점
     if (farDots) indiv = true;
     hits = [];
     focusClear();
@@ -17050,7 +17056,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (seg) sr.appendChild(seg);
     var rx = btn('ib rtx', null, function () { if (nsOff()) return; rtLeave(); }); rx.setAttribute('aria-label', '닫기'); rx.appendChild(icon('x')); sr.appendChild(rx);   // B579 X는 길을 지우고 지도로(전에는 B541로 길이 남았다. 띄워 두려면 지도를 누르고 이 길로 가기)
     t.insertBefore(sr, row);
-    t.hidden = false;
+    t.hidden = false; rtCafeTop();   // B786
     var pg = trPage(); document.body.classList.toggle('trpage', pg);
     if (pg) { var ph0 = Math.max(160, Math.round(window.innerHeight - t.getBoundingClientRect().bottom)) + 'px'; panel.style.setProperty('max-height', ph0, 'important'); panel.style.setProperty('height', ph0, 'important'); return; }   // B391 위 칸 바로 아래부터 화면 끝까지
     if (panel.style.getPropertyPriority('height')) panel.style.removeProperty('height');
@@ -23661,8 +23667,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function renderChips() {
     bndSync();
-    var box = $('chips'), fl = filterLabel();
+    var box = $('chips'), fl = filterLabel(), rl = rtLive();
     box.textContent = '';
+    box.classList.toggle('rthid', rl && !rtCafe); if (rl) box.appendChild(rtCafeChip());   // B786 숨긴 동안에는 지역, 필터, 보너스 카페 칩도 숨긴다
     box.appendChild(regionChip());
     // 걸러 보기와 설정은 필터 칩 하나에 다 들어 있다. 칩 이름은 늘 "필터"다. 켜 둔 조건이 있으면 칩이 진해지고, 옆의 x로 한 번에 푼다.
     box.appendChild(chip('필터', !!fl, 'filter', { icon: 'filter', caret: true, sub: fl ? ['reset', 'x', '필터 모두 풀기'] : null }));
@@ -23717,6 +23724,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var t = e.target.closest('[data-act]');
     if (!t) return;
     var act = t.dataset.act;
+    if (act === 'rtcafe') { rtCafeFlip(); return; }   // B786
     if (act === 'bnd') {   // B528 지역 칩 안 경계 스위치. 칩을 다시 그리지 않아야 손잡이가 미끄러진다
       S.outline = !S.outline; t.setAttribute('aria-checked', S.outline ? 'true' : 'false'); refilter(); draw(); persist(); bndSync();
       setTimeout(renderChips, 230);   // B580 손잡이가 미끄러진 뒤 전체 보기 단추를 다시 맞춘다
@@ -23753,11 +23761,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (dock()) dockSync();
     var c = $('count'), txt = vcIn ? '이 화면 ' + fmt(vcIn) + '곳' : '이 화면에는 없어요';
     // 시 안으로 들어왔을 때부터 보여 준다. 전국이나 도 단위에서는 목록이 쓸모가 없다.
-    var hide = !inCity(S.reg) && S.seen !== 'want' && !anyFilter();   // B226 필터를 걸었으면 전국에서도 이 화면 N곳   // 찜한 곳만 볼 때는 전국에서도 목록을 열 수 있어야 한다.
+    var hid = rtHid(), hide = hid || !inCity(S.reg) && S.seen !== 'want' && !anyFilter();   // B226 필터를 걸었으면 전국에서도 이 화면 N곳   // 찜한 곳만 볼 때는 전국에서도 목록을 열 수 있어야 한다.
     // 지도를 미는 동안 매 프레임 불리므로 바뀐 것만 넣고, 개수는 글자만 바꾼다(B2, 2026-12-03: 매번 속성을 다시 넣고 아이콘째 새로 만들어 프레임마다 배치 계산이 돌았다).
     // B215(사용자 2026-12-11): 이 화면에는 없지만 다른 곳에는 있으면 개수 단추 자리에 바로 전국, 가까운 곳 단추를 띄운다
     //  (예전 상자 A10처럼 글을 쓰지 않고 단추 둘만). 가까운 곳 거리는 지도 가운데가 1km쯤 움직일 때만 다시 잰다
-    var ng = $('nohere'), none = !hide && !vcIn && fTotal > 0;
+    var ng = $('nohere'), none = !hide && !hid && !routing() && !vcIn && fTotal > 0;
     if (ng.hidden === none) { ng.hidden = !none; var na = $('navAll'); if (na) na.hidden = !navAllCan || none; }   // B234(사용자 2026-12-11) 필터를 건 채 이 화면에 걸린 카페가 없으면 OO 전체 보기는 눌러도 보일 것이 없어 숨긴다
     if (none) {
       var me = !!(lastFix && Date.now() - lastFix.t < 600000), cc = map.getCenter();
@@ -25992,11 +26000,34 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     P.prev = r.i >= 0 && !me0 ? 'detail' : null;
     openPanel('route'); requestDraw();
   }
+  // B774(사용자 2026-12-22) 걷다가 길에서 벗어나면 "길을 다시 찾을까요?"라고 한 번 묻는다. 취소하면 길로 돌아왔다가 또 벗어날 때만 다시 묻는다.
+  //  다른 화면이나 창을 보는 동안, 버스나 지하철을 타고 가는 동안(시속 15km 넘게)은 묻지 않고 그 뒤에 묻는다. 길로 돌아오면 창을 거둔다.
+  var rtAwayQ = false;
+  function rtAwayAsk(c) {
+    var x = $('xinfo');
+    if (!rtKeepOut) { rtAwayQ = false; if (x && x._rtaway) x.remove(); return; }
+    if (rtAwayQ || x || document.hidden || P.kind || document.querySelector('.omenu')) return;
+    if (routeInfo && routeInfo.transit && typeof c.speed === 'number' && c.speed > 4.2) return;
+    rtAwayQ = true;
+    askBox('mi_route', '길을 다시 찾을까요?', '길에서 벗어났어요', '다시 찾기', rtKeepAgain);
+    x = $('xinfo'); if (x) x._rtaway = true;
+  }
   function rtKeepAgain() {
     var r = routeInfo; if (!r) return;
     var d = r.to && r.to.dest, mode = r.to && r.to.mode || (r.transit ? 'transit' : 'walk');
+    // B774 이미 지나온 경유지는 빼고 찾는다(전에는 지나온 경유지로 되돌아가는 길이 나왔다)
+    var ln = routeLine, kk = rtKeepK, left = (d && d.vias || []).map(function (v) { return !(ln && kk > 0 && rtNearK(ln, v) <= kk); }), lf = function (a) { return a && a.filter(function (_, j) { return left[j] !== false; }); };
     clearRoute(); routeInfo = null; requestDraw();
-    if (d) { var nd = {}; for (var k in d) nd[k] = d[k]; nd.from = null; nd.meFrom = true; nd.fromName = ''; if (mode === 'transit') transitTo(nd); else meRouteTo(nd, mode); return; }
+    // B774 걷는 길과 차 길은 다시 찾은 판을 닫아도 길이 지도에 남는다(대중교통은 목록에서 고른다)
+    var n = 0, iv = setInterval(function () {
+      if (++n > 60) { clearInterval(iv); return; }
+      if (!routeInfo || !routeOn) return;
+      clearInterval(iv); if (P.kind === 'route' && !routeInfo.transit && !routeInfo.fail) rtKeepFrom = true;
+    }, 300);
+    if (d) { var nd = {}; for (var k in d) nd[k] = d[k]; nd.from = null; nd.meFrom = true; nd.fromName = '';
+      if (left.indexOf(false) >= 0) { nd.vias = lf(d.vias); nd.viaNames = lf(d.viaNames); nd.viaMes = lf(d.viaMes); if (d.ptE) { nd.ptE = {}; for (var k2 in d.ptE) nd.ptE[k2] = d.ptE[k2]; nd.ptE.v = lf(d.ptE.v); } }
+      if (nd.ptE && nd.ptE.f) { var pe = {}; for (var k3 in nd.ptE) if (k3 !== 'f') pe[k3] = nd.ptE[k3]; nd.ptE = pe; }
+      if (mode === 'transit') transitTo(nd); else meRouteTo(nd, mode); return; }
     if (r.i >= 0) startCafeRoute(r.i);
   }
   function rtKeepTick(p) {
@@ -26007,6 +26038,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (off > 100 && rtKeepOn) rtKeepOffN++; else rtKeepOffN = 0;
     var out = rtKeepOut ? off > 60 : rtKeepOffN >= 2;
     if (out !== rtKeepOut) { rtKeepOut = out; rtKeepDraw(); alDraw(); }
+    rtAwayAsk(c);
     var rs = lineRest(routeLine, ll);
     if (rs.k > rtKeepK) { rtKeepK = rs.k; rtKeepGrey(); }
     rtKeepPos();
@@ -28446,6 +28478,32 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   if (TEST) window.testExitMem = exitMem;
   // 걷는 길 판이 열려 있는가. 이 동안은 환경설정과 상관없이 지역 경계를 그리지 않는다.
   function routing() { return P.kind === 'route' && !!routeInfo; }
+  // B786(사용자 2026-12-22) 길찾기 중(길 판을 보거나 길을 지도에 남긴 동안)에는 카페 점, 지역 경계, 지역 이름표를 숨기고 "카페 보기" 스위치로 켠다.
+  //  숨긴 동안에도 도착 카페와 고른 카페는 보인다. 길을 지우면 스위치는 꺼진 것으로 돌아간다. 찜한 곳을 지도에서 보면 저절로 켜진다.
+  var rtCafe = false, rtCafeK = '';
+  function rtLive() { return routing() || rtKept && routeOn && !!routeInfo; }
+  function rtHid() { return !rtCafe && rtLive(); }
+  function rtCafeChip() {
+    var c = chip('카페 보기', false, 'rtcafe', { icon: 'cup' }), w = el('span', 'bndsw');
+    w.setAttribute('aria-hidden', 'true'); w.setAttribute('aria-checked', rtCafe ? 'true' : 'false'); w.appendChild(el('span', 'bndk')); c.appendChild(w);
+    c.setAttribute('role', 'switch'); c.setAttribute('aria-checked', rtCafe ? 'true' : 'false'); c.removeAttribute('aria-pressed'); c.classList.add('rtcf');
+    return c;
+  }
+  function rtCafeFlip(t) {   // 손잡이가 미끄러진 뒤 칩 줄을 다시 그린다
+    rtCafe = !rtCafe; [].forEach.call(document.querySelectorAll('.chip.rtcf'), function (c) { c.setAttribute('aria-checked', String(rtCafe)); var w = c.querySelector('.bndsw'); if (w) w.setAttribute('aria-checked', String(rtCafe)); });
+    requestDraw(); setTimeout(function () { rtCafeK = ''; rtCafeSync(); }, 230);
+  }
+  function rtCafeSync() {   // draw가 부른다. 길이 생기거나 없어지면 칩 줄을 맞춘다
+    var on = rtLive(); if (!on) rtCafe = false; else if (S.seen === 'want') rtCafe = true;
+    var k = (on ? 1 : 0) + '' + (rtCafe ? 1 : 0) + (P.kind === 'route' ? 'r' : '');
+    if (k === rtCafeK) return; rtCafeK = k;
+    setTimeout(function () { renderChips(); rtCafeTop(); }, 0);
+  }
+  function rtCafeTop() {   // 폰의 길찾기 화면은 칩 줄이 없어 위 칸 바로 아래에 같은 칩을 단다
+    var t = $('rttop'); if (!t) return; var o = t.querySelector(':scope > .rtcfw'); if (o) o.remove();
+    if (t.hidden || !rtLive()) return;
+    var w = el('div', 'rtcfw'); w.appendChild(rtCafeChip()); w.firstChild.addEventListener('click', function () { rtCafeFlip(); }); t.appendChild(w);
+  }
   // 카페를 대중교통 길의 목적지로: 지도에 찍힌 카페 점 자리, 뒤로는 카페 카드.
   function cafeDest(i) {
     return { to: mercToLngLat(mx[i], my[i]), name: D.name[i], ic: 'cafe', kind: 'c', cafe: i,
