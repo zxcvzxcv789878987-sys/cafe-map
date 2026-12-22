@@ -3221,6 +3221,17 @@ body:has(#fral) #toast, body:has(.frmapsh) #toast { z-index: 97; }   /* B648 더
 .chm.chmy.chcont .chx { border-radius: 17px; }
 .chm.chp .chx { opacity: .55; }
 .chm.on .chx { box-shadow: 0 0 0 2px var(--line-2); }
+/* B739 쓰는 중: 받은 메시지와 같은 자리, 같은 말풍선에 점 세 개가 차례로 떠오른다. 여럿이면 얼굴을 셋까지 겹친다 */
+.chm.chty { animation: chIn .22s cubic-bezier(.2, .8, .3, 1) both; }
+.chm.chty.chs { animation: none; }
+.chty .chfs { flex: none; display: flex; }
+.chty .chfs .frav + .frav { margin-left: -12px; }
+.chty .chx { display: flex; align-items: center; gap: 5px; height: 39.4px; box-sizing: border-box; width: max-content; }
+.chty .chx i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); animation: chDot 1.2s ease-in-out infinite; animation-delay: var(--chd, 0ms); }
+.chty .chx i:nth-child(2) { animation-delay: calc(var(--chd, 0ms) + 160ms); }
+.chty .chx i:nth-child(3) { animation-delay: calc(var(--chd, 0ms) + 320ms); }
+@keyframes chDot { 0%, 60%, 100% { transform: none; opacity: .45; } 30% { transform: translateY(-5px); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .chm.chty, .chty .chx i { animation: none; } }
 .chin { display: flex; gap: 8px; align-items: center; padding-top: 10px; border-top: 1px solid var(--line); }
 .chin input { flex: 1; min-width: 0; height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--surface-2); color: var(--ink); font-size: 16px; }
 .chin .chsd { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--pri); color: var(--on-pri); display: grid; place-items: center; }
@@ -19297,19 +19308,41 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B537 위치 공유 채팅(사용자 2026-12-17, 시안 확인): 그룹 사람끼리 글자만 주고받는다(사진 없음). 메시지는 v2/lgt/그룹/키 { u, x, t }.
   //  키는 보낸 시각(36진수)과 무작위 글자라서 키 순서가 보낸 순서다. 채팅 화면이 열려 있는 동안만 바뀌는 즉시 받고(frcLive, B753),
   //  그 밖에는 20초마다 안 읽은 수만 센다. 그룹 사람만 읽을 수 있고, 그룹이 끝나면 위치처럼 지운다. 차단한 사람의 메시지는 보이지 않는다.
-  var FRC = { m: {}, open: '', row: null, rd: {}, mk: {} };
+  var FRC = { m: {}, open: '', row: null, rd: {}, mk: {}, ty: {}, tw: {} };
   // B682 읽음: 그룹 사람마다 채팅 화면에서 마지막으로 본 메시지 키를 v2/lgs/그룹/사람에 둔다. 채팅 화면이 열려 있을 때만 받고(frcLive), 내가 새로 본 것이 있을 때만 쓴다
+  // B739 쓰는 중: 읽음 칸의 값(마지막으로 본 메시지 키, 늘 14자) 뒤에 w와 숫자를 붙인다. 읽음과 같은 칸이라 받는 요청도 서버 규칙도 늘지 않고, 뒤에 붙인 것이라 읽음 견주기(>=)도 그대로다.
+  //  받는 쪽은 값이 바뀐 것을 본 때(이 기기 시각)부터 8초만 보여 준다. 앱이 갑자기 꺼져 표시가 남아도 값이 안 바뀌니 다시 보이지 않는다. 글 내용은 보내지 않는다.
+  function frcRdSplit(g, v) {
+    var r = {}, old = FRC.ty[g], n = {}, now = Date.now(); (FRC.rw = FRC.rw || {})[g] = v || {};
+    Object.keys(v || {}).forEach(function (u) {
+      var x = String(v[u]), s = x.length > 14 ? x.slice(14) : ''; r[u] = x.slice(0, 14);
+      if (s) n[u] = old && old[u] && old[u].s === s ? old[u] : { s: s, at: old ? now : 0 };   // 처음 받은 값은 언제 것인지 몰라 보이지 않는다
+    });
+    FRC.ty[g] = n; return r;
+  }
+  function frcTyping(g) {   // 지금 쓰고 있는 사람(그룹 사람만, 나와 차단한 사람은 빼고)
+    var ty = FRC.ty[g] || {}, m = FR.grp[g] && FR.grp[g].m, now = Date.now();
+    return Object.keys(ty).filter(function (u) { return u !== who.u && frIn(m, u) && !frIn(FR.blk, u) && now - ty[u].at < 8000; }).sort();
+  }
+  function frcType(g, on) {   // 내가 쓰는 중인지 알린다. 쓰는 동안 4초에 한 번, 멈추면 한 번. 혼자 있는 그룹이면 보내지 않는다
+    var t = FRC.tw[g] || (FRC.tw[g] = { on: false, at: 0 }), now = Date.now(), m = FR.grp[g] && FR.grp[g].m;
+    if (!m || Object.keys(m).length < 2 || (on ? t.on && now - t.at < 4000 : !t.on)) return;
+    t.on = on; t.at = now;
+    frSend('PUT', 'lgs/' + g + '/' + who.u, frcRdVal(g, FRC.mk[g] || frcRead(g))).catch(function () {});
+  }
+  function frcRdVal(g, k) { var t = FRC.tw[g]; k = k || '00000000000000'; return t && t.on ? k + 'w' + (Math.floor(t.at / 1000) % 60466176).toString(36) : k; }
   function frcRdGet(g) {
     if (TEST) {   // 시험: f1만 앞의 것까지 읽고 나머지는 다 읽음. 시험에서 FRC.rd를 바꾸면 다음 받기에 다시 그린다
       if (!FRC.rd[g]) { var ks = frcKeys(g), l = ks[ks.length - 1] || ''; FRC.rd[g] = { f7: l, f8: l, f9: l, f1: ks[ks.length - 4] || '' }; }
+      var tt = window.testTyping && window.testTyping[g]; if (tt) { FRC.ty[g] = {}; tt.forEach(function (u) { FRC.ty[g][u] = { s: 'w1', at: Date.now() }; }); }   // B739 시험: window.testTyping[그룹] = 쓰는 사람들
       var j = JSON.stringify(FRC.rd[g]), ch = FRC.rdT !== undefined && FRC.rdT !== j; FRC.rdT = j; return Promise.resolve(ch);
     }
-    return frGet('lgs/' + g).then(function (v) { v = v || {}; var a = JSON.stringify(v) !== JSON.stringify(FRC.rd[g] || {}); FRC.rd[g] = v; return a; });
+    return frGet('lgs/' + g).then(function (v) { v = frcRdSplit(g, v); var a = JSON.stringify(v) !== JSON.stringify(FRC.rd[g] || {}); FRC.rd[g] = v; return a; });
   }
   function frcRdPut(g) {
     var ks = frcKeys(g).filter(function (k) { return !FRC.m[g][k].p; }), k = ks[ks.length - 1];
     if (!k || TEST || document.hidden || (FRC.mk[g] || '') >= k) return;
-    FRC.mk[g] = k; frSend('PUT', 'lgs/' + g + '/' + who.u, k).catch(function () { FRC.mk[g] = ''; });
+    FRC.mk[g] = k; frSend('PUT', 'lgs/' + g + '/' + who.u, frcRdVal(g, k)).catch(function () { FRC.mk[g] = ''; });
   }
   function frcLeft(g, k, from) {   // 그 메시지를 아직 안 읽은 사람 수(보낸 사람과 나는 빼고, 지금 그룹에 있는 사람만)
     var m = FR.grp[g] && FR.grp[g].m, rd = FRC.rd[g]; if (!m || !rd) return 0;   // 읽음을 아직 못 받았으면(규칙 게시 전 등) 숫자를 두지 않는다
@@ -19323,17 +19356,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     function pull() {   // 받는 중에 또 바뀌면 끝난 뒤 한 번 더
       if (busy) { more = true; return; }
       busy = true; asked = Date.now();
-      frcGet(g).catch(function () { return false; }).then(function (a) { busy = false; if (a && on()) draw(); if (more) { more = false; pull(); } });
+      frcGet(g).catch(function () { return false; }).then(function (a) { busy = false; if (a && on()) draw(true); if (more) { more = false; pull(); } });
     }
     function shut() { if (es) es.close(); es = null; ok = false; }
     function got(e) {
       var d; try { d = JSON.parse(e.data); } catch (x) { return; }
       if (!on()) { stop(); return; }
       ok = true; seen = Date.now(); if (!d || typeof d.path !== 'string') return;
-      var old = FRC.rd[g] || {}, u = d.path.slice(1), v = u || e.type === 'patch' ? Object.assign({}, old) : {};
+      var old = (FRC.rw && FRC.rw[g]) || FRC.rd[g] || {}, u = d.path.slice(1), v = u || e.type === 'patch' ? Object.assign({}, old) : {};
       if (u) v[u] = d.data; else Object.assign(v, d.data);
       Object.keys(v).forEach(function (k) { if (typeof v[k] !== 'string') delete v[k]; });
-      FRC.rd[g] = v;
+      FRC.rd[g] = frcRdSplit(g, v);
       if (Object.keys(v).some(function (k) { return k !== who.u && v[k].slice(0, 14) !== (old[k] || '').slice(0, 14); })) pull();
       draw();
     }
@@ -19356,7 +19389,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (ok && Date.now() - asked < 10000) return;
       if (ok) { pull(); return; }
       asked = Date.now();
-      Promise.all([frcGet(g), frcRdGet(g).catch(function () { return false; })]).then(function (a) { if (!on()) return; if (a[0] || a[1]) draw(); else frcRdPut(g); }, function () {});
+      Promise.all([frcGet(g), frcRdGet(g).catch(function () { return false; })]).then(function (a) { if (!on()) return; if (a[0] || a[1]) draw(a[0]); else { frcRdPut(g); draw(); } }, function () {});
     }
     function stop() { shut(); clearInterval(iv); document.removeEventListener('visibilitychange', tick); }
     var iv = setInterval(tick, 3000); document.addEventListener('visibilitychange', tick);
@@ -20094,7 +20127,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         p.appendChild(el('h3', null, '채팅')); p.appendChild(ls);
         inp.type = 'text'; inp.maxLength = 200; inp.placeholder = '메시지 보내기'; inp.setAttribute('aria-label', '메시지'); inp.setAttribute('enterkeyhint', 'send'); inp.autocomplete = 'off';
         sd.type = 'submit'; sd.setAttribute('aria-label', '보내기'); sd.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>'; sd.disabled = true;
-        inp.addEventListener('input', function () { sd.disabled = !inp.value.trim(); });
+        // B739 쓰는 동안 알리고, 다 지우거나 4초 동안 안 치거나 채팅에서 나가면 바로 거둔다
+        var tyIn = 0, tyI = 0, tyOff = function () { clearInterval(tyI); tyI = 0; frcType(g, false); };
+        inp.addEventListener('input', function () {
+          var on = !!inp.value.trim(); sd.disabled = !on;
+          if (!on) { tyOff(); return; }
+          tyIn = Date.now(); frcType(g, true);
+          if (!tyI) tyI = setInterval(function () { if (!p.isConnected || document.hidden || Date.now() - tyIn > 4000) tyOff(); }, 500);
+        });
         form.appendChild(inp); form.appendChild(sd); p.appendChild(form);
         var unOn = function () { [].forEach.call(ls.querySelectorAll('.chm.on'), function (r) { r.classList.remove('on'); }); };
         var press = function (bx, q) {
@@ -20147,16 +20187,34 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             if (!mine) press(bx, q);
           });
           if (near) { bottom(); requestAnimationFrame(function () { if (stick) bottom(); }); } else ls.scrollTop = y0;
-          frcSeen(g); frcRdPut(g);
+          frcSeen(g); frcRdPut(g); tyRow = null; drawTy();
+        };
+        // B739 쓰는 중 줄은 목록 맨 끝에 따로 둔다(메시지를 다시 그리지 않는다)
+        var tyRow = null, tySig = '', tyT = 0, tyAt = 0, drawTy = function () {
+          var us = frcTyping(g), sg = us.join(), was = tySig, ks = frcVis(g), q = FRC.m[g] && FRC.m[g][ks[ks.length - 1]];
+          clearTimeout(tyT); if (us.length) tyT = setTimeout(drawTy, Math.max(200, Math.min.apply(null, us.map(function (u) { return FRC.ty[g][u].at + 8050 - Date.now(); }))));
+          if (tyRow && sg === was) return;
+          if (tyRow) { tyRow.remove(); tyRow = null; }
+          tySig = sg; if (!us.length) return;
+          if (!was) tyAt = Date.now();
+          var same = us.length === 1 && q && q.u === us[0] && Date.now() - q.t < 120000;   // 방금 말한 사람이면 닉네임을 또 적지 않는다
+          var r = el('div', 'chm chty' + (same ? ' chcont' : '') + (was ? ' chs' : '')), fs = el('span', 'chfs'), col = el('div', 'chb'), bx = el('span', 'chx');
+          us.slice(0, 3).forEach(function (u) { var av = frPic(el('span', 'frav fc'), u); av.style.setProperty('--fc', frColor(g, u)); fs.appendChild(av); });
+          var nm = us.length > 2 ? frName(us[0]) + ' 외 ' + (us.length - 1) + '명' : us.map(frName).join(', ');
+          if (!same) col.appendChild(el('b', null, nm));
+          for (var k = 0; k < 3; k++) bx.appendChild(el('i'));
+          bx.style.setProperty('--chd', tyAt - Date.now() + 'ms'); r.setAttribute('role', 'img'); r.setAttribute('aria-label', nm + ' 쓰는 중');
+          col.appendChild(bx); r.appendChild(fs); r.appendChild(col); ls.appendChild(r); tyRow = r;
+          if (stick) { bottom(); requestAnimationFrame(function () { if (stick) bottom(); }); }
         };
         form.addEventListener('submit', function (e) {
           e.preventDefault();
           var x = inp.value.trim().slice(0, 200); if (!x || !FR.grp[g]) return;
-          inp.value = ''; sd.disabled = true;
+          inp.value = ''; sd.disabled = true; clearInterval(tyI); tyI = 0; if (FRC.tw[g]) FRC.tw[g].on = false;   // B739 보내면 곧바로 이어지는 읽음 쓰기가 표시를 거둔다
           frcSend(g, x).then(function () { draw2(); }, function (er) { draw2(); if (!inp.value) { inp.value = x; sd.disabled = false; } toast(er && (er.st === 401 || er.st === 403) ? '보내지 못했어요. 위치 공유가 이미 끝났을 수 있어요' : '못 보냈어요. 인터넷을 확인해 주세요'); });
           stick = true; draw2(); bottom(); inp.focus();
         });
-        FRC.open = g;
+        FRC.open = g; delete FRC.ty[g];
         // B562 자판이 올라오면(보이는 칸이 화면의 3/4보다 작아지면) 창을 보이는 칸에 맞추고 마지막 메시지가 보이게 내린다. 내리면 원래대로
         var vv = window.visualViewport, kbOn = false, fullH = window.innerHeight, kbFit = function () {
           if (!p.isConnected) { chEnd(); return; }
@@ -20200,7 +20258,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (vv) window.addEventListener('cafekb', kbAnim);
         var kbSelf = function (on) { try { if (window.CafeApp && CafeApp.kbSelf) CafeApp.kbSelf(on); } catch (e) { /* 옛 앱 */ } };
         FRC.pg = p; kbSelf(true);   // B620 채팅 창이 열린 동안은 앱이 웹뷰를 줄이지 않고 자판 높이만 알려 준다
-        var live = frcLive(g, function () { if (p.isConnected && FRC.pg === p) return true; if (p.isConnected) return false; chEnd(); frcRows(); return false; }, function () { draw2(); });
+        var live = frcLive(g, function () { if (p.isConnected && FRC.pg === p) return true; if (p.isConnected) return false; chEnd(); frcRows(); return false; }, function (a) { if (a) frcVis(g).forEach(function (k) { var q = FRC.m[g][k], y = FRC.ty[g] && FRC.ty[g][q.u]; if (y && !(born && born[k] !== undefined)) y.at = 0; }); draw2(); drawTy(); });
         Promise.all([frcGet(g).catch(function () {}), frcRdGet(g).catch(function () {})]).then(function () { draw2(true); }); draw2(true);
       });
     };
