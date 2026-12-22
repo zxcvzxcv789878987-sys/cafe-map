@@ -27914,10 +27914,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function rideSvcOk() { return !TEST && +load('cafemap.shellv') >= 5 && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches; }
   function rideSvcUrl(r) {
     var g = r.g, P = (r.st ? r.st.p : g.p).map(function (q) { return [Math.round(q[0] * 1e5) / 1e5, Math.round(q[1] * 1e5) / 1e5]; });
-    return 'intent://ride?do=start&off=' + encodeURIComponent(r.off) + '&m=' + (g.m === 'S' ? 'S' : 'B') + '&c=' + (g.c || P.length - 1) + '&sec=' + Math.round(g.sec || 0) +
+    return 'intent://ride?do=start&off=' + encodeURIComponent(r.off) + '&m=' + (g.m === 'S' ? 'S' : 'B') + '&c=' + (g.c || P.length - 1) + '&sec=' + Math.round(g.sec || 0) + (r.gap ? '&gap=' + Math.round(r.gap) : '') +
       '&p=' + encodeURIComponent(JSON.stringify(P)) + '#Intent;scheme=cafemap;package=kr.rdh.spot;end';
   }
-  function rideSvc(r) { if (!rideSvcOk()) return; r.svc = true; location.href = rideSvcUrl(r); }
+  // B821 앞 정류장까지의 길이(rideGap)는 정류장 자료를 받은 뒤에야 나온다. 앱이 "지금 내리세요"를 울릴 때를 정하는 데 쓰므로 1초까지만 기다렸다 넘긴다
+  function rideSvc(r) {
+    if (!rideSvcOk()) return;
+    var n = 0, go = function () {
+      if (ride !== r) return;
+      if (r.g.m !== 'S' && r.gap == null && n++ < 5 && !document.hidden) { setTimeout(go, 200); return; }
+      r.svc = true; location.href = rideSvcUrl(r);
+    };
+    go();
+  }
   if (TEST) window.testRideSvc = function () { return ride ? rideSvcUrl(ride) : null; };
   // B332(사용자 2026-12-15 "이대로 만들어") 앱에서 나가도 오는 하차 알림: 알림을 받을 수 있으면 서버(/push/ride)에도 건다.
   //  서버는 내리는 곳의 실시간 도착 정보로 탄 차를 찾아 따라가다 고른 때에 폰 알림을 보낸다(1정거장 전과 2정거장 전을 다 고르면 두 번, B735. 승차 알림 B325와 같은 서버).
