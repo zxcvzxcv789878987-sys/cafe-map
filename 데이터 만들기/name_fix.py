@@ -9,7 +9,7 @@
 import json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from brands import BRANDS, CLOSED, NOT_BRAND
+from brands import BRANDS, CLOSED, NOT_BRAND, NOT_BRAND_AT
 
 # 브랜드 뒤에 붙어도 지점 이름이 아닌 말(커피, 코리아 등). 이런 말로 시작하면 고치지 않는다.
 # 매장 이름 앞에 붙은 운영 회사 이름. 이름을 고칠 때 떼어 낸다(풍전에프앤비그라찌에동남보건대혜주 정관점 → 그라찌에 동남보건대혜주정관점).
@@ -27,7 +27,7 @@ def _prefixes(b):
 
 
 # 공공 자료에 브랜드 이름이 틀리게 적힌 것(2026-12-22). 바른 이름으로 보여 준다.
-TYPO = (('투섬플레이스', '투썸플레이스'), ('더밴티', '더벤티'), ('메머드커피익스프레스', '매머드익스프레스'), ('메머드', '매머드'), ('쥬시', '쥬씨'), ('디에떼 아이에떼 커피', '아이에떼커피'))
+TYPO = (('투섬플레이스', '투썸플레이스'), ('더밴티', '더벤티'), ('메머드커피익스프레스', '매머드익스프레스'), ('메머드', '매머드'), ('쥬시', '쥬씨'), ('디에떼 아이에떼 커피', '아이에떼커피'), ('캔버스서 구청', '캔버스 서구청'), ('캔버스사천 중앙', '캔버스 사천중앙'), ('캔버스진량', '캔버스 진량'), ('캔버스본리', '캔버스 본리'), ('데이원금빛 마을', '데이원 금빛마을'), ('데이원곤양', '데이원 곤양'), ('데이원지리산', '데이원 지리산'), ('자스민해양', '자스민 해양'))
 
 
 def fix_name(name, b):
@@ -72,6 +72,7 @@ def prune_brands(d):
     도감 기록은 브랜드 이름으로 저장돼서 번호가 바뀌어도 이어진다. 뺀 브랜드 이름 목록을 돌려준다."""
     # 이름만 같은 남의 가게(brands.NOT_BRAND)는 개인 카페로 돌린다.
     d['brand'] = [-1 if k and int(k) in NOT_BRAND else b for b, k in zip(d['brand'], d['kid'])]
+    d['brand'] = [-1 if not k and (n, r) in NOT_BRAND_AT else b for b, k, n, r in zip(d['brand'], d['kid'], d['name'], d['road'])]
     cnt = [0] * len(d['brands'])
     for b in d['brand']:
         if b is not None and 0 <= b < len(cnt):
