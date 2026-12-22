@@ -7910,14 +7910,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       '지우기', go);
   }
   // 그림, 제목, 설명, 취소와 확인 단추가 있는 묻는 창
-  function askBox(pic, title, text, okLabel, go) {
+  function askBox(pic, title, text, okLabel, go, no) {
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox nick done'), ti = el('div', 'dti'), two = el('div', 'two');
     o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', title);
     ti.appendChild(fxArt(pic)); box.appendChild(ti);
     box.appendChild(el('h2', null, title));
     box.appendChild(el('p', 'xexp', text));
-    two.appendChild(btn('btn', '취소', function () { o.remove(); }));
+    two.appendChild(btn('btn', no || '취소', function () { o.remove(); }));
     two.appendChild(btn('btn pri', okLabel, function () { o.remove(); go(); }));
     box.appendChild(two); o.appendChild(box); document.body.appendChild(o);
   }
@@ -21931,6 +21931,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (x.d) ll.appendChild(el('div', 'fbt', x.d));
       if (x.k === 'report' && x.to) ll.appendChild(reportActs(x.to, tk));
       if (/^\[(글|사진) 신고\]/.test(x.m || '')) { var pa = postPicActs(x.m, decodeURIComponent(tk)); if (pa) ll.appendChild(pa); }
+      var cg = /\n글: (v2\/(?:comm|cmt)\/[0-9A-Za-z_-]+)\s*$/.exec(x.m || '');   // B825 커뮤니티 글, 피드, 댓글 신고: 쓴 사람의 글쓰기를 막는다
+      if (cg) { var cb = el('div', 'rpadm'), cm = muteBtn(function () { return fetch(SHARE.db + '/' + cg[1] + '/a.json').then(function (r) { return r.ok ? r.json() : null; }); }, tk); cm.style.width = '100%'; cb.appendChild(cm); ll.appendChild(cb); }
       var ta = document.createElement('textarea'); ta.maxLength = 1500; ta.value = x.r ? x.r.m : ''; ta.setAttribute('aria-label', '답변');
       ll.appendChild(el('b', 'fbal', x.r ? '보낸 답변 (고칠 수 있어요)' : '답변'));
       ll.appendChild(ta);
@@ -21967,6 +21969,36 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       fitVisible(o);
     };
   }
+  // B825 글쓰기 막기(운영자): 막힌 사람은 글, 피드, 댓글을 새로 올리지 못한다(서버 규칙이 막는다). 지우기는 된다.
+  //  v2/mute/<글에 적히는 무작위 번호>. get은 그 번호를 알아 오는 약속(사람 신고는 계정 번호로, 글 신고는 그 글에서).
+  function muteBtn(get, tk) {
+    var on = false, id = null, b = btn('btn', '글쓰기 막기', null), url = function () { return SHARE.db + '/v2/mute/' + id + '.json?auth=' + tk; };
+    var show = function () { b.textContent = on ? '글쓰기 풀기' : '글쓰기 막기'; b.disabled = !id; };
+    b.disabled = true; if (TEST) { get = function () { return Promise.resolve('test'); }; on = !!window.testMute; }
+    get().then(function (a) { if (typeof a !== 'string' || !a) return; id = a; if (TEST) return; return fetch(url()).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) { on = !!v; }); }).then(show, show);
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      (TEST ? Promise.resolve({ ok: !0 }) : fetch(url(), on ? { method: 'DELETE' } : { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: { '.sv': 'timestamp' } }) }))
+        .then(function (r) { if (!r.ok) throw new Error('db'); on = !on; if (TEST) window.testMute = on; show(); toast(on ? '이제 이 사람은 글과 댓글을 올릴 수 없어요' : '이 사람이 다시 글과 댓글을 올릴 수 있어요'); })
+        .catch(function () { show(); toast('하지 못했어요. 서버 규칙이 올라갔는지 확인해 주세요'); });
+    });
+    return b;
+  }
+  var muteMe = false;
+  // 내가 막혔는지. 쓰기 창을 열 때와 못 올렸을 때 본다. 막혔으면 창 대신 이유를 물어볼 곳을 알려 준다
+  function muteChk() {
+    if (TEST) return Promise.resolve(muteMe = !!window.testMute);
+    if (!loginOn || !signedIn() || isAdmin()) return Promise.resolve(false);
+    return token().then(function (t) { return ensureAnon(t).then(function (a) { return fetch(SHARE.db + '/v2/mute/' + a + '.json?auth=' + encodeURIComponent(t)); }); })
+      .then(function (r) { return r.ok ? r.json() : null; }).then(function (v) { return (muteMe = !!v); }, function () { return muteMe; });
+  }
+  function muteSay() { askBox('mi_ask', '운영자가 글쓰기를 막았어요', '이유는 문의하기에서 물어볼 수 있어요.', '문의하기', openFeedback, '닫기'); }
+  // 쓰기 창은 기다리지 않고 바로 열고, 막힌 사람이면 닫고 알린다. 막힌 것을 이미 알면 풀렸는지 먼저 본다
+  function muteGate(open) {
+    if (muteMe) { muteChk().then(function (on) { if (on) muteSay(); else open(); }); return; }
+    open(); muteChk().then(function (on) { if (!on) return; var o = $('cmsheet'); if (o && o._close) o._close(); muteSay(); });
+  }
+  function muteOr(no) { muteChk().then(function (on) { if (on) muteSay(); else no(); }); }   // 못 올렸을 때: 막혀서면 그렇게 알리고, 아니면 하던 대로
   // 운영자: 신고받은 사람에게 할 일. 닉네임 초기화(무작위 이름으로), 랭킹에서 빼기(제외 목록에 넣고 랭킹 줄을 지움, 되돌릴 수 있음).
   function reportActs(u, tk) {
     var box = el('div', 'rpadm'), db = SHARE.db + '/v2/', q = '.json?auth=' + tk;
@@ -21987,6 +22019,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         .catch(function () { toast('하지 못했어요. 서버 규칙이 올라갔는지 확인해 주세요'); });
     });
     var two = el('div', 'two'); two.appendChild(nickBtn); two.appendChild(banBtn); box.appendChild(two);
+    var mb = muteBtn(function () { return fetch(db + 'anon/' + u + q).then(function (r) { return r.ok ? r.json() : null; }); }, tk); mb.style.cssText = 'width:100%;margin-top:8px'; box.appendChild(mb);   // B825
     return box;
   }
   // 운영자: 글 신고, 사진 신고를 보고 모두에게서 숨기거나 되돌린다(사용자 2026-12-03: 모두에게서 뺄지는 운영자가 정한다).
@@ -23983,7 +24016,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var shown = 30;
     box.textContent = '';
     var hd = el('div', 'obhd'), hr = el('div', 'obhr'), cnt = el('b', 'fdcnt'); hd.appendChild(el('h2', null, '피드')); hd.appendChild(cnt); hd.appendChild(hr); box.appendChild(hd);
-    var write = function () { if (TEST) commReview(i, box, redrawPics); else needLogin(function () { commReview(i, box, redrawPics); }, 'review'); };
+    var write = function () { var wr = function () { muteGate(function () { commReview(i, box, redrawPics); }); }; if (TEST) wr(); else needLogin(wr, 'review'); };
     var add = btn('fdadd', null, write); add.appendChild(icon('plus')); add.appendChild(document.createTextNode('올리기')); add.setAttribute('aria-label', '피드 올리기'); hr.appendChild(add);
     var rows = el('div', 'cmrvs'); box.appendChild(rows);
     var redraw = function (again) { if (again && redrawPics) redrawPics(); commRvFill(box, i, redrawPics); };
@@ -24049,7 +24082,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         done();
       }, function (e) {
         busy = false; go.textContent = '올리기'; sync();
-        toast(e && e.why ? (COMM_WHY[e.why] || '사진을 못 올렸어요. 잠시 뒤 다시 해 주세요') : '못 올렸어요. 잠시 뒤 다시 해 주세요');
+        muteOr(function () { toast(e && e.why ? (COMM_WHY[e.why] || '사진을 못 올렸어요. 잠시 뒤 다시 해 주세요') : '못 올렸어요. 잠시 뒤 다시 해 주세요'); });
       });
     });
     var hint = el('p', 'fdwh', '끌어서 순서를 바꿀 수 있어요. 맨 앞 사진이 모아 보기에 보여요.');
@@ -24249,12 +24282,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (TEST) { var a = cmtLoad(); a.push(m); if (!cmtSave(a)) { toast('이 기기에 자리가 모자라요'); return; } done(); return; }
       busy = true; sync();
       cmtSend(m).then(function () { busy = false; var c = commCmt[dk]; if (c && c.list) c.list.push(m); else commCmt[dk] = { list: [m], at: Date.now() }; done(); },
-        function (e) { busy = false; sync(); toast(e && e.why === 'nick' ? COMM_WHY.nick : '못 올렸어요. 잠시 뒤 다시 해 주세요'); });
+        function (e) { busy = false; sync(); muteOr(function () { toast(e && e.why === 'nick' ? COMM_WHY.nick : '못 올렸어요. 잠시 뒤 다시 해 주세요'); }); });
     });
     // 쓰는 칸은 한 줄로 시작해 글이 길어지면 네 줄까지 늘어난다
     var fit = function () { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 108) + 'px'; };
     var sync = function () { go.disabled = busy || !ta.value.trim(); };
     ta.addEventListener('input', function () { fit(); sync(); });
+    ta.addEventListener('focus', function () { muteChk().then(function (on) { if (on && s.o.isConnected && !$('xinfo')) { ta.blur(); muteSay(); } }); });   // B825 다 쓰고 나서야 못 올리는 것을 알지 않게
     foot.appendChild(ta); foot.appendChild(go); sync();
     fitVisible(s.o);   // 자판이 쓰기 줄을 가리지 않게
   }
@@ -24420,7 +24454,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         list.forEach(function (p) { body.appendChild(commPost(p, lock, dong, dk)); });
         if (!lock) requestAnimationFrame(function () { commAd(sc); });   // B277 광고는 처음 열 때 안 보이고 조금 내리면 나타나는 자리에
       }
-      var wb = btn('cmwrite' + (lock ? ' cmblurx' : ''), null, lock || !dk ? null : function () { needLogin(function () { commWrite(dong, dk, near); }, 'comm'); });
+      var wb = btn('cmwrite' + (lock ? ' cmblurx' : ''), null, lock || !dk ? null : function () { needLogin(function () { muteGate(function () { commWrite(dong, dk, near); }); }, 'comm'); });
       wb.appendChild(icon('pencil')); wb.appendChild(el('span', null, '글쓰기'));
       if (lock) { wb.tabIndex = -1; wb.setAttribute('aria-hidden', 'true'); }
       panel.appendChild(wb);
@@ -24539,7 +24573,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         done();
       }, function (e) {
         busy = false; go.textContent = '올리기'; sync();
-        toast(e && e.why ? (COMM_WHY[e.why] || '사진을 못 올렸어요. 잠시 뒤 다시 해 주세요') : '못 올렸어요. 잠시 뒤 다시 해 주세요');
+        muteOr(function () { toast(e && e.why ? (COMM_WHY[e.why] || '사진을 못 올렸어요. 잠시 뒤 다시 해 주세요') : '못 올렸어요. 잠시 뒤 다시 해 주세요'); });
       });
     });
     s.box.appendChild(cRow); s.box.appendChild(pRow); s.box.appendChild(thumbs); s.box.appendChild(fi); s.box.appendChild(go);
@@ -24586,7 +24620,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       };
       if (TEST) { paid(Date.now()); return; }
       go.disabled = true;
-      commPatch(p, { up: { '.sv': 'timestamp' }, ud: day, uc: un }).then(function () { paid(Date.now()); }, function () { go.disabled = false; toast('못 끌어올렸어요. 잠시 뒤 다시 해 주세요'); });
+      commPatch(p, { up: { '.sv': 'timestamp' }, ud: day, uc: un }).then(function () { paid(Date.now()); }, function () { go.disabled = false; muteOr(function () { toast('못 끌어올렸어요. 잠시 뒤 다시 해 주세요'); }); });
     });
     if (have < cost) { go.textContent = '원두가 모자라요'; go.disabled = true; }
     else { go.appendChild(bean(el('span', null, fmt(cost) + ' 원두'))); go.appendChild(document.createTextNode(' 내고 맨 위로')); }
