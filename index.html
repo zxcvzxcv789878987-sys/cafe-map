@@ -12222,6 +12222,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (id === 'ic-bus') return drawIcon(ICONS.bus[0], ICONS.bus[1], true);
     if (id === 'ic-heart-sm') return drawHeartSm();
     if (id === 'ic-exit') return drawExit();   // B345
+    if (id === 'ic-isleway') return drawIsleWay();   // B744
     if (/^st:/.test(id)) return drawStation(id);
     if (id === 'ic-parking-fav') return drawIconFav(ICONS.parking[0], ICONS.parking[1], true);
     if (id === 'ic-parking' || id === 'ic-kparking') return drawIcon(ICONS[id.slice(3)][0], ICONS[id.slice(3)][1], true);   // B43(사용자 2026-12-05): 주차장 P도 정류장처럼 둥근 네모
@@ -12407,6 +12408,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // sq: 둥근 네모(버스 정류장, 2026-12-05 사용자: 카카오처럼 네모로. 주차장 P, 택시 승강장도 같은 날 네모로). 그 밖은 동그라미.
   //  px: 그림 판 크기. 지도는 44(배율 2로 넣음), 화면 글 사이에 넣는 작은 아이콘은 자리 × 화면 배율로 넘긴다(B320, 배율 3 폰에서 흐렸다)
   // B345 출구 번호 바탕: 정류장 아이콘(둥근 네모 19.2/22)에 꽉 차는 동그라미. 바깥 테두리는 숫자와 같은 검은색, 안은 노란색.
+  function drawIsleWay() {   // B744 승강장 위 화살표(위쪽을 보게 그리고 지도가 가는 쪽으로 돌린다)
+    var c = document.createElement('canvas'); c.width = c.height = 24;
+    var g = c.getContext('2d', { willReadFrequently: true }); g.scale(2, 2);
+    g.strokeStyle = isDark() ? '#c3c9d3' : '#77736b'; g.lineWidth = 1.3; g.lineCap = g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(6, 10.4); g.lineTo(6, 2); g.moveTo(3, 5); g.lineTo(6, 2); g.lineTo(9, 5); g.stroke();
+    var d = g.getImageData(0, 0, 24, 24); return { width: 24, height: 24, data: d.data, pixelRatio: 2 };
+  }
   function drawExit() {
     var S = 44, c = document.createElement('canvas'); c.width = c.height = S;
     var g = c.getContext('2d', { willReadFrequently: true }); g.scale(S / 22, S / 22);
@@ -12511,6 +12519,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       'lm-apts': { type: 'geojson', data: points(LM.apts, function (a) { return { name: a[2] }; }) },
       // 버스정류장: 공공데이터 정류장 목록을 화면에 보이는 칸만 받아 채운다(busRefresh).
       'lm-busstops': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+      'lm-isle': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },   // B744 도로 가운데 정류장의 승강장(isleLoad가 채운다)
       // B345(사용자 2026-12-15): 지하철 출구 번호. OpenStreetMap 출구(subway_exits.js)를 16단계 가까이 확대하면 그때 받아 채운다(exitLoad).
       'lm-exits': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       'lm-lgdong': { type: 'geojson', data: lgDongFC() },   // B587 법정동 이름(legal.js가 오면 채운다)
@@ -12542,6 +12551,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       return l;
     }
     return [
+      // B744(사용자 2026-12-22 "시안대로", 사당역): 도로 가운데 정류장의 승강장. 도로 위, 지하철 노선과 아이콘 아래. 17단계부터 버스가 가는 쪽 화살표
+      { id: 'lm-isle', type: 'fill', source: 'lm-isle', minzoom: 15.5, filter: ['!', ['has', 'r']], paint: { 'fill-color': dkc('#dedbd5', '#454b55'), 'fill-antialias': false } },
+      { id: 'lm-isle-edge', type: 'line', source: 'lm-isle', minzoom: 15.5, filter: ['!', ['has', 'r']], layout: { 'line-join': 'round' }, paint: { 'line-color': dkc('#bdb9b1', '#7b828d'), 'line-width': 1 } },
+      { id: 'lm-isle-way', type: 'symbol', source: 'lm-isle', minzoom: 17, filter: ['has', 'r'], layout: { 'icon-image': 'ic-isleway', 'icon-rotate': ['get', 'r'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } },
       { id: 'lm-subway-edge', type: 'line', source: 'lm-subway', minzoom: 9.5, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': dkc('#ffffff', '#2b2f36'), 'line-width': z(10, 2.6, 16, 7.4), 'line-opacity': 0 } },
       { id: 'lm-subway-line', type: 'line', source: 'lm-subway', minzoom: 9.5, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': z(10, 1.4, 16, 4.6) } },
       // 카카오 주차장(2026-11-29 사용자: 민간 주차장도): 공식 주차장보다 옅은 P, 그 아래 층이라 겹치면 공식 주차장이 남는다.
@@ -14740,6 +14753,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function busRefresh() {
     var src = mapSrc('lm-busstops'); if (!src) return;
     if (map.getZoom() < 14.8) return;
+    isleLoad();
     var bb = map.getBounds(), keys = busKeys(bb.getWest(), bb.getSouth(), bb.getEast(), bb.getNorth());
     if (keys.length > 16) return;
     var ks = keys.join(',');
@@ -14758,6 +14772,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //     지도는 겹친 것 중 하나만 그리는데 배율마다 고르는 것이 달라서 아이콘이 옮겨 다니는 것처럼 보였다.
   //     이름이 같고 12m 안이면 하나만 찍는다. 서울 자료(도시 코드 11)를 먼저, 그다음 서울 아이디(SEB)를 남긴다. 찜은 둘 중 하나만 찜해도 하트.
   //  2) 서로 다른 정류장이 겹칠 때도 늘 같은 정류장이 남게 정류장마다 정해진 차례(r, 아이디로 정한 값)를 준다.
+  //  B744 이름이 같아도 가운데 승강장이 서로 다르면(맞은편, 약 5m) 둘 다 찍는다
+  function isleDiff(a, b) { var x = isle && isle.s[a[3] + '|' + a[4]], y = isle && isle.s[b[3] + '|' + b[4]]; return !!(x && y && x[2] !== y[2]); }
   function busFeatures(keys) {
     var f = [], fav = {}; (busFavs || []).forEach(function (b) { fav[b[3] + '|' + b[4]] = 1; });
     var better = function (a, b) { return (a[4] === '11' ? 0 : 2) + (/^SEB/.test(a[3]) ? 0 : 1) < (b[4] === '11' ? 0 : 2) + (/^SEB/.test(b[3]) ? 0 : 1); };
@@ -14768,7 +14784,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var fv = fav[s[3] + '|' + s[4]] ? 1 : 0;
         for (var n = 0; n < keep.length; n++) {
           var o = L[keep[n].j];
-          if (o[2] === s[2] && Math.abs(o[0] - s[0]) < 11 && Math.abs(o[1] - s[1]) < 14) {
+          if (o[2] === s[2] && Math.abs(o[0] - s[0]) < 11 && Math.abs(o[1] - s[1]) < 14 && !isleDiff(o, s)) {
             if (better(s, o)) { keep[n].j = j; }
             keep[n].f = keep[n].f || fv; return;
           }
@@ -14813,8 +14829,32 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     busSnapGrid = { g: grid, n: n };
     return busSnapGrid;
   }
+  // B744 도로 가운데 정류장의 승강장(busisle.json, 데이터 만들기/bus_isle.py가 매달 만든다. p: 모양, a: 화살표와 방향, s: 정류장 아이콘을 둘 자리).
+  //  정류장 아이콘이 나오는 15단계에서 한 번 받는다. 승강장이 보이는 15.5단계에서 받으면 그때 아이콘이 옮겨 가 보인다.
+  //  받는 동안(길어도 2.5초) 정류장 아이콘을 기다리게 해 처음부터 승강장 위에 찍는다. 도착 정보, 하차 알림, 거리에 쓰는 실제 자리는 그대로다.
+  var isle = null, isleReq = 0, isleTry = 0, isleHold = false, isleSrc = null, isleFC = null;
+  function islePut() { var sc = isleFC && mapSrc('lm-isle'); if (!sc || sc === isleSrc) return; isleSrc = sc; sc.setData(isleFC); }
+  function isleGo() { isleHold = false; busSnapWait = true; busSnapView = ''; map.triggerRepaint(); }   // 지도가 멈추면(idle) 기다리던 정류장을 그린다
+  function isleLoad() {
+    if (isle || isleReq || isleTry > 2) return;
+    isleReq = 1; isleHold = !isleTry++;
+    if (isleHold) setTimeout(function () { if (isleHold) isleGo(); }, 2500);
+    fetch('busisle.json').then(function (r) { if (!r.ok) throw r.status; return r.json(); }).then(function (d) {
+      var f = d.p.map(function (g) { return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [g] } }; });
+      d.a.forEach(function (a) { f.push({ type: 'Feature', properties: { r: a[2] }, geometry: { type: 'Point', coordinates: [a[0], a[1]] } }); });
+      isle = d; isleReq = 0; isleFC = { type: 'FeatureCollection', features: f }; islePut();
+      if (!isleHold) Object.keys(busSnap).forEach(function (k) { if (k[0] !== 'x') delete busSnap[k]; });   // 늦게 왔으면 이미 찍은 정류장도 다시 붙인다(x: 출구)
+      isleGo();
+    }).catch(function () { isleReq = 0; if (isleHold) isleGo(); });
+  }
+  map.on('styledata', islePut);
   function busSnapAt(key, s, any) {   // any: 출구(B345)처럼 큰길, 골목 가리지 않고 가장 가까운 길에 붙인다
     if (busSnap[key]) return busSnap[key];
+    if (!any) {
+      if (isleHold) return null;
+      var ia = isle && isle.s[s[3] + '|' + s[4]];
+      if (ia && Math.abs(ia[0] - s[1] / 1e5) < 5e-4 && Math.abs(ia[1] - s[0] / 1e5) < 4e-4) return (busSnap[key] = [ia[0], ia[1]]);   // 정류장이 그사이 멀리 옮겨 갔으면 전처럼 길가에
+    }
     var lng = s[1] / 1e5, lat = s[0] / 1e5;
     // 길 자료가 다 들어온 뒤(지도가 멈추고 다 그린 idle)에만 붙인다. 화면 밖 정류장은 화면에 들어온 뒤에.
     //  옮기는 중(moveend)에는 새 자리 길 조각이 아직 없어서 길을 못 찾고 원래 자리에 두는 일이 있었다.
