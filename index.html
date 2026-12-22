@@ -6330,16 +6330,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function iconUrl(j) { return BRAND_ICON[D.brands[j][0]] || ''; }
   function iconFull(u) { return /-f\.webp$/.test(u); }
   // 로고는 그 브랜드 점을 처음 그릴 때 받는다(B1 속도: 전에는 앱을 켜자마자 229개, 1.2MB를 한꺼번에 받아 지도 바탕과 다퉜다).
+  // B828(사용자 2026-12-22 "지도 위 카페 로고 몇몇이 안나타나있어"): 받기가 한 번 실패한 로고는 앱을 다시 열 때까지 컵 그림으로 남았다.
+  //  이제 2초, 6초, 20초, 1분 뒤에 다시 받고(네 번까지), 그래도 안 되면 쉬었다가 인터넷이 돌아오거나 앱을 다시 볼 때 또 받는다. 받으면 바로 다시 그린다.
+  var LOGO_WAIT = [2000, 6000, 20000, 60000], logoBad = [], logoAt = 0;
+  function logoGet(u) {
+    var im = new Image(), n = 0;
+    im._again = function () { clearTimeout(im._t); im._t = 0; im.src = u; };
+    im._fresh = function () { n = 0; im._again(); };
+    im.onload = function () {
+      im.ok = true; var k = logoBad.indexOf(im); if (k >= 0) logoBad.splice(k, 1);
+      if (im.decode) im.decode().catch(function () {}); if (typeof requestDraw === 'function') requestDraw();
+    };
+    im.onerror = function () {
+      if (logoBad.indexOf(im) < 0) logoBad.push(im);
+      if (navigator.onLine !== false && n < LOGO_WAIT.length) im._t = setTimeout(im._again, LOGO_WAIT[n++] * (.8 + Math.random() * .4));   // 한꺼번에 몰리지 않게 조금씩 어긋나게
+    };
+    im.src = u;
+    return im;
+  }
+  function logoRetry() { if (!logoBad.length || Date.now() - logoAt < 5000) return; logoAt = Date.now(); logoBad.slice().forEach(function (im) { im._fresh(); }); }
+  window.addEventListener('online', logoRetry);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') logoRetry(); });
   var brandImg = [];
   function brandIm(j) {
     if (j in brandImg) return brandImg[j];
     var u = iconUrl(j);
     if (!u) return (brandImg[j] = null);
-    var im = new Image();
-    im.onload = function () { im.ok = true; if (im.decode) im.decode().catch(function () {}); if (typeof requestDraw === 'function') requestDraw(); };
+    var im = logoGet(u);
     // 앱 아이콘은 네모 가득 색이 차 있어서 동그라미에 꽉 채우고, 사이트 아이콘은 모서리가 잘리지 않게 안쪽에 넣는다.
     im.full = iconFull(u);
-    im.src = u;
     return (brandImg[j] = im);
   }
   // B764(사용자 2026-12-22 "한 브랜드에 이름이 두개라 생각하고"): 커피빈은 매장마다 차례로 커피서울로 간판을 바꾼다. 도감과 필터는 한 브랜드로 두고,
@@ -6356,8 +6375,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function brandImC(i) {   // 카페 하나의 로고(이름이 바뀐 매장은 새 로고)
     if (!isAlt(i)) return brandIm(D.brand[i]);
     if (altImg) return altImg;
-    var im = new Image(); im.onload = function () { im.ok = true; if (typeof requestDraw === 'function') requestDraw(); }; im.full = true; im.src = ALT_U;
-    return (altImg = im);
+    altImg = logoGet(ALT_U); altImg.full = true;
+    return altImg;
   }
   // B357 작은 점의 로고는 그리기를 마친 뒤 쉴 때 받기 시작한다(켤 때 첫 그리기에서 로고 그림 수십 개를 만드느라 태블릿에서 약 60ms 멈췄다).
   var brandWait = null;

@@ -39,12 +39,22 @@ self.addEventListener('fetch', e => {
     })));
     return;
   }
+  // B828 카페 로고: 넣어 둔 것이 있으면 바로 주고 뒤에서 새것을 받아 다음에 쓴다. 전에는 넣어 둔 로고도 매번 서버 답을 기다렸고, 서버가 오류로 답하면 지도에서 빠졌다.
+  if (/\/logos\/[^/]+\.(webp|png|jpg|svg)$/.test(u.pathname)) {
+    e.respondWith(caches.open(V).then(c => c.match(e.request).then(hit => {
+      const net = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()).catch(() => {}); return r; });
+      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+      return net;
+    })));
+    return;
+  }
   // 나머지(화면, 설정 파일): 인터넷이 되면 새것을 받고, 안 되면 넣어 둔 것을 쓴다.
   // 브라우저가 따로 넣어 둔 사본(10분 동안 그대로 쓴다)을 그냥 쓰지 않고 늘 서버에 바뀌었는지 묻는다. 그래야 새로고침했을 때 방금 올린 화면이 뜬다.
   //  B1 속도(2026-12-03): no-store는 열 때마다 index.html(1.5MB)을 통째로 다시 받아서, no-cache로 바꿔 안 바뀌었으면 304만 받는다.
   //  B676(2026-12-18) 끝까지 다 받은 뒤에 화면에 준다. 데이터와 와이파이가 바뀌는 순간에 받다가 끊기면 전에는 잘린 화면 파일이 그대로 가서
   //  켜다가 막혔다(앱을 불러오는 중에 문제가 생겼어요). 이제는 받기가 실패한 것으로 보고 넣어 둔 것을 쓰고, 넣어 둔 것도 없으면 1.5초 뒤에 한 번 더 받는다.
   const get = () => fetch(u.href, { cache: 'no-cache' }).then(r => {
+    if (r.status >= 500 || r.status === 429) return caches.match(e.request).then(hit => hit || r);   // B828 서버가 잠깐 오류로 답하면 넣어 둔 것을 쓴다
     if (!r.ok) return r;
     return r.blob().then(b => {
       const res = new Response(b, { status: r.status, statusText: r.statusText, headers: r.headers });
