@@ -18046,7 +18046,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function pushOk() { return !!window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
   function ntAny() { return Object.keys(NT).some(function (k) { return NT[k]; }); }
   function ntKey() { var s = atob(PUSH_PUB.replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(s.length); for (var k = 0; k < s.length; k++) a[k] = s.charCodeAt(k); return a; }
-  function pushPost(p, b) { return fetch(pushApi(p), { method: 'POST', body: JSON.stringify(b) }).then(function (r) { return r.ok ? r.json() : null; }); }   // 글자 그대로 보내 사전 확인 요청(CORS)이 없다
+  function pushPost(p, b) { return fetch(pushApi(p), { method: 'POST', body: JSON.stringify(b), keepalive: p === 'send' }).then(function (r) { return r.ok ? r.json() : null; }); }   // 글자 그대로 보내 사전 확인 요청(CORS)이 없다
   // 서버에 구독과 켠 알림을 적는다. 토글을 바꾸면 잠깐 기다렸다 한 번에(KV 쓰기 한도). 모두 끄면 이 기기 구독을 지운다.
   function pushSync(now) {
     clearTimeout(ntT);
@@ -18076,13 +18076,43 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var u = who.u;
     token().then(function (t) { return ensureAnon(t).then(function (a) { return pushPost('send', { t: t, k: 'pa', a: a }); }); }).then(function (r) { if (r && r.ok && who && who.u === u) save('cafemap.paU', u); }).catch(function () {});
   }
+  // B814(사용자 2026-12-22 "앱 닫고 있을 때 채팅이 오면 푸시 알림이 없음, 카톡처럼") 채팅 알림은 처음에 꺼져 있어서 설정에서 켜지 않은 사람은 받지 못했다.
+  //  위치 공유를 하는 동안 폰 알림이 허용돼 있으면 스스로 켜고(직접 끈 사람은 그대로), 아직 안 물었으면 채팅에 들어갈 때(ask) 폰의 허용 창을 띄운다.
+  //  이 기기에 설정이 없을 수 있어 서버에 적힌 것을 먼저 받아 합친다(그냥 적으면 다른 기기에서 켜 둔 알림이 지워진다)
+  var chatNt = '', chatNtAt = 0;
+  function pushChat(ask) {
+    if (TEST || !signedIn() || NT.chat !== undefined || chatNt === who.u || !pushOk() || !frActive().length) return;
+    if (Notification.permission === 'default' && ask) { Promise.resolve(Notification.requestPermission()).then(function (p) { if (p === 'granted') { chatNtAt = 0; pushChat(); } }, function () {}); return; }
+    if (Notification.permission !== 'granted' || Date.now() - chatNtAt < 60000) return;
+    chatNtAt = Date.now();
+    var u = who.u;
+    token().then(function (t) { return pushPost('sub', { t: t, get: 1 }); }).then(function (r) {
+      if (!r || !r.ok || !who || who.u !== u) return;
+      chatNt = u;
+      if (NT.chat !== undefined) return;   // 묻는 사이 설정에서 바꿨다
+      var p = r.p || {};
+      Object.keys(p).forEach(function (k) { if (NT[k] === undefined && (p[k] === 0 || p[k] === 1)) NT[k] = p[k]; });
+      if (!ND.length && Array.isArray(r.nd) && r.nd.length) { ND = r.nd.slice(0, 3); save('cafemap.pushNd', ND); }
+      if (NT.chat === undefined) NT.chat = 1;
+      save('cafemap.push', NT); pushSync(true);
+      if (P.kind === 'menu') renderPanel();
+    }).catch(function () {});
+  }
+  // B814 폰이 구독을 지웠으면(아이폰은 앱을 보는 동안 숨긴 알림이 3번이면 지운다) 앱에 다시 들어오거나 새 알림이 온 때 바로 다시 적는다. 전에는 앱을 새로 열 때만 봤다
+  var pushFixAt = 0;
+  function pushFix() {
+    if (TEST || !signedIn() || !ntAny() || !pushOk() || Notification.permission !== 'granted' || Date.now() - pushFixAt < 30000) return;
+    pushFixAt = Date.now();
+    navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) { if (!s || s.endpoint !== load('cafemap.pushEp')) pushSync(true); }).catch(function () {});
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) pushFix(); });
   function pushMigOn() { return +load('cafemap.shellv') >= 6 && !load('cafemap.pushMig'); }
   function pushMigrate() {
     if (TEST || !pushMigOn() || !signedIn() || !pushOk() || ntAny()) return;
     token().then(function (t) { return pushPost('sub', { t: t, get: 1 }); }).then(function (r) {
       if (!r || !r.ok || ntAny()) return;
       var p = r.p || {};
-      Object.keys(p).forEach(function (k) { if (p[k] === 1 || (p[k] === 0 && (k === 'dst' || k === 'news'))) NT[k] = p[k]; });
+      Object.keys(p).forEach(function (k) { if (p[k] === 1 || (p[k] === 0 && (k === 'dst' || k === 'news' || k === 'chat'))) NT[k] = p[k]; });
       if (Array.isArray(r.nd)) { ND = r.nd.slice(0, 3); save('cafemap.pushNd', ND); }
       save('cafemap.push', NT);
       if (ntAny()) pushSync(true); else save('cafemap.pushMig', 1);
@@ -19730,6 +19760,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function frcPollAll() {
     var gs = signedIn() && FR.ok ? frActive() : [];
+    if (gs.length) pushChat();   // B814
     return Promise.all(gs.filter(function (g) { return g !== FRC.open; }).map(function (g) { return frcGet(g).catch(function () { return false; }); }))
       .then(function (v) { if (v.some(Boolean)) frcRows(); frcToast(gs); });
   }
@@ -20412,6 +20443,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // B537 채팅 화면(창 안 페이지). 위에 메시지 목록, 아래에 입력 칸. 친구 메시지를 꾹 누르면(컴퓨터는 오른쪽 단추) 신고하기, 차단하기
     var chatSheet = function (g) {
       if (!FR.grp[g]) return;
+      pushChat(true);   // B814
       sheet(function (p) {
         p.classList.add('chpg');
         var ls = el('div', 'chls'), form = el('form', 'chin'), inp = document.createElement('input'), sd = btn('chsd', null, null), shown = '';
@@ -34798,7 +34830,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (e) { /* 그대로 */ }
       if (go) afterMap(function () { ntGo(go, id); });
     }
-    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { var d = e.data || {}; if (d.type === 'nt') ntGo(d.go, d.id); else if (d.type === 'live') { frLive(); if (d.k === 'board') bdAsk(); } });   // B644 폰 알림을 숨긴 위치 공유 알림은 바로 다시 읽는다
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { var d = e.data || {}; if (d.type === 'nt') ntGo(d.go, d.id); else if (d.type === 'live') { frLive(); setTimeout(pushFix, 2000); if (d.k === 'board') bdAsk(); } });   // B644 폰 알림을 숨긴 위치 공유 알림은 바로 다시 읽는다
   })();
   if (S.start === 'me' && !WGO && !SHIN && !WPICK && !/[#&](pl|c)=/.test(location.hash)) locStart();   // B314 링크로 연 역, 정류장 창 뒤에서 내 위치로 날아가지 않게. B310 더: 카페 링크(#c=)도
   // 위치를 이미 허락해 둔 사람은 시작 위치와 상관없이 내 위치 점을 실시간으로 보여 준다(지도는 옮기지 않는다).

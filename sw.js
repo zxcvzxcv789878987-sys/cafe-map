@@ -79,7 +79,13 @@ self.addEventListener('push', e => {
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
     const vis = cs.filter(c => c.visibilityState === 'visible');
     vis.forEach(c => c.postMessage({ type: 'live', k: d.k || '' }));   // B644 앱이 떠 있으면 어떤 알림이든 앱에 알려 바로 다시 읽게 한다(전에는 다음 읽기까지 20~40초)
-    if (inApp && vis.length) return;
+    // B814 아이폰(웹킷)은 알림을 띄우지 않은 푸시가 3번이면 이 앱의 구독을 지워서, 앱을 보며 채팅을 세 번 받으면 그 뒤로 알림이 하나도 안 왔다. 그래서 띄우고 바로 거둔다
+    if (inApp && vis.length) {
+      const ua = self.navigator.userAgent;
+      if (!/AppleWebKit/.test(ua) || /Chrom(e|ium)\//.test(ua)) return;
+      return self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: tg, silent: true, icon: 'icon-192.png', data: { go: d.go || '', id: d.id || '' } })
+        .then(() => self.registration.getNotifications({ tag: tg })).then(ns => ns.forEach(n => n.close()));
+    }
     const show = () => self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, vibrate: tg === 'ride' || tg === 'board' ? VB : undefined, icon: 'icon-192.png', actions: d.act === 'ext' ? [{ action: 'ext', title: '연장' }] : [], data: { go: d.go || '', id: d.id || '' } });   // B545 끝나기 10분 전 알림의 연장 단추
     if (tg !== 'ride') return show();
     const one = /까지 1(역|정거장) |^곧 /.test(d.title || '');
