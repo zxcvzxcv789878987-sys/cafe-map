@@ -13013,6 +13013,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     for (k = 0; k < hereFocus.length; k++) {
       var i = hereFocus[k], px = mx[i] * scale - ox, py = my[i] * scale - oy;
       if (RB) { rp(px, py); px = RPX; py = RPY; }
+      var off = offs.get(i); if (off) { px += off.x; py += off.y; }   // B743
       f = { i: i, x: px, y: py, R: R, t: clip(D.name[i], 14) }; f.tw = ctx.measureText(f.t).width;
       focusL.push(f); focusSet[i] = 1; ob.push([px - R - 2, py - R - 2, R * 2 + 4, R * 2 + 4]);
     }
@@ -13038,6 +13039,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 화면에 보이는 역 아이콘과 그 아래 역 이름 자리(2026-12-05: 카페 이름이 역 아이콘을 덮어 역이 안 보였다). 카페 이름은 이 자리를 비켜 쓴다.
   var stWs = null;
+  var offDs = [];   // B743 이번 그리기에서 아이콘 때문에 옮긴 카페 점 자리
   function stBoxes() {
     var z = map.getZoom(); if (z < 13.5 || !SUBWAY.length) return [];
     var at = stSnapAll(), bd = map.getBounds(), s = z >= 17 ? 1.1 : .9 + (z - 13.5) / 3.5 * .2, out = [];
@@ -13045,7 +13047,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     for (var k = 0; k < at.length; k++) {
       if (!bd.contains([at[k][0], at[k][1]])) continue;
       var p = map.project([at[k][0], at[k][1]]), w = Math.max((stWs[k] || (stWs[k] = stParts(stImgId(SUBWAY[k], 0).slice(3)).W)) * s, stName(SUBWAY[k]).length * 13) + 4, h = (ST_H + ST_P * 2) * s;
-      out.push([p.x - w / 2, p.y - h / 2 - 22, w, h + 40]);   // B546 이름이 아이콘 위로 갈 때도 있어 위아래 모두
+      // B546 이름이 아이콘 위로 갈 때도 있어 위아래 모두. B743 카페 점이 바로 위나 아래에 있으면 역 이름은 반대쪽에 쓰이므로 그쪽은 카페 이름이 쓸 수 있게 비운다
+      var up = p.y - h / 2, dnY = p.y + h / 2, dU = false, dD = false;
+      for (var m = 0; m < offDs.length; m++) { var qd = offDs[m]; if (Math.abs(qd[0] - p.x) > w / 2 + 6) continue; if (qd[1] < up && qd[1] > up - 26) dU = true; else if (qd[1] > dnY && qd[1] < dnY + 26) dD = true; }
+      up -= dU ? 0 : 22; dnY += dD ? 0 : 18; out.push([p.x - w / 2, up, w, dnY - up]);
     }
     return out;
   }
@@ -13057,40 +13062,93 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var ls = map.style ? LM_IC.filter(function (id) { return map.getLayer(id); }) : [], out = [], seen = {}, k, c;
     if (ls.length && map.getZoom() >= 13) {
       var f = map.queryRenderedFeatures({ layers: ls });
-      for (k = 0; k < f.length; k++) { c = f[k].geometry && f[k].geometry.coordinates; if (!c) continue; var q = c[0].toFixed(6) + ',' + c[1].toFixed(6); if (seen[q]) continue; seen[q] = 1; out.push([c[0], c[1]]); }
+      for (k = 0; k < f.length; k++) { c = f[k].geometry && f[k].geometry.coordinates; if (!c) continue; var q = c[0].toFixed(6) + ',' + c[1].toFixed(6); if (seen[q]) continue; seen[q] = 1; var lid = f[k].layer.id; out.push([c[0], c[1], lid === 'lm-exit' ? 2 : /bus|taxi/.test(lid) ? 1 : 0]); }   // B743 종류: 0 주차장, 1 정류장과 택시, 2 출구
     }
     var key = Object.keys(seen).sort().join('|'); if (key === lmKey) return;
     lmKey = key; lmLL = out; requestDraw();
   }
   map.on('idle', lmGrab);
-  function lmPts() { var out = []; for (var k = 0; k < lmLL.length; k++) { var p = map.project(lmLL[k]); out.push([p.x, p.y]); } return out; }
+  function lmPts() { var out = [], z = map.getZoom(); for (var k = 0; k < lmLL.length; k++) { var q = lmLL[k]; if (z < (q[2] === 2 ? 16 : q[2] ? 15 : 13)) continue; var p = map.project([q[0], q[1]]); out.push([p.x, p.y, q[2]]); } return out; }   // B743 그 배율에서 안 그리는 아이콘은 뺀다(줄이는 동안)
   function lmBoxes(P) { return (P || lmPts()).map(function (p) { return [p[0] - 9, p[1] - 9, 18, 18]; }); }
   function stIcons() {   // 역 아이콘 네모(이름 자리는 빼고)
-    var z = map.getZoom(); if (z < 13.5 || !SUBWAY.length || !stWs) return [];
+    var z = map.getZoom(); if (z < 13.5 || !SUBWAY.length || !map.style || !map.getLayer('lm-station-ic')) return [];
+    if (!stWs) stWs = [];
     var at = stSnapAll(), bd = map.getBounds(), s = z >= 17 ? 1.1 : .9 + (z - 13.5) / 3.5 * .2, out = [];
     for (var k = 0; k < at.length; k++) {
-      if (!stWs[k] || !bd.contains([at[k][0], at[k][1]])) continue;
-      var p = map.project([at[k][0], at[k][1]]), w = stWs[k] * s, h = (ST_H + ST_P * 2) * s;
+      if (!bd.contains([at[k][0], at[k][1]])) continue;
+      var p = map.project([at[k][0], at[k][1]]), w = (stWs[k] || (stWs[k] = stParts(stImgId(SUBWAY[k], 0).slice(3)).W)) * s, h = (ST_H + ST_P * 2) * s;
       out.push([p.x - w / 2, p.y - h / 2, w, h]);
     }
     return out;
   }
-  var NX = 0, NY = 0;
-  function lmNudge(P, x, y, r, R) {   // 점(반지름 r)이 아이콘(약 15px)이나 역 아이콘 네모(R)와 겹치면 먼 쪽으로 밀어 NX, NY에 둔다. 한 아이콘에 18px까지만
-    NX = x; NY = y;
-    for (var j = 0; R && j < R.length; j++) {
-      var q = R[j], l = NX - (q[0] - r - 1), rt = q[0] + q[2] + r + 1 - NX, u = NY - (q[1] - r - 1), dn = q[1] + q[3] + r + 1 - NY;
-      if (l <= 0 || rt <= 0 || u <= 0 || dn <= 0) continue;
-      var m = Math.min(l, rt, u, dn); if (m > 18) continue;
-      if (m === l) NX -= l; else if (m === rt) NX += rt; else if (m === u) NY -= u; else NY += dn;
-    }
-    for (var k = 0; k < P.length; k++) {
-      var dx = NX - P[k][0], dy = NY - P[k][1], need = r + 8.5, d = Math.sqrt(dx * dx + dy * dy);
-      if (d >= need) continue;
-      var s = Math.min(need - d, 18); if (d < .5) { dx = 0; dy = -1; d = 1; }   // 딱 겹치면 위로
-      NX += dx / d * s; NY += dy / d * s;
-    }
+  // B743(사용자 2026-12-22 평내호평역: 역 아이콘 위에 카페 점이 얹혀 역이 가린다) 역, 정류장, 택시 승강장, 출구, 주차장 아이콘은 그대로 두고 겹친 카페 점만 옮겨 그린다.
+  //  열여섯 방향마다 아이콘과 다른 카페 점에 닿지 않는 가장 가까운 거리를 재서 가장 조금 움직이는 자리에 둔다(그래서 실제 자리에서 가장 가깝다).
+  //  전(B546)에는 아이콘 하나에 18px까지만 밀고 그보다 더 밀어야 하면 그대로 두어, 역 한가운데 카페(평내호평역은 약 20px)가 남았고 밀린 자리에 다른 카페가 있는지도 보지 않았다.
+  //  화면의 px로 미니 확대할수록 실제 거리로는 줄어 제자리로 돌아온다. 확대하는 동안은 앞에서 고른 방향을 지키고(1.35배까지), 자리가 바뀌면 미끄러지듯 옮긴다.
+  //  거리, 길찾기, 콘센트 인증은 카페의 실제 자리(mx, my)를 그대로 쓴다. 여기서 정한 만큼(offs)은 그릴 때와 누르는 자리에만 더한다.
+  var offs = new Map(), offT = 0, OFF_DIR = [], OFF_MAX = 48;
+  for (var od = 0; od < 16; od++) OFF_DIR.push([Math.cos(od * Math.PI / 8), Math.sin(od * Math.PI / 8)]);
+  function offBoxes(lmP, stI) {   // 아이콘 네모 [왼쪽, 위, 오른쪽, 아래]
+    var z = map.getZoom(), h = 9.6 * (LM_IC15 + (.79 - LM_IC15) * Math.max(0, Math.min(1, (z - 15) / 2))), out = [], k, q, a;
+    for (k = 0; k < stI.length; k++) { q = stI[k]; out.push([q[0], q[1], q[0] + q[2], q[1] + q[3]]); }
+    for (k = 0; k < lmP.length; k++) { q = lmP[k]; a = q[2] === 2 ? 6.9 : h; out.push([q[0] - a, q[1] - a, q[0] + a, q[1] + a]); }
+    return out;
   }
+  // (x, y)에서 u 방향으로 가다가 네모(B)와 동그라미(Cs) 어디에도 닿지 않는 첫 거리
+  function offRay(x, y, u, B, Cs) {
+    var iv = [], k, q, t0, t1, a, b, d = 0, go = true;
+    for (k = 0; k < B.length; k++) {
+      q = B[k]; t0 = -1e9; t1 = 1e9;
+      if (Math.abs(u[0]) < 1e-6) { if (x <= q[0] || x >= q[2]) continue; } else { a = (q[0] - x) / u[0]; b = (q[2] - x) / u[0]; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); }
+      if (Math.abs(u[1]) < 1e-6) { if (y <= q[1] || y >= q[3]) continue; } else { a = (q[1] - y) / u[1]; b = (q[3] - y) / u[1]; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); }
+      if (t1 > t0 && t1 > 0) iv.push([t0, t1]);
+    }
+    for (k = 0; k < Cs.length; k++) {
+      q = Cs[k]; a = (q[0] - x) * u[0] + (q[1] - y) * u[1]; b = q[2] * q[2] - ((q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y) - a * a);
+      if (b <= 0) continue; b = Math.sqrt(b); if (a + b > 0) iv.push([a - b, a + b]);
+    }
+    while (go) { go = false; for (k = 0; k < iv.length; k++) if (iv[k][0] < d + .01 && iv[k][1] > d + .001) { d = iv[k][1]; go = true; } }
+    return d;
+  }
+  // ds: 원으로 그릴 점 [번호, x, y, 반지름]. 겹친 점마다 옮길 만큼을 offs에 둔다
+  function offLay(ds, lmP, stI, now) {
+    var k, j, q, e, o, hitL = [], B = lmP.length || stI.length ? offBoxes(lmP, stI) : [];
+    var dt = now - offT; offT = now;
+    offDs = [];
+    if (!B.length && !offs.size) return;
+    var grid = new Map(), GC = 64, near = function (x, y) { return grid.get((Math.floor(x / GC) + 512) * 4096 + Math.floor(y / GC) + 512); };
+    B.forEach(function (b) {   // 네모를 64px 칸에 담아 가까운 것만 본다(점 반지름과 밀어낼 거리만큼 넉넉히)
+      for (var gx = Math.floor((b[0] - 62) / GC); gx <= Math.floor((b[2] + 62) / GC); gx++) for (var gy = Math.floor((b[1] - 62) / GC); gy <= Math.floor((b[3] + 62) / GC); gy++) { var key = (gx + 512) * 4096 + gy + 512, c = grid.get(key); if (c) c.push(b); else grid.set(key, [b]); }
+    });
+    var over = function (x, y, r, L) { for (var m = 0; m < L.length; m++) { var b = L[m]; if (x > b[0] - r && x < b[2] + r && y > b[1] - r && y < b[3] + r) return true; } return false; };
+    for (k = 0; k < ds.length; k++) { q = ds[k]; var L = near(q[1], q[2]); q[4] = !!L && over(q[1], q[2], q[3] + 2, L); if (q[4]) { q[5] = L; hitL.push(q); } }
+    hitL.sort(function (a, b) { return a[0] - b[0]; });   // 늘 같은 차례로 놓아 지도를 밀어도 자리가 바뀌지 않게
+    hitL.forEach(function (h) {
+      var x = h[1], y = h[2], R = h[3] + 2, bx = h[5].map(function (b) { return [b[0] - R, b[1] - R, b[2] + R, b[3] + R]; }), cs = [], m, w, dd, best = -1, bd = 1e9, old = offs.get(h[0]);
+      for (m = 0; m < ds.length; m++) {
+        w = ds[m]; if (w === h || (w[4] && !w[6])) continue;   // 아직 자리를 못 정한 점은 나중에 이 점을 피한다
+        var wx = w[6] ? w[6][0] : w[1], wy = w[6] ? w[6][1] : w[2]; if (Math.abs(wx - x) > OFF_MAX + 24 || Math.abs(wy - y) > OFF_MAX + 24) continue;
+        dd = Math.sqrt((w[1] - x) * (w[1] - x) + (w[2] - y) * (w[2] - y));
+        cs.push([wx, wy, Math.min(h[3] + w[3] + 1.5, Math.max(10, dd))]);   // 처음부터 조금 겹쳐 있던 이웃과는 그만큼까지만(16단계 근처)
+      }
+      var ray = OFF_DIR.map(function (u) { return offRay(x, y, u, bx, cs); });
+      for (m = 0; m < 16; m++) if (ray[m] < bd - .01) { bd = ray[m]; best = m; }
+      if (old && old.d >= 0 && ray[old.d] <= bd * 1.35 + 2) best = old.d;   // 확대하는 동안 방향이 이리저리 바뀌지 않게
+      if (bd > OFF_MAX) { h[6] = [x, y]; return; }   // 둘레가 다 찼으면 그대로 둔다
+      var tx = OFF_DIR[best][0] * ray[best], ty = OFF_DIR[best][1] * ray[best];
+      h[6] = [x + tx, y + ty];
+      if (!old) { var was = bigSeen[h[0]] === dotFrame - 1 || smallSeen[h[0]] === dotFrame - 1 || h[0] === sel; offs.set(h[0], old = { x: was ? 0 : tx, y: was ? 0 : ty }); }   // 새로 보인 점은 바로, 보이던 점은 미끄러져
+      old.d = best; old.tx = tx; old.ty = ty; old.f = dotFrame;
+    });
+    hitL.forEach(function (h) { offDs.push(h[6]); });
+    var ease = OFF_STILL ? 1 : 1 - Math.exp(-Math.max(0, Math.min(50, dt)) / 55);
+    offs.forEach(function (o, i) {
+      if (o.f !== dotFrame) { if (bigSeen[i] !== dotFrame - 1 && i !== sel) { offs.delete(i); return; } o.tx = o.ty = 0; o.d = -1; }
+      e = Math.abs(o.tx - o.x) + Math.abs(o.ty - o.y);
+      if (e < .25) { o.x = o.tx; o.y = o.ty; if (!o.x && !o.y) offs.delete(i); } else { o.x += (o.tx - o.x) * ease; o.y += (o.ty - o.y) * ease; dotAnim = true; }
+    });
+  }
+  var OFF_STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var blkKey = '', blkSrc = null;
   function cafeBlk() {   // 멈춰 있을 때 그린 카페 점 자리를 지도에 알린다(lm-cafeblk)
     if (map.isMoving()) return;
@@ -13345,7 +13403,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var one = function (i) {
         var x = mx[i] * scale - ox, y = my[i] * scale - oy, fa = liveFade.get(i), gr = dotGrow(i, now0), sc = (THIN_DOT + (r - THIN_DOT) * gr) / r;
         if (RB) { rp(x, y); x = RPX; y = RPY; }
-        if (lmP.length || stI.length) { lmNudge(lmP, x, y, r, stI); x = NX; y = NY; }   // B546 아이콘 옆으로 비켜 그린다
+        var of = offs.get(i); if (of) { x += of.x; y += of.y; }   // B743 아이콘 옆으로 비켜 그린다
         thinDrawn++;
         if (x < -M - 24 || x > W + M + 24 || y < -M - 24 || y > H + M + 24) {   // 캔버스 밖(확대 중에는 둘레를 그리지 않는다): 이름만 걸칠 수 있다
           if (wantLabel && x > -M - 240 && x < W + M && y > -M - 24 && y < H + M + 24) labels.push([i, x, y, r, 1, gr]);
@@ -13368,6 +13426,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       thinKeep(thinLab, z, scale, ox, oy, r, x0, x1, y0, y1, focus);
       // B103 묶음 점은 맨 앞 카페로 크기, 이름, 자리를 정하므로 크게 남긴 대표를 맨 앞으로 옮긴다("투썸플레이스 외 1").
       for (var pq in piles) { var pm = piles[pq]; for (var pj = 1; pj < pm.length; pj++) if (thinOn[pm[pj]] && !thinOn[pm[0]]) { var pt = pm[0]; pm[0] = pm[pj]; pm[pj] = pt; break; } }
+      // B743 원으로 그릴 점(묶음은 하나로)과 고른 카페를 모아 아이콘과 겹친 점이 옮겨 갈 자리를 정한다
+      var ds = [], dsAdd = function (i, rr0) { var x = mx[i] * scale - ox, y = my[i] * scale - oy; if (RB) { rp(x, y); x = RPX; y = RPY; } if (x > -M - 80 && x < W + M + 80 && y > -M - 80 && y < H + M + 80) ds.push([i, x, y, rr0]); };
+      if (lmP.length || stI.length || offs.size) {
+        for (k = 0; k < vc; k++) { i = viewIdx[k]; if (thinOn[i] && i !== big && !liveWait(i) && !(pileOf[i] >= 0 && !unPiled(i))) dsAdd(i, r); }
+        for (var dq0 in piles) { var dm = piles[dq0]; if (thinOn[dm[0]] && dm[0] !== big) dsAdd(dm[0], dm.length > 1 && r >= 8 ? r + 1 : r); }
+        if (big >= 0 && big === sel) dsAdd(big, r);
+        offLay(ds, lmP, stI, now0);
+      }
       // 숨긴 카페도 아예 지우지 않는다(사용자 2026-12-03: 카카오처럼 "가게가 있다" 정도는 보여야 한다).
       //  이름 없는 아주 작은 점으로 먼저 깔고, 남긴 점과 이름을 그 위에 그린다. 눌러도 열린다(남긴 점보다 뒤 차례로 잡힌다).
       // 작은 점은 작고 옅게(사용자 2026-12-03, 동시작업 2의 비교 그림에서 고름: 성수동에서 점이 너무 많아 보였다). 진하기 .55에서 .42. 크기도 1.5로 줄였다가 너무 작아 안 보인다고 해서 2.4로 되돌림
@@ -13405,7 +13471,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         // 묶음 점: 어두운 동그라미에 카페 수를 적는다. 작게 그릴 때는 숫자 없이 점만.
         px = mx[mem[0]] * scale - ox; py = my[mem[0]] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
         var pr = r >= 8 ? r + 1 : r, pg = dotGrow(mem[0], now0), prs = THIN_DOT + (pr - THIN_DOT) * pg;
-        if (lmP.length || stI.length) { lmNudge(lmP, px, py, pr, stI); px = NX; py = NY; }   // B546
+        var ofp = offs.get(mem[0]); if (ofp) { px += ofp.x; py += ofp.y; }   // B743
         ctx.beginPath(); ctx.arc(px, py, prs, 0, 6.2832); ctx.fillStyle = C.inv; ctx.fill();
         ctx.lineWidth = 1.6; ctx.strokeStyle = C.surface; ctx.stroke();
         if (r >= 8 && pg > .7) { ctx.font = '750 ' + Math.round(pr * 1.05) + 'px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.onInv; ctx.fillText(mem.length, px, py + .5); }
@@ -13487,6 +13553,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (focusL.length) focusDraw(big);
       if (hoverI >= 0 && hoverI !== sel) {
         px = mx[hoverI] * scale - ox; py = my[hoverI] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
+        var ofh = offs.get(hoverI); if (ofh) { px += ofh.x; py += ofh.y; }   // B743
         var hr = ICON_R + 2;
         if (hoverPile && hoverPile[0] === hoverI) drawPileLabel(hoverPile, px + hr + 4, py, hr + 4);   // 묶음 점은 점을 그대로 두고 이름을 모두
         else { drawDot(hoverI, px, py, hr); drawLabel(clip(D.name[hoverI], 22), px + hr + 6, py, true, hr + 6); }
@@ -13501,6 +13568,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (tOut < 1) {
         var eo = 1 - easeOut(tOut);
         px = mx[selOutI] * scale - ox; py = my[selOutI] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
+        var ofo = offs.get(selOutI); if (ofo) { px += ofo.x; py += ofo.y; }   // B743
         ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 12 * eo; ctx.shadowOffsetY = 3 * eo;
         ctx.beginPath(); ctx.arc(px, py, rB + (17 - rB) * eo, 0, 6.2832); ctx.fillStyle = C.surface; ctx.fill(); ctx.restore();
         drawDot(selOutI, px, py, rB + (13 - rB) * eo);
@@ -13509,6 +13577,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     } else selOutI = -1;
     if (big >= 0) {
       px = mx[big] * scale - ox; py = my[big] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
+      var ofb = big === sel && offs.get(big); if (ofb) { px += ofb.x; py += ofb.y; }   // B743 고른 카페도 옮긴 자리에(길찾기의 도착 카페는 길 끝에 맞게 실제 자리)
       var bo = big === sel ? 17 : 23, bi = bo - 4;   // 길 판의 도착 카페는 더 크게
       var hb = bo, eg = big === sel ? (nowB - selFxT) / 300 : 1;
       if (eg < 1) { eg = easeOut(Math.max(0, eg)); bo = rB + (bo - rB) * eg; bi = rB + (bi - rB) * eg; selMore = true; } else eg = 1;
@@ -14007,13 +14076,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       row.appendChild(pinEl(i)); row.appendChild(el('span', null, D.name[i]));
       pileBox.appendChild(row);
     });
-    pileAt = { x: mx[mem[0]], y: my[mem[0]] };
+    pileAt = { x: mx[mem[0]], y: my[mem[0]], i: mem[0] };
     pileBox.hidden = false; pileBox.scrollTop = 0; queueHist();   // B631 뒤로 가기로 이 목록만 닫게 한 칸
     requestDraw();
   }
   function placePile(scale, ox, oy) {
     if (!pileAt) return;
     var plx = pileAt.x * scale - ox, ply = pileAt.y * scale - oy; if (RB) { rp(plx, ply); plx = RPX; ply = RPY; }
+    var ofl = offs.get(pileAt.i); if (ofl) { plx += ofl.x; ply += ofl.y; }   // B743
     var mc = map.getContainer();   // B140 넓은 화면은 지도가 왼쪽 판 오른쪽에서 시작한다(창이 판 폭만큼 왼쪽에 떴다)
     pileBox.style.left = (plx + mc.offsetLeft) + 'px';
     pileBox.style.top = (ply - 18 + mc.offsetTop) + 'px';
