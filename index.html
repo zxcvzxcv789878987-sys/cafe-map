@@ -18266,6 +18266,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function ntKey() { var s = atob(PUSH_PUB.replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(s.length); for (var k = 0; k < s.length; k++) a[k] = s.charCodeAt(k); return a; }
   function pushPost(p, b) { return fetch(pushApi(p), { method: 'POST', body: JSON.stringify(b), keepalive: p === 'send' }).then(function (r) { return r.ok ? r.json() : null; }); }   // 글자 그대로 보내 사전 확인 요청(CORS)이 없다
   // 서버에 구독과 켠 알림을 적는다. 토글을 바꾸면 잠깐 기다렸다 한 번에(KV 쓰기 한도). 모두 끄면 이 기기 구독을 지운다.
+  // B835 승차, 하차 알림이 끝났을 때: 이 기기에 켠 알림이 없을 때만 구독을 지운다. 다른 알림이 있으면 서버에 적을 것이 없다(적으면 같은 계정의 다른 기기에서 켠 알림을 덮는다)
+  function pushBye(ms) { if (!ntAny()) pushSync(false, ms); }
   function pushSync(now, ms) {
     clearTimeout(ntT);
     ntT = setTimeout(function () {
@@ -28225,7 +28227,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function rideCut() {   // 서버 쪽 하차 알림 끄기(알림을 끄거나, 앱 안에서 먼저 "곧 하차합니다"가 떴을 때)
     rideHold();
-    if (NT.ride) { delete NT.ride; save('cafemap.push', NT); pushSync(); }
+    if (NT.ride) { delete NT.ride; save('cafemap.push', NT); pushBye(); }
   }
   document.addEventListener('visibilitychange', function () {
     if (!ride) return;
@@ -35067,7 +35069,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  한 사람에 하나만 걸린다(새로 걸면 바뀐다). 걸린 동안 NT.board를 켜 두어 pushSync가 이 기기 구독을 지우지 않게 하고, 90분이 지나면 푼다(서버도 90분).
   var BD = load('cafemap.board');
   function bdLive() {
-    if (BD && !(BD.until > Date.now())) { BD = bdOk = null; save('cafemap.board', null); if (NT.board) { delete NT.board; save('cafemap.push', NT); pushSync(); } }
+    if (BD && !(BD.until > Date.now())) { BD = bdOk = null; save('cafemap.board', null); if (NT.board) { delete NT.board; save('cafemap.push', NT); pushBye(); } }
     return BD;
   }
   function bdKey(y) { return y[5] + '/' + (y[4] || '') + '/' + (y[6] || ''); }
@@ -35130,16 +35132,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     Promise.race([new Promise(function (r) { setTimeout(r, 15000); }), w ? navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription().then(function (s) { return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: ntKey() }); }); })
       .then(function (s) { save('cafemap.pushEp', s.endpoint); return token().then(function (t) { return pushPost('board', Object.assign({ t: t, s: s.toJSON(), m: w.m }, w.post)); }); })
       : token().then(function (t) { return pushPost('board', { t: t, stop: 1 }); })])   // 15초 넘게 답이 없으면 못 보낸 것으로
-      .then(function (r) { return !!(r && r.ok); }, function () { return false; }).then(end);
+      .then(function (r) { if (r && r.ok && w && r.k) { w.id = r.k; if (BD === w) save('cafemap.board', w); } return !!(r && r.ok); }, function () { return false; }).then(end);   // B835 id: 서버가 붙인 이 알림의 번호
   }
   // B805(2026-12-22) 앱에 들어오거나 폰 알림이 오면 아직 걸려 있는지 서버에 묻는다. 울렸으면 표시를 지운다. b: 알림을 눌러 표시를 먼저 지웠으면 지우기 전의 것
   function bdAsk(b0) {
     var b = b0 || bdLive(); if (load('cafemap.bdw')) { if (!bdBusy && signedIn() && pushOk()) bdSend(true); if (!b0) return; }   // B830 못 보낸 것부터
     if (!b || TEST || !signedIn()) return;
     token().then(function (t) { return pushPost('board', { t: t, q: 1 }); }).then(function (r) {
-      if (!r || !r.ok || r.on !== false || (b0 ? BD : BD !== b)) return;
-      if (!b0) { BD = bdOk = null; bdKeep(); pushSync(); }
-      if (r.bl && r.bl.at) bdqSet(b, +r.bl.at);
+      // B835(사용자 2026-12-22 "고쳐") 승차 알림은 계정에 하나라 다른 기기에서 걸면 바뀐다. 전에는 그것을 내 것으로 알아 이미 울린 알림이 켜진 채로 남았다. 번호가 다르면 내 것은 끝난 것이다
+      if (!r || !r.ok || (r.on !== false && !(r.on && r.k && b.id && r.k !== b.id)) || (b0 ? BD : BD !== b)) return;
+      if (!b0) { BD = bdOk = null; bdEnd(); bdKeep(); if (bdRe) bdRe(); pushBye(); }
+      if (r.bl && r.bl.at && (!r.bl.k || !b.id || r.bl.k === b.id)) bdqSet(b, +r.bl.at);
     }).catch(function () {});
   }
   // B806(사용자 2026-12-22 "승차하셨나요? 모달.다시알림걸기 ,끄기 다시묻지않기 버튼.환경설정에서 설정가능") 알림이 온 차가 떠났을 때(올 때 + 30초)부터 10분 안에 앱을 보면 한 번 묻는다.
@@ -35186,7 +35189,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   setTimeout(function () { bdAsk(); bdqRun(); }, 6000);
   function bdOff(fn) {
     if (typeof fn === 'function') bdRe = fn;
-    bdEnd(); bdqSet(null); BD = null; bdKeep(); pushSync(false, 10000);   // B830 바로 다른 종을 누를 때 구독이 지워져 알림이 안 오던 것: 구독 정리는 10초 뒤에
+    bdEnd(); bdqSet(null); BD = null; bdKeep(); pushBye(10000);   // B830 바로 다른 종을 누를 때 구독이 지워져 알림이 안 오던 것: 구독 정리는 10초 뒤에
     if (signedIn()) bdSend();
     toast('승차 알림을 껐어요');
   }
@@ -35414,7 +35417,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     else if (go === 'news') { var nw = (window.NEWS || []).filter(function (x) { return x.id === id; }); if (nw.length) openNews(nw, true); }   // B549 큰 새 소식
     else if (go === 'rank') { RK.p = 'l'; openRank(); }   // B321 지난주 랭킹
     else if (go === 'newc' && id) newcOpen(id);   // B321 동네 새 카페
-    else if (go === 'board' && /^s?\d+_\d+(_1)?$/.test(id || '')) { var bp = /^(s?)(\d+)_(\d+)(_1)?$/.exec(id); if (bp[4]) { if (bdLive()) { BD.m = 's1'; save('cafemap.board', BD); } } else { var bb = bdLive(); BD = bdOk = null; save('cafemap.board', null); if (bb) bdAsk(bb); } if (!bp[4] && NT.board) { delete NT.board; save('cafemap.push', NT); pushSync(); } alDraw(); placeOpen(bp[1] ? 's' : 'b', +bp[2], +bp[3]); }   // B325 승차 알림을 누르면 그 정류장 창
+    else if (go === 'board' && /^s?\d+_\d+(_1)?$/.test(id || '')) { var bp = /^(s?)(\d+)_(\d+)(_1)?$/.exec(id); if (bp[4]) { if (bdLive()) { BD.m = 's1'; save('cafemap.board', BD); } } else { var bb = bdLive(); BD = bdOk = null; save('cafemap.board', null); if (bb) bdAsk(bb); } if (!bp[4] && NT.board) { delete NT.board; save('cafemap.push', NT); pushBye(); } alDraw(); placeOpen(bp[1] ? 's' : 'b', +bp[2], +bp[3]); }   // B325 승차 알림을 누르면 그 정류장 창
     else if (go === 'want') { var wt = document.querySelector('#tabbar [data-tab="want"]'); if (wt) wt.click(); }   // B319 찜한 카페 폐업
     else if (go === 'post' && /^[0-9a-z]{8,16}$/.test(id || '')) fetch(SHARE.db + '/v2/comm/' + id + '.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (p) { if (p) { p.id = id; cmtOpen(p, null); } else toast('지워진 글입니다'); }, function () {});
   }
