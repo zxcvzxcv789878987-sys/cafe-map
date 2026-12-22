@@ -12888,7 +12888,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // viewIdx[0, vcIn): 화면 안 카페, [vcIn, vc): 화면 둘레(SLIDE_M) 카페. 그리기는 vc까지, 개수와 목록은 vcIn까지 쓴다.
   var viewIdx = new Int32Array(N), viewTmp = new Int32Array(N), vc = 0, vcIn = 0, indiv = false;
-  var selFxI = -1, selFxT = 0, selOutI = -1, selOutT = 0;   // B566 고른 카페가 커지기 시작한 때, 줄어드는 카페
+  var selFxI = -1, selFxT = 0, selFxE = 0, selOutI = -1, selOutT = 0, selOutE = 1;   // B566 고른 카페가 커지기 시작한 때, 줄어드는 카페
   var hits = [], sel = -1, hoverI = -1, hoverPill = -1, hoverPile = null, queued = false, myLoc = null;   // hoverPile: 마우스를 올린 묶음 점의 카페들
   // 동(법정동, 읍, 면)의 경계는 regions.js(행정동)를 쓰지 않는다. legal.js와 legal/<시군구코드>.json에서 그 시군구 것을 받아 온다.
   // 받는 동안에는 없는 것으로 그리고(카페가 있는 범위), 받으면 다시 그린다.
@@ -13459,6 +13459,67 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       default: return [X - g2 * .7 - tw, Y - v];
     }
   }
+  // B845(사용자 2026-12-22 "카페로고 누를때 이름이 옆으로 비키는데 스르륵 비키게 해야지 툭비키네 커지는속도랑 동일하게 비켜")
+  //  이름 자리는 다 커진 뒤의 크기로 한 번에 정하고, 그리는 자리만 전 자리에서 새 자리로 아이콘과 같은 시간, 같은 빠르기(커질 때 0.3초, 줄어들 때 0.25초)로 옮긴다.
+  //  카페를 고르거나 닫을 때(labEvT)만 움직인다. 지도를 옮기거나 확대할 때 이름이 서는 방식은 전과 같다. 이름마다 점에서 떨어진 거리를 적어 둔다.
+  var labR = new Map(), labFr = 0, labEvT = -1e9, labEvD = 300, labMore = false, selHad = false, selSide = 0, frameT = 0, labPin = '';
+  function labEv() { return !REDUCE && frameT - labEvT < 350; }
+  function labGo(q, dx, dy, m, d) { q.fx = q.dx; q.fy = q.dy; q.fm = q.m; q.tx = dx; q.ty = dy; q.tm = m; q.t0 = frameT; q.d = d; }
+  function labStep(q) {
+    var u = q.d ? (frameT - q.t0) / q.d : 1, e = u < 1 ? easeOut(Math.max(0, u)) : 1;
+    q.dx = q.fx + (q.tx - q.fx) * e; q.dy = q.fy + (q.ty - q.fy) * e; q.m = q.fm + (q.tm - q.fm) * e; q.fr = labFr;
+    if (e < 1) labMore = true;
+    return e < 1;
+  }
+  // 이름 하나의 자리: i 카페, n 묶음 수, x, y 점 자리, p 이름을 놓을 자리. 이번 장면에 그릴 자리와 진하기(q)를 돌려준다
+  function labMove(i, n, x, y, p) {
+    var q = labR.get(i), dx = p[0] - x, dy = p[1] - y, ev = labEv(), d = selFxI < 0 || i === selOutI ? 250 : 300;
+    if (!q || q.fr < labFr - 1) { labR.set(i, q = { dx: dx, dy: dy, m: ev ? 0 : 1 }); labGo(q, dx, dy, 1, ev ? d : 0); }
+    else if (q.tm !== 1 || Math.abs(dx - q.tx) + Math.abs(dy - q.ty) > 2) { if (ev) labGo(q, dx, dy, 1, d); else { q.tx = dx; q.ty = dy; q.tm = 1; } }
+    else { q.tx = dx; q.ty = dy; }
+    q.n = n; labStep(q); return q;
+  }
+  // 커진 아이콘에 자리를 내주고 빠지는 이름은 툭 없애지 않고 서서히 지운다
+  function labGone(list) {
+    var ev = labEv();
+    for (var k = 0; k < list.length; k++) {
+      var l = list[k], q = labR.get(l[0]); if (!q || q.fr !== labFr - 1) continue;
+      if (q.tm !== 0) { if (!ev) continue; labGo(q, q.dx, q.dy, 0, 250); }
+      if (!labStep(q)) { labR.delete(l[0]); continue; }
+      labStamp(l[0], q.n, l[1] + q.dx, l[2] + q.dy, q.m * l[5]);
+    }
+    if (labR.size > 1500) labR.forEach(function (q, i) { if (q.fr < labFr) labR.delete(i); });
+  }
+  function labStamp(i, n, x, y, a) { var s = labelSprite(i, n); if (!s) return; ctx.globalAlpha = a; ctx.drawImage(s.cv, x - 4, y - 10, s.tw + 8, 20); ctx.globalAlpha = 1; }
+  // B845 카페 이름을 "누를 때만"으로 두면 누른 카페의 이름만, 늘 보이기와 같은 글자로 아이콘 옆에 나온다(사용자 2026-12-22 "이름표 말고 이름 나오게 해"). 어느 배율에서나, 작은 점이던 카페도.
+  var tapI = -1, tapS = 0, tapZ = -1, tapQ = null, tapO = null;
+  function tapPick(i, x, y, tw) {
+    var z = map.getZoom(), bx0 = stBoxes().concat(lmBoxes(z >= 13 ? lmPts() : []), mypBoxes(), focusBoxes), still = !map.isMoving(), k, s, c;
+    if (pinBox) bx0.push(pinBox);
+    var dots = hits.map(function (h) { return h.r === undefined ? [h.x0, h.y0, h.x1 - h.x0, h.y1 - h.y0] : h.r < 9 || Math.abs(h.x - x) + Math.abs(h.y - y) < 4 ? null : [h.x - h.r + 2, h.y - h.r + 2, h.r * 2 - 4, h.r * 2 - 4]; }).filter(Boolean);
+    var ok = function (s, b) { c = labelSpot(s, x, y, 17, tw); return !(still && (c[0] < 4 || c[0] + tw > boxW - 4)) && !boxHit(b, c[0], c[1], tw); }, every = bx0.concat(dots);
+    if (tapI === i && ok(tapS, bx0)) return tapS;   // 한 번 정한 쪽은 역, 정류장을 가리게 되지 않는 한 그대로
+    for (s = 0; s < 8; s++) if (ok(s, every)) return s;
+    for (s = 0; s < 8; s++) if (ok(s, bx0)) return s;
+    return 0;
+  }
+  function tapName(i, x, y, e, out) {   // e: 아이콘이 커진 정도(0~1). 이름도 같은 정도로 밀려나며 나타나고, 닫으면 되돌아가며 사라진다
+    var sp = labelSprite(i, 1), tw = sp ? sp.tw : thinW(i, 1), q, c, u;
+    if (out) { if (!tapO || tapO.i !== i) return; q = tapO; }
+    else {
+      var z = map.getZoom();
+      if (tapI !== i || tapZ !== z || !map.isMoving()) {
+        var s = tapPick(i, x, y, tw);
+        if (tapI !== i || !tapQ) tapQ = { i: i, s: s, o: null, t: 0 }; else if (s !== tapQ.s) { tapQ.o = tapQ.s; tapQ.s = s; tapQ.t = REDUCE ? 0 : frameT; }
+        tapI = i; tapS = s; tapZ = z;
+      }
+      q = tapQ;
+    }
+    c = labelSpot(q.s, x, y, (S.same ? SAME_R : ICON_R) + (17 - (S.same ? SAME_R : ICON_R)) * e, tw);
+    u = q.o === null ? 1 : (frameT - q.t) / 300;
+    if (u < 1) { var o = labelSpot(q.o, x, y, 17, tw), v = easeOut(Math.max(0, u)); c = [o[0] + (c[0] - o[0]) * v, o[1] + (c[1] - o[1]) * v]; labMore = true; } else q.o = null;
+    if (sp) labStamp(i, 1, c[0], c[1], e); else labMore = true;
+  }
   var labSpot = new Int8Array(N).fill(-1), labGen = new Int32Array(N), layoutGen = 1, lastLayout = 0;   // 카페마다 지난번에 이름을 놓은 자리와 그때의 차례 번호
   var LABEL_ALL = 15.6, LABEL_SOME = 14;   // 이 배율부터 이름을 전부 / 자리가 되는 만큼만 보여 준다.
   // 겹치는 점 숨기기(B3, 사용자 2026-12-03). THIN_ALL 배율부터는 숨기지 않는다.
@@ -13630,6 +13691,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     var add = function (a0, b0, a1, b1) { each(a0, b0, a1, b1, function (key) { var l = cells.get(key); if (l) l.push(a0, b0, a1, b1); else cells.set(key, [a0, b0, a1, b1]); return false; }); };
     win.sort(function (p, q) { return q[1] - p[1] || q[2] - p[2] || p[0] - q[0]; });
+    if (sel >= 0) for (k = 0; k < win.length; k++) if (selAt(win[k][0])) { if (selHad) win.unshift(win.splice(k, 1)[0]); break; }
+    var selB = sel >= 0 && selHad ? stBoxes().concat(lmBoxes(z >= 13 ? lmPts() : [])) : null, selOf = offs.get(sel) || { x: 0, y: 0 };   // B845 고른 카페의 이름 자리부터 잡는다
     for (k = 0; k < win.length; k++) { var p0 = pos(win[k][0]), rr0 = win[k][3] > 1 && r >= 8 ? r + 1 : r; win[k].push(p0[0], p0[1], rr0); add(p0[0] - rr0, p0[1] - rr0, p0[0] + rr0, p0[1] + rr0); }
     if (sel >= 0) { var s0 = pos(sel); add(s0[0] - 17, s0[1] - 17, s0[0] + 17, s0[1] + 17); }
     for (k = 0; k < win.length; k++) {
@@ -13637,11 +13700,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (selAt(w[0])) rr2 = 17;   // B802 고른 카페의 이름 글자는 커진 동그라미 옆에
       if (x < -160 - SLIDE_M || x > SW + 10 + SLIDE_M || y < -20 - SLIDE_M || y > SH + 20 + SLIDE_M) continue;   // 화면 밖 점은 이름 자리를 찾지 않는다
       var tw = thinW(w[0], w[3]), pick = -1, spot = null;
-      for (var s = 0; s < 4 && pick < 0; s++) {
-        spot = labelSpot(s, x, y, rr2, tw);
-        if (!hit(spot[0] - P, spot[1] - 8 - P, spot[0] + tw + P, spot[1] + 8 + P)) pick = s;
+      for (var s = rr2 === 17 && selHad ? -1 : 0, s1 = selSide & 3; s < 4 && pick < 0; s++) {
+        spot = labelSpot(s < 0 ? s1 : s, x, y, rr2, tw);
+        if (selB && rr2 === 17 && boxHit(selB, spot[0] + selOf.x, spot[1] + selOf.y, tw)) continue;   // B845 역, 정류장, 주차장 아이콘에 가려 이름이 없어지지 않게 고른 카페는 다른 쪽도 본다
+        if (!hit(spot[0] - P, spot[1] - 8 - P, spot[0] + tw + P, spot[1] + 8 + P)) pick = s < 0 ? s1 : s;
       }
       if (pick < 0) continue;
+      if (selAt(w[0])) selSide = pick;
       add(spot[0], spot[1] - 8, spot[0] + tw, spot[1] + 8);
       thinSpot[w[0]] = pick;
     }
@@ -13753,13 +13818,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var ls = map.style ? LM_IC.filter(function (id) { return map.getLayer(id); }) : [], out = [], seen = {}, k, c;
     if (ls.length && map.getZoom() >= 13) {
       var f = map.queryRenderedFeatures({ layers: ls });
-      for (k = 0; k < f.length; k++) { c = f[k].geometry && f[k].geometry.coordinates; if (!c) continue; var q = c[0].toFixed(6) + ',' + c[1].toFixed(6); if (seen[q]) continue; seen[q] = 1; var lid = f[k].layer.id; out.push([c[0], c[1], lid === 'lm-exit' ? 2 : /bus|taxi/.test(lid) ? 1 : 0]); }   // B743 종류: 0 주차장, 1 정류장과 택시, 2 출구
+      for (k = 0; k < f.length; k++) { c = f[k].geometry && f[k].geometry.coordinates; if (!c) continue; var q = c[0].toFixed(6) + ',' + c[1].toFixed(6); if (seen[q]) continue; seen[q] = 1; var lid = f[k].layer.id; out.push([c[0], c[1], lid === 'lm-exit' ? 2 : /bus|taxi/.test(lid) ? 1 : 0, (f[k].properties || {}).n === 1]); }   // B743 종류: 0 주차장, 1 정류장과 택시, 2 출구
     }
     var key = Object.keys(seen).sort().join('|'); if (key === lmKey) return;
-    lmKey = key; lmLL = out; requestDraw();
+    lmKey = key; lmLL = out; if (performance.now() - selFxT < 2500) labEvT = performance.now();   // B845 카페를 고르거나 닫아서 근처 주차장이 나오고 들어갈 때 비키는 이름도
+    requestDraw();
   }
   map.on('idle', lmGrab);
-  function lmPts() { var out = [], z = map.getZoom(); for (var k = 0; k < lmLL.length; k++) { var q = lmLL[k]; if (z < (q[2] === 2 ? 16 : q[2] ? 15 : 13)) continue; var p = map.project([q[0], q[1]]); out.push([p.x, p.y, q[2]]); } return out; }   // B743 그 배율에서 안 그리는 아이콘은 뺀다(줄이는 동안)
+  function lmPts() { var out = [], z = map.getZoom(); for (var k = 0; k < lmLL.length; k++) { var q = lmLL[k]; if (z < (q[2] === 2 ? 16 : q[2] ? 15 : 13) || q[3] && sel < 0) continue;   // B845 카페 근처 주차장은 카드를 닫는 순간 자리를 비운다(이름이 사라졌다가 다시 나오지 않게)
+    var p = map.project([q[0], q[1]]); out.push([p.x, p.y, q[2]]); } return out; }   // B743 그 배율에서 안 그리는 아이콘은 뺀다(줄이는 동안)
   function lmBoxes(P) { return (P || lmPts()).map(function (p) { return [p[0] - 9, p[1] - 9, 18, 18]; }); }
   function stIcons() {   // 역 아이콘 네모(이름 자리는 빼고)
     var z = map.getZoom(); if (z < 13.5 || !SUBWAY.length || !map.style || !map.getLayer('lm-station-ic')) return [];
@@ -13953,8 +14020,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   if (window.ResizeObserver) new ResizeObserver(function () { boxW = 0; requestDraw(); }).observe(map.getContainer());
   else window.addEventListener('resize', function () { boxW = 0; });
   function draw0() {
-    spriteStart(); spriteMore = false;
+    spriteStart(); spriteMore = false; labMore = false; labFr++; frameT = performance.now();
     pinBox = placeSync(); chainSync();
+    var lpk = pinBox ? [place.lng, place.lat, pinBox[2], pinBox[3]].join() : ''; if (lpk !== labPin) { labPin = lpk; labEvT = frameT; }   // B845 내 장소, 장소 핀이 커지고 줄어들 때 비키는 카페 이름도
     boxSize();
     var dpr = window.devicePixelRatio || 1, W = boxW, H = boxH;
     var M = SLIDE_M = Math.max(0, Math.min(240, Math.floor((4096 / dpr - Math.max(W, H)) / 2)));
@@ -13993,6 +14061,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var far86 = !hid && !routeBar && routing() && z < POINT_ZOOM, hideCafes = focus && z < POINT_ZOOM && !far86 || hid || chK, only = hideCafes && (hid || routing()) ? routeInfo.i : -1;
     // 크게 그릴 카페: 고른 카페, 걷는 길 판에서는 길이 닿는 카페(브랜드 로고를 크게, 사용자 2026-11-28).
     var big = sel >= 0 ? sel : hid || routing() ? routeInfo.i : -1;
+    // B845 커지고 줄어드는 때를 이름 자리를 정하기 전에 적는다(아이콘과 이름이 같은 때 움직이기 시작하게). 커지는 도중에 닫거나 줄어드는 도중에 다시 누르면 그 크기에서 이어 간다
+    var nowB = frameT, selNow = big >= 0 && big === sel ? big : -1, fxE = function (t, d) { return REDUCE || t >= d ? 1 : easeOut(Math.max(0, t / d)); };
+    if (selNow !== selFxI) {
+      var outE = selOutI >= 0 ? selOutE * (1 - fxE(nowB - selOutT, 250)) : 0, back = selNow >= 0 && selNow === selOutI ? outE : 0;
+      if (selFxI >= 0) { selOutE = selFxE + (1 - selFxE) * fxE(nowB - selFxT, 300); selOutI = selFxI; selOutT = nowB; tapO = tapQ; } else if (back) selOutI = -1;
+      selFxI = selNow; selFxT = nowB; selFxE = back; labEvT = nowB; tapQ = null; tapI = -1;
+      selHad = false; selSide = 0;   // 고르기 전부터 이름이 나와 있었으면 있던 쪽에 먼저 둔다(커지는 동안 반대쪽으로 튀지 않게)
+      if (selNow >= 0) labR.forEach(function (q, i) { if (q.fr >= labFr - 1 && q.tm === 1 && q.s >= 0 && selAt(i)) { selHad = true; selSide = q.s; } });
+    }
     if (hid && sel >= 0 && sel !== only && mx[sel] >= x0 && mx[sel] < x1 && my[sel] >= y0 && my[sel] < y1) viewIdx[vc++] = sel;   // B786 고른 카페
     if (hideCafes) { if (only >= 0 && mx[only] >= x0 && mx[only] < x1 && my[only] >= y0 && my[only] < y1) viewIdx[vc++] = only; }
     else if (focus) for (i = 0; i < N; i++) { if ((fpass[i] || (routing() && i === routeInfo.i)) && mx[i] >= x0 && mx[i] < x1 && my[i] >= y0 && my[i] < y1) viewIdx[vc++] = i; }
@@ -14181,7 +14258,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (thinLab) {
           // 미리 그려 둔 이름표 조각(labelSprite)을 찍는다(D14, 2026-12-04: 확대 한 장면 6ms 가운데 5ms가 이름 글자를 매번 새로 쓰는 일이었다).
           //  조각을 한 번에 너무 많이 만들면 멈칫하므로 이번 그리기 몫(spriteOver)을 넘긴 이름은 예전처럼 바로 쓴다.
-          ctx.font = '600 12px ' + FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3.5; ctx.lineJoin = 'round'; ctx.strokeStyle = C.surface; ctx.fillStyle = C.ink;
           var stB = stBoxes().concat(lmBoxes(lmP));   // B546 교통 아이콘 자리도
           for (k = 0; k < labels.length; k++) {
             var tl = labels[k], ts = thinSpot[tl[0]]; if (ts < 0 || focusSet[tl[0]]) continue;
@@ -14189,11 +14265,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             if (pinBox && tp[0] < pinBox[0] + pinBox[2] && tp[0] + ttw > pinBox[0] && tp[1] - 8 < pinBox[1] + pinBox[3] && tp[1] + 8 > pinBox[1]) continue;   // 장소 핀에 가리는 이름은 쓰지 않는다(A35)
             if (focusBoxes.length && focusHit(tp[0], tp[1], ttw)) continue;   // 목록에 보이는 카페 자리는 비워 둔다
             if (stB.length && boxHit(stB, tp[0], tp[1], ttw)) continue;   // 역 아이콘과 역 이름 자리, 교통 아이콘 자리도
-            ctx.globalAlpha = tl[5] === undefined ? 1 : tl[5];   // 원이 자라는 동안 이름도 서서히 나온다
-            var tsp = labelSprite(tl[0], tl[4]);
-            if (tsp) ctx.drawImage(tsp.cv, tp[0] - 4, tp[1] - 10, tsp.tw + 8, 20);
-            else { ctx.strokeText(ttx, tp[0], tp[1] + .5); ctx.fillText(ttx, tp[0], tp[1] + .5); }
+            var tsp = labelSprite(tl[0], tl[4]), tq = labMove(tl[0], tl[4], tl[1], tl[2], tp), tlx = tl[1] + tq.dx, tly = tl[2] + tq.dy; tq.s = ts;   // B845
+            ctx.globalAlpha = (tl[5] === undefined ? 1 : tl[5]) * tq.m;   // 원이 자라는 동안 이름도 서서히 나온다
+            if (tsp) ctx.drawImage(tsp.cv, tlx - 4, tly - 10, tsp.tw + 8, 20);
+            else { ctx.font = '600 12px ' + FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3.5; ctx.lineJoin = 'round'; ctx.strokeStyle = C.surface; ctx.fillStyle = C.ink; ctx.strokeText(ttx, tlx, tly + .5); ctx.fillText(ttx, tlx, tly + .5); }
           }
+          labGone(labels);
           ctx.globalAlpha = 1;
           labels.length = 0;
           if (spriteMore) requestDraw();   // 못 만든 이름표 조각은 다음 그리기에서
@@ -14205,7 +14282,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         //   그보다 덜 확대했을 때: 넓은 카페부터 차례로, 점 바로 둘레(8곳)에 다른 이름이나 다른 점을 가리지 않는 자리가 있을 때만 쓴다.
         //     (두 지도는 인기 순으로 먼저 보여 주지만 우리에게는 그 자료가 없어서 넓이를 쓴다. 프랜차이즈와 개인카페를 가리지 않는다.)
         // 자리 찾기는 지도가 멈춰 있을 때, 그리고 움직이는 동안에는 0.2초에 한 번만 한다. 그 사이에는 지난번 자리를 그대로 쓴다.
-        var all = z >= LABEL_ALL, now = performance.now(), full = !map.isMoving() || now - lastLayout > 200;
+        var all = z >= LABEL_ALL, now = performance.now(), full = !map.isMoving() || now - lastLayout > 200 || labEvT === frameT, labels0 = labels.slice();
         if (full) labGrid.clear();
         if (all && labels.length > 400) labels.length = 400;
         if (full) {
@@ -14216,6 +14293,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           mypBoxes().forEach(labAdd);   // 내 장소 아이콘 자리(B32). 카페 이름이 덮지 않게 비켜 쓴다
           for (j = 0; j < focusBoxes.length; j++) labAdd(focusBoxes[j]);   // 목록에 보이는 카페 점과 이름 자리
           if (!all) { labels.sort(function (p, q) { return D.area[q[0]] - D.area[p[0]] || p[0] - q[0]; }); var cap = Math.round(24 + Math.max(0, z - LABEL_SOME) * 70); if (inDong || S.seen === 'want') cap = 400; if (labels.length > cap) labels.length = cap; }
+          if (sel >= 0) for (k = 0; k < labels.length; k++) if (selAt(labels[k][0])) { if (selHad) labels.unshift(labels.splice(k, 1)[0]); break; }   // B845 고른 카페의 이름 자리부터 잡는다
         }
         var nSpots = all ? 24 : 4, padX = all ? 2 : 10, padY = all ? 1 : 5;   // 덜 확대했을 때는 이름 사이를 더 띄운다.
         // 동 하나를 보고 있거나 찜한 곳만 볼 때는 이름을 되도록 많이 보여 준다: 모든 카페를 후보로 하고, 자리를 여덟 군데 보고, 사이를 좁힌다.
@@ -14225,10 +14303,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           if (focusSet[labels[k][0]]) continue;
           var lb = labels[k], ci = lb[0], tw = labSprites[lb[4] > 1 ? ci + '+' + lb[4] : ci] ? labSprites[lb[4] > 1 ? ci + '+' + lb[4] : ci].tw : thinW(ci, lb[4]), pick = null;
           if (full) {
-            for (var sp = 0; sp < nSpots && !pick; sp++) {
-              var cand2 = labelSpot(sp, lb[1], lb[2], lb[3], tw), lx = cand2[0], ly = cand2[1] - 8, free = true;
+            var isSel = selAt(ci), sp0 = isSel && selHad ? Math.min(selSide, nSpots - 1) : -1;
+            for (var sp = sp0 < 0 ? 0 : -1; sp < nSpots && !pick; sp++) {
+              var spx = sp < 0 ? sp0 : sp, cand2 = labelSpot(spx, lb[1], lb[2], lb[3], tw), lx = cand2[0], ly = cand2[1] - 8, free = true;
               free = !labHit(lx, ly, tw, padX, padY);
-              if (free) { pick = cand2; labSpot[ci] = sp; }
+              if (free) { pick = cand2; labSpot[ci] = spx; if (isSel) selSide = spx; }
             }
             if (!pick && all && tBx.length && boxHit(tBx, labelSpot(0, lb[1], lb[2], lb[3], tw)[0], labelSpot(0, lb[1], lb[2], lb[3], tw)[1], tw)) { labSpot[ci] = -2; labGen[ci] = layoutGen; continue; }   // B546 자리가 없을 때 아이콘을 덮을 거면 쓰지 않는다(확대하면 나온다)
             if (!pick && all) { pick = labelSpot(0, lb[1], lb[2], lb[3], tw); labSpot[ci] = 0; if (pinBox && pick[0] < pinBox[0] + pinBox[2] && pick[0] + tw > pinBox[0] && pick[1] - 8 < pinBox[1] + pinBox[3] && pick[1] + 8 > pinBox[1]) { labSpot[ci] = -2; labGen[ci] = layoutGen; continue; } }
@@ -14242,8 +14321,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             else pick = labelSpot(labSpot[ci], lb[1], lb[2], lb[3], tw);
           }
           var ls = labelSprite(ci, lb[4]);
-          if (ls) { ctx.globalAlpha = lb[5] === undefined ? 1 : lb[5]; ctx.drawImage(ls.cv, pick[0] - 4, pick[1] - 10, ls.tw + 8, 20); ctx.globalAlpha = 1; }
+          if (ls) { var lq = labMove(ci, lb[4], lb[1], lb[2], pick); lq.s = labSpot[ci]; ctx.globalAlpha = (lb[5] === undefined ? 1 : lb[5]) * lq.m; ctx.drawImage(ls.cv, lb[1] + lq.dx - 4, lb[2] + lq.dy - 10, ls.tw + 8, 20); ctx.globalAlpha = 1; }   // B845
         }
+        labGone(labels0);
         if (spriteMore) requestDraw();   // 못 만든 이름표는 다음 그리기에서
       }
       if (focusL.length) focusDraw(big);
@@ -14256,17 +14336,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       }
     }
     // B566(사용자 2026-12-17: 지도 위 아이콘은 모두 모핑으로) 고른 카페는 지도 점 크기에서 0.3초 동안 큰 동그라미로 커지고(정류장 표시와 같은 시간),
-    //  카드를 닫거나 다른 카페를 고르면 전 카페는 0.25초 동안 점 크기로 줄어든다. 줄어드는 동안 이름은 쓰지 않는다(제자리 이름이 바로 나온다)
-    var nowB = performance.now(), rB = S.same ? SAME_R : ICON_R, selMore = false, selNow = big >= 0 && big === sel ? big : -1;
-    if (selNow !== selFxI) { if (selFxI >= 0) { selOutI = selFxI; selOutT = nowB; } selFxI = selNow; selFxT = nowB; }
+    //  카드를 닫거나 다른 카페를 고르면 전 카페는 0.25초 동안 점 크기로 줄어든다. 이름도 같이 비키고 돌아온다(B845)
+    var rB = S.same ? SAME_R : ICON_R, selMore = false;
     if (selOutI >= 0 && selOutI !== big && !hideCafes) {
       var tOut = (nowB - selOutT) / 250;
-      if (tOut < 1) {
-        var eo = 1 - easeOut(tOut);
+      if (tOut < 1 && !REDUCE) {
+        var eo = selOutE * (1 - easeOut(tOut));
         px = mx[selOutI] * scale - ox; py = my[selOutI] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
         var ofo = offs.get(selOutI); if (ofo) { px += ofo.x; py += ofo.y; }   // B743
         ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 12 * eo; ctx.shadowOffsetY = 3 * eo;
         ctx.beginPath(); ctx.arc(px, py, rB + (16 - rB) * eo, 0, 6.2832); ctx.fillStyle = C.surface; ctx.fill(); ctx.restore();
+        if (S.names === 'tap') tapName(selOutI, px, py, eo, true);
         drawDot(selOutI, px, py, rB + (17 - rB) * eo);
         selMore = true;
       } else selOutI = -1;
@@ -14275,9 +14355,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       px = mx[big] * scale - ox; py = my[big] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
       var ofb = big === sel && offs.get(big); if (ofb) { px += ofb.x; py += ofb.y; }   // B743 고른 카페도 옮긴 자리에(길찾기의 도착 카페는 길 끝에 맞게 실제 자리)
       var bo = big === sel ? 17 : 23, bi = bo;   // B785 흰 고리 없이. 길 판의 도착 카페는 더 크게
-      var hb = bo, eg = big === sel ? (nowB - selFxT) / 300 : 1;
-      if (eg < 1) { eg = easeOut(Math.max(0, eg)); bo = rB + (bo - rB) * eg; bi = rB + (bi - rB) * eg; selMore = true; } else eg = 1;
+      var hb = bo, eg = big === sel ? selFxE + (1 - selFxE) * fxE(nowB - selFxT, 300) : 1;
+      if (eg < 1) { bo = rB + (bo - rB) * eg; bi = rB + (bi - rB) * eg; selMore = true; } else eg = 1;
       if (px > -50 - M && px < W + 50 + M && py > -50 - M && py < H + 50 + M) {
+        if (big === sel && S.names === 'tap') tapName(big, px, py, eg);
         ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 12 * eg; ctx.shadowOffsetY = 3 * eg;
         ctx.beginPath(); ctx.arc(px, py, bo - 1, 0, 6.2832); ctx.fillStyle = C.surface; ctx.fill(); ctx.restore();
         drawDot(big, px, py, bi);
@@ -14285,7 +14366,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         hits.push({ x: px, y: py, r: hb, i: big });
       }
     }
-    if (dotAnim || selMore) requestDraw();   // 점이 자라거나 줄어드는 중이면 다음 장면도 그린다
+    if (dotAnim || selMore || labMore) requestDraw();   // 점이 자라거나 줄어드는 중이면 다음 장면도 그린다
     dbgT2 = performance.now();
     renderCount();
     placePile(scale, ox, oy);
