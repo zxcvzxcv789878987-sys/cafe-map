@@ -16168,6 +16168,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
     return out;
   }
+  // B403(사용자 2026-12-15: 버스가 붙어 있으면 글자가 겹쳐 못 읽음) 앞에 있는 차(아래쪽)부터 본다. 동그라미는 제자리에 겹쳐 그리되 앞 차가 위에 오고,
+  //  거의 같은 자리(3px 안)면 뒤 차를 4px 위로 비켜 그려 여러 대인 것이 보이게 한다. 남은 시간과 차 번호 글자는 위아래로 겹치면 앞 차 것만 남긴다.
+  //  B841(사용자 2026-12-22 신분당선 판교) 지하철 노선 창도 같이 쓴다(전에는 버스에만 있었다). mk: { 차: { ic, tag, yy } }
+  function rvStack(mk) {
+    var lastIc = 1e9, lastTag = 1e9, n = 0;
+    Object.keys(mk).sort(function (p, q) { return mk[q].yy - mk[p].yy; }).forEach(function (k) {
+      var m = mk[k], y2 = m.yy;
+      n = lastIc - y2 < 30 ? n + 1 : 0;   // 층은 붙어 있는 차끼리만 센다(전에는 노선 끝부터 세어 30대가 넘으면 뒤 차가 위에 왔다)
+      if (lastIc - y2 < 3) { y2 = lastIc - 4; m.ic.style.top = (y2 - 13) + 'px'; }
+      lastIc = y2; m.ic.style.zIndex = 40 - Math.min(n, 30);
+      var tg = lastTag - m.yy >= 30; if (tg) lastTag = m.yy;
+      m.tag.style.visibility = tg ? '' : 'hidden';
+    });
+  }
   // 세로 노선 창: 한 방향의 역들, 첫차와 막차, 서울 노선은 열차가 실시간으로 움직인다(버스 노선 창과 같은 모양).
   function subRouteSheet(st, li, k, ci) {
     var L0 = st[3][li || 0], col = L0[1], line = L0[0];
@@ -16240,10 +16254,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var f = e > a ? Math.max(0, Math.min(1, (b.pos - a) / (e - a))) : 0, yy = yc[i0] + (yc[i1] - yc[i0]) * f;
         var m = mk[key];
         if (!m) { m = mk[key] = { ic: busMark(col, '', 'rvbus', false, 'subway'), tag: el('div', 'rvtag') }; m.tm = el('b', null, ''); m.tag.appendChild(m.tm); m.tag.appendChild(el('small', null, b.plate)); list.appendChild(m.ic); list.appendChild(m.tag); }
-        m.ic.style.top = (yy - 13) + 'px'; m.tag.style.top = yy + 'px';
+        m.ic.style.top = (yy - 13) + 'px'; m.tag.style.top = yy + 'px'; m.yy = yy;
         if (i0 < P.me) up.push({ k: key, i: i0, p: b.pos }); else m.tm.textContent = '';
       });
       Object.keys(mk).forEach(function (key) { if (!T.B[key]) { mk[key].ic.remove(); mk[key].tag.remove(); delete mk[key]; } });
+      rvStack(mk);
       // 이 역까지 남은 시간: 가장 가까운 두 대는 역 창의 도착 시간 그대로(1초마다 줄어듦), 그 뒤는 정거장당 2분으로 어림해 "약"을 붙인다.
       if (t - lastTxt > 250) {
         lastTxt = t;
@@ -16843,16 +16858,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             if (meIdx >= 0 && i0 < meIdx) up.push({ k: k, i: i0, p: o.pos }); else m.tm.textContent = '';
           });
           Object.keys(mk).forEach(function (k) { if (!T.B[k]) { mk[k].ic.remove(); mk[k].tag.remove(); delete mk[k]; } });
-          // B403(사용자 2026-12-15: 버스가 붙어 있으면 글자가 겹쳐 못 읽음) 앞에 있는 차(아래쪽)부터 본다. 동그라미는 제자리에 겹쳐 그리되 앞 차가 위에 오고,
-          //  거의 같은 자리(3px 안)면 뒤 차를 4px 위로 비켜 그려 여러 대인 것이 보이게 한다. 남은 시간과 차 번호 글자는 위아래로 겹치면 앞 차 것만 남긴다.
-          var ord = Object.keys(mk).sort(function (p, q) { return mk[q].yy - mk[p].yy; }), lastIc = 1e9, lastTag = 1e9;
-          ord.forEach(function (k, n) {
-            var m = mk[k], y2 = m.yy;
-            if (lastIc - y2 < 3) { y2 = lastIc - 4; m.ic.style.top = (y2 - 13) + 'px'; }
-            lastIc = y2; m.ic.style.zIndex = 40 - Math.min(n, 30);
-            var tg = lastTag - m.yy >= 30; if (tg) lastTag = m.yy;
-            m.tag.style.visibility = tg ? '' : 'hidden';
-          });
+          rvStack(mk);   // B403
           // 남은 시간 글자는 1초에 네 번만 고친다.
           if (t - lastTxt > 250) {
             lastTxt = t;
