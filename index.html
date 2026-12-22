@@ -8085,11 +8085,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 문의(기타)로 보낸다. 운영자는 받은 문의에서 보고 답하고, 보낸 사람은 메뉴의 문의와 제보에서 답을 본다.
     var postFb = function (head, tx) {
       var rec = { k: 'etc', m: (head + ' ' + (has ? D.name[ci] + ' (' + fullAddr(ci) + ')' : '') + '\n' + tx).slice(0, 1500), t: { '.sv': 'timestamp' } };
-      var post = function (t) {
-        if (t) rec.u = who.u;
-        return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) });
-      };
-      return (signedIn() ? token().then(post, function () { return post(''); }) : post('')).then(function (r) { if (!r.ok) throw new Error('db'); });
+      return fbPost(rec);
     };
     var send = btn('btn pri', '보내기', function () {
       if (!pick) { toast('무엇이 틀렸는지 골라 주세요'); return; }
@@ -8098,7 +8094,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         // B112(사용자 2026-12-06): 문을 닫았어요, 카페가 아니에요에도 덧붙일 말(선택). 적었으면 문의로 같이 보낸다.
         //  머리말이 "[정보 수정 제안 덧붙임]"이라 isFixFb(그 밖에 틀린 정보의 원두)에 걸리지 않는다. 원두는 까닭 제안 하나로만.
         o.remove(); if (pick !== cur) go(pick);
-        if (tx && SHARE.db) postFb('[정보 수정 제안 덧붙임]', GONE_WHY[pick - 1][1] + ': ' + tx).then(function () { if (pick === cur) toast('덧붙인 말을 보냈어요'); }, function () { toast('덧붙인 말은 못 보냈어요. 잠시 뒤 다시 해 주세요'); });
+        if (tx && SHARE.db) postFb('[정보 수정 제안 덧붙임]', GONE_WHY[pick - 1][1] + ': ' + tx).then(function () { if (pick === cur) toast('덧붙인 말을 보냈어요'); }, function (e) { toast(e && e.busy ? FB_BUSY : '덧붙인 말은 못 보냈어요. 잠시 뒤 다시 해 주세요'); });
         return;
       }
       if (!tx) { toast('무엇이 틀렸는지 적어 주세요'); ta.focus(); return; }
@@ -8107,7 +8103,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       sending = true; busyText(send, '보내는 중');   /* B151 */
       postFb('[정보 수정 제안]', tx)
         .then(function () { o.remove(); doneBox('plane', '정보 수정 제안을 보냈어요', '운영자가 확인하고 반영하면 ' + fmt(GONE_XP) + ' 원두를 드려요. 답은 마이의 문의와\u00a0제보에서 볼 수 있어요.'); })
-        .catch(function () { sending = false; send.textContent = '보내기'; toast('못 보냈어요. 잠시 뒤 다시 해 주세요'); });
+        .catch(function (e) { sending = false; send.textContent = '보내기'; toast(e && e.busy ? FB_BUSY : '못 보냈어요. 잠시 뒤 다시 해 주세요'); });
     });
     var show = function () {
       bs.forEach(function (b, n) { var on = GONE_WHY[n][0] === pick; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
@@ -19341,6 +19337,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     box.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
     o.appendChild(box); document.body.appendChild(o); fitVisible(o);
   }
+  // 문의와 신고를 문의함에 넣는다. 답은 { name: 문의 번호 }. 로그인했으면 전처럼 Firebase에 바로 쓴다.
+  //  B826(2026-12-22) 로그인하지 않았으면 중계 서버(/ask)가 받아 대신 넣는다. Firebase 규칙은 건수를 셀 수 없어, 누가 계속 보내면 문의함과 무료 한도가 찬다.
+  //  너무 많이 왔으면(429) busy로 알리고, 서버가 답을 못 하면 Firebase에 바로 보내 본다(규칙이 로그인 안 한 쓰기를 막은 뒤에는 이것도 거절되고 못 보냈다고 알린다).
+  var FB_BUSY = '지금은 받을 수 없어요. 로그인하면 보낼 수 있어요';
+  function fbPost(rec) {
+    var put = function (t) {
+      if (t) rec.u = who.u;
+      return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) })
+        .then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); });
+    };
+    var guest = function () {
+      delete rec.p;   // 사진은 로그인해야 붙는다
+      if (TEST && !window.testAsk) return put('');   // 시험 모드는 가짜 문의함에만
+      return fetch(BLOG_API.replace(/\/blog$/, '/ask'), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(rec) }).then(function (r) {
+        if (r.status === 429) { var e = new Error('busy'); e.busy = 1; throw e; }
+        if (!r.ok) throw new Error('ask'); return r.json();
+      }).catch(function (e) { if (e && e.busy) throw e; return put(''); });
+    };
+    return signedIn() ? token().then(put, guest) : guest();
+  }
   // 문의 창. 쓴 내용은 지도 서버의 문의함(v2/feedback)에 쌓이고, 매일 도는 확인 작업이 읽어서 운영자에게 알려 준다.
   // 문의함은 아무도 읽을 수 없게 막혀 있다(운영자만 비밀 키로 읽는다). 로그인 없이도 보낼 수 있다.
   // 종류를 고르면 창의 색과 안내, 예시 문구가 바뀐다. 앱 오류만 기기 정보를 덧붙인다(원인을 찾는 데 필요해서).
@@ -21793,19 +21809,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (ta.value.trim()) lines.push('덧붙인 말: ' + ta.value.trim());
       var rec = { k: 'report', m: lines.join('\n').slice(0, 1500), to: String(x.u || '').slice(0, 128), t: { '.sv': 'timestamp' } };
       sending = true; busyText(send, '보내는 중');   /* B151 */
-      var go = function (t) {
-        if (t) rec.u = who.u;
-        return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) });
-      };
-      (signedIn() ? token().then(go, function () { return go(''); }) : go(''))
-        .then(function (r) {
-          if (!r.ok) throw new Error('db');
+      fbPost(rec)
+        .then(function () {
           // 신고한 사람에게는 바로 숨긴다(사용자 2026-12-03: 모든 신고는 신고한 사람에게는 숨김, 모두에게서 뺄지는 운영자가 정한다).
           if (x.chat) { o.remove(); doneBox('mi_flag', '신고를 보냈어요', '운영자가 메시지를 확인할게요.'); return; }
           if (x.u && !isHid(x.u)) { hiddenU[x.u] = x.n || ''; save('cafemap.hideUsers', hiddenU); if (P.kind === 'menu') renderPanel(); }
           o.remove(); doneBox('mi_flag', '신고를 보냈어요', '운영자가 확인할게요. 이 사람의 닉네임은 이 기기에서 숨겼어요(마이의 설정에서 풀 수 있어요).');
         })
-        .catch(function () { sending = false; send.textContent = '신고 보내기'; toast('못 보냈어요. 잠시 뒤 다시 해 주세요'); });
+        .catch(function (e) { sending = false; send.textContent = '신고 보내기'; toast(e && e.busy ? FB_BUSY : '못 보냈어요. 잠시 뒤 다시 해 주세요'); });
     });
     var two = el('div', 'two');
     two.appendChild(btn('btn', '취소', function () { if (back) back(); else o.remove(); }));
@@ -22981,12 +22992,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (up.length) rec.p = up.length;
       if (cur[0] === 'bug') rec.d = (navigator.userAgent + ' | ' + innerWidth + 'x' + innerHeight + ' | ' + document.lastModified).slice(0, 600);
       sending = true; busyText(send, '보내는 중');   /* B151 */
-      var go = function (t) {
-        if (t) rec.u = who.u;
-        return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) });
-      };
-      (signedIn() ? token().then(go, function () { return go(''); }) : go(''))
-        .then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); })
+      fbPost(rec)
         .then(function (d) {
           fbRemember({ id: d.name, k: rec.k, m: rec.m, t: Date.now(), acc: signedIn() ? who.u : '', p: rec.p });
           // 글은 이미 보냈으니 사진을 못 보내도 문의는 남는다. 그때는 따로 알린다.
@@ -22995,7 +23001,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             if (!okp) toast('글은 보냈지만 사진은 보내지 못했어요');
           });
         })
-        .catch(function () { sending = false; send.textContent = '보내기'; toast('못 보냈어요. 잠시 뒤 다시 해 주세요'); });
+        .catch(function (e) { sending = false; send.textContent = '보내기'; toast(e && e.busy ? FB_BUSY : '못 보냈어요. 잠시 뒤 다시 해 주세요'); });
     });
     two.appendChild(btn('btn', '뒤로', function () { o.remove(); openAsk(); }));
     two.appendChild(send);
@@ -32733,10 +32739,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!SHARE.db) { hide(); return; }
       var rec = { k: 'etc', m: ('[사진 신고] ' + tx + '\n사진: ' + it.i + '\n글: ' + it.u).slice(0, 1500), t: { '.sv': 'timestamp' } };
       sending = true; busyText(send, '보내는 중');   /* B151 */
-      var post = function (t) { if (t) rec.u = who.u; return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }); };
-      (signedIn() ? token().then(post, function () { return post(''); }) : post(''))
-        .then(function (r) { if (!r.ok) throw new Error('db'); hide(); toast('신고해서 이 사진을 숨겼어요'); })
-        .catch(function () { sending = false; send.textContent = '보내기'; toast('못 보냈어요. 잠시 뒤 다시 해 주세요'); });
+      fbPost(rec)
+        .then(function () { hide(); toast('신고해서 이 사진을 숨겼어요'); })
+        .catch(function (e) { sending = false; send.textContent = '보내기'; toast(e && e.busy ? FB_BUSY : '못 보냈어요. 잠시 뒤 다시 해 주세요'); });
     });
     two.appendChild(btn('btn', '닫기', function () { o.remove(); })); two.appendChild(send);
     box.appendChild(two); o.appendChild(box); document.body.appendChild(o); fitVisible(o);   // 자판이 보내기 단추를 가리지 않게(B10 점검 17)
@@ -33307,12 +33312,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       sending = true; busyText(send, '보내는 중');   /* B151 */
       var srv = x.cm ? Promise.resolve() : fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ rep: 1, c: c, u: x.u }) }).then(function (r) { if (!r.ok) throw new Error('srv'); });   // 카드 방문 후기(D20, x.cm)는 문의함에만
       var rec = { k: 'etc', m: ((x.cm ? (x.cmt ? '[댓글 신고] ' : x.rv ? '[피드 신고] ' : '[커뮤니티 글 신고] ') : '[글 신고] ') + tx + '\n카페: ' + c + '\n글: ' + (x.cm ? (x.cmt ? 'v2/cmt/' : 'v2/comm/') + x.id : x.u)).slice(0, 1500), t: { '.sv': 'timestamp' } };
-      var post = function (t) { if (t) rec.u = who.u; return fetch(SHARE.db + '/v2/feedback.json' + (t ? '?auth=' + encodeURIComponent(t) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }); };
-      var fb = SHARE.db ? (signedIn() ? token().then(post, function () { return post(''); }) : post('')).catch(function () {}) : Promise.resolve();
+      var fb = SHARE.db ? fbPost(rec).catch(function (e) { if (x.cm) throw e; }) : Promise.resolve();   // B826 카드 후기와 댓글 신고는 문의함에만 남으니 못 보냈으면 알린다(전에는 못 보내도 신고했다고 했다)
       Promise.all([srv, fb]).then(function () {
         if (x.cm) { commHide[x.id] = 1; save('cafemap.hidecomm', commHide); } else { hidePosts[x.u] = 1; save('cafemap.hideposts', hidePosts); } o.remove(); done();
         toast(x.cmt ? '신고해서 이 댓글을 숨겼어요' : x.rv ? '신고해서 이 피드를 숨겼어요' : '신고해서 이 글을 숨겼어요');
-      }, function () { sending = false; send.textContent = '보내기'; toast('못 보냈어요. 잠시 뒤 다시 해 주세요'); });
+      }, function (e) { sending = false; send.textContent = '보내기'; toast(e && e.busy ? FB_BUSY : '못 보냈어요. 잠시 뒤 다시 해 주세요'); });
     });
     two.appendChild(btn('btn', '닫기', function () { o.remove(); })); two.appendChild(send);
     box.appendChild(two); o.appendChild(box); document.body.appendChild(o); fitVisible(o);   // 자판이 보내기 단추를 가리지 않게(B10 점검 17)
