@@ -3885,6 +3885,8 @@ body:has(.cmdim) #toast { z-index: 97; }
 #fdview { position: fixed; inset: 0; z-index: 79; background: var(--surface); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .2s cubic-bezier(.35, 0, 1, 1); }
 #fdview.on { transform: none; transition: transform .3s cubic-bezier(.03, .4, .1, 1); }
 #fdview.over { z-index: 86; }
+.bview.over { z-index: 87; }   /* B816 마이의 작은 창(#xinfo 85) 위에서 연 링크 */
+#xinfo.xtop { z-index: 88; }   /* B816 크게 본 사진, 댓글 창 위에서 연 신고 창 */
 body:has(#fdview.over) .cmdim, body:has(#fdview.over) .pview { z-index: 87; }
 body:has(#fdview) #toast { z-index: 97; }
 #fdview .bvhd { height: calc(52px + var(--sat, env(safe-area-inset-top, 0px))); box-sizing: border-box; border-bottom: 0; }
@@ -31804,7 +31806,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function openWebView(murl, name, what) {   // 앱 안에서 보는 창(블로그 글, B782 검색한 장소의 카카오맵)
     var old = $('bview'); if (old) old.remove();
     var o = el('div', 'bview'), hd = el('div', 'bvhd'), fr = document.createElement('iframe');
-    o.id = 'bview'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', name + ' ' + what);
+    o.id = 'bview'; var ux = $('xinfo'); o._over = !!ux && !ux._gone; if (o._over) o.classList.add('over');   // B816(사용자 2026-12-22 "누르니 아무 반응이 없는디 아 앱 뒤에 떴었네") 마이의 내 피드와 링크 창에서 열면 그 창 앞에
+    o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', name + ' ' + what);
     o._close = function () { o.classList.remove('on'); setTimeout(function () { o.remove(); }, 220); };   // 폰 뒤로 단추(closeTop)도 이것으로 닫는다
     var x = btn('ib', null, o._close);
     x.setAttribute('aria-label', '닫기'); x.appendChild(icon('x'));
@@ -31826,10 +31829,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var picBlock = {};
   setTimeout(function () { fetch(SHARE_API + '?pb=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { ((d && d.p) || []).forEach(function (u) { picBlock[u] = 1; }); }, function () {}); }, 3000);
   // 사진 신고: 고르는 단계 없이 바로 적어서 보낸다(사용자 2026-11-28).
+  // B816 신고 창은 부른 창(댓글, 크게 본 사진) 앞에 띄운다. 마이의 내 피드에서 왔으면 밑에 있던 내 피드 창을 지우지 않고 잠시 치웠다가 신고 창이 닫히면 되돌린다
+  function xTop(o) {
+    var old = $('xinfo'), fv = $('fdview'); o._top = true; o.className = 'xtop';
+    if (!old) return;
+    if (!fv || fv._gone || !fv._over) { old.remove(); return; }
+    old.id = ''; old.style.display = 'none';
+    var mo = new MutationObserver(function () { if (o.isConnected) return; mo.disconnect(); if ($('xinfo')) { old.remove(); return; } old.id = 'xinfo'; old.style.display = ''; });
+    setTimeout(function () { mo.observe(document.body, { childList: true }); }, 0);
+  }
   function photoReport(it, done) {
-    var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox nick report'), two = el('div', 'two'), sending = false;
-    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '사진 신고');
+    xTop(o); o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '사진 신고');
     o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
     box.appendChild(el('h2', null, '사진 신고'));
     var ta = document.createElement('textarea'); ta.className = 'rpta'; ta.maxLength = 300; ta.placeholder = '이 사진의 무엇이 문제인지 적어 주세요'; ta.setAttribute('aria-label', '신고 내용');
@@ -32307,9 +32318,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  신고한 글은 이 기기에서 바로 안 보인다.
   var hidePosts = load('cafemap.hideposts') || {};
   function postReport(x, c, done) {
-    var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox nick report'), two = el('div', 'two'), sending = false;
-    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '글 신고');
+    xTop(o); o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '글 신고');
     o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
     box.appendChild(el('h2', null, x.cmt ? '댓글 신고' : '글 신고'));
     var ta = document.createElement('textarea'); ta.className = 'rpta'; ta.maxLength = 300; ta.placeholder = x.cmt ? '이 댓글의 무엇이 문제인지 적어 주세요' : '이 글의 무엇이 문제인지 적어 주세요'; ta.setAttribute('aria-label', '신고 내용');
@@ -34343,6 +34353,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var c = $('lvup') || $('celeb') || $('egrev');
     if (c) { if (!pressClose(c)) c.remove(); return true; }
     var fa = $('fral'); if (fa) { fa._shut(); histFwd = true; return true; }   // B554 친구 알림 창(참여 요청, 초대 등)은 단추를 누르지 않고 닫기만
+    var xt = $('xinfo'); if (xt && xt._top) { xt.remove(); return true; }   // B816 댓글, 사진 위에 뜬 신고 창부터
     var cs = $('cmpick') || $('cmsheet') || $('ssheet'); if (cs) { cs._close(); return true; }   // 커뮤니티 시트(B52)
     if (shutLayer('omenu')) return true;
     if (mineEdOn() && !($('mcdd') && !$('mcdd')._gone)) { mineEdit(false); return true; }   // B733 순서 바꾸기를 마친다
@@ -34350,6 +34361,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (pileAt) { closePile(); return true; }   // B631 묶음 숫자를 눌러 뜬 카페 목록
     if (lpMk) { lpClose(); return true; }   // B631 지도를 꾹 눌러 뜬 출발, 도착 말풍선
     var egd = document.querySelector('.egdim'); if (egd) { egd.click(); return true; }   // B299 이스터 에그 도감의 알 열기 창만 닫는다
+    var bo = $('bview'); if (bo && bo._over && shutLayer('bview')) return true;   // B816 마이의 작은 창 앞에 뜬 링크부터
     var fv = $('fdview'); if (fv && !fv._gone && fv._over) { if (!shutLayer('pview')) fv._close(); return true; }   // B752 마이의 내 피드에서 연 이어 보기는 그 창 위에 있다
     var x = $('xinfo'); if (x && x._gone) x = null;   // 밀려 나가는 중인 페이지는 건너뛴다
     if (x && x._pgBack) { x._pgBack(); return true; }   // B91 페이지로 연 창은 맨 위 < 단추와 같게
@@ -34519,6 +34531,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var topPage = function () {   // 뒤로가 닫을 맨 위가 페이지면 그 페이지(closeTop의 순서와 같게 본다)
       if ((loginEl && !loginEl.hidden) || $('coach') || $('lvup') || $('celeb') || $('egrev') || $('cmpick') || $('cmsheet')) return null;
       var om = $('omenu'); if (om && !om._gone) return null;
+      var bo = $('bview'), xt = $('xinfo'); if (bo && !bo._gone && bo._over || xt && xt._top) return null;   // B816
       var fo = $('fdview'); if (fo && !fo._gone && fo._over) return $('pview') ? null : fo;
       var x = $('xinfo'); if (x && !x._gone) return x._pgBack ? x : null;
       if ($('bview') || $('pview') || $('rvbig')) return null;
