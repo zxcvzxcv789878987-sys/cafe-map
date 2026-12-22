@@ -649,6 +649,7 @@ body.trbr #panel, body.trbr #rttop { display: none !important; }   /* B430 폰�
 /* B466(사용자 2026-12-16) 내릴 곳을 지난 뒤 묻는 창의 종 그림 */
 .xbox .rpic { width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 2px; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--pri) 12%, transparent); color: var(--pri); }
 .xbox .rpic svg.i { width: 32px; height: 32px; }
+.xbox .bdno { align-self: center; height: 36px; margin: -4px 0 -8px; padding: 0 12px; background: none; border: 0; font-size: 14px; color: var(--ink-2); }   /* B806 다시 묻지 않기 */
 .xbox .btn.one { width: 100%; }
 .alr { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
 .alr + .alr { border-top: 1px solid var(--line); }
@@ -15603,7 +15604,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       box.appendChild(alWhenRow(sbP, okw, true, draw));
       var gob = btn('go', '알림 받기', function () {
         var t = sbP.t, rno = L0[0] + ' ' + dsName(t[1], sbP.k);
-        bdArm({ k: sbKey(), rno: rno, rid: String(t[6]), la: st[1], ln: st[0], sub: 1,
+        bdArm({ k: sbKey(), rno: rno, rid: String(t[6]), la: st[1], ln: st[0], sub: 1, gk: sbP.k,
           post: { c: 'sub', n: st[2], l: L0[0] + '~' + L0[2] + '~' + L0[3], rid: String(t[6]), rno: rno, sn: stName(st), la: st[1], ln: st[0] } }, sbP.m, function () { sbP = null; draw(); });
       });
       gob.disabled = !sbP.t || !sbP.m; box.appendChild(gob);
@@ -18257,7 +18258,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (off) { var bar = el('div', 'ntoff'); bar.appendChild(el('span', null, off[0])); if (off[1]) bar.appendChild(btn('btn sm', off[1], ntHow)); sc.appendChild(bar); }
     // B565(사용자 2026-12-18 B안) 묶음 이름이 토글이다. 묶음 안 알림을 하나라도 켜 두면 켜짐이고 세부 줄이 회색 판에 작은 토글로 펼쳐진다.
     //  묶음을 끄면 그 안의 알림을 모두 끄고 세부 줄을 접는다. 줄이 하나인 묶음(랭킹, 새 소식)은 묶음 토글만
-    var dis = !!(off && !off[1]);
+    var dis = !!(off && !off[1]), bq = toggleRow('승차 확인', bdqOn(), function (v) { save('cafemap.bdqOff', v ? 0 : 1); }); bq.classList.add('ntg');   // B806
+    mBox(sc, null, [bq]);
     NT_ROWS.forEach(function (g) {
       var keys = g[1].map(function (r) { return r[0]; }), gon = !off && keys.some(ntOn), rows = [];
       var top = toggleRow(g[0], gon, function (v) { ntSet(keys, v); }); top.classList.add('ntg'); if (dis) top.querySelector('input').disabled = true;
@@ -34228,7 +34230,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!pushOk()) { toast(/iPhone|iPad|iPod/.test(navigator.userAgent) ? '아이폰은 홈 화면에 추가한 카페지도에서만 알림을 받을 수 있어요' : '이 브라우저는 폰 알림을 받을 수 없어요'); return; }
     if (!signedIn()) { openLogin(function () { bdArm(p, m, done); }, 'board'); return; }
     var ok = function (ep) {
-      BD = { k: p.k, rno: p.rno, rid: p.rid || '', m: m, la: p.la, ln: p.ln, s: p.sub ? 1 : 0, until: Date.now() + 90 * 60000 }; save('cafemap.board', BD); alDraw(); alWhenSave('up', m);
+      BD = { k: p.k, rno: p.rno, rid: p.rid || '', m: m, la: p.la, ln: p.ln, s: p.sub ? 1 : 0, until: Date.now() + 90 * 60000, m0: m, gk: p.gk || '', post: p.post }; save('cafemap.board', BD); bdqSet(null); alDraw(); alWhenSave('up', m);
       NT.board = 1; save('cafemap.push', NT); if (ep) save('cafemap.pushEp', ep);
       var tm = /^m\d/.test(m), who = p.rno + (p.sub ? ' 열차' : '번') + (tm ? ' ' : p.sub ? '가 ' : '이 ');   // 지하철은 정거장 대신 역(사용자 2026-12-14)
       toast(who + (tm ? '도착 ' + alTx(m) + '에' : alTx(m, p.sub) + '에 오면') + ' 알려 드릴게요');   // B803(사용자 2026-12-22) "2분 남으면"을 "도착 2분 전에"로
@@ -34243,18 +34245,59 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     if (Notification.permission === 'default') Promise.resolve(Notification.requestPermission()).then(go, function () { go('denied'); }); else go(Notification.permission);
   }
-  // B805(2026-12-22) 앱에 들어오거나 폰 알림이 오면 아직 걸려 있는지 서버에 묻는다. 울렸으면 표시를 지운다
-  function bdAsk() {
-    var b = bdLive(); if (!b || TEST || !signedIn()) return;
+  // B805(2026-12-22) 앱에 들어오거나 폰 알림이 오면 아직 걸려 있는지 서버에 묻는다. 울렸으면 표시를 지운다. b: 알림을 눌러 표시를 먼저 지웠으면 지우기 전의 것
+  function bdAsk(b0) {
+    var b = b0 || bdLive(); if (!b || TEST || !signedIn()) return;
     token().then(function (t) { return pushPost('board', { t: t, q: 1 }); }).then(function (r) {
-      if (!r || !r.ok || r.on !== false || BD !== b) return;
-      BD = null; save('cafemap.board', null); delete NT.board; save('cafemap.push', NT); pushSync(); alDraw();
+      if (!r || !r.ok || r.on !== false || (b0 ? BD : BD !== b)) return;
+      if (!b0) { BD = null; save('cafemap.board', null); delete NT.board; save('cafemap.push', NT); pushSync(); alDraw(); }
+      if (r.bl && r.bl.at) bdqSet(b, +r.bl.at);
     }).catch(function () {});
   }
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) bdAsk(); });
-  setTimeout(bdAsk, 6000);
+  // B806(사용자 2026-12-22 "승차하셨나요? 모달.다시알림걸기 ,끄기 다시묻지않기 버튼.환경설정에서 설정가능") 알림이 온 차가 떠났을 때(올 때 + 30초)부터 10분 안에 앱을 보면 한 번 묻는다.
+  //  하차 알림을 켰으면 이미 탄 것이라 묻지 않는다. 알림 설정의 승차 확인 스위치로 끄고 켠다
+  var BDQ = load('cafemap.bdq'), bdqT = 0;
+  function bdqOn() { return load('cafemap.bdqOff') !== 1; }
+  function bdqSet(b, at) { BDQ = b && b.post && bdqOn() ? { b: b, at: at } : null; save('cafemap.bdq', BDQ); bdqRun(); }
+  function bdqRun() {
+    clearTimeout(bdqT); if (!BDQ || document.hidden) return;
+    var now = Date.now(), w = BDQ.at + 30000 - now;
+    if (ride || !bdqOn() || w < -600000 || w > 3600000) { BDQ = null; save('cafemap.bdq', null); return; }
+    var a = document.activeElement;
+    if (w > 0 || $('xinfo') || (a && /^(INPUT|TEXTAREA)$/.test(a.tagName))) { bdqT = setTimeout(bdqRun, Math.max(w, 5000)); return; }
+    var b = BDQ.b; BDQ = null; save('cafemap.bdq', null); bdqBox(b);
+  }
+  function bdqBox(b) {
+    var o = el('div'), box = el('div', 'xbox nick done'), ic = el('div', 'rpic'), two = el('div', 'two'), m = b.m0 || b.m, t = '승차하셨나요?';
+    var nm = b.s ? String(b.rno).split(' ')[0] + ' 열차' : /\d$/.test(b.rno) ? b.rno + '번' : b.rno;
+    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', t);
+    ic.appendChild(icon(b.s ? 'subway' : 'bus')); box.appendChild(ic); box.appendChild(el('h2', null, t));
+    box.appendChild(el('p', 'xexp', '못 타셨으면 다음에 오는 ' + nm + '도 ' + alTx(m, b.s) + '에 알려 드려요.'));
+    two.appendChild(btn('btn', '끄기', function () { o.remove(); }));
+    two.appendChild(btn('btn pri', '다시 알림 걸기', function () { o.remove(); bdAgain(b, m); }));
+    box.appendChild(two);
+    box.appendChild(btn('bdno', '다시 묻지 않기', function () { o.remove(); save('cafemap.bdqOff', 1); }));
+    o.appendChild(box); document.body.appendChild(o);
+  }
+  function bdAgain(b, m) {   // 버스는 같은 노선, 지하철은 같은 노선 같은 방향에서 다음에 오는 열차
+    var p = { k: b.k, rno: b.rno, rid: b.rid, la: b.la, ln: b.ln, sub: b.s, gk: b.gk, post: b.post };
+    if (!b.s) { bdArm(p, m); return; }
+    var no = function () { toast('지금 승차 알림을 받을 수 있는 열차가 없어요'); placeOpen('s', b.la, b.ln); }, st = SUBWAY.filter(function (a) { return a[1] === b.la && a[0] === b.ln; })[0], ln = String(b.post.l).split('~')[0];
+    if (!st) { no(); return; }
+    subFetch(st, true).then(function (d) {
+      var L = (d.L || []).filter(function (x) { return x.l === ln; })[0], g = L && (L.g || []).filter(function (x) { return x.k === b.gk; })[0];
+      var q = /^m/.test(m) ? +m.slice(1) * 60 + 30 : m === 's1' ? 180 : 330;   // 몇 역 전인지는 자료에 자주 비어 있어 남은 시간으로 고른다(한 역 2분 30초쯤)
+      var t = g && (g.t || []).filter(function (x) { return x[6] && String(x[6]) !== String(b.rid) && x[0] > q; })[0];
+      if (!t) { no(); return; }
+      var rno = ln + ' ' + (ln === '2호선' && t[1] === st[2] + '행' ? (b.gk === 'U' ? '내선순환' : '외선순환') : t[1]);
+      p.rno = rno; p.rid = String(t[6]); p.post = Object.assign({}, b.post, { rid: p.rid, rno: rno }); bdArm(p, m);
+    }).catch(no);
+  }
+  if (TEST) { window.testBdq = function (b, at) { bdqSet(b, at); return !!BDQ; }; window.testBdArm = bdArm; }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { bdAsk(); bdqRun(); } });
+  setTimeout(function () { bdAsk(); bdqRun(); }, 6000);
   function bdOff() {
-    BD = null; save('cafemap.board', null); delete NT.board; save('cafemap.push', NT); pushSync();
+    bdqSet(null); BD = null; save('cafemap.board', null); delete NT.board; save('cafemap.push', NT); pushSync();
     if (signedIn() && !TEST) token().then(function (t) { return pushPost('board', { t: t, stop: 1 }); }).catch(function () {});
     toast('승차 알림을 껐어요');
     alDraw();
@@ -34404,7 +34447,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     else if (go === 'news') { var nw = (window.NEWS || []).filter(function (x) { return x.id === id; }); if (nw.length) openNews(nw, true); }   // B549 큰 새 소식
     else if (go === 'rank') { RK.p = 'l'; openRank(); }   // B321 지난주 랭킹
     else if (go === 'newc' && id) newcOpen(id);   // B321 동네 새 카페
-    else if (go === 'board' && /^s?\d+_\d+(_1)?$/.test(id || '')) { var bp = /^(s?)(\d+)_(\d+)(_1)?$/.exec(id); if (bp[4]) { if (bdLive()) { BD.m = 's1'; save('cafemap.board', BD); } } else { BD = null; save('cafemap.board', null); } if (!bp[4] && NT.board) { delete NT.board; save('cafemap.push', NT); pushSync(); } alDraw(); placeOpen(bp[1] ? 's' : 'b', +bp[2], +bp[3]); }   // B325 승차 알림을 누르면 그 정류장 창
+    else if (go === 'board' && /^s?\d+_\d+(_1)?$/.test(id || '')) { var bp = /^(s?)(\d+)_(\d+)(_1)?$/.exec(id); if (bp[4]) { if (bdLive()) { BD.m = 's1'; save('cafemap.board', BD); } } else { var bb = bdLive(); BD = null; save('cafemap.board', null); if (bb) bdAsk(bb); } if (!bp[4] && NT.board) { delete NT.board; save('cafemap.push', NT); pushSync(); } alDraw(); placeOpen(bp[1] ? 's' : 'b', +bp[2], +bp[3]); }   // B325 승차 알림을 누르면 그 정류장 창
     else if (go === 'want') { var wt = document.querySelector('#tabbar [data-tab="want"]'); if (wt) wt.click(); }   // B319 찜한 카페 폐업
     else if (go === 'post' && /^[0-9a-z]{8,16}$/.test(id || '')) fetch(SHARE.db + '/v2/comm/' + id + '.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (p) { if (p) { p.id = id; cmtOpen(p, null); } else toast('지워진 글입니다'); }, function () {});
   }
