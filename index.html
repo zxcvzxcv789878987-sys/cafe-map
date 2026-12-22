@@ -19078,10 +19078,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     frEndDraw(ends);
   }
   // B537 위치 공유 채팅(사용자 2026-12-17, 시안 확인): 그룹 사람끼리 글자만 주고받는다(사진 없음). 메시지는 v2/lgt/그룹/키 { u, x, t }.
-  //  키는 보낸 시각(36진수)과 무작위 글자라서 키 순서가 보낸 순서다. 채팅 화면이 열려 있는 동안만 3초마다 새 메시지를 받고(연결을 붙잡아 두지 않아 동시 접속 한도와 상관없다),
+  //  키는 보낸 시각(36진수)과 무작위 글자라서 키 순서가 보낸 순서다. 채팅 화면이 열려 있는 동안만 바뀌는 즉시 받고(frcLive, B753),
   //  그 밖에는 20초마다 안 읽은 수만 센다. 그룹 사람만 읽을 수 있고, 그룹이 끝나면 위치처럼 지운다. 차단한 사람의 메시지는 보이지 않는다.
   var FRC = { m: {}, open: '', row: null, rd: {}, mk: {} };
-  // B682 읽음: 그룹 사람마다 채팅 화면에서 마지막으로 본 메시지 키를 v2/lgs/그룹/사람에 둔다. 채팅 화면이 열려 있을 때만 3초마다 받고, 내가 새로 본 것이 있을 때만 쓴다
+  // B682 읽음: 그룹 사람마다 채팅 화면에서 마지막으로 본 메시지 키를 v2/lgs/그룹/사람에 둔다. 채팅 화면이 열려 있을 때만 받고(frcLive), 내가 새로 본 것이 있을 때만 쓴다
   function frcRdGet(g) {
     if (TEST) {   // 시험: f1만 앞의 것까지 읽고 나머지는 다 읽음. 시험에서 FRC.rd를 바꾸면 다음 받기에 다시 그린다
       if (!FRC.rd[g]) { var ks = frcKeys(g), l = ks[ks.length - 1] || ''; FRC.rd[g] = { f7: l, f8: l, f9: l, f1: ks[ks.length - 4] || '' }; }
@@ -19097,6 +19097,54 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function frcLeft(g, k, from) {   // 그 메시지를 아직 안 읽은 사람 수(보낸 사람과 나는 빼고, 지금 그룹에 있는 사람만)
     var m = FR.grp[g] && FR.grp[g].m, rd = FRC.rd[g]; if (!m || !rd) return 0;   // 읽음을 아직 못 받았으면(규칙 게시 전 등) 숫자를 두지 않는다
     return Object.keys(m).filter(function (u) { return u !== from && u !== who.u && !((rd[u] || '') >= k); }).length;
+  }
+  // B753(사용자 2026-12-22 "채팅 반응이 느려 여러 개를 빠르게 보내면 한꺼번에 오고 1도 바로 안 사라진다") 3초마다 묻던 것을, 채팅 화면이 열려 있는 동안만 읽음 칸(v2/lgs/그룹)에
+  //  연결 하나(EventSource)를 붙여 바뀌는 즉시 받는다. 메시지를 보낸 사람도 바로 제 읽음을 고치므로, 읽음이 바뀌면 새 메시지를 받으러 간다. 그래서 연결은 한 사람에 하나면 된다.
+  //  무료 요금제의 동시 접속 100개가 차거나 연결이 끊기면 전처럼 3초마다 묻는다. 연결돼 있어도 놓친 것이 없게 10초마다 한 번은 묻는다.
+  function frcLive(g, on, draw) {
+    var es = null, opening = false, ok = false, seen = 0, asked = 0, wait = 0, busy = false, more = false;
+    function pull() {   // 받는 중에 또 바뀌면 끝난 뒤 한 번 더
+      if (busy) { more = true; return; }
+      busy = true; asked = Date.now();
+      frcGet(g).catch(function () { return false; }).then(function (a) { busy = false; if (a && on()) draw(); if (more) { more = false; pull(); } });
+    }
+    function shut() { if (es) es.close(); es = null; ok = false; }
+    function got(e) {
+      var d; try { d = JSON.parse(e.data); } catch (x) { return; }
+      if (!on()) { stop(); return; }
+      ok = true; seen = Date.now(); if (!d || typeof d.path !== 'string') return;
+      var old = FRC.rd[g] || {}, u = d.path.slice(1), v = u || e.type === 'patch' ? Object.assign({}, old) : {};
+      if (u) v[u] = d.data; else Object.assign(v, d.data);
+      Object.keys(v).forEach(function (k) { if (typeof v[k] !== 'string') delete v[k]; });
+      FRC.rd[g] = v;
+      if (Object.keys(v).some(function (k) { return k !== who.u && v[k].slice(0, 14) !== (old[k] || '').slice(0, 14); })) pull();
+      draw();
+    }
+    function open() {
+      if (es || opening || TEST || !window.EventSource || Date.now() < wait) return;
+      opening = true; wait = Date.now() + 30000;   // 안 되면 30초 뒤에 다시
+      token().then(function (t) {
+        opening = false; if (es || document.hidden || !on()) return;
+        var x = es = new EventSource(frUrl('lgs/' + g) + '?auth=' + encodeURIComponent(t)), bad = function () { if (es === x) shut(); };
+        seen = Date.now();
+        x.addEventListener('put', got); x.addEventListener('patch', got); x.addEventListener('keep-alive', function () { seen = Date.now(); });
+        x.addEventListener('cancel', bad); x.addEventListener('auth_revoked', function () { bad(); wait = 0; }); x.onerror = bad;
+      }, function () { opening = false; });
+    }
+    function tick() {
+      if (!on()) { stop(); return; }
+      if (document.hidden) { if (es) { shut(); wait = 0; } return; }
+      if (es && Date.now() - seen > 50000) { shut(); wait = 0; }   // 30초마다 오는 신호가 끊겼다(와이파이와 데이터가 바뀐 때)
+      open();
+      if (ok && Date.now() - asked < 10000) return;
+      if (ok) { pull(); return; }
+      asked = Date.now();
+      Promise.all([frcGet(g), frcRdGet(g).catch(function () { return false; })]).then(function (a) { if (!on()) return; if (a[0] || a[1]) draw(); else frcRdPut(g); }, function () {});
+    }
+    function stop() { shut(); clearInterval(iv); document.removeEventListener('visibilitychange', tick); }
+    var iv = setInterval(tick, 3000); document.addEventListener('visibilitychange', tick);
+    open();
+    return { stop: stop };
   }
   function frcReadAll() { return load('cafemap.frcRead') || {}; }
   function frcRead(g) { return frcReadAll()[g] || ''; }
@@ -19119,6 +19167,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function frcGet(g) {   // 지난번에 받은 마지막 메시지부터 새것만 받는다
     if (TEST) { frcTest(g); var tc = window.testChat && window.testChat[g]; if (tc) { FRC.m[g][tc.k] = { u: tc.u, x: tc.x, t: tc.t }; window.testChat[g] = null; } return Promise.resolve(!!tc); }   // 시험: window.testChat[그룹]이 새로 온 메시지
     var ks = frcKeys(g).filter(function (k) { return !FRC.m[g][k].p; }), last = ks.length ? ks[ks.length - 1] : '';
+    if (last) last = (parseInt(last.slice(0, 8), 36) - 10000).toString(36);   // B753 보낸 폰의 시계가 조금 느리면 키가 앞이라 빠졌다. 10초 앞부터 받는다(이미 있는 것은 아래에서 거른다)
     var q = '?orderBy=%22%24key%22&limitToLast=100' + (last ? '&startAt=' + encodeURIComponent(JSON.stringify(last)) : '');
     return token().then(function (t) { return fetch(frUrl('lgt/' + g) + q + '&auth=' + encodeURIComponent(t)); })
       .then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
@@ -19935,11 +19984,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (vv) window.addEventListener('cafekb', kbAnim);
         var kbSelf = function (on) { try { if (window.CafeApp && CafeApp.kbSelf) CafeApp.kbSelf(on); } catch (e) { /* 옛 앱 */ } };
         FRC.pg = p; kbSelf(true);   // B620 채팅 창이 열린 동안은 앱이 웹뷰를 줄이지 않고 자판 높이만 알려 준다
-        var iv = 0, tick = function () {
-          if (!p.isConnected) { clearInterval(iv); chEnd(); frcRows(); return; }
-          if (!document.hidden) Promise.all([frcGet(g), frcRdGet(g).catch(function () { return false; })]).then(function (a) { if (a[0] || a[1]) draw2(); else frcRdPut(g); }, function () {});
-        };
-        iv = setInterval(tick, 3000);
+        var live = frcLive(g, function () { if (p.isConnected && FRC.pg === p) return true; if (p.isConnected) return false; chEnd(); frcRows(); return false; }, function () { draw2(); });
         Promise.all([frcGet(g).catch(function () {}), frcRdGet(g).catch(function () {})]).then(function () { draw2(true); }); draw2(true);
       });
     };
