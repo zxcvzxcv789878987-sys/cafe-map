@@ -6644,7 +6644,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!s || !(s.o === 1 || s.o === -1) || XP.vote[k] || j === undefined || !(s.t >= XP_HEAL_FROM)) continue;
       var nm = D.name[j], t = s.t;
       if (log.some(function (e) { return xpSame(e.r, '인증 취소') && (e.t || 0) >= t && (e.k === k || e.c === nm); })) continue;
-      var first = !isAdmin() && !(voters[j] || []).some(function (x) { return !x.me && firstBlocks(x.admin, x.t) && (x.t || 0) < t; }), add = [[first ? 2000 : 1000, first ? '첫 콘센트 인증' : '콘센트 인증', nm, k]], ago = monthsAgo(j);
+      var first = !isAdmin() && !(voters[j] || []).some(function (x) { return !x.me && (preLaunch(t) ? !x.admin : firstBlocks(x.admin, x.t)) && (x.t || 0) < t; }), add = [[first ? 2000 : 1000, first ? '첫 콘센트 인증' : '콘센트 인증', nm, k]], ago = monthsAgo(j);
       if (ago >= 0 && ago < 12) add.push([500, '새로 연 카페', nm]);
       XP.vote[k] = [s.o, s.o === 1 ? chairBits(s.c) : 0, add.reduce(function (a, x) { return a + x[0]; }, 0), t];
       XP.near = XP.near || {}; XP.near[k] = 1;
@@ -8675,7 +8675,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     else { if (cur[0] !== 1) { cur[0] = 1; cur[1] = 0; } cur[1] ^= bit; if (!cur[1]) cur[0] = 0; }
     if (cur[0] && !had) {
       var bf1 = xpCount(todayRecorded());
-      var first = !isAdmin() && !(realVotes[i] || 0), items = [], nm = D.name[i], dk = dongKey(i), ago = monthsAgo(i), last = lastVote(i);
+      var first = !isAdmin() && !firstN(i), items = [], nm = D.name[i], dk = dongKey(i), ago = monthsAgo(i), last = lastVote(i);
       items.push([first ? 2000 : 1000, first ? '첫 콘센트 인증' : '콘센트 인증', nm, k]);
       if (ago >= 0 && ago < 12) items.push([500, '새로 연 카페', nm]);
       if (last && sinceRec(last) > HALF_YEAR) items.push([500, '오랜만의 인증', nm]);
@@ -10283,7 +10283,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     token().then(function (t) {
       return ensureAnon(t).then(function (a) {
         var url = SHARE.db + ROOT + '/seats/' + k + '/' + a + '.json?auth=' + encodeURIComponent(t);
-        return fetch(url, rec ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ o: rec.o, c: rec.c, t: { '.sv': 'timestamp' } }) } : { method: 'DELETE' });
+        // B801 출시 전 기록을 고치기만 한 것은 기록한 때를 그대로 둔다(지금으로 바뀌면 출시 뒤 기록이 되어 남의 첫 인증을 막는다). 규칙이 아직 안 받으면 전처럼 지금 때로 올린다
+        var put = function (tm) { return fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ o: rec.o, c: rec.c, t: tm }) }); }, ot = rec ? myVoteT(i) : 0;
+        if (!rec) return fetch(url, { method: 'DELETE' });
+        return ot && preLaunch(ot) ? put(ot).then(function (r) { return r.ok ? r : put({ '.sv': 'timestamp' }); }) : put({ '.sv': 'timestamp' });
       });
     }).then(function (r) {
       if (!r.ok) throw new Error('db');
@@ -10293,17 +10296,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 모두의 기록을 받아 와서 카페별로 센다.
   // 운영자를 뺀 다른 사람의 투표 수(카페 번호 -> 수). "첫 콘센트 투표"인지 볼 때 쓴다. 운영자의 투표는 다른 사람의 첫 투표를 빼앗지 않는다.
-  var realVotes = {}, voters = {};   // voters: 카페 번호 -> [{ o, c, t, admin, me }]
+  var voters = {};   // voters: 카페 번호 -> [{ o, c, t, admin, me }]
   // B564(사용자 2026-12-17) 첫 기록 자리를 막는 기록: 운영자 기록과, 출시 날(LAUNCH_T)이 정해진 뒤에는 출시 전에 한 기록은 세지 않는다.
-  //  출시 전 친구와 테스터 기록이 출시 뒤 사용자의 첫 기록을 빼앗지 않게. 출시 전에는 지금처럼 다 센다. realVotes는 이것만 센다
-  function firstBlocks(admin, t) { return !admin && !(LAUNCH_T && (t || 0) < LAUNCH_T); }
+  //  출시 전 친구와 테스터 기록이 출시 뒤 사용자의 첫 기록을 빼앗지 않게. 출시 전에는 지금처럼 다 센다. firstN이 이것만 센다
+  // B801(사용자 2026-12-22 "출시전 테스터들의 기록은 출시 후 첫기록에 영향 없도록"): 출시 날을 미리 넣어 두어도 그때가 될 때까지는 지금처럼 센다.
+  //  그래서 날짜는 출시하기 전에 미리 올릴 수 있고, 켜 둔 화면도 그때가 되면 저절로 바뀐다. 첫 후기와 첫 링크도 preLaunch로 같은 기준을 쓴다
+  function preLaunch(t) { return !!LAUNCH_T && Date.now() >= LAUNCH_T && (t || 0) < LAUNCH_T; }
+  function firstBlocks(admin, t) { return !admin && !preLaunch(t); }
+  // 이 카페의 첫 인증 자리를 막는 남의 기록 수
+  function firstN(i) { var n = 0; (voters[i] || []).forEach(function (x) { if (!x.me && firstBlocks(x.admin, x.t)) n++; }); return n; }
   function isAdmin() { return !!(who && SHARE.admin && who.u === SHARE.admin); }
   function pull() {
     if (!shareOn) return Promise.resolve();
     return fetch(SHARE.db + ROOT + '/seats.json').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (all) {
       var ix = cidIndex(), k, u, j, touched = [];
       for (j in votes) touched.push(+j);
-      votes = {}; srvMine = {}; realVotes = {}; voters = {};
+      votes = {}; srvMine = {}; voters = {};
       for (k in all || {}) {
         j = ix[k];
         for (u in all[k]) {
@@ -10312,7 +10320,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           if (j !== undefined && (rec.o === 1 || rec.o === -1)) (voters[j] || (voters[j] = [])).push({ u: u, o: rec.o, c: rec.c || '', t: rec.t || 0, admin: isAdminKey(u), me: !!(myA() && u === myA()) });
           if (myA() && u === myA()) { srvMine[k] = rec; continue; }
           if (j === undefined) continue;
-          if (firstBlocks(isAdminKey(u), rec.t) && (rec.o === 1 || rec.o === -1)) realVotes[j] = (realVotes[j] || 0) + 1;
           var v = votes[j] || (votes[j] = [0, 0, 0, 0, 0, 0]);
           if (rec.o === 1) { v[0]++; var bits = chairBits(rec.c); if (bits & 1) v[2]++; if (bits & 2) v[3]++; if (bits & 4) v[4]++; if (bits & 8) v[5]++; }
           else if (rec.o === -1) v[1]++;
@@ -11465,8 +11472,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (HAS.t && Date.now() - HAS.t < 600000) return; HAS.t = Date.now();
     fetch(BLOG_API.replace(/\/blog$/, '/has')).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
       var ix = cidIndex(), l = {}, rv = {};
-      (d.l || []).forEach(function (c) { if (ix[c] !== undefined) l[ix[c]] = 1; });
-      (d.r || []).forEach(function (c) { if (ix[c] !== undefined) rv[ix[c]] = 1; });
+      (d.l || []).forEach(function (c) { if (ix[c] !== undefined) l[ix[c]] = d.lt && d.lt[c] || Infinity; });   // B801 lt, rt: 그 카페의 가장 늦은 링크와 후기 때. 서버가 안 주면 전처럼 막는 것으로
+      (d.r || []).forEach(function (c) { if (ix[c] !== undefined) rv[ix[c]] = d.rt && d.rt[c] || Infinity; });
       HAS.l = l; HAS.r = rv; if (d.rbad) HAS.t = Date.now() - 540000;
       if (bonusOn('flink') || bonusOn('frv')) changed();
     }).catch(function () { HAS.t = Date.now() - 540000; });
@@ -11477,9 +11484,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (k === 'new') { var ma = monthsAgo(i); return ma >= 0 && ma < 12; }
     if (k === 'old') return staleCafe(i);
     if (k === 'nbr') { var bj = D.brand[i]; return bj >= 0 && !(XP.br && XP.br[D.brands[bj][0]]); }
-    if (k === 'first') return !myO[i] && !(realVotes[i] || 0);   // B564 첫 기록을 막는 기록만 본다(운영자 기록, 출시 뒤의 출시 전 기록은 막지 않는다)
-    if (k === 'flink') { HAS.t || hasLoad(); return !HAS.l[i] && !HAS.myl[i]; }   // 첫 링크, 첫 후기를 기다리는 카페(B108). 목록을 받기 전에는 모두 지나간다
-    if (k === 'frv') { HAS.t || hasLoad(); return !HAS.r[i] && !HAS.myr[i]; }
+    if (k === 'first') return !myO[i] && !firstN(i);   // B564 첫 기록을 막는 기록만 본다(운영자 기록, 출시 뒤의 출시 전 기록은 막지 않는다)
+    if (k === 'flink') { HAS.t || hasLoad(); return (!HAS.l[i] || preLaunch(HAS.l[i])) && !HAS.myl[i]; }   // 첫 링크, 첫 후기를 기다리는 카페(B108). 목록을 받기 전에는 모두 지나간다
+    if (k === 'frv') { HAS.t || hasLoad(); return (!HAS.r[i] || preLaunch(HAS.r[i])) && !HAS.myr[i]; }
     if (k === 'asks') return !!(askIdx[i] || PASK.idx[i] || RASK.idx[i]);   // 기록, 링크, 후기 부탁 중 하나라도(B71)
     return true;
   }
@@ -23080,7 +23087,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function commRvToday() { var t0 = new Date(); t0.setHours(0, 0, 0, 0); return (XP.log || []).filter(function (e) { return e.t >= t0.getTime() && RV_WHY.indexOf(e.r) >= 0; }).length; }
   function commRvGot(id) { var u = 'comm/' + id, got = 0; (XP.log || []).forEach(function (e) { if (e.u === u) got += e.a; }); return got; }   // 그 후기로 받고 남은 원두
   // 그 카페에 운영자 후기 말고는 후기가 없는지(B125, 사용자 2026-12-06: 운영자 후기는 첫 콘센트 기록처럼 다른 사람의 첫 후기를 빼앗지 않는다)
-  function commRvNone(l) { return !!l && !l.some(function (p) { return !isAdminKey(p.a); }); }
+  function commRvNone(l) { return !!l && !l.some(function (p) { return firstBlocks(isAdminKey(p.a), p.t); }); }   // B801 출시 전 후기도 세지 않는다
   // 후기를 올린 뒤 원두: first는 올리기 전에 그 카페 후기가 하나도 없었는지
   function commRvPay(p, first) {
     if (p.c && cidIndex()[p.c] !== undefined) { HAS.myr[cidIndex()[p.c]] = 1; if (bonusOn('frv')) changed(); }   // 첫 후기 필터에서 바로 뺀다(B108)
@@ -28967,7 +28974,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (!undo) return false;
         var nm0 = D.name[i];
         if (!(XP.log || []).some(function (e) { return e.c === nm0 && xpSame(e.r, '첫 콘센트 인증') && e.a > 0; })) return false;
-        var others = (realVotes[i] || 0) > 0;
+        var others = firstN(i) > 0;
         firstUndoBox(m[2] || 0, others, function () { apply(o, bit); });
         return true;
       };
@@ -29066,7 +29073,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     function store() {
       if (myO[i] !== 1) myC[i] = 0;
-      if (voters[i]) voters[i] = voters[i].filter(function (x) { if (!x.me) return true; x.o = myO[i]; x.c = chairStr(myC[i]); x.t = Date.now(); return !!myO[i]; });   // B741 인증한 사람 목록의 내 줄도 같이 고친다(전에는 다시 들어올 때까지 옛 자리)
+      if (voters[i]) voters[i] = voters[i].filter(function (x) { if (!x.me) return true; x.o = myO[i]; x.c = chairStr(myC[i]); if (!preLaunch(x.t)) x.t = Date.now(); return !!myO[i]; });   // B741 인증한 사람 목록의 내 줄도 같이 고친다(전에는 다시 들어올 때까지 옛 자리)
       saveMine(i); tally(i); sync(); push(i);
       if (detSync && detSync.i === i && detSync.f !== sync) detSync.f();   // B741 창이 열린 사이 카드가 다시 그려졌으면 새 카드를 고친다
       if (S.outlet) refilter();
@@ -29081,7 +29088,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var re = canRevote(i);
       if (myO[i] && !re) return [];
       if (re) return [['콘센트 인증', 1000], ['오랜만의 인증', 500]];
-      var first = !isAdmin() && !(realVotes[i] || 0), ago = monthsAgo(i), last = lastVote(i), out = [];
+      var first = !isAdmin() && !firstN(i), ago = monthsAgo(i), last = lastVote(i), out = [];
       out.push(first ? ['첫 인증 원두(2배)', 2000] : ['콘센트 인증', 1000]);
       if (ago >= 0 && ago < 12) out.push(['새로 연 카페', 500]);
       if (last && sinceRec(last) > HALF_YEAR) out.push(['오랜만의 인증', 500]);
@@ -30146,7 +30153,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  로그인했을 때만, 같은 글은 처음 올린 사람만(서버가 pay: 0으로 알림), 하루 3건까지. 신고로 운영자가 글을 내리면 받은 원두를 다시 뺀다(shareBackCheck).
   //  첫 글 판정은 shareFirst 하나로 둔다(B51 링크 부탁도 같이 쓴다). 서버가 first, pay를 아직 안 주면 첫 글은 아닌 것으로, 원두는 주는 것으로 본다.
   var SHARE_XP = 5000, SHARE_XP1 = 10000, SHARE_DAY = 3, SHARE_WHY = ['링크 올리기', '첫 링크 올리기'], SHARE_BACK = '내려간 링크';
-  function shareFirst(d) { return !!(d && d.first === 1); }
+  function shareFirst(d) { return !!(d && (d.first === 1 || d.lt > 0 && preLaunch(d.lt))); }   // B801 lt: 그 카페에 보이는 다른 링크의 가장 늦은 때(출시 전 것뿐이면 첫 링크)
   // 원두를 받은 글(그 까닭으로), 신고로 내려간 글은 빼고 최근 것부터. 원두 모으는 법의 건수와 받은 글 목록에 쓴다.
   function shareGotList(why) {
     var back = {}; (XP.log || []).forEach(function (e) { if ((e.r === SHARE_BACK || e.r === RV_BACK || e.r === RV_DEL) && e.u) back[e.u] = 1; });   // 방문 후기(D20)도 같이: 내려가거나 지운 후기는 뺀다
