@@ -6448,7 +6448,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var ix = cidIndex();
     for (q in loc.vote || {}) {
       lv = loc.vote[q]; sv = m.vote[q]; if (!lv) continue;
-      if (sv) { if ((lv[3] || 0) > (sv[3] || 0)) m.vote[q] = lv; continue; }
+      if (sv) { if (Math.max(lv[3] || 0, lv[4] || 0) > Math.max(sv[3] || 0, sv[4] || 0)) m.vote[q] = lv; continue; }
       var nq = ix[q] !== undefined ? D.name[ix[q]] : null;   // 기록 취소 줄에는 카페 이름만 있다
       if (!m.log.some(function (e) { return xpSame(e.r, '인증 취소') && (e.t || 0) >= (lv[3] || 0) && (e.k === q || (!e.k && e.c === nq)); })) m.vote[q] = lv;
     }
@@ -28203,6 +28203,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 카페 카드. 머리줄(이름, 단추) 아래를 카카오맵의 그 가게 화면으로 꽉 채운다.
   // 주소, 넓이, 투표는 머리줄의 "콘센트 기록" 단추를 누르면 지도 위로 내려온다.
   // 카카오 장소 번호가 없는 카페는 띄울 화면이 없어서, 그 내용을 카드에 바로 보여 준다.
+  var detSync = null;   // B741 지금 떠 있는 카페 카드의 { 카페 번호, 다시 맞추는 함수 }
   function renderDetail(i) {
     var b = D.brand[i], g = grp[i], a = D.area[i], fl = D.floor[i];
     // 뒤로 단추는 늘 있다. 목록에서 들어왔으면 그 목록으로 돌아가고, 지도에서 바로 눌렀으면 카드를 닫는다.
@@ -28357,16 +28358,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       rec.insertBefore(xr, more); rec.insertBefore(xhint, more);
       // 기록하는 곳 제목: XP 알림의 콘센트 기록과 같은 플러그 그림을 앞에 붙인다.
       var vb = rec.querySelector('.vh b'); vb.textContent = ''; vb.appendChild(fxIcon('plug')); vb.appendChild(document.createTextNode('콘센트 인증 (중복 선택)'));
-      // 기록하기 창(2026-11-28 시안)에서 고른 자리를 한꺼번에 적는다. 지금 기록과 다른 자리만 하나씩 켜고 끈다.
-      //  켜질 자리를 먼저 바꿔서 중간에 기록이 비는 일(원두가 빠졌다 다시 들어오는 일)이 없게 한다.
+      // 기록하기 창(2026-11-28 시안)에서 고른 자리를 한꺼번에 적는다.
       var applySet = function (o, bits, again) {
         if (again) { apply(o, o === -1 ? 0 : bits, true); return; }
-        var m = XP.vote[xk] || [myO[i] || 0, myC[i] || 0, 0];
-        if (o === -1) { if (m[0] !== -1) apply(-1, 0); return; }
-        var had = m[0] === 1 ? m[1] : 0, diff = had ^ bits;
-        CHAIRS.map(function (c) { return c[2]; }).filter(function (b) { return diff & b; })
-          .sort(function (b1, b2) { return ((bits & b1) ? 0 : 1) - ((bits & b2) ? 0 : 1); })
-          .forEach(function (b) { apply(1, b); });
+        var m = XP.vote[xk];
+        if (m && m[0]) {   // B741(사용자 2026-12-22 인증 고치기 고장) 이미 원두를 받은 카페는 고른 것을 그대로 적는다. 전에는 원두 자료와 견줘 다른 자리만 켜고 꺼서, 다른 기기에서 고쳐 화면(myO, myC)과 원두 자료가 다르면 저장해도 그대로였다
+          m[0] = o; m[1] = o === 1 ? bits : 0; m[4] = Date.now(); xpSave();   // [4]: 고친 때(xpMerge가 늦게 고친 쪽을 고른다)
+          myO[i] = m[0]; myC[i] = m[1]; store(); return;
+        }
+        if (o === -1) apply(-1, 0);
+        else apply(1, (m ? 0 : myO[i] === 1 ? myC[i] : 0) ^ bits);   // B741 자리마다 따로 올리면 서버에 닿는 차례가 바뀔 수 있어 한 번에 적는다
       };
       castSet = function (o, bits, done) {
         if (locating) return;
@@ -28433,13 +28434,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     function store() {
       if (myO[i] !== 1) myC[i] = 0;
+      if (voters[i]) voters[i] = voters[i].filter(function (x) { if (!x.me) return true; x.o = myO[i]; x.c = chairStr(myC[i]); x.t = Date.now(); return !!myO[i]; });   // B741 인증한 사람 목록의 내 줄도 같이 고친다(전에는 다시 들어올 때까지 옛 자리)
       saveMine(i); tally(i); sync(); push(i);
+      if (detSync && detSync.i === i && detSync.f !== sync) detSync.f();   // B741 창이 열린 사이 카드가 다시 그려졌으면 새 카드를 고친다
       if (S.outlet) refilter();
       requestDraw();
     }
     // ----- 카페지도 정보 탭의 콘센트 칸(2026-11-28 시안) -----
     // 결과 한 줄(콘센트 자리 있어요), 자리별 사람 수, 원두 보너스(한 줄에 하나씩), 기록하기 단추. 기록은 아래에서 올라오는 창에서 고른다.
     var omEl = null;
+    detSync = { i: i, f: sync };
     // 기록하면 받을 원두: [[이름, 원두]]. 이미 기록했으면(6개월이 지나 다시 기록할 때가 아니면) 빈 목록. xpVote와 같은 셈.
     function outletReward(visit) {   // visit: 기록 없이 방문 인증을 골랐다(B596, 부탁 원두는 빠진다)
       var re = canRevote(i);
