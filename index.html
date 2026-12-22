@@ -3288,15 +3288,20 @@ body:has(#fral) #toast, body:has(.frmapsh) #toast { z-index: 97; }   /* B648 더
 .chm .chx { background: var(--surface-2); color: var(--ink); font-size: 15.5px; line-height: 1.38; padding: 9px 13px; border-radius: 4px 17px 17px 17px; overflow-wrap: anywhere; white-space: pre-wrap; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .chm.chcont .chx { border-radius: 17px; }
 .chm time { flex: none; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
-/* B682(사용자 2026-12-18 "카톡처럼 안 읽으면 1, 읽으면 사라짐", "툭 생기지 말고 올라가게") 안 읽은 사람 수는 시각 위에. 보낸 말풍선은 입력창에서 올라오고, 받은 것은 살짝 떠오른다 */
+/* B682(사용자 2026-12-18 "카톡처럼 안 읽으면 1, 읽으면 사라짐", "툭 생기지 말고 올라가게") 안 읽은 사람 수는 시각 위에. 받은 것은 살짝 떠오른다 */
 .chm .chmt { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
 .chm.chmy .chmt { align-items: flex-end; }
 .chm .chrd { font-size: 11.5px; font-weight: 800; line-height: 1.1; color: var(--pri); }
-@keyframes chUp { from { transform: translateY(52px) scale(.9); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
 @keyframes chIn { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
-.chm.chnew.chmy .chx { transform-origin: 100% 100%; animation: chUp .34s cubic-bezier(.2, .9, .25, 1) both; animation-delay: var(--chd, 0ms); }
-.chm.chnew:not(.chmy) { animation: chIn .26s cubic-bezier(.2, .8, .3, 1) both; animation-delay: var(--chd, 0ms); }
-@media (prefers-reduced-motion: reduce) { .chm.chnew.chmy .chx, .chm.chnew:not(.chmy) { animation: none; } }
+.chm.chnew { animation: chIn .26s cubic-bezier(.2, .8, .3, 1) both; animation-delay: var(--chd, 0ms); }
+/* B813(사용자 2026-12-22 "입력창에서 풍선까지로") 보낸 말풍선은 입력창에서 제자리까지 올라와 멈춘다. 날아가는 풍선(chfly)은 목록 밖에 따로 그리고, 목록의 진짜 줄(chfl)은 그동안 숨긴 채 0에서 제 높이로 벌어진다 */
+.frpg.chpg { position: relative; }
+.chm.chfl { flex: none; overflow: hidden; visibility: hidden; }
+.chm.chfly { position: absolute; left: 0; top: 0; z-index: 2; margin: 0; pointer-events: none; will-change: transform; }
+.chm time.chhd { visibility: hidden; }
+.chm.chld .chmt { animation: chLd .16s linear both; }
+@keyframes chLd { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .chm.chnew { animation: none; } }
 .chm.chmy { justify-content: flex-end; }
 .chm.chmy .chl { flex-direction: row-reverse; }
 .chm.chmy .chx { background: var(--pri); color: var(--on-pri); border-radius: 17px 4px 17px 17px; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
@@ -20482,10 +20487,29 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           if (ls.isConnected && ls.clientHeight) stick = ls.scrollHeight - ls.scrollTop - ls.clientHeight < 80;
         }, { passive: true });
         var born = null;   // B682 처음 그린 뒤에 생긴 메시지와 생긴 때. 다시 그려도 움직임이 끊기지 않게 지난 시간만큼 앞당겨 잇는다
+        // B813(사용자 2026-12-22 "풍선위치에서 그위로 튐") 전에는 풍선을 52px 아래에서 올렸는데, 그만큼 목록의 길이가 늘어나 맨 아래로 내릴 때 풍선이 제자리보다 위로 갔다가 돌아왔다.
+        //  이제 날아가는 풍선은 목록 밖(p)에 그린다. 장면마다 진짜 줄의 높이를 벌려 앞 풍선들을 밀어 올리고, 그때의 제자리를 재어 입력창과의 사이를 잇는다. 제자리를 지나칠 수 없다
+        var fly = {}, sent = false, flyR = 0, flyStep = function () {
+          cancelAnimationFrame(flyR); if (!p.isConnected) return;
+          var now = performance.now(), L = Object.keys(fly).filter(function (k) { if (fly[k].row.isConnected) return true; if (fly[k].b) fly[k].b.remove(); delete fly[k]; return false; });
+          if (!L.length) return;
+          L.forEach(function (k) {   // 줄 높이
+            var f = fly[k], t = Math.min(1, (now - f.t0) / 320); f.e = 1 - Math.pow(1 - t, 3);
+            f.row.style.height = f.h * f.e + 'px'; if (!f.one) f.row.style.marginTop = (10 + f.m) * f.e - 10 + 'px';
+          });
+          if (stick) bottom();
+          var pr = p.getBoundingClientRect(), ir = inp.getBoundingClientRect();
+          L.forEach(function (k) {   // 풍선 자리. 줄의 아래 끝에서 재면 다 벌어지지 않은 줄도 끝난 자리를 안다
+            var f = fly[k], y = f.row.getBoundingClientRect().bottom - f.h + f.y, y0 = f.bh > ir.height ? ir.bottom - f.bh : ir.top + (ir.height - f.bh) / 2;
+            if (f.e >= 1) { f.b.remove(); f.row.style.height = f.row.style.marginTop = ''; f.row.classList.remove('chfl'); f.row.classList.add('chld'); delete fly[k]; return; }
+            f.b.style.transform = 'translate(' + (ir.right - f.w + (f.r - ir.right) * f.e - pr.left) + 'px,' + (y0 + (y - y0) * f.e - pr.top) + 'px)';
+          });
+          flyR = requestAnimationFrame(flyStep);
+        };
         var draw2 = function (force) {
           var ks = frcVis(g), m = FRC.m[g] || {}, sig = ks.join() + '|' + ks.filter(function (k) { return m[k].p; }).join() + '|' + JSON.stringify(FRC.rd[g] || {});
           var now = Date.now();
-          if (!born) { born = {}; ks.forEach(function (k) { born[k] = 0; }); } else ks.forEach(function (k) { if (born[k] === undefined) born[k] = now; });
+          if (!born) { born = {}; ks.forEach(function (k) { born[k] = 0; }); } else ks.forEach(function (k) { if (born[k] !== undefined) return; born[k] = now; if (sent && m[k].u === who.u) { sent = false; born[k] = 0; fly[k] = { t0: performance.now() }; } });
           if (!force && sig === shown) return;
           var near = stick, y0 = ls.scrollTop; shown = sig;
           ls.textContent = '';
@@ -20494,7 +20518,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             var q = m[k], pq = n ? m[ks[n - 1]] : null, nq = m[ks[n + 1]], mine = q.u === who.u;
             var same = !!pq && pq.u === q.u && q.t - pq.t < 120000;   // 같은 사람이 2분 안에 이어 보낸 것은 얼굴과 닉네임을 한 번만
             var lastOf = !(nq && nq.u === q.u && Math.floor(nq.t / 60000) === Math.floor(q.t / 60000));   // 시각은 같은 분에 이어 보낸 것 중 마지막에만
-            var age = born[k] ? now - born[k] : 1e9, row = el('div', 'chm' + (mine ? ' chmy' : '') + (same ? ' chcont' : '') + (q.p ? ' chp' : '') + (age < 400 ? ' chnew' : ''));
+            var age = born[k] ? now - born[k] : 1e9, row = el('div', 'chm' + (mine ? ' chmy' : '') + (same ? ' chcont' : '') + (q.p && !fly[k] ? ' chp' : '') + (age < 400 ? ' chnew' : ''));
             if (age < 400) row.style.setProperty('--chd', -age + 'ms');
             if (!mine) {
               if (same) row.appendChild(el('span', 'chgap'));
@@ -20503,14 +20527,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             var col = el('div', 'chb'), ln = el('div', 'chl'), bx = el('span', 'chx', q.x);
             if (!mine && !same) col.appendChild(el('b', null, frName(q.u)));
             var left = q.p ? 0 : frcLeft(g, k, q.u), mt = el('span', 'chmt');
+            if (mine && !lastOf) mt.appendChild(el('time', 'chhd', frcTime(q.t)));   // B813 다음 글을 보내 시각이 빠져도 자리는 남긴다(긴 글의 줄 수가 바뀌어 위 풍선들이 내려앉지 않게)
             if (left) mt.appendChild(el('span', 'chrd', String(left)));
             if (lastOf) mt.appendChild(el('time', null, frcTime(q.t)));
-            ln.appendChild(bx); if (left || lastOf) ln.appendChild(mt);
+            ln.appendChild(bx); if (left || lastOf || mine) ln.appendChild(mt);
             col.appendChild(ln); row.appendChild(col); ls.appendChild(row);
             if (!mine) press(bx, q);
+            if (fly[k]) { fly[k].row = row; fly[k].bx = bx; fly[k].m = same ? -5 : 0; fly[k].one = !n; }
           });
+          Object.keys(fly).forEach(function (k) {   // 숨기기 전에 제 크기를 잰다
+            var f = fly[k]; if (!f.row || !f.row.isConnected) return;
+            var a = f.row.getBoundingClientRect(), b = f.bx.getBoundingClientRect(); f.h = a.height; f.y = b.top - a.top; f.r = b.right; f.w = b.width; f.bh = b.height;
+            if (!f.b) { f.b = el('div', f.row.className + ' chfly'); var c = f.bx.cloneNode(true); c.style.cssText = 'box-sizing:border-box;width:' + (b.width + .1) + 'px'; f.b.appendChild(c); f.b.setAttribute('aria-hidden', 'true'); p.appendChild(f.b); }
+          });
+          Object.keys(fly).forEach(function (k) { if (fly[k].row) fly[k].row.classList.add('chfl'); else delete fly[k]; });
           if (near) { bottom(); requestAnimationFrame(function () { if (stick) bottom(); }); } else ls.scrollTop = y0;
-          frcSeen(g); frcRdPut(g); tyRow = null; drawTy();
+          frcSeen(g); frcRdPut(g); tyRow = null; drawTy(); flyStep();
         };
         // B739 쓰는 중 줄은 목록 맨 끝에 따로 둔다(메시지를 다시 그리지 않는다)
         var tyRow = null, tySig = '', tyT = 0, tyAt = 0, drawTy = function () {
@@ -20535,7 +20567,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           var x = inp.value.trim().slice(0, 200); if (!x || !FR.grp[g]) return;
           inp.value = ''; sd.disabled = true; clearInterval(tyI); tyI = 0; if (FRC.tw[g]) FRC.tw[g].on = false;   // B739 보내면 곧바로 이어지는 읽음 쓰기가 표시를 거둔다
           frcSend(g, x).then(function () { draw2(); }, function (er) { draw2(); if (!inp.value) { inp.value = x; sd.disabled = false; } toast(er && (er.st === 401 || er.st === 403) ? '보내지 못했어요. 위치 공유가 이미 끝났을 수 있어요' : '못 보냈어요. 인터넷을 확인해 주세요'); });
-          stick = true; draw2(); bottom(); inp.focus();
+          stick = true; sent = !matchMedia('(prefers-reduced-motion: reduce)').matches; draw2(); sent = false; bottom(); inp.focus();
         });
         FRC.open = g; delete FRC.ty[g];
         // B562 자판이 올라오면(보이는 칸이 화면의 3/4보다 작아지면) 창을 보이는 칸에 맞추고 마지막 메시지가 보이게 내린다. 내리면 원래대로
