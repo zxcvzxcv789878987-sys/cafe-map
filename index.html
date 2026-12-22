@@ -2343,6 +2343,19 @@ button.xlink.xrow b { margin-right: 6px; }
 .xhead .dxfind { margin-left: auto; }
 .xhead .dxfind[aria-pressed=true] { color: #d6336c; }
 .dxg .dxsec { grid-column: 1 / -1; margin: 10px 2px 0; font-size: 14px; font-weight: 800; color: var(--ink-2); }
+.dxg .dxsec { display: flex; align-items: baseline; justify-content: space-between; }
+.dxg .dxsec span { font-size: 12px; font-weight: 700; color: #a0651a; font-variant-numeric: tabular-nums; }
+.dxtabs { flex: none; display: flex; gap: 2px; margin: 12px 16px 0; padding: 3px; border-radius: 12px; background: rgba(160, 101, 26, .12); }
+.dxtabs button { flex: 1; height: 34px; border-radius: 9px; font-size: 14px; font-weight: 800; color: #a0651a; }
+.dxtabs button[aria-pressed=true] { background: #fff; color: #7a4a12; box-shadow: var(--sh-1); }
+.dxpaper.qopen .dxtabs { display: none; }
+.dxpaper .dxg { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.dxpaper .dxc { padding: 18px 3px 6px; }
+.dxpaper .dxc .fx { width: 46px; }
+.dxpaper .dxc .nm { font-size: 11.5px; letter-spacing: -.03em; }
+.dxrow .dxcnt { margin-right: auto; }
+.dxrow .dxfnd { margin-right: 0; }
+.dxcnt { white-space: nowrap; }
 .dxg .dxsec:first-child { margin-top: 2px; }
 .dxfoot { position: sticky; bottom: -16px; z-index: 2; margin: 2px -18px -16px; padding: 14px 18px 16px; background: linear-gradient(rgba(255, 255, 255, 0), var(--surface) 14px); }
 .xbox .dxfoot .btn { margin-top: 0; width: 100%; }
@@ -6345,6 +6358,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function keyOf(i) { return D.name[i] + '@' + D.lat[i] + ',' + D.lng[i]; }
   function fmt(n) { return n.toLocaleString('ko-KR'); }
   function pyeong(a) { return Math.round(a / PYEONG); }
+  // B748(사용자 2026-12-22) 인허가 넓이가 10㎡ 이하(3평 이하)인 곳은 영업장 일부만 신고한 넓이가 많아(표본 33곳 가운데 틀림 12, 맞음 10, 모름 11) 넓이를 모르는 것으로 본다
+  function areaOf(i) { var a = D.area[i]; return a > 10 ? a : 0; }
 
   // ================= 지역: 시도 > 시(군, 구) > 구 > 동 =================
   // 자료에는 "수원시 영통구"처럼 시와 구가 한 칸에 붙어 있다. 이것을 수원시 아래 영통구로 나눠서
@@ -8617,7 +8632,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 폰 위치로는 층과 바로 옆 가게를 구별할 수 없어서, 같은 건물에서도 인증될 수 있다(알고 정한 한계).
   var VISIT_M = 30, VISIT_SLACK = 50, SHOP_SLACK = 50, REC_WAIT = 8000;   // B142 실내에서는 폰 위치가 수십 m 흔들려(길 건너로 잡힘) 오차 반경을 50m까지 봐 준다. 위치는 8초까지 여러 번 받는다
   function shopRadius(i) {
-    var a = D.area[i];
+    var a = areaOf(i);
     if (!(a > 0)) return 30;
     var w = Math.sqrt(a / 3), l = w * 3;
     return Math.max(15, Math.round(Math.sqrt(w * w + l * l) / 2 + 10));
@@ -10075,16 +10090,24 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  일반 프랜차이즈 앞 10개는 이름난 순서 그대로(스타벅스 1번, 투썸플레이스 2번...), 그 밖은 묶음 안에서 우리 지도 매장 수가 많은 순.
   //  자료 파일의 브랜드 순서(나중에 더한 브랜드가 뒤에 섞임)와 상관없이 여기서 정한다. 모은 기록은 브랜드 이름으로 남아 번호가 바뀌어도 그대로다.
   var DEX_FIRST = ['스타벅스', '투썸플레이스', '이디야', '할리스', '커피빈', '폴바셋', '탐앤탐스', '엔제리너스', '파스쿠찌', '블루보틀'];
-  var dexOrd = null, dexRank = null;
+  // B712(사용자 2026-12-22 "난이도 순으로만 배치, 프랜차이즈 저가커피로 필터처럼 크게 나누고") 난이도는 매장 수에 매장이 있는 시군구 수를 곱한 값(dexPow)으로 정한다.
+  //  도감 번호와 차례는 이 순서, 필터의 브랜드 차례는 전과 같은 순서(fltRank).
+  var dexOrd = null, dexRank = null, dexPow = null, fltRank = null, DEX_TIER = ['쉬움', '보통', '어려움', '아주 어려움'];
+  function dexTier(j) { dexOrder(); var p = dexPow[j]; return p >= 35000 ? 0 : p >= 2700 ? 1 : p >= 240 ? 2 : 3; }
   function dexOrder() {
     if (dexOrd) return dexOrd;
     var cnt = new Int32Array(D.brands.length), k;
     for (k = 0; k < N; k++) if (D.brand[k] >= 0) cnt[D.brand[k]]++;
-    var gi = { P: 0, L: 1, D: 2 }, head = function (j) { var x = DEX_FIRST.indexOf(D.brands[j][0]); return x < 0 ? 99 : x; };
+    var sgs = D.brands.map(function () { return new Set(); });
+    for (k = 0; k < N; k++) if (D.brand[k] >= 0 && D.dong[D.dongOf[k]]) sgs[D.brand[k]].add(D.dong[D.dongOf[k]][1]);
+    dexPow = D.brands.map(function (b, j) { return cnt[j] * sgs[j].size; });
+    var gi = { P: 0, L: 1, D: 0 }, head = function (j) { var x = DEX_FIRST.indexOf(D.brands[j][0]); return x < 0 ? 99 : x; };
     dexOrd = D.brands.map(function (b, j) { return j; }).sort(function (a, b) {
-      return (gi[D.brands[a][1]] || 0) - (gi[D.brands[b][1]] || 0) || head(a) - head(b) || cnt[b] - cnt[a] || a - b;
+      return (gi[D.brands[a][1]] || 0) - (gi[D.brands[b][1]] || 0) || dexPow[b] - dexPow[a] || cnt[b] - cnt[a] || a - b;
     });
     dexRank = new Int32Array(D.brands.length); dexOrd.forEach(function (j, n) { dexRank[j] = n; });
+    fltRank = new Int32Array(D.brands.length); gi.D = 2;
+    dexOrd.slice().sort(function (a, b) { return (gi[D.brands[a][1]] || 0) - (gi[D.brands[b][1]] || 0) || head(a) - head(b) || cnt[b] - cnt[a] || a - b; }).forEach(function (j, n) { fltRank[j] = n; });
     return dexOrd;
   }
   function dexNo(j) { dexOrder(); return 'No.' + ('00' + (dexRank[j] + 1)).slice(-3); }
@@ -10102,7 +10125,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function dexSeenAt() { return seenAtOf('dex', load(DEX_SEEN) || (TEST ? Date.now() - 86400000 : 0)); }
   function dexNewCount() { var seen = dexSeenAt(), n = 0, k; for (k in XP.br || {}) if (XP.br[k] > seen && brandIx[k] !== undefined) n++; return n; }
   // 우리 지도에 있는 매장 수로 정한 "만나기"
-  function dexMeet(n) { return n >= 1000 ? '쉬워요' : n >= 200 ? '보통이에요' : n >= 30 ? '어려워요' : '아주 어려워요'; }
+  function dexMeet(j) { return ['쉬워요', '보통이에요', '어려워요', '아주 어려워요'][dexTier(j)]; }   // B712 도감의 난이도와 같은 기준
   // 내가 지금 기록해 둔 그 브랜드 매장
   function dexMine(j) {
     var ix = cidIndex(), out = [], k, i;
@@ -10264,13 +10287,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       }
       var row = el('div', 'dxrow'), cnt = el('div', 'dxcnt'), cntN = el('span');
       cnt.appendChild(document.createTextNode('모은 브랜드')); cnt.appendChild(cntN);
-      var VIEWS = { all: '전체', got: '모은 것', not: '아직 못 모은 것' }, GR = ['P', 'L', 'D'].filter(function (k) { return D.brands.some(function (b) { return b[1] === k; }); });
+      var VIEWS = { all: '전체', got: '모은 것', not: '아직 못 모은 것' };
       // B198(사용자 2026-12-11: 못 모은 것이면서 디저트만 볼 수 없다): 고르기를 둘로. 보기(전체, 모은 것, 아직 못 모은 것)와 종류(모든 종류, 프랜차이즈, 저가커피, 디저트)
       var dd = btn('dxdd', null, function () { menu('v', dd); }), ddT = el('span');
       dd.appendChild(ddT); dd.appendChild(icon('down')); dd.setAttribute('aria-haspopup', 'menu');
-      var dk = btn('dxdd', null, function () { menu('k', dk); }), dkT = el('span');
-      dk.appendChild(dkT); dk.appendChild(icon('down')); dk.setAttribute('aria-haspopup', 'menu');
-      tbar.appendChild(cnt); row.appendChild(dd); if (GR.length > 1) row.appendChild(dk); paper.appendChild(row);   // B197(사용자 2026-12-11): 모은 브랜드는 보너스 알약 줄 오른쪽, 돋보기는 아래 줄 왼쪽(전체 단추와 한 줄)
+      tbar.appendChild(cnt); row.appendChild(dd); paper.appendChild(row);   // B197(사용자 2026-12-11): 모은 브랜드는 보너스 알약 줄 오른쪽, 돋보기는 아래 줄 왼쪽(전체 단추와 한 줄)
       var qrow = el('div', 'dxqrow'), sq = el('label', 'search inset dxq'), inp = el('input'), qx = btn('ib', null, function () { findOff(); });
       sq.appendChild(icon('search'));
       inp.type = 'search'; inp.placeholder = '브랜드 이​름'; inp.value = dexQ; inp.autocomplete = 'off'; inp.setAttribute('aria-label', '브랜드 이​름 찾기');
@@ -10291,18 +10312,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           b.appendChild(el('span', null, lab)); if (on) b.appendChild(icon('check')); mn.appendChild(b);
         };
         if (which === 'v') ['all', 'got', 'not'].forEach(function (v) { add(VIEWS[v], dexView === v, function () { dexView = v; }); });
-        else { add('모든 종류', !dexKind, function () { dexKind = ''; }); GR.forEach(function (k) { add(DEX_GRP[k], dexKind === k, function () { dexKind = k; }); }); }
         mn.style.top = (row.offsetTop + row.offsetHeight + 4) + 'px';
         mn.style.right = Math.max(8, paper.clientWidth - (by.offsetLeft + by.offsetWidth)) + 'px';
         paper.appendChild(mn);
         document.addEventListener('pointerdown', function off(e) {
           if (!mn || !mn.isConnected) return document.removeEventListener('pointerdown', off);
-          if (!mn.contains(e.target) && !dd.contains(e.target) && !dk.contains(e.target)) { mn.remove(); mn = null; mnBy = null; document.removeEventListener('pointerdown', off); }
+          if (!mn.contains(e.target) && !dd.contains(e.target)) { mn.remove(); mn = null; mnBy = null; document.removeEventListener('pointerdown', off); }
         });
       }
       // B193(사용자 2026-12-11: 쪽 넘기기 말고 아래로 내리게, 내리면서 프랜차이즈, 저가커피, 디저트로 구분): 칸 목록만 위아래로 내린다.
       //  위의 보너스 알약과 모은 수 줄은 그대로 있고, 종류가 바뀌는 자리마다 종류 이름 줄. 모은 브랜드는 사진 모서리 칸, 못 모은 브랜드는 점선 칸
       var g = el('div', 'dxg');
+      if (dexKind !== 'L') dexKind = 'P';
+      var tabs = el('div', 'dxtabs');
+      [['P', '프랜차이즈'], ['L', '저가커피']].forEach(function (x) { var tb = btn('', x[1], function () { dexKind = x[0]; fill(); }); tb.dataset.k = x[0]; tabs.appendChild(tb); });
+      paper.insertBefore(tabs, row);
+      row.insertBefore(cnt, dd); if (!tbar.firstChild) tbar.remove();
       sheet.appendChild(g); paper.appendChild(sheet);
       g.addEventListener('scroll', function () { g.classList.toggle('sc', g.scrollTop > 2); }, { passive: true });   // B201 내렸을 때만 위 줄과 목록 사이에 옅은 선
       paper.appendChild(el('i', 'dxedge'));
@@ -10324,15 +10349,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           var b = D.brands[j], on = has(j);
           all++; if (on) got++;   // 위 모은 수(13 / 266)는 고르기, 찾기와 상관없이 센다
           if (q && !dexHit(b[0], q)) return;
-          if (!q && dexKind && b[1] !== dexKind) return;   // 찾을 때는 고른 보기와 상관없이 전부에서 찾는다
+          if (!q && (b[1] === 'L') !== (dexKind === 'L')) return;   // 찾을 때는 고른 보기와 상관없이 전부에서 찾는다
           if (!q && ((dexView === 'got' && !on) || (dexView === 'not' && on))) return;
           L.push(j);
         });
         g.textContent = '';
+        [].forEach.call(tabs.children, function (x) { x.setAttribute('aria-pressed', String(x.dataset.k === dexKind)); });
+        var tn = [0, 0, 0, 0], tg = [0, 0, 0, 0];
+        D.brands.forEach(function (b, j) { if ((b[1] === 'L') === (dexKind === 'L')) { var t = dexTier(j); tn[t]++; if (has(j)) tg[t]++; } });
         var last = null, frag = document.createDocumentFragment();
         L.forEach(function (j) {
-          var k = D.brands[j][1] || 'P';
-          if (k !== last && GR.length > 1) { last = k; frag.appendChild(el('h3', 'dxsec', DEX_GRP[k] || '프랜차이즈')); }
+          var k = dexTier(j);
+          if (!q && k !== last) { last = k; var hs = el('h3', 'dxsec', DEX_TIER[k]); hs.appendChild(el('span', null, tg[k] + ' / ' + tn[k])); frag.appendChild(hs); }
           frag.appendChild(cell(j));
         });
         if (!L.length) frag.appendChild(el('p', 'xnone', dexQ ? '찾는 브랜드가 없어요' : dexView === 'got' ? '아직 모은 브랜드가 없어요' : '다 모았어요'));
@@ -10344,7 +10372,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         }
         dexAt = -1; dexTop = 0;
         cntN.textContent = ''; cntN.appendChild(el('b', null, String(got))); cntN.appendChild(document.createTextNode(' / ' + all));
-        ddT.textContent = VIEWS[dexView]; dkT.textContent = dexKind ? DEX_GRP[dexKind] : '모든 종류';
+        ddT.textContent = VIEWS[dexView];
       }
       inp.addEventListener('input', function () { dexQ = inp.value; fill(); });
       fill();
@@ -10352,6 +10380,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     function detail(j, bk) {
       box.textContent = ''; box.scrollTop = 0; box.classList.remove('dxfull');
+      dexKind = D.brands[j][1] === 'L' ? 'L' : 'P';   // 뒤로 가면 이 브랜드가 있는 쪽
       var b = D.brands[j], on = has(j), top = el('div', 'dxtop'), big = el('div', 'dxbig');
       if (on) top.style.setProperty('--dc', dexColor(j)[0]);
       big.appendChild(dexArt(j, on, on ? 'keep' : 'pop')); top.appendChild(big); tapPlay(big, function () { return dexArt(j, on, 'pop'); });
@@ -10362,7 +10391,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var rows = el('div', 'dxrows');
       var row = function (k, v) { var r = el('div', 'xrow'); r.appendChild(el('span', null, k)); r.appendChild(bean(el('b', null, v))); rows.appendChild(r); };
       row('지도 속 매장', fmt(brandCount[j]) + '곳');
-      row('만나기', dexMeet(brandCount[j]));
+      row('만나기', dexMeet(j));
       if (who) row(who.n || '이 사람', on ? '모았어요' : '아직이에요');
       else if (on) row('처음 모은 날', dexDay(XP.br[b[0]]));
       else row('모으면', '원두 +500');
@@ -24572,7 +24601,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     body.appendChild(nmEl);
     var bits = [];
     if (bonusOn('new') && D.since && D.since[i]) bits.push(Math.floor(D.since[i] / 100) % 100 + '년 ' + (D.since[i] % 100) + '월 개업');
-    if (D.area[i] > 0) bits.push(pyeong(D.area[i]) + '평');
+    if (areaOf(i) > 0) bits.push(pyeong(D.area[i]) + '평');
     var place = withRegion ? regPath(dongReg[D.dongOf[i]]) : D.dong[D.dongOf[i]][0];
     if (byAddr && D.road[i] && hl && hl.some(function (wd) { return D.road[i].toLowerCase().indexOf(wd) >= 0; })) {
       // 도로명만 있으면 어느 도시인지 몰라서 시군구를 앞에 붙인다(예: 강릉시 하슬라로 27).
@@ -25455,7 +25484,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 장소를 고른 뒤(A35)는 그 장소에서 걸어서 몇 분. 곧은 거리의 1.25배를 걷는 길로 본다.
     var dt = placeOn() ? '걸어서 ' + walkMin(distM(place.lat, place.lng, D.lat[i] / 1e5, D.lng[i] / 1e5) * 1.25) + '분' : distText(i);
     if (dt) mt.appendChild(el('span', '', dt));
-    if (D.area[i] > 0) mt.appendChild(el('span', D.area[i] >= S.bigPy * PYEONG ? 'big' : '', pyeong(D.area[i]) + '평'));
+    if (areaOf(i) > 0) mt.appendChild(el('span', D.area[i] >= S.bigPy * PYEONG ? 'big' : '', pyeong(D.area[i]) + '평'));
     var ny = outletYes(i);
     if (ny) { var pt = el('span', 'tag'); pt.appendChild(fxIcon('mi_plug')); pt.title = '콘센트 자리가 있다고 인증된 곳'; mt.appendChild(pt); }
     if (mt.firstChild) body.appendChild(mt);
@@ -26744,7 +26773,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       // 압정으로 고정한 브랜드가 늘 맨 위, 그다음은 브랜드 도감 순서(A21, 사용자 2026-12-02: 스타벅스 1번, 일반 브랜드 아래 저가 브랜드).
       var isPin = function (j) { return S.pins[D.brands[j][0]] ? 1 : 0; };
       dexOrder();
-      rows.sort(function (a, b) { return isPin(b) - isPin(a) || dexRank[a] - dexRank[b]; });
+      rows.sort(function (a, b) { return isPin(b) - isPin(a) || fltRank[a] - fltRank[b]; });
       // 고정한 브랜드는 묶음 이름 바로 아래에 모으고, 얇은 회색 선으로 나머지와 나눈다(사용자 요청 2026-11-26).
       var pinSep = function () { list.appendChild(el('div', 'pinsep')); };
       if (S.tab === 'all' && !q && !brandKo) {   // B456 자음을 고르면 찾을 때처럼 묶음 없이 한 목록으로
@@ -29846,7 +29875,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 카카오 장소 번호가 없는 카페는 띄울 화면이 없어서, 그 내용을 카드에 바로 보여 준다.
   var detSync = null;   // B741 지금 떠 있는 카페 카드의 { 카페 번호, 다시 맞추는 함수 }
   function renderDetail(i) {
-    var b = D.brand[i], g = grp[i], a = D.area[i], fl = D.floor[i];
+    var b = D.brand[i], g = grp[i], a = areaOf(i), fl = D.floor[i];
     // 뒤로 단추는 늘 있다. 목록에서 들어왔으면 그 목록으로 돌아가고, 지도에서 바로 눌렀으면 카드를 닫는다.
     var back = P.prev ? cardBack : null, shut = function () { closePanel(); };
     var pid = (D.kid ? D.kid[i] : 0) || kidFix(i);
@@ -32333,7 +32362,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var h1c = el('h1', null, D.name[i]); tl.appendChild(h1c);
     holdCopy(h1c, function () { return D.name[i] + '\n' + fullAddr(i); }, '이름과 주소를 복사했어요');   // B384
     // 평수는 작게, 대형이면 그 옆에 대형 카페 표시. 누르면 대형 기준을 정하는 창(사용자 2026-11-28).
-    var tags = el('div', 'otags'), ar = D.area[i], ago = monthsAgo(i);
+    var tags = el('div', 'otags'), ar = areaOf(i), ago = monthsAgo(i);
     if (ar > 0) {
       var big = btn('obig', null, function () { openBigBox(i); });
       big.setAttribute('aria-label', '매장 넓이 ' + pyeong(ar) + '평, 눌러서 대형 기준 바꾸기');
@@ -32464,7 +32493,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     var meter = function (m) { return m >= 1000 ? (Math.round(m / 100) / 10) + 'km' : Math.round(m) + 'm'; };
     // B709 개업은 인허가일자의 연월(D.since), 모르면 줄을 두지 않는다. 넓이는 이름 밑 평수와 같은 값
-    var ym0 = D.since ? D.since[i] : 0, ar0 = D.area[i];
+    var ym0 = D.since ? D.since[i] : 0, ar0 = areaOf(i);
     if (ym0 || ar0 > 0) {
       conv.appendChild(el('h2', null, '매장'));
       if (ym0) line(conv, 'cal', '개업', Math.floor(ym0 / 100) + '년 ' + (ym0 % 100) + '월부터 영업');
