@@ -19791,14 +19791,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         FRC.open = g;
         // B562 자판이 올라오면(보이는 칸이 화면의 3/4보다 작아지면) 창을 보이는 칸에 맞추고 마지막 메시지가 보이게 내린다. 내리면 원래대로
         var vv = window.visualViewport, kbOn = false, fullH = window.innerHeight, kbFit = function () {
-          if (!p.isConnected) { vv.removeEventListener('resize', kbFit); vv.removeEventListener('scroll', kbFit); window.removeEventListener('cafekb', kbAnim); kbSelf(false); o.classList.remove('chkb'); o.style.top = o.style.height = o.style.bottom = ''; return; }
+          if (!p.isConnected) { chEnd(); return; }
           // B613 안드로이드(크롬, 카카오톡 안 브라우저, 앱 웹뷰)는 자판이 오르면 화면 높이(innerHeight)도 같이 줄어 위 비교가 늘 거짓이었다.
           //  입력칸을 누르기 전의 가장 큰 높이를 기억해 그것과 견준다(아이폰은 innerHeight가 그대로라 전과 같다)
           if (document.activeElement !== inp) fullH = window.innerHeight; else fullH = Math.max(fullH, window.innerHeight);
-          var on = typeof window.cafeKbT === 'number' ? window.cafeKbT > 80 || window.cafeKbH > 0 : vv.height < fullH * .75;   // B620 안드로이드 앱(1.2.0부터)은 자판이 오르기 시작할 때 끝 높이를 알려 준다. 내려갈 때는 다 내려간 뒤에 원래 모양으로
+          var app = typeof window.cafeKbT === 'number', on = app ? window.cafeKbT > 80 || window.cafeKbH > 0 : vv.height < fullH * .75;   // B620 안드로이드 앱(1.2.0부터)은 자판이 오르기 시작할 때 끝 높이를 알려 준다. 내려갈 때는 다 내려간 뒤에 원래 모양으로
           // B613 더(사용자 2026-12-18 카카오톡 안 브라우저 캡처): 화면째 자판 위까지 줄어드는 안드로이드는 창을 화면 끝까지 채운다.
           //  그 브라우저는 보이는 칸을 화면보다 36px쯤 작게 알려 줘서, 그 높이에 맞추면 입력창과 자판 사이로 탭 바가 보였다. 화면이 안 줄어드는 아이폰만 보이는 칸에 맞춘다
-          if (on && window.innerHeight - vv.height > 80) { o.style.top = vv.offsetTop + 'px'; o.style.height = vv.height + 'px'; o.style.bottom = 'auto'; }
+          // B796(사용자 2026-12-22 갤럭시 캡처, 입력창이 자판 높이만큼 더 위로 뜸): 앱은 자판 높이(--kbs)만큼 이미 아래를 비우는데, 안드로이드 웹뷰 139판부터는 자판이 뜨면 보이는 칸(vv)도 스스로 줄인다.
+          //  창 높이까지 줄이면 자판 높이를 두 번 뺀다. 앱에서는 보이는 칸의 높이를 쓰지 않고, 화면이 밀려 올라간 만큼(offsetTop)만 따라간다
+          if (app) { var pan = on && vv.offsetTop > 1; o.style.top = pan ? vv.offsetTop + 'px' : ''; o.style.height = pan ? window.innerHeight + 'px' : ''; o.style.bottom = pan ? 'auto' : ''; }
+          else if (on && window.innerHeight - vv.height > 80) { o.style.top = vv.offsetTop + 'px'; o.style.height = vv.height + 'px'; o.style.bottom = 'auto'; }
           else { o.style.top = o.style.height = o.style.bottom = ''; }
           o.classList.toggle('chkb', on);
           // B613 잼(주소에 ?kbdbg가 있을 때만): 카카오톡 안 브라우저에서 자판과 입력창 사이 띠의 이유를 찾으려고 높이들을 화면 위에 적는다
@@ -19811,12 +19814,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           if (on !== kbOn) { kbOn = on; if (stick) bottom(); }
         };
         if (vv) { vv.addEventListener('resize', kbFit); vv.addEventListener('scroll', kbFit); }
-        function kbAnim() { kbFit(); if (stick) bottom(); }   // B620 자판이 오르내리는 장면마다(안드로이드 앱 1.2.0부터) 마지막 메시지가 입력창 위에 붙어 있게
+        // B796 앱(1.2.0)은 자판이 움직임 없이 바뀌면(앱에서 나갔다 들어오기, 자판 종류 바꾸기) 높이를 알려 주지 않는다. 보이는 칸이나 화면이 바뀌거나 앱에 다시 들어오면, 자판이 멈춘 뒤 지금 높이를 다시 받는다
+        var kbAt = 0, kbTm = 0, kbAsk = function () {
+          clearTimeout(kbTm); if (typeof window.cafeKbT !== 'number') return;
+          kbTm = setTimeout(function () { if (!p.isConnected || FRC.pg !== p || document.hidden) return; if (Date.now() - kbAt < 250) kbAsk(); else kbSelf(true); }, 300);
+        };
+        if (vv) vv.addEventListener('resize', kbAsk);
+        window.addEventListener('resize', kbAsk); document.addEventListener('visibilitychange', kbAsk);
+        // B796 채팅을 닫고 바로 다시 열면 앞 채팅의 뒷정리가 새 채팅의 자판 자리와 읽는 중 표시까지 지웠다. 마지막에 연 채팅만 뒷정리한다
+        function chEnd() {
+          if (vv) { vv.removeEventListener('resize', kbFit); vv.removeEventListener('scroll', kbFit); vv.removeEventListener('resize', kbAsk); }
+          window.removeEventListener('cafekb', kbAnim); window.removeEventListener('resize', kbAsk); document.removeEventListener('visibilitychange', kbAsk); clearTimeout(kbTm);
+          if (FRC.pg !== p) return;
+          FRC.pg = null; FRC.open = ''; kbSelf(false); o.classList.remove('chkb'); o.style.top = o.style.height = o.style.bottom = '';
+        }
+        function kbAnim() { kbAt = Date.now(); kbFit(); if (stick) bottom(); }   // B620 자판이 오르내리는 장면마다(안드로이드 앱 1.2.0부터) 마지막 메시지가 입력창 위에 붙어 있게
         if (vv) window.addEventListener('cafekb', kbAnim);
         var kbSelf = function (on) { try { if (window.CafeApp && CafeApp.kbSelf) CafeApp.kbSelf(on); } catch (e) { /* 옛 앱 */ } };
-        kbSelf(true);   // B620 채팅 창이 열린 동안은 앱이 웹뷰를 줄이지 않고 자판 높이만 알려 준다
+        FRC.pg = p; kbSelf(true);   // B620 채팅 창이 열린 동안은 앱이 웹뷰를 줄이지 않고 자판 높이만 알려 준다
         var iv = 0, tick = function () {
-          if (!p.isConnected) { clearInterval(iv); kbSelf(false); if (FRC.open === g) FRC.open = ''; frcRows(); return; }
+          if (!p.isConnected) { clearInterval(iv); chEnd(); frcRows(); return; }
           if (!document.hidden) Promise.all([frcGet(g), frcRdGet(g).catch(function () { return false; })]).then(function (a) { if (a[0] || a[1]) draw2(); else frcRdPut(g); }, function () {});
         };
         iv = setInterval(tick, 3000);
