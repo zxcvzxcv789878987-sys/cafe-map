@@ -27152,7 +27152,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return out;
   }
   function drawRoute(coords, start) {
-    clearRoute();
+    clearRoute(); rideUnshow();
     var data = { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } };
     map.addSource('walk', { type: 'geojson', data: data });
     map.addLayer({ id: 'walk-edge', type: 'line', source: 'walk', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 14, 'line-opacity': 0 } }, rtBf());
@@ -27696,8 +27696,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!ride) return;
     if (document.hidden) { ride.hidT = Date.now(); rideSend(ride); } else { if (ride.hidT && Date.now() - ride.hidT > 10000) ride.back = true; rideHold(); }   // back: 나갔다 들어온 뒤 첫 위치를 기다리는 중(B769)
   });
+  // B771 내 위치에서 내릴 곳까지. 길찾기 길이 지도에 없으면 타고 가는 구간의 선을 그 노선 색으로 그리고, 내릴 곳에 핀을 세운다. 하차 알림이 꺼지거나 새 길을 그리면 지운다
+  var rideMk = null;
+  function rideUnshow() { if (rideMk) { rideMk.remove(); rideMk = null; } ['ride-ln', 'ride-ln-e'].forEach(function (k) { if (map.getLayer(k)) map.removeLayer(k); }); if (mapSrc('ride-ln')) map.removeSource('ride-ln'); }
+  function rideShow() {
+    if (!ride) return;
+    var P = ride.g.p, e = P[P.length - 1], fx = lastFix && Date.now() - lastFix.t < 300000 ? [lastFix.p.coords.longitude, lastFix.p.coords.latitude] : P[0];
+    rideUnshow();
+    if (!rtKept && !routeOn) {
+      map.addSource('ride-ln', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: P } } });
+      map.addLayer({ id: 'ride-ln-e', type: 'line', source: 'ride-ln', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 10 } }, rtBf());
+      map.addLayer({ id: 'ride-ln', type: 'line', source: 'ride-ln', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': trSegColor(ride.g), 'line-width': 6 } }, rtBf());
+    }
+    rideMk = new maplibregl.Marker({ element: rtPin('en', '하차'), anchor: 'bottom' }).setLngLat(e).addTo(map);
+    setFollow(false);
+    var ch = $('chips'), top = (ch && ch.offsetParent ? ch.getBoundingClientRect().bottom : 60) + 60, cam = map.cameraForBounds([[Math.min(fx[0], e[0]), Math.min(fx[1], e[1])], [Math.max(fx[0], e[0]), Math.max(fx[1], e[1])]], { padding: { top: top, bottom: 185, left: 60, right: 60 }, maxZoom: 16 });
+    if (cam) map.flyTo({ center: cam.center, zoom: cam.zoom, duration: flyMsTo(cam.center, cam.zoom), essential: true });
+  }
   function rideStop(quiet) {
     if (!ride) return;
+    rideUnshow();
     rideCut();
     if (!quiet && ride.svc && rideSvcOk()) location.href = 'intent://ride?do=stop#Intent;scheme=cafemap;package=kr.rdh.spot;end';   // B468 잠금 화면 하차 현황도 끈다
     ride.box.remove(); ride = null; document.body.classList.remove('rideon');
@@ -28410,6 +28428,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     mePin(routeInfo.to.dest);
     if (nearMk) nearMk.setLngLat(x.pe || routeInfo.to.dest.to);
     var F = trFeats(x);
+    rideUnshow();
     map.addSource('transit', { type: 'geojson', data: F[0] });
     map.addSource('transit-pt', { type: 'geojson', data: F[1] });
     map.addLayer({ id: 'transit-edge', type: 'line', source: 'transit', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 14, 'line-opacity': 0 } }, rtBf());
@@ -34464,7 +34483,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (b) { var sub = b.s || /^sub\//.test(b.k); r.push({ k: 'up', ic: sub ? 'subway' : 'bus', col: 'var(--pri)', t: (sub || !/\d$/.test(b.rno) ? b.rno : b.rno + '번') + ' 승차 알림',
       s: (/^m/.test(b.m) ? '도착 ' + b.m.slice(1) + '분 전에' : alTx(b.m, sub) + '에 오면') + ' 알려 드려요', go: function () { placeOpen(sub ? 's' : 'b', b.la, b.ln); }, off: bdOff }); }
     if (ride) { var left = ride.left == null ? ride.g.c : ride.left; r.push({ k: 'dn', ic: ride.g.m === 'S' ? 'subway' : 'bus', col: trSegColor(ride.g), near: ride.hit, t: ride.off + ' 하차 알림',   // B420(사용자 2026-12-15: 같은 길로 가는 2번을 탔는데 1번으로 떴다) 버스 번호 대신 내릴 곳
-      s: ride.off + (left > 0 ? '까지 ' + left + '개 전' : ' 도착'), off: function () { rideStop(); toast('하차 알림을 껐어요'); } });
+      s: ride.off + (left > 0 ? '까지 ' + left + '개 전' : ' 도착'), go: rideShow, off: function () { rideStop(); toast('하차 알림을 껐어요'); } });
       if (ride.hit) r[r.length - 1].t = ride.now ? '지금 내리세요!' : '곧 하차합니다'; }   // B465(사용자 2026-12-16) 곧 하차 때도 몇 개 전인지 아래 줄에 그대로 둔다
     return r;
   }
