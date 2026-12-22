@@ -1636,6 +1636,9 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 .plrow .body b { font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plrow .meta { font-size: 13px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plrow .meta > span + span { margin-left: 10px; }
+.plrow .plkk { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; margin: 0 0 -6px; padding: 6px 10px 6px 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 700; color: #4c3fc4; cursor: pointer; }   /* B782 카페 카드의 카카오맵 보기와 같은 글자 */
+.plrow .plkk svg.i { width: 15px; height: 15px; }
+:root[data-theme=dark] .plrow .plkk { color: #a99ff7; }
 .plrow .go { flex: none; background: none; font-family: inherit; cursor: pointer; color: var(--ink); display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-2); font-size: 13px; font-weight: 650; }
 .plrow .go svg.i { width: 15px; height: 15px; }
 .plrow .ends { flex: none; display: flex; height: 34px; border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; background: var(--surface); }   /* B427 장소 줄에도 출발, 도착 */
@@ -19766,6 +19769,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         add.appendChild(el('span', 'frav frplus', '+')); add.appendChild(el('span', 'nm', '친구 초대')); st.appendChild(add);
         ins.concat(wait).forEach(function (u) {
           var inn = ins.indexOf(u) >= 0, l = FR.loc[u], b = btn(null, null, function () {
+            // B775(사용자 2026-12-22) 친구를 누르면 그 친구 프로필, 뒤로는 이 화면. 친구 자리는 지도 가장자리의 얼굴 아이콘을 누르면 간다. 나를 누르면 전처럼 내 자리로
+            if (u !== who.u) { openPerson(null, rkPerson(u, FR.rows[u] || {}), function () { openFriends({ mode: mode, map: onMap, g: g, solo: !!focus.solo }); }); return; }
             if (!l) return;
             var ll = [l.o, l.a]; o.remove(); if (P.kind === 'menu') closePanel(); map.flyTo({ center: ll, zoom: 16.5, duration: flyMsTo(ll, 16.5) });
           });
@@ -25107,7 +25112,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           var last = function (x) { return String(x.category_name || '').split('>').pop().trim(); };
           var isStop = function (x) { return x.category_group_code === 'SW8' || last(x) === '버스정류장'; };
           var isTaxi = function (x) { var n = String(x.place_name || ''); return /교통/.test(x.category_name || '') && (/택시/.test(last(x)) || (/택시/.test(n) && /승강장|승차장|승차대|정류장|정류소/.test(n))); };
-          var row = function (x) { return { name: x.place_name, lat: +x.y, lng: +x.x, kind: last(x), dong: placeDong(x.address_name || x.road_address_name || '') }; };
+          var row = function (x) { return { name: x.place_name, lat: +x.y, lng: +x.x, kind: last(x), dong: placeDong(x.address_name || x.road_address_name || ''), id: /^\d+$/.test(x.id) ? x.id : '' }; };   // B782 id: 카카오맵 장소 번호(메모리에만)
           var list = ok.filter(function (x) { return !isStop(x) && !isTaxi(x); }).slice(0, 15).map(row);
           var done = function () { list = list.filter(function (x) { return !placeIsStation(x); }); placeQ.list = list; srchShow(text); };   // B472
           placeQ.taxi = ok.filter(isTaxi).map(function (x) { return [Math.round(+x.y * 1e5), Math.round(+x.x * 1e5), x.place_name, '', -1, { kk: 1, dong: placeDong(x.address_name || x.road_address_name || '') }]; });
@@ -25226,6 +25231,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     body.appendChild(el('b', null, place.name));
     [place.kind, place.dong].filter(Boolean).forEach(function (t) { meta.appendChild(el('span', null, t)); });
     if (meta.firstChild) body.appendChild(meta);
+    var kid = place.x.id, knm = place.name;   // B782(사용자 2026-12-22) 검색한 장소에도 카페 카드처럼 카카오맵 보기. 앱 안 창으로 띄운다
+    if (kid) { var kb = btn('plkk', '카카오맵 보기', function () { openWebView('https://place.map.kakao.com/' + kid, knm, '카카오맵'); }); kb.appendChild(icon('right')); body.appendChild(kb); }
     row.appendChild(body);
     var ends = el('div', 'ends'), pt = { name: place.name, lat: place.lat, lng: place.lng };   // B427 길찾기 알약 대신 출발, 도착
     ends.appendChild(btn(null, '출발', function () { rtUseEnd(pt, true); }));
@@ -30249,16 +30256,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var m = /^https?:\/\/(m\.)?blog\.naver\.com\//.test(url);
     if (!m) { window.open(url, '_blank', 'noopener'); return; }
     var murl = url.replace(/^https?:\/\/(m\.)?blog\.naver\.com\//, 'https://m.blog.naver.com/');
+    openWebView(murl, name, '블로그 글');
+  }
+  function openWebView(murl, name, what) {   // 앱 안에서 보는 창(블로그 글, B782 검색한 장소의 카카오맵)
     var old = $('bview'); if (old) old.remove();
     var o = el('div', 'bview'), hd = el('div', 'bvhd'), fr = document.createElement('iframe');
-    o.id = 'bview'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', name + ' 블로그 글');
+    o.id = 'bview'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', name + ' ' + what);
     o._close = function () { o.classList.remove('on'); setTimeout(function () { o.remove(); }, 220); };   // 폰 뒤로 단추(closeTop)도 이것으로 닫는다
     var x = btn('ib', null, o._close);
     x.setAttribute('aria-label', '닫기'); x.appendChild(icon('x'));
     hd.appendChild(x); hd.appendChild(el('b', null, name));
-    fr.title = name + ' 블로그 글'; fr.src = murl; fr.referrerPolicy = 'no-referrer';
-    fr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    fr.title = name + ' ' + what; fr.src = murl; fr.referrerPolicy = 'no-referrer';
+    fr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox' + (what === '카카오맵' ? ' allow-forms' : ''));
     o.appendChild(hd); o.appendChild(fr); document.body.appendChild(o);
+    if (what === '카카오맵') {   // 카페 카드의 카카오맵 칸(B151)과 같은 스켈레톤. 다 받아지면 걷는다
+      var sk = el('div', 'dksk'); sk.appendChild(el('span', 'skb dkskp')); sk.appendChild(skelRows(5, { k: 'xli', inset: true }));
+      sk.style.top = hd.offsetHeight + 'px'; o.appendChild(sk); fr.addEventListener('load', function () { sk.remove(); });
+    }
     requestAnimationFrame(function () { void o.offsetWidth; o.classList.add('on'); });
   }
   // 사진 크게 보기(사용자 2026-11-28: 카카오맵처럼 사진을 누르면 크게, 출처는 블로그). 옆으로 넘기고, 아래에 그 블로그 글 제목과 주소.
