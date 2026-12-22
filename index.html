@@ -6982,16 +6982,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     rankPush().then(pubPush);   // B824 공개본의 닉네임은 랭킹 줄의 닉네임과 같아야 받는다
     var sent = null, u0 = who.u;
     token().then(function (t) {
-      var base = SHARE.db + '/v2/xp/' + u0, q = '.json?auth=' + encodeURIComponent(t), get = function (p) { return fetch(base + p + q).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }); };
-      return get('/rv').then(function (rv) {
-        if ((rv || 0) === (XP.rv || 0)) return;
-        return get('').then(function (srv) {
-          if (!srv || typeof srv.xp !== 'number' || !who || who.u !== u0) return;
-          var rv0 = srv.rv || 0; delete srv.t;
-          XP = xpNorm(xpMerge(srv, XP)); XP.rv = rv0; xpFixUp(); save(xpKey(), XP); xpSeatHeal(true);
-          if (P.kind === 'menu') renderPanel();
-        });
-      }).then(function () {
+      var base = SHARE.db + '/v2/xp/' + u0, q = '.json?auth=' + encodeURIComponent(t);
+      return xpCatch(t, u0).then(function () {
         if (!who || who.u !== u0) throw new Error('who');
         sent = xpBody(); sent.rv = (XP.rv || 0) + 1;
         return fetch(base + q, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sent) });
@@ -7001,6 +6993,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       XP.rv = sent.rv; if (xpKey()) save(xpKey(), XP);
       if (load(xpKey()) && JSON.stringify(load(xpKey()).xp) === JSON.stringify(sent.xp)) save('cafemap.xpDirty', null);
     }).catch(function () { /* 다음에 받아 올 때 이 기기 것을 다시 올린다 */ });
+  }
+  // 서버의 판 번호가 다르면(다른 기기에서 바뀌었으면) 받아서 합친다. 올리기 전(xpPush)과 앱에 돌아왔을 때(B831 meBack)
+  function xpCatch(t, u0) {
+    var base = SHARE.db + '/v2/xp/' + u0, q = '.json?auth=' + encodeURIComponent(t), get = function (p) { return fetch(base + p + q).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }); };
+    return get('/rv').then(function (rv) {
+      if (!who || who.u !== u0 || (rv || 0) === (XP.rv || 0)) return;
+      return get('').then(function (srv) {
+        if (!srv || typeof srv.xp !== 'number' || !who || who.u !== u0) return;
+        var rv0 = srv.rv || 0; delete srv.t;
+        XP = xpNorm(xpMerge(srv, XP)); XP.rv = rv0; xpFixUp(); save(xpKey(), XP); xpSeatHeal(true); meShow();
+        if (P.kind === 'menu') renderPanel();
+      });
+    });
   }
   function xpBody() {
     var body = { xp: XP.xp, vis: XP.vis, vote: XP.vote, near: XP.near || {}, dong: XP.dong, dv: XP.dv || 0, fv: XP.fv || 0, fo: XP.fo || 0, mv: XP.mv || 0, md: XP.md || 0, mo: XP.mo || 0, mr: XP.mr || 0, ml: XP.ml || 0, mw: XP.mw || 0, mq: XP.mq || 0, br: XP.br || {}, mb: XP.mb || 0, log: XP.log || [], pub: XP.pub ? 1 : 0, pubs: XP.pubs || null, egg: XP.egg || {}, ega: XP.ega || {}, egs: XP.egs || {}, egp: XP.egp || {}, sp: XP.sp || 0, spl: XP.spl || [], memo: XP.memo || {}, pin: XP.pin || {}, ord: XP.ord || {}, rw: XP.rw || {}, gw: XP.gw || {}, gx: XP.gx || {}, hw: XP.hw || {}, wkr: XP.wkr || 0, l0: XP.l0 || null, hb: XP.hb || {}, ad: XP.ad || 0, adk: XP.adk || 0, adf: XP.adf || 0, mad: XP.mad || 0, mk: XP.mk || 0, pp: XP.pp || null, ppS: XP.ppS || null, seen: XP.seen || {}, rtr: XP.rtr || null, t: { '.sv': 'timestamp' } };
@@ -7037,11 +7042,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     for (f in loc) {
       if (f === 'log' || f === 'spl' || f === 'vote' || f === 'xp' || f === 'sp' || f === 'rv') continue;
       lv = loc[f]; sv = m[f];
+      if (f === 'pp' && mePt(srv) > mePt(loc)) continue;   // B831 다른 기기에서 나중에 지운 사진을 되살리지 않는다
       if (f === 'ord') { sv = m.ord = sv || {}; for (q in lv || {}) if (!sv[q] || (lv[q].t || 0) > (sv[q].t || 0)) sv[q] = lv[q]; continue; }   // B733 묶음마다 나중에 바꾼 차례
       if (lv && typeof lv === 'object' && !Array.isArray(lv)) { if (!sv || typeof sv !== 'object' || Array.isArray(sv)) sv = m[f] = {}; for (q in lv) if (!(q in sv)) sv[q] = lv[q]; }
       else if (typeof lv === 'number' && typeof sv === 'number') m[f] = Math.max(sv, lv);
       else if (sv === undefined || sv === null) m[f] = lv;
     }
+    if (mePt(loc) > mePt(srv)) { if (loc.pp) m.pp = loc.pp; else delete m.pp; }   // B831 사진은 나중에 바꾼 쪽
+    if ((srv.seen && srv.seen.me) || (loc.seen && loc.seen.me)) { m.seen = m.seen || {}; m.seen.me = meMix(srv.seen && srv.seen.me, loc.seen && loc.seen.me); }
     return m;
   }
   // B417 계정 원두 자료에서 빠진 내 카페 기록을 되살린다. 카페의 공개 기록(v2/seats, srvMine)에는 내 기록이 있는데 원두 자료(XP.vote)에 없는 곳:
@@ -7395,8 +7403,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 로그인하면 계정에 저장된 XP를 받아 온다. 서버의 것이 기준이다.
   var xpFirst = false;   // 방금 처음 로그인한 새 계정인가(로그인 확인 창 문구에 쓴다)
+  var xpPullAt = 0;
   function pullXp(fromLogin) {
-    xpReady = false;
+    xpReady = false; xpPullAt = Date.now(); meOk = '';
     if (!loginOn || !signedIn()) { XP = xpFresh(); return Promise.resolve(); }
     var local = load(xpKey());
     XP = xpNorm(local);
@@ -7420,6 +7429,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         for (var vk in XP.vis) devClaim(vk);
         xpReady = true; if (fbLast) cafeReward(fbLast); goneReward(); hrsReward(); xpSeatHeal(); if (xpFixUp() | xpRetime()) xpSave();   // B417   // 반영된 제보의 원두(B371 영업시간 제보도)
         seenSync();   // B203 본 기록을 계정과 합치고 빨간 점을 다시 센다
+        meSync(fromLogin);   // B831 내 위치 색과 캐릭터
         rtrSync();   // B211 최근 길찾기
         if (P.kind === 'menu' || P.kind === 'detail') renderPanel();
         eggPull(); setTimeout(eggAnnounce, 1500); setTimeout(nickResetCheck, 2500); setTimeout(attendTick, 3000); setTimeout(weekReward, 3500);
@@ -9565,13 +9575,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     ppShrink(f).then(function (d) {
       if (TEST) { XP.ppd = d; return 'test'; }
       return token().then(function (t) { return commPicUp(t, d).then(function (id) { var old = XP.pp; if (PP_RE.test(old || '') && old !== id) commPicDel(t, old); return id; }); });
-    }).then(function (id) { XP.pp = id; xpSave(); ppDone('프로필 사진을 바꿨어요'); }, function (e) {
+    }).then(function (id) { XP.pp = id; mePtPut(); xpSave(); ppDone('프로필 사진을 바꿨어요'); }, function (e) {
       var why = e && (e.why || e.message);
       toast(why && why !== 'net' && COMM_WHY[why] || '인터넷을 확인하고 다시 올려 주세요');
     }).then(function () { ppBusy = false; });
   }
   function ppRemove() {
-    var old = XP.pp; delete XP.pp; delete XP.ppd; xpSave(); ppDone('프로필 사진을 지웠어요. 레벨 캐릭터로 보여요');
+    var old = XP.pp; delete XP.pp; delete XP.ppd; mePtPut(); xpSave(); ppDone('프로필 사진을 지웠어요. 레벨 캐릭터로 보여요');
     if (!TEST && PP_RE.test(old || '')) token().then(function (t) { return commPicDel(t, old); }).catch(function () { /* 계정을 지울 때 모두 지운다 */ });
   }
   function ppDone(msg) { toast(msg); if (P.kind === 'menu') renderPanel(); miApply(); }   // B484 사진을 고른 내 위치 아이콘도 바로
@@ -11913,6 +11923,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     kept = {}; keep.fill(0); save('cafemap.save', kept); save('cafemap.saveSynced', null);   // B136 저장도 계정의 것
     if (S.seen === 'want') S.seen = 'all';
     XP = xpFresh();
+    meOut();   // B831 내 위치 색과 캐릭터도 계정의 것
     applyMine(); pull(); pullGone(); refilter(); requestDraw(); renderChips();
     if (P.kind === 'detail' || P.kind === 'menu' || P.kind === 'list') renderPanel();
     toast('로그아웃했어요');
@@ -18425,12 +18436,80 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var FR_PAL = [['#e5484d', '빨강'], ['#F97316', '주황'], ['#F5B400', '노랑'], ['#16A34A', '초록'], ['#0EA5A4', '청록'], ['#38BDF8', '하늘'], ['#3182F6', '파랑'], ['#8B5CF6', '보라'], ['#EC4899', '분홍'], ['#A0522D', '갈색']];
   // B681(사용자 2026-12-19) 친구는 친구가 고른 내 위치 색으로 보인다. 내 색을 랭킹 칸 fc에 올린다(처음 색 빨강이면 지운다). 내 위치 아이콘(miPush)처럼
   function fcPush() {
-    if (!loginOn || !signedIn() || !XP.nick || !XP.nickOk || TEST) return;
+    if (!loginOn || !signedIn() || !XP.nick || !XP.nickOk || TEST || meOk !== who.u) return;
     var v = S.frc[0] === FRC_DEF[0] ? null : S.frc[0];
     if ((load('cafemap.fcS') || null) === v) return;
     token().then(function (t) { return fetch(SHARE.db + '/v2/rank/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fc: v }) }); })
       .then(function (r) { if (r.ok) save('cafemap.fcS', v); }).catch(function () { /* 다음에 다시 */ });
   }
+  // B831(사용자 2026-12-22 "색뿐만아니라 레벨케릭터,사진 전환도 같이 보면서 똑같이 나오게해") 내 위치 색과 캐릭터를 같은 계정의 모든 기기에서 같게.
+  //  전에는 이 기기 설정(S)에만 있고 랭킹 칸 fc, mi에는 올리기만 했다. 이제 고른 값과 고른 시각을 계정 XP.seen.me에 두고 나중에 고른 것을 쓴다.
+  //  me = { c 색, ct 고른 시각, i 캐릭터(cup, lv, pic), it 고른 시각, pt 사진(XP.pp)을 바꾼 시각 }. seen 안이라 서버 규칙을 바꾸지 않아도 되고, 옛 화면도 모르는 칸을 그대로 다시 올린다
+  //  이 기기의 cafemap.mePick = { u 누구의 값인지(로그인 전이면 ''), c, ct, i, it }: 계정에 아직 못 올린 것. 한 번도 안 골랐으면 아무 값도 올리지 않아 처음 값(빨강, 컵)이 다른 기기의 값을 덮지 않는다
+  var meOk = '', meAt = 0;   // meOk: 받아 와서 맞춘 계정. 맞추기 전에는 랭킹 칸에 올리지 않는다
+  function mePt(x) { return x && x.seen && x.seen.me && +x.seen.me.pt || 0; }
+  function mePtPut() { XP.seen = XP.seen || {}; var m = XP.seen.me = XP.seen.me || {}; m.pt = Math.max(Date.now(), (m.pt || 0) + 1); XP.ppS = '?'; }   // ppS: 다른 기기가 올린 사진을 여기서 지워도 랭킹 칸(친구가 보는 사진)에 올리게
+  function meMix(a, b) {   // 칸마다 나중에 고른 쪽. 모르는 값은 버린다
+    var o = {}; [a, b].forEach(function (m) {
+      if (!m || typeof m !== 'object') return;
+      if (m.ct > (o.ct || 0) && /^#[0-9A-Fa-f]{6}$/.test(m.c)) { o.c = m.c; o.ct = m.ct; }
+      if (m.it > (o.it || 0) && (m.i === 'cup' || m.i === 'lv' || m.i === 'pic')) { o.i = m.i; o.it = m.it; }
+      if (m.pt > (o.pt || 0)) o.pt = m.pt;
+    });
+    return o;
+  }
+  function mePick(k) {   // S를 바꾼 뒤에 부른다. k: c 색, i 캐릭터
+    var u = signedIn() ? who.u : '', d = load('cafemap.mePick'), m = u && XP.seen && XP.seen.me || {};
+    if (!d || d.u !== u) d = { u: u };
+    d[k] = k === 'c' ? S.frc[0] : S.mi; d[k + 't'] = Math.max(Date.now(), (m[k + 't'] || 0) + 1, (d[k + 't'] || 0) + 1);   // 기기 시계가 늦어도 알고 있는 것보다는 나중
+    save('cafemap.mePick', d); save(k === 'c' ? 'cafemap.fcS' : 'cafemap.miS', '?');
+    if (u && xpReady) mePut(d);   // 계정 것을 아직 못 받았으면(인터넷 없음) 받은 뒤 meSync가 올린다
+  }
+  function mePut(d) { XP.seen = XP.seen || {}; XP.seen.me = meMix(XP.seen.me, d); xpSave(); if (TEST) save('cafemap.testSrvSeen', XP.seen); }
+  function meShow() {   // 계정의 값을 이 기기의 지도, 설정에 입힌다
+    var m = meMix(XP.seen && XP.seen.me), ch = false;
+    if (m.c && m.c !== S.frc[0]) { S.frc[0] = m.c; save('cafemap.fcS', '?'); ch = true; }
+    if (m.i && m.i !== S.mi) { S.mi = m.i; save('cafemap.miS', '?'); ch = true; }
+    if (ch) persist();
+    frcApply(); miApply(); miPush();
+    if (ch && P.kind === 'menu') renderPanel();
+  }
+  function meSync(fromLogin) {   // 계정 자료를 받은 뒤
+    if (!signedIn()) return;
+    var u = who.u, d = load('cafemap.mePick'), m = meMix(XP.seen && XP.seen.me);
+    if (d && d.u === u && ((d.ct || 0) > (m.ct || 0) || (d.it || 0) > (m.it || 0))) { mePut(d); m = meMix(XP.seen.me); }
+    var end = function () { if (d && d.u && d.u !== u) { save('cafemap.fcS', '?'); save('cafemap.miS', '?'); } if (!d || d.u !== u) save('cafemap.mePick', { u: u }); meOk = u; meShow(); };
+    if ((m.ct && m.it) || (d && d.u === u && load('cafemap.meR') === u)) { end(); return; }
+    // 시각 없이 쓰던 사람: 랭킹 칸에 올라가 있는 fc, mi가 첫 값(시각 1이라 그 뒤에 고른 것이 늘 이긴다). 거기도 없으면 이 기기에서 고른 값
+    fetch(SHARE.db + '/v2/rank/' + u + '.json').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (row) {
+      if (!signedIn() || who.u !== u) return;
+      var fs = load('cafemap.fcS') || null, ms = load('cafemap.miS') || null, o = {}, now = meMix(XP.seen && XP.seen.me);
+      var own = d ? d.u === u || !d.u : !fromLogin || !(fs || ms);   // 이 기기의 값이 이 계정 것이거나 로그인 전에 고른 것인가(앞 계정의 값은 넘기지 않는다)
+      var one = function (srv, dev, sent) { return srv || (own && dev && !(row && sent === dev) ? dev : null); };   // 올린 적이 있는데 랭킹 칸에 없으면 다른 기기에서 처음 값으로 되돌린 것
+      if (!now.ct) { var c = one(row && row.fc, S.frc[0] === FRC_DEF[0] ? null : S.frc[0], fs); if (c) { o.c = c; o.ct = 1; } else S.frc[0] = FRC_DEF[0]; }
+      if (!now.it) { var i = one(row && row.mi, S.mi === 'lv' ? 'l' : S.mi === 'pic' ? 'p' : null, ms); if (i) { o.i = i === 'l' ? 'lv' : 'pic'; o.it = 1; } else S.mi = 'cup'; }
+      if (o.ct || o.it) mePut(o);
+      save('cafemap.meR', u); persist(); end();
+      if (P.kind === 'menu') renderPanel();
+    }).catch(function () { /* 다음에 들어올 때 다시 */ });
+  }
+  function meOut() {
+    S.frc[0] = FRC_DEF[0]; S.mi = 'cup'; meOk = '';
+    ['cafemap.fcS', 'cafemap.miS', 'cafemap.meR'].forEach(function (k) { save(k, null); }); save('cafemap.mePick', { u: '' });
+    persist(); frcApply(); miApply();
+  }
+  // 앱에 돌아오거나 인터넷이 다시 연결되면 못 올린 것을 올리고, 다른 기기에서 바꾼 것을 받는다
+  function meBack() {
+    if (TEST || document.hidden || !loginOn || !signedIn() || navigator.onLine === false || Date.now() - meAt < 3000) return;
+    meAt = Date.now(); var u = who.u;
+    if (!xpReady) { if (Date.now() - xpPullAt > 15000) pullXp(); return; }
+    if (meOk !== u) { meSync(); return; }
+    if (load('cafemap.xpDirty') === u) xpPush();   // 올리기 전에 서버 것과 합친다
+    else token().then(function (t) { return xpCatch(t, u); }).then(function () { if (signedIn() && who.u === u) meShow(); }).catch(function () { /* 다음에 다시 */ });
+    miPush(); fcPush();
+  }
+  document.addEventListener('visibilitychange', meBack);
+  window.addEventListener('online', function () { meAt = 0; if (!xpReady) xpPullAt = 0; meBack(); });
   function frcApply() {
     document.body.style.setProperty('--mec', S.frc[0]);
     try { fcPush(); } catch (e) { /* 로그인 전 */ }
@@ -18454,7 +18533,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var h = head('내 위치 아이콘', null, menuBack), sets = [];   // B681 친구 색은 친구가 고른 대로라 내 색만 고른다
     var same = function () { return S.frc[0] === FRC_DEF[0]; };
     //  B605(사용자 2026-12-18 A안) 처음 색으로 되돌리는 초기화. 줄마다 가까운 쪽으로 굴려 처음 색에 세운다
-    var rs = btn('fcrs', '초기화', function () { S.frc[0] = FRC_DEF[0]; frcApply(); persist(); sets.forEach(function (f) { f(true); }); rs.disabled = true; });
+    var rs = btn('fcrs', '초기화', function () { S.frc[0] = FRC_DEF[0]; mePick('c'); frcApply(); persist(); sets.forEach(function (f) { f(true); }); rs.disabled = true; });
     rs.disabled = same();
     h.classList.add('mph', 'mphc', 'mphfc'); h.appendChild(closeBtn()); panel.appendChild(h);
     var sc = el('div', 'scroll mpage'); panel.appendChild(sc);
@@ -18474,7 +18553,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       fvs.forEach(function (f) { f.classList.toggle('plain', S.mi !== 'cup'); });
     };
     [['cup', '컵'], ['lv', '레벨 캐릭터'], ['pic', '사진']].forEach(function (o) {
-      var b = btn(null, null, function () { S.mi = o[0]; persist(); miApply(); miPush(); miShow(); if (o[0] === 'pic' && !ppSrc(XP.pp)) ppPick(); });
+      var b = btn(null, null, function () { S.mi = o[0]; mePick('i'); persist(); miApply(); miPush(); miShow(); if (o[0] === 'pic' && !ppSrc(XP.pp)) ppPick(); });
       b._k = o[0]; b.setAttribute('role', 'radio'); b.appendChild(miDot(o[0])); b.appendChild(el('span', null, o[1])); chs.appendChild(b);
     });
     mBox(sc, '캐릭터', [chs]);
@@ -18509,10 +18588,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       });
       var put = function (j) { sw.scrollLeft = (2 * n + j) * ITEM; };
       var settle = function () {
+        if (!sw.clientWidth) return;   // B831 닫혔거나 다시 그려서 빠진 띠는 자리가 0(빨강)으로 읽힌다
         var q = Math.round(sw.scrollLeft / ITEM), j = ((q % n) + n) % n;
         if (q < n || q >= 4 * n) put(j);
         sw.setAttribute('aria-valuetext', FR_PAL[j][1]);
-        if (S.frc[k] !== FR_PAL[j][0]) { S.frc[k] = FR_PAL[j][0]; frcApply(); persist(); }
+        if (S.frc[k] !== FR_PAL[j][0]) { S.frc[k] = FR_PAL[j][0]; mePick('c'); frcApply(); persist(); }
         rs.disabled = same();
       };
       var xs = [];
@@ -19446,7 +19526,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function miApply() { if (me) { var d = me.getElement(); faceSet(d.querySelector('.dot'), d, S.mi, XP.pp, XP.xp); } }
   // 친구가 볼 수 있게 랭킹 칸에 mi(l 레벨 캐릭터, p 사진)를 올린다. 컵이면 지운다. 서버 규칙이 옛것이면 막히고 다음에 다시 올린다
   function miPush() {
-    if (!loginOn || !signedIn() || !XP.nick || !XP.nickOk || TEST) return;
+    if (!loginOn || !signedIn() || !XP.nick || !XP.nickOk || TEST || meOk !== who.u) return;
     var v = S.mi === 'lv' ? 'l' : S.mi === 'pic' ? 'p' : null;
     if ((load('cafemap.miS') || null) === v) return;
     token().then(function (t) { return fetch(SHARE.db + '/v2/rank/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mi: v }) }); })
