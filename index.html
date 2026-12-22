@@ -31312,6 +31312,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 보는 방향: 폰의 나침반으로 점에 부채꼴을 붙인다. 아이폰은 단추를 누를 때 한 번 허락을 묻는다. 나침반이 없으면 부채꼴을 숨긴다.
   var me = null, meWatch = null, meWatchT = 0, follow = false, flying = false;
   function meMarker(ll) {
+    if (meHold && ll !== meHold.ll) meHold = null;   // B776 내 위치 단추처럼 다른 데서 자리를 새로 잡으면 거기서 다시 본다
     toastDone(/내 위치를 찾는 중/);   // B178 위치를 받았으면 찾는 중 알림을 치운다
     if (!me) {
       var d = el('div', 'me'); d.setAttribute('aria-label', '내 위치');
@@ -31447,6 +31448,33 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B269(사용자 2026-12-13, 태블릿 앱): 안드로이드 앱의 위치 위임이 예전에 받아 둔 위치를 새 위치처럼 넘겨서, 내 위치 단추가 옛 자리로만 가고(반응 없어 보임)
   //  위치 공유에도 옛 자리가 올라갔다. 위치를 잰 때(p.timestamp)가 5분보다 오래된 것은 새 위치로 치지 않는다(기기 시계가 앞서 있는 경우는 그대로 받는다).
   function fixOld(p) { return !!(p && p.timestamp && Date.now() - p.timestamp > 300000); }
+  // B776(사용자 2026-12-22 "가만히 앉아 있는데 내 위치 캐릭터가 계속 움직인다") 폰이 주는 위치는 가만히 있어도 오차만큼 몇 m씩 흔들리는데, 올 때마다 그 자리로 옮겼다.
+  //  멈춰 있을 때는 오차 안의 흔들림을 따라가지 않고 그 자리에 둔다. 오차 밖으로 이어서 나가면 꾸준히 나아가는 중인지 보고, 그렇거나 폰이 잰 빠르기가 걷는 빠르기면
+  //  전처럼 올 때마다 따라간다. 나아가지 않으면 자리만 한 번 고친다. 12초 동안 나아간 거리가 없으면 다시 멈춘 것으로 본다.
+  //  그림 자리만 이렇게 하고 거리, 길찾기, 인증, 위치 공유는 받은 위치 그대로 쓴다.
+  var meHold = null;   // ll 보이는 자리, go 움직이는 중, out 오차 밖으로 이어서 나간 횟수, h 최근 위치들
+  function meSteady(p) {
+    var c = p.coords, ll = [c.longitude, c.latitude], t = Date.now(), acc = c.accuracy > 0 ? c.accuracy : 20, sp = typeof c.speed === 'number' && c.speed >= 0 ? c.speed : null, H = meHold;
+    var m = function (a, b) { return Math.hypot((a[0] - b[0]) * 111320 * Math.cos(b[1] * Math.PI / 180), (a[1] - b[1]) * 110540); };
+    var mean = function (h) { var s = [0, 0]; h.forEach(function (x) { s[0] += x[1][0]; s[1] += x[1][1]; }); return [s[0] / h.length, s[1] / h.length]; };
+    if (!H || t - H.t > 60000 || t < H.t) { meHold = { ll: ll, go: false, out: 0, h: [[t, ll]], t: t }; return ll; }
+    H.t = t; H.h.push([t, ll]); while (H.h.length > 2 && t - H.h[0][0] > 12000) H.h.shift();
+    // 최근 위치를 앞뒤 반으로 나눠 가운데끼리의 거리: 흔들림은 서로 지워지고 나아간 거리만 남는다
+    var mid = (H.h[0][0] + t) / 2, a = H.h.filter(function (x) { return x[0] < mid; }), b = H.h.filter(function (x) { return x[0] >= mid; }), net = a.length && b.length ? m(mean(a), mean(b)) : 0;
+    var walk = sp !== null && sp > .8 && acc <= 30, still = sp !== null && sp < .3;
+    if (!H.go) {
+      var R = Math.max(7, Math.min(45, acc * 1.2)) * (still ? 1.3 : 1), d = m(ll, H.ll);
+      if (d <= R && !(walk && d > 3)) { H.out = 0; return H.ll; }
+      if (!walk && !(d > R * 3 && acc <= 30)) {
+        if (++H.out < 3) return H.ll;
+        if (still || net < Math.max(4, acc * .5)) { H.out = 0; H.ll = mean(b); return H.ll; }
+      }
+      H.go = true; H.out = 0; H.gt = t; H.ll = ll; return ll;
+    }
+    H.ll = ll;
+    if (!walk && t - H.gt >= 6000 && t - H.h[0][0] >= 6000 && net < Math.max(2.5, Math.min(6, acc * .3))) { H.go = false; H.out = 0; H.ll = mean(b); }
+    return H.ll;
+  }
   function onFix(p) {
     if (fixOld(p)) return;
     if (ride) rideFix(p);   // B251 하차 알림
@@ -31454,15 +31482,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (rtKept) rtKeepTick(p);   // B541
     if (locWait) { var lw = locWait; locWait = null; lw(p); return; }
     lastFix = { p: p, t: Date.now() };
-    var ll = [p.coords.longitude, p.coords.latitude];
-    meMarker(ll);
+    var ll = [p.coords.longitude, p.coords.latitude], was = meHold && meHold.ll, vl = meSteady(p);   // vl 지도에 보일 자리(B776)
+    if (me && vl === was) toastDone(/내 위치를 찾는 중/); else meMarker(vl);
     myLoc = { x: (ll[0] + 180) / 360, y: mercY(ll[1]) };
     frPush();   // B263 위치 공유 그룹에 들어 있으면 그룹에 올린다(20초에 한 번이나 20m 넘게 움직였을 때)
     // 다음에 켤 때 내 위치 캐릭터를 먼저 둘 자리. 전국이나 마지막 본 곳 시작에서도 적어 둔다(1분에 한 번만).
     if (!onFix.saved || Date.now() - onFix.saved > 60000) { onFix.saved = Date.now(); save('cafemap.lastMe', [Math.round(ll[0] * 1e5) / 1e5, Math.round(ll[1] * 1e5) / 1e5]); save('cafemap.locOk', 1); }
     if (!follow || flying) return;
-    var pc = map.project(ll), box2 = map.getContainer();
-    if (Math.hypot(pc.x - box2.clientWidth / 2, pc.y - box2.clientHeight / 2) > 12) map.easeTo(meG ? { center: ll, duration: Math.round(meG.dur), easing: function (x) { return x; } } : { center: ll, duration: 600 });   // B538 내 아이콘과 같은 시간, 같은 빠르기로 따라가 아이콘이 가운데에서 떨리지 않게
+    var pc = map.project(vl), box2 = map.getContainer();
+    if (Math.hypot(pc.x - box2.clientWidth / 2, pc.y - box2.clientHeight / 2) > 12) map.easeTo(meG ? { center: vl, duration: Math.round(meG.dur), easing: function (x) { return x; } } : { center: vl, duration: 600 });   // B538 내 아이콘과 같은 시간, 같은 빠르기로 따라가 아이콘이 가운데에서 떨리지 않게
     // 동 하나를 골라 둔 채로 걸어서 옆 동으로 가면, 고른 동도 따라 바꾼다(안 그러면 옆 동 카페가 지도에서 빠진다).
     if (S.reg >= 0 && rLeaf[S.reg]) {
       var here = leafAt(myLoc.x, myLoc.y);
