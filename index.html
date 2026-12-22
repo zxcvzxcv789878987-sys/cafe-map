@@ -3656,7 +3656,7 @@ body.hdarw .cone .arw { display: inline; }
 .mface .fxs svg { width: 100%; height: 100%; transform: translateY(calc(var(--fdy, 0) * var(--fs, 1.3) * -3.125%)) scale(var(--fs, 1.3)); }
 .fredge.face .mface { position: relative; width: 32px; height: 32px; background: #fff; }
 /* B363 화면 밖 위치 공유 친구: 화면 테두리 쪽 친구 색 말풍선(캐릭터만, 짧은 꼬리는 친구 쪽, 사용자 2026-12-15 시안 B) */
-.fredge { position: absolute; z-index: 4; width: 40px; height: 40px; margin: -20px 0 0 -20px; padding: 0; border: 0; border-radius: 50%; background: var(--fc); box-shadow: 0 2px 6px rgba(0, 0, 0, .22); display: grid; place-items: center; cursor: pointer; }
+.fredge { position: absolute; left: 0; top: 0; will-change: translate; z-index: 4; width: 40px; height: 40px; margin: -20px 0 0 -20px; padding: 0; border: 0; border-radius: 50%; background: var(--fc); box-shadow: 0 2px 6px rgba(0, 0, 0, .22); display: grid; place-items: center; cursor: pointer; }
 .fredge > svg { position: absolute; left: -10px; top: -10px; width: 60px; height: 60px; overflow: visible; pointer-events: none; }
 .fredge > svg path { fill: var(--fc); stroke: var(--fc); stroke-width: 1.2; stroke-linejoin: round; }
 .fredge .fxs { position: relative; width: 28px; height: 28px; }
@@ -33957,15 +33957,55 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  친구 색 말풍선(캐릭터만, 짧은 꼬리는 친구 쪽)을 띄운다. 위쪽 칩 줄과 아래쪽 단추는 피한다. 누르면 그 친구에게 간다. 내 위치가 화면 밖이면 화면 가운데에서 긋는다.
   var frEdgeEl = {}, frEdgeRaf = 0;
   function frEdgeSoon() { if (!frEdgeRaf) frEdgeRaf = requestAnimationFrame(function () { frEdgeRaf = 0; frEdge(); }); }
+  // B851(사용자 2026-12-22 "허공 누르면 ui 사라질때 풍선도 제일 하단 상단으로 같이 가야") 풍선이 머물 위아래 끝. 검색창과 탭 바가 비키면 화면 끝까지, 돌아오면 그 안쪽으로
+  //  비키는 것들과 같은 시간, 같은 곡선으로 옮긴다. 장면마다 이 끝으로 자리를 다시 셈하므로 옮기는 동안에도 꼬리는 친구 쪽을 향하고, 지도를 움직여도 이어진다.
+  //  아래에서 올라온 카드와 판은 지금 보이는 윗변을 그대로 따라간다
+  var frEgA = null, frEgT = 0, frEgS = null;
+  function frBez(x1, x2, y2, t) {   // cubic-bezier(x1, 0, x2, y2)의 t초 자리
+    var a = 0, b = 1, m = t; for (var k = 0; k < 18; k++) { m = (a + b) / 2; var x = 3 * (1 - m) * (1 - m) * m * x1 + 3 * (1 - m) * m * m * x2 + m * m * m; if (x < t) a = m; else b = m; }
+    return 3 * (1 - m) * m * m * y2 + m * m * m;
+  }
+  function frEdgeBase(H, top) {   // 비키는 움직임(transform, translate)을 뺀 제자리로 잰다
+    if (!frEgS) { frEgS = el('i'); frEgS.style.cssText = 'position:absolute;left:0;width:0;visibility:hidden;pointer-events:none;top:var(--sat, env(safe-area-inset-top, 0px));bottom:var(--sab, env(safe-area-inset-bottom, 0px))'; map.getContainer().appendChild(frEgS); }
+    var on = function (id) { var e = $(id); return e && e.offsetHeight ? e : null; }, bd = document.body.classList, low = function (e) { return e.offsetTop + e.offsetHeight - top; };
+    var T = frEgS.offsetTop + 34, B = frEgS.offsetTop + frEgS.offsetHeight - 34, e;
+    if (mapOnly) return { T: T, B: B };
+    if (bd.contains('rtmap')) { if ((e = on('rtgo'))) B = Math.min(B, e.offsetTop - top - 30); return { T: T, B: B }; }
+    if (on('chips')) T = Math.max(T, $('bar').offsetTop - top + $('chips').offsetTop + $('chips').offsetHeight + 30);
+    if ((e = on('rttop'))) { T = Math.max(T, low(e) + 30); var cf = e.querySelector(':scope > .rtcfw'); if (cf && cf.offsetHeight) T = Math.max(T, e.offsetTop - top + cf.offsetTop + cf.offsetHeight + 30); }   // 아래에 매달린 "카페 보기" 단추까지
+    if ((e = on('rbar'))) T = Math.max(T, low(e) + 30);
+    if ((e = on('count') || on('nohere')) || (mobile.matches && !bd.contains('tab-hide') && (e = on('tabbar')))) B = Math.min(B, e.offsetTop - top - 30);
+    else if (mobile.matches && P.kind && frEgA) B = Math.min(B, frEgA.g.B);   // 판이 올라오며 "이 화면 OO곳"이 숨어도 풍선이 내려갔다 다시 올라오지 않게
+    return { T: T, B: B };
+  }
+  function frEdgeIn(W, H, top) {
+    var n = performance.now(), g = frEdgeBase(H, top), a = frEgA, k = W + 'x' + H;
+    if (!a || a.k !== k || REDUCE || !Object.keys(frEdgeEl).length) a = frEgA = { k: k, T: g.T, B: g.B, t0: 0, ms: 1, f: g, g: g };
+    else if (Math.abs(g.T - a.g.T) > .5 || Math.abs(g.B - a.g.B) > .5) { var hide = g.T <= a.g.T && g.B >= a.g.B; a.f = { T: a.T, B: a.B }; a.g = g; a.t0 = n; a.ms = hide ? 200 : 300; a.hide = hide; }
+    var t = Math.min(1, (n - a.t0) / a.ms), q = t >= 1 ? 1 : a.hide ? frBez(.35, 1, 1, t) : frBez(0, .15, 1, t);
+    a.T = a.f.T + (a.g.T - a.f.T) * q; a.B = a.f.B + (a.g.B - a.f.B) * q;
+    var B = a.B;
+    if (mobile.matches) [P.kind || !panel.hidden ? panel : null, document.querySelector('#nsheet .oshbox')].forEach(function (x) { if (!x || !x.offsetHeight) return; var y = x.getBoundingClientRect().top - top; if (y < H) B = Math.min(B, y - 30); });
+    if (t < 1 || n < frEgT) frEdgeSoon();
+    return { T: a.T, B: B };
+  }
+  function frEdgeWake() { if (Object.keys(FR.loc).length || Object.keys(frDstMk).length) { frEgT = performance.now() + 500; frEdgeSoon(); } }
+  (function () {
+    var mo = new MutationObserver(frEdgeWake), at = { attributes: true, attributeFilter: ['class', 'style', 'hidden', 'data-snap', 'data-kind'] };
+    mo.observe(document.body, { attributes: true, attributeFilter: ['class'], childList: true });
+    [panel, $('count'), $('nohere'), $('chips')].forEach(function (x) { if (x) mo.observe(x, at); });
+    ['pointermove', 'pointerup'].forEach(function (n) { document.addEventListener(n, function () { if ($('nsheet')) frEdgeWake(); }, { passive: true }); });
+  })();
   function frEdge() {
     // B(마지막) 성능: 친구 위치도 약속 장소도 띄운 풍선도 없으면 할 일이 없다(전에는 그래도 장면마다 getBoundingClientRect로 화면 배치를 셌다)
     if (!Object.keys(FR.loc).length && !Object.keys(frDstMk).length && !Object.keys(frEdgeEl).length) return;
     var box = map.getContainer(), cr = box.getBoundingClientRect(), W = box.clientWidth, H = box.clientHeight, keep = {};
-    var ch = $('chips'), cb = $('count'), T = (ch ? ch.getBoundingClientRect().bottom - cr.top : 70) + 30, B = H - 30, L = 34, R = W - 34;
-    if (cb && cb.offsetParent) B = Math.min(B, cb.getBoundingClientRect().top - cr.top - 30);
+    var lim = frEdgeIn(W, H, cr.top), T = lim.T, B = lim.B, L = 34, R = W - 34;
     var o = me ? map.project(me.getLngLat()) : null;
     if (!o || o.x < 0 || o.y < 0 || o.x > W || o.y > H) o = { x: W / 2, y: (T + B) / 2 };
-    // B536 떨림: 자리를 left, top 대신 transform으로 옮긴다(소수 픽셀까지 매끄럽게, 다시 배치하지 않음)
+    if (T < B) o = { x: Math.max(L, Math.min(R, o.x)), y: Math.max(T, Math.min(B, o.y)) };   // B851 내 위치가 검색창이나 카드 밑에 있어도 풍선이 사라지지 않게
+    // B536 떨림: 자리를 left, top 대신 translate로 옮긴다(소수 픽셀까지 매끄럽게, 다시 배치하지 않음)
+    //  B851 transform으로 옮기면 누를 때 줄이는 scale(B509)이 옮긴 거리까지 줄여 풍선이 화면 왼쪽 위로 튀었다
     var put = function (e, p) {
       var dx = p.x - o.x, dy = p.y - o.y, t = Infinity;
       if (dx > 0) t = Math.min(t, (R - o.x) / dx);
@@ -33974,7 +34014,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (dy < 0) t = Math.min(t, (T - o.y) / dy);
       if (!isFinite(t) || t < 0) return false;
       var x = Math.max(L, Math.min(R, o.x + dx * t)), y = Math.max(T, Math.min(B, o.y + dy * t));
-      e.style.left = '0'; e.style.top = '0'; e.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)';
+      e.style.translate = x.toFixed(1) + 'px ' + y.toFixed(1) + 'px';
       e.firstChild.style.transform = 'rotate(' + (Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1) + 'deg)';
       return true;
     };
@@ -35327,7 +35367,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var base = Math.max(r.height, r.width / 4, 24), s = (base - 2) / base, dk = base >= 50 ? .92 : .94;
       var f0 = getComputedStyle(t).filter; f0 = f0 && f0 !== 'none' ? f0 + ' ' : '';   // 그림자 같은 원래 필터는 그대로 두고 어둡게만 더한다
       var k0 = { filter: f0 + 'brightness(1)' }, k1 = { filter: f0 + 'brightness(' + dk + ')' };
-      if (!reduce.matches) { k0.scale = '1'; k1.scale = String(s); }
+      if (!reduce.matches) {
+        k0.scale = '1'; k1.scale = String(s);
+        // B851 scale은 transform보다 바깥에서 먹어서, transform으로 자리를 잡은 단추(가운데 맞춤 translateX(-50%) 등)는 옮긴 거리까지 줄어 옆으로 밀렸다. 그만큼 되돌려 제자리에서 줄인다
+        var cs = getComputedStyle(t), mx = /^matrix\(([^)]+)\)$/.exec(cs.transform || ''), tv = mx ? mx[1].split(',') : null, dx = tv ? +tv[4] * (1 - s) : 0, dy = tv ? +tv[5] * (1 - s) : 0;
+        if (Math.abs(dx) > .1 || Math.abs(dy) > .1) {
+          var tr = cs.translate && cs.translate !== 'none' ? cs.translate.split(' ') : ['0px', '0px'];
+          k0.translate = tr[0] + ' ' + (tr[1] || '0px'); k1.translate = 'calc(' + tr[0] + ' + ' + dx.toFixed(2) + 'px) calc(' + (tr[1] || '0px') + ' + ' + dy.toFixed(2) + 'px)';
+        }
+      }
       an = t.animate([k0, k1], { duration: 150, easing: 'cubic-bezier(0, 0, .15, 1)', fill: 'forwards' });
     }, { passive: true, capture: true });
     ['pointerup', 'pointercancel', 'dragstart'].forEach(function (n) { document.addEventListener(n, up, { passive: true, capture: true }); });
