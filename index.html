@@ -19179,14 +19179,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var FR_TS = { '.sv': 'timestamp' }, frSeen = load('cafemap.frSeen') || {};
   LOGIN_TEXT.lshare = ['로그인하고 참여하기', '위치 공유에 들어온 사람끼리 닉네임이 서로 보여요.'];
   function frUrl(path) { return SHARE.db + '/v2' + (path ? '/' + path : '') + '.json'; }
-  function frGet(path) {
-    return token().then(function (t) { return fetch(frUrl(path) + '?auth=' + encodeURIComponent(t)); }).then(function (r) { return r.ok ? r.json() : null; });
+  // B833 답이 없는 요청은 끊고 실패로 본다. 폰 인터넷이 바뀌는 순간에 보낸 요청은 끝나지 않고 멈출 때가 있어, 그 뒤에 할 일(길 지우기 등)까지 막혔다. c: 밖에서 끊을 때 쓰는 것
+  function frNet(ms, c, go) {
+    c = c || (window.AbortController ? new AbortController() : null);
+    return new Promise(function (ok, no) {
+      var bad = function () { no(new Error('slow')); }, t = setTimeout(function () { if (c) c.abort(); bad(); }, ms);
+      if (c) c.signal.addEventListener('abort', bad);
+      go(c ? c.signal : undefined).then(function (v) { clearTimeout(t); ok(v); }, function (e) { clearTimeout(t); no(e); });
+    });
   }
-  function frSend(method, path, body) {
+  function frGet(path) {
+    return frNet(10000, null, function (sg) { return token().then(function (t) { return fetch(frUrl(path) + '?auth=' + encodeURIComponent(t), { signal: sg }); }).then(function (r) { return r.ok ? r.json() : null; }); });
+  }
+  function frSend(method, path, body, c) {
     if (TEST) return Promise.resolve();
-    return token().then(function (t) {
-      return fetch(frUrl(path) + '?auth=' + encodeURIComponent(t), body === undefined ? { method: method, keepalive: method === 'DELETE' } : { method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    }).then(function (r) { if (!r.ok) throw new Error('db'); return r; });
+    return frNet(method === 'DELETE' ? 5000 : 15000, c, function (sg) {
+      return token().then(function (t) {
+        return fetch(frUrl(path) + '?auth=' + encodeURIComponent(t), body === undefined ? { method: method, keepalive: method === 'DELETE', signal: sg } : { method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: sg });
+      }).then(function (r) { if (!r.ok) throw new Error('db'); return r; });
+    });
   }
   function frIn(o, u) { return !!o && Object.prototype.hasOwnProperty.call(o, u); }
   function frKnown(u) { return u !== (who && who.u) && frIn(FR.rows, u) && !frIn(FR.blk, u); }   // 계정을 지운 사람(랭킹 칸 없음)과 차단한 사람은 목록에서 뺀다
@@ -19410,15 +19421,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (TEST) { if (q) FR.grp[g] = q; else delete FR.grp[g]; }
         frLive();
       }, function () {});
-      // B679 친구가 길을 새로 남기거나 지우면 30초를 기다리지 않고 받는다. 길 전체(9000자까지)가 아니라 사람마다 올린 시각(t)만 5초마다 본다
-      var ms = Object.keys((FR.grp[g] || {}).m || {}).filter(function (u) { return !who || u !== who.u; });
-      Promise.all(ms.map(function (u) { return TEST ? Promise.resolve(window.testLgrT ? (window.testLgrT[g] || {})[u] : undefined) : frGet('lgr/' + g + '/' + u + '/t').catch(function () { return undefined; }); })).then(function (ts) {
-        var cur = (FR.rt || {})[g] || {};
-        if (ms.some(function (u, k) { return ts[k] !== undefined && (ts[k] || 0) !== ((cur[u] || {}).t || 0); })) frRtLoad();
-      });
+      frRtPoll(g);
     });
     if (Object.keys(frReqs()).length) frReqCheck();
   }, 5000);
+  // B679 친구가 길을 새로 남기거나 지우면 30초를 기다리지 않고 받는다. 길 전체(9000자까지)가 아니라 사람마다 올린 시각(t)만 5초마다 본다
+  // B833(사용자 2026-12-22 "바로 반응해야하는데") 친구 길이 그려져 있는 동안은 2초마다 봐서, 친구가 끄면 바로 사라지게 한다
+  function frRtPoll(g) {
+    var ms = Object.keys((FR.grp[g] || {}).m || {}).filter(function (u) { return !who || u !== who.u; }); (frRtPoll.at = frRtPoll.at || {})[g] = Date.now();
+    Promise.all(ms.map(function (u) { return TEST ? Promise.resolve(window.testLgrT ? (window.testLgrT[g] || {})[u] : undefined) : frGet('lgr/' + g + '/' + u + '/t').catch(function () { return undefined; }); })).then(function (ts) {
+      var cur = (FR.rt || {})[g] || {};
+      if (ms.some(function (u, k) { return ts[k] !== undefined && (ts[k] || 0) !== ((cur[u] || {}).t || 0); })) frRtLoad();
+    });
+  }
+  setInterval(function () {
+    if (document.hidden || !signedIn() || !FR.ok) return;
+    frActive().forEach(function (g) { if (Object.keys((FR.rt || {})[g] || {}).some(function (u) { return u !== who.u; }) && Date.now() - ((frRtPoll.at || {})[g] || 0) > 1500) frRtPoll(g); });
+  }, 2000);
   afterMap(frRestore); setTimeout(frTick, 1200);   // B373 앱에 들어오면 지난번 친구 위치를 바로 그리고, 새 위치도 일찍 받는다
   setInterval(function () { if (FR.ok && frActive().length) frTick(); else if (Date.now() - (frTick.full || 0) > 30000) frTick(); }, 20000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) frSeenAt = Date.now(); if (!document.hidden && FR.ok) { if (frActive().length && !TEST) { frBackAt = Date.now(); frWake(0); } frTick(); } });
@@ -19714,9 +19733,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var gs = frActive();   // B590 약속 장소가 없어도 길을 받는다
     Object.keys(FR.rt).forEach(function (g) { if (gs.indexOf(g) < 0) delete FR.rt[g]; });
     if (!gs.length) { frDstDraw(); return; }
-    Promise.all(gs.map(function (g) { return frGet('lgr/' + g).catch(function () { return null; }); })).then(function (v) {
-      gs.forEach(function (g, k) { var o = v[k] || {}; Object.keys(o).forEach(function (u) { var old = FR.rt[g] && FR.rt[g][u]; if (old && o[u] && old.p === o[u].p) { o[u].c = old.c; if (old.x === o[u].x) o[u].xs = old.xs; } }); FR.rt[g] = o; });
-      frDstDraw();
+    var no = frRtLoad.no = (frRtLoad.no || 0) + 1;
+    Promise.all(gs.map(function (g) { return frGet('lgr/' + g).catch(function () { return undefined; }); })).then(function (v) {
+      if (no !== frRtLoad.no) return;   // B833 더 늦게 물은 것이 있으면 그 답을 쓴다
+      gs.forEach(function (g, k) { if (v[k] === undefined) return;   /* 못 받았으면 전에 받은 그대로 */ var o = v[k] || {}; Object.keys(o).forEach(function (u) { var old = FR.rt[g] && FR.rt[g][u]; if (old && o[u] && old.p === o[u].p) { o[u].c = old.c; if (old.x === o[u].x) o[u].xs = old.xs; } }); FR.rt[g] = o; });
+      frMapDraw();   // B833 길과 함께 친구 이름표의 남은 시간도 바로 바뀌게
     });
   }
   // 길찾기에서 길을 그리면(drawRoute) 잠시 뒤 그룹에 올린다(B590 어디로 가든)
@@ -19725,7 +19746,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B759(사용자 2026-12-22 "길남기기 껐는데도 상대폰에 경로가 계속 남아있음"): 4초를 기다리는 사이 앱에서 나가거나 지우기가 한 번 실패하면 서버의 길이 그대로 남았고, 다시 지우는 곳이 없었다.
   //  이 기기가 길을 올린 그룹을 적어 두었다가(cafemap.frRtUp) 지우기가 되면 뺀다. 남아 있는데 띄운 길이 없으면 앱에 들어올 때와 5초마다 다시 지운다.
   //  길 지우기 단추는 바로, 앱에서 나갈 때 기다리던 지우기도 바로 한다. 올리기와 지우기는 그룹마다 차례로 보내 늦게 끝난 올리기가 지운 길을 되살리지 않게 한다
-  var frRtGoneT = 0, frRtQ = {}, frRtBusy = {};
+  var frRtGoneT = 0, frRtQ = {}, frRtBusy = {}, frRtPut = {};   // frRtPut: B833 그룹마다 올리는 중인 요청(길을 지우면 끊는다)
   function frRtUps() { var v = load('cafemap.frRtUp'); return v && who && v.u === who.u && v.g ? v.g : null; }
   function frRtUpSet(g, on) { var m = frRtUps() || {}; if (on) m[g] = Date.now(); else delete m[g]; save('cafemap.frRtUp', { u: who.u, g: m }); }
   function frRtLine1(g, fn) { var p = (frRtQ[g] || Promise.resolve()).then(fn); frRtQ[g] = p.catch(function () {}); return p; }   // 그룹마다 한 줄로
@@ -19741,15 +19762,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     gs.forEach(function (g) {
       if (frRtBusy[g]) return;
       frRtBusy[g] = 1; if (!frIn(frRtUps(), g)) frRtUpSet(g, true);   // 지웠다고 확인될 때까지 적어 둔다
-      frRtLine1(g, function () { return routeOn ? null : frSend('DELETE', 'lgr/' + g + '/' + who.u); }).then(function (x) { frRtBusy[g] = 0; if (x !== null) frRtUpSet(g, false); }, function () {
-        frRtBusy[g] = 0; var m = frRtUps() || {}; if (m[g] && Date.now() - m[g] > 172800000) frRtUpSet(g, false);   // 이틀 넘게 안 되면 끝난 그룹
+      var cut = frRtPut[g]; if (cut) cut.abort();   // B833 올리기의 답이 안 오면 지우기가 그 뒤에서 끝없이 기다려, 친구 화면에 길이 남았다
+      frRtLine1(g, function () { return routeOn ? null : frSend('DELETE', 'lgr/' + g + '/' + who.u).then(function (r) {
+        if (cut) setTimeout(function () { if (!routeOn && who) frSend('DELETE', 'lgr/' + g + '/' + who.u).catch(function () {}); }, 5000);   // 끊은 올리기가 늦게 닿았을 수 있어 한 번 더
+        return r; }); }).then(function (x) { frRtBusy[g] = 0; if (x !== null) frRtUpSet(g, false); }, function () {
+        frRtBusy[g] = 0; setTimeout(function () { if (!document.hidden) frRtCheck(); }, 500); var m = frRtUps() || {}; if (m[g] && Date.now() - m[g] > 172800000) frRtUpSet(g, false);   // 이틀 넘게 안 되면 끝난 그룹
       });
     });
     if (any) frDstDraw();
   }
   function frRtGone(now) {
     clearTimeout(frRtGoneT); clearTimeout(frRtT); frRtGoneT = 0;
-    if (now) frRtDel(); else frRtGoneT = setTimeout(function () { frRtGoneT = 0; frRtDel(); }, 4000);
+    if (now) { frRtDel(); return; }
+    // B833 길찾기 판이 닫혔으면(정말 끈 것) 0.6초 뒤에 지운다. 판이 열려 있으면 도보에서 차로 바꾸는 중일 수 있어 4초를 기다린다
+    frRtGoneT = setTimeout(function () { if (P.kind !== 'route') { frRtGoneT = 0; frRtDel(); return; } frRtGoneT = setTimeout(function () { frRtGoneT = 0; frRtDel(); }, 3400); }, 600);
   }
   function frRtCheck() {   // 띄운 길이 없는데 올린 길이 남아 있으면 지운다. 남긴 길을 되살리는 중이면 기다린다
     if (!who || !FR.ok || routeOn || frRtGoneT || rtRest || load(RTK_SAVE)) return;
@@ -19791,11 +19817,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (xs) body.x = xs;
       if (nm) body.n = nm;
       frRtUpSet(g, true);   // B759
-      frRtLine1(g, function () { return !routeOn ? null : frSend('PUT', path, body).catch(function () {   // B590 이름(n) 규칙을 아직 게시하지 않았으면 n 없이, B540 타는 곳(x)도 없으면 x 없이 다시
-        if (!body.n) throw 0; delete body.n; return frSend('PUT', path, body);
-      }).catch(function () {
-        if (!body.x) return; delete body.x; return frSend('PUT', path, body);
-      }).catch(function () { /* 규칙을 아직 게시하지 않았으면 이 기기에만 */ }); });
+      frRtLine1(g, function () { if (!routeOn) return null; var c = frRtPut[g] = window.AbortController ? new AbortController() : null, stop = function (e) { if (!routeOn || (e && e.message === 'slow')) throw e; };   /* B833 */ return frSend('PUT', path, body, c).catch(function (e) { stop(e);   // B590 이름(n) 규칙을 아직 게시하지 않았으면 n 없이, B540 타는 곳(x)도 없으면 x 없이 다시
+        if (!body.n) throw 0; delete body.n; return frSend('PUT', path, body, c);
+      }).catch(function (e) { stop(e);
+        if (!body.x) return; delete body.x; return frSend('PUT', path, body, c);
+      }).catch(function () { /* 규칙을 아직 게시하지 않았으면 이 기기에만 */ }).then(function () { if (frRtPut[g] === c) frRtPut[g] = null; }); });
       frDstDraw();
     });
   }
