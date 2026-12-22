@@ -58,6 +58,7 @@ self.addEventListener('fetch', e => {
 //  누르면 열려 있는 앱을 앞으로 가져와 그 화면(위치 공유, 친구, 댓글, 문의함)을 열고, 앱이 닫혀 있으면 ?nt=로 앱을 연다.
 // B780(사용자 2026-12-22) 하차 알림은 서버(앱에서 나가 있을 때)와 앱(보고 있을 때)이 모두 보낼 수 있다. 마지막으로 띄운 것을 적어 두고 같은 때의 것은 한 번만 띄운다.
 //  one: 한 정거장(역) 남았을 때의 알림, two: 2정거장 전과 1정거장 전을 모두 고름, app: 앱이 띄운 것
+const VB = [400, 150, 400];   // B804(사용자 2026-12-22) 승차, 하차 알림은 진동 두 번. 안드로이드 8부터 크롬은 폰의 알림 설정을 따르고, 아이폰은 이 값을 읽지 않는다
 const RL = './ride-last';
 const rideGet = () => caches.open(V).then(c => c.match(RL)).then(r => r ? r.json() : null).catch(() => null);
 const ridePut = o => caches.open(V).then(c => c.put(RL, new Response(JSON.stringify(o)))).catch(() => {});
@@ -66,7 +67,7 @@ self.addEventListener('message', e => {
   if (d.type !== 'ride') return;
   e.waitUntil(rideGet().then(p => {
     if (p && p.t > d.t0 && (p.one || !(d.two && d.one))) return;   // 이번에 건 뒤로 이미 왔다(둘 다 골랐으면 1정거장 전은 따로 센다)
-    return ridePut({ t: Date.now(), one: !!d.one, app: 1 }).then(() => self.registration.showNotification(d.title, { tag: 'ride', renotify: true, icon: 'icon-192.png', data: { go: 'ride', id: '' } }));
+    return ridePut({ t: Date.now(), one: !!d.one, app: 1 }).then(() => self.registration.showNotification(d.title, { tag: 'ride', renotify: true, vibrate: VB, icon: 'icon-192.png', data: { go: 'ride', id: '' } }));
   }));
 });
 self.addEventListener('push', e => {
@@ -79,7 +80,7 @@ self.addEventListener('push', e => {
     const vis = cs.filter(c => c.visibilityState === 'visible');
     vis.forEach(c => c.postMessage({ type: 'live', k: d.k || '' }));   // B644 앱이 떠 있으면 어떤 알림이든 앱에 알려 바로 다시 읽게 한다(전에는 다음 읽기까지 20~40초)
     if (inApp && vis.length) return;
-    const show = () => self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, icon: 'icon-192.png', actions: d.act === 'ext' ? [{ action: 'ext', title: '연장' }] : [], data: { go: d.go || '', id: d.id || '' } });   // B545 끝나기 10분 전 알림의 연장 단추
+    const show = () => self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, vibrate: tg === 'ride' || tg === 'board' ? VB : undefined, icon: 'icon-192.png', actions: d.act === 'ext' ? [{ action: 'ext', title: '연장' }] : [], data: { go: d.go || '', id: d.id || '' } });   // B545 끝나기 10분 전 알림의 연장 단추
     if (tg !== 'ride') return show();
     const one = /까지 1(역|정거장) |^곧 /.test(d.title || '');
     return rideGet().then(p => {
