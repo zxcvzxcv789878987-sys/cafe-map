@@ -6662,7 +6662,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 시험 모드에서는 'test.'를 붙인 따로 된 칸을 쓴다.
   var LSP = TEST ? 'test.' : '';
   function load(k) { try { return JSON.parse(localStorage.getItem(LSP + k) || 'null'); } catch (e) { return null; } }
-  function save(k, v) { try { localStorage.setItem(LSP + k, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저에서는 그냥 넘어간다 */ } }
+  function save(k, v) {
+    try { localStorage.setItem(LSP + k, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저에서는 그냥 넘어간다 */ }
+    if (setOn && SET_LS[k]) setScan();   // B831 설정이 따로 저장되는 것(내비 앱, 열차 예매, 알림, 숨긴 사용자)
+  }
+  var setOn = 0, SET_LS = { 'cafemap.navi': 1, 'cafemap.rsv': 1, 'cafemap.bdqOff': 1, 'cafemap.push': 1, 'cafemap.pushNd': 1, 'cafemap.hideUsers': 1 };
   var saved = load(STORE) || {};
   // 화면 모드(D16): 'auto' 폰 설정 따라, 'light' 밝게, 'dark' 어둡게. 그리기 전에 <head>의 짧은 코드가 같은 값을 읽어 둔다.
   var THEME = load('cafemap.theme') || 'light', darkMq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
@@ -7010,7 +7014,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       return get('').then(function (srv) {
         if (!srv || typeof srv.xp !== 'number' || !who || who.u !== u0) return;
         var rv0 = srv.rv || 0; delete srv.t;
-        XP = xpNorm(xpMerge(srv, XP)); XP.rv = rv0; xpFixUp(); save(xpKey(), XP); xpSeatHeal(true); meShow();
+        XP = xpNorm(xpMerge(srv, XP)); XP.rv = rv0; xpFixUp(); save(xpKey(), XP); xpSeatHeal(true); setSync(); meShow();
         if (P.kind === 'menu') renderPanel();
       });
     });
@@ -7056,8 +7060,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       else if (typeof lv === 'number' && typeof sv === 'number') m[f] = Math.max(sv, lv);
       else if (sv === undefined || sv === null) m[f] = lv;
     }
+    if (m.pubs && typeof m.pubs === 'object') m.pub = m.pubs.l || m.pubs.d || m.pubs.b ? 1 : 0;   // B831 큰 쪽을 남기면 다른 기기에서 끈 공개가 다시 켜진다
     if (mePt(loc) > mePt(srv)) { if (loc.pp) m.pp = loc.pp; else delete m.pp; }   // B831 사진은 나중에 바꾼 쪽
     if ((srv.seen && srv.seen.me) || (loc.seen && loc.seen.me)) { m.seen = m.seen || {}; m.seen.me = meMix(srv.seen && srv.seen.me, loc.seen && loc.seen.me); }
+    var ls = loc.seen && loc.seen.set, ms = m.seen && m.seen.set;
+    if (ls && ms) for (q in ls) if (ls[q] && !(ms[q] && ms[q].t >= ls[q].t)) ms[q] = ls[q];   // B831 설정마다 나중에 고른 쪽
     return m;
   }
   // B417 계정 원두 자료에서 빠진 내 카페 기록을 되살린다. 카페의 공개 기록(v2/seats, srvMine)에는 내 기록이 있는데 원두 자료(XP.vote)에 없는 곳:
@@ -7306,7 +7313,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function setPub(q) {
     var any = !!(q.l || q.d || q.b);
-    XP.pubs = { l: q.l ? 1 : 0, d: q.d ? 1 : 0, b: q.b ? 1 : 0 }; XP.pub = any ? 1 : 0;
+    XP.pubs = { l: q.l ? 1 : 0, d: q.d ? 1 : 0, b: q.b ? 1 : 0 }; XP.pub = any ? 1 : 0; setScan();
     xpSave();
     if (!any) pubDelete();
   }
@@ -7437,7 +7444,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         for (var vk in XP.vis) devClaim(vk);
         xpReady = true; if (fbLast) cafeReward(fbLast); goneReward(); hrsReward(); xpSeatHeal(); if (xpFixUp() | xpRetime()) xpSave();   // B417   // 반영된 제보의 원두(B371 영업시간 제보도)
         seenSync();   // B203 본 기록을 계정과 합치고 빨간 점을 다시 센다
-        meSync(fromLogin);   // B831 내 위치 색과 캐릭터
+        setSync(); meSync(fromLogin);   // B831 설정, 내 위치 색과 캐릭터. setSync가 먼저(meSync의 persist가 막 받은 값을 고른 것으로 보지 않게)
         rtrSync();   // B211 최근 길찾기
         if (P.kind === 'menu' || P.kind === 'detail') renderPanel();
         eggPull(); setTimeout(eggAnnounce, 1500); setTimeout(nickResetCheck, 2500); setTimeout(attendTick, 3000); setTimeout(weekReward, 3500);
@@ -11922,6 +11929,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
   }
   function logout() {
+    setOff();
     pushLogout();   // B316 이 기기 알림 구독을 서버에서 지운다
     who = null; save('cafemap.auth', null); idToken = ''; idUntil = 0;
     if (typeof frSvc === 'function') frSvc();   // B339 앱의 위치 보내기 서비스도 끈다
@@ -11932,6 +11940,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (S.seen === 'want') S.seen = 'all';
     XP = xpFresh();
     meOut();   // B831 내 위치 색과 캐릭터도 계정의 것
+    setOn = 1; setBase();
     applyMine(); pull(); pullGone(); refilter(); requestDraw(); renderChips();
     if (P.kind === 'detail' || P.kind === 'menu' || P.kind === 'list') renderPanel();
     toast('로그아웃했어요');
@@ -11943,6 +11952,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var c = map.getCenter(), real = null, kk;
     if (coachKeep) { real = {}; var ks = JSON.parse(coachKeep); for (kk in ks) { real[kk] = S[kk]; S[kk] = ks[kk]; } }
     try { persistNow(c); } finally { if (real) for (kk in real) S[kk] = real[kk]; }
+    if (setOn) setScan();
   }
   function persistNow(c) {
     save(STORE, {
@@ -18320,9 +18330,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (NT.chat !== undefined) return;   // 묻는 사이 설정에서 바꿨다
       var p = r.p || {};
       Object.keys(p).forEach(function (k) { if (NT[k] === undefined && (p[k] === 0 || p[k] === 1)) NT[k] = p[k]; });
-      if (!ND.length && Array.isArray(r.nd) && r.nd.length) { ND = r.nd.slice(0, 3); save('cafemap.pushNd', ND); }
+      if (!ND.length && Array.isArray(r.nd) && r.nd.length) { setOn = 0; ND = r.nd.slice(0, 3); save('cafemap.pushNd', ND); setOn = 1; }
       if (NT.chat === undefined) NT.chat = 1;
-      save('cafemap.push', NT); pushSync(true);
+      setOn = 0; save('cafemap.push', NT); setOn = 1; setBase(); pushSync(true);
       if (P.kind === 'menu') renderPanel();
     }).catch(function () {});
   }
@@ -18341,8 +18351,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!r || !r.ok || ntAny()) return;
       var p = r.p || {};
       Object.keys(p).forEach(function (k) { if (p[k] === 1 || (p[k] === 0 && (k === 'dst' || k === 'news' || k === 'chat'))) NT[k] = p[k]; });
-      if (Array.isArray(r.nd)) { ND = r.nd.slice(0, 3); save('cafemap.pushNd', ND); }
-      save('cafemap.push', NT);
+      setOn = 0; if (Array.isArray(r.nd)) { ND = r.nd.slice(0, 3); save('cafemap.pushNd', ND); }
+      save('cafemap.push', NT); setOn = 1; setBase();
       if (ntAny()) pushSync(true); else save('cafemap.pushMig', 1);
       if (P.kind === 'menu') renderPanel();
     }).catch(function () {});
@@ -18369,6 +18379,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!signedIn()) { renderPanel(); openLogin(null, 'menu'); return; }
     var go = function (st) {
       if (st !== 'granted') { renderPanel(); return; }   // 거절하면 토글을 되돌리고, 맨 위에 꺼져 있다는 띠가 나온다
+      setSync();   // B831 이 기기에서 처음 허용했으면 다른 기기에서 고른 알림부터 맞춘다
       ks.forEach(function (x) { NT[x] = 1; }); save('cafemap.push', NT); pushSync();
       if (ks.indexOf('newc') >= 0 && !ND.length) menuSet = 'nd';   // B321 받을 동네가 없으면 바로 고르러 간다
       renderPanel();
@@ -18520,6 +18531,93 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   document.addEventListener('visibilitychange', meBack);
   window.addEventListener('online', function () { meAt = 0; if (!xpReady) xpPullAt = 0; meBack(); });
+  // B831 넓힘(사용자 2026-12-22 "아니 모든설정 다 부채꼴 화살표 길찾기 앱설정 등등등 다", "화면모드 뺴고 다면 될거같은데") 설정 화면의 모든 설정을 같은 계정의 기기에서 같게.
+  //  계정 XP.seen.set = { 이름: { v 값(JSON 글자), t 고른 시각 } }. 설정마다 시각이 따로라 한 기기에서 길찾기 앱을 바꿔도 다른 기기에서 고른 것은 그대로다.
+  //  고를 때마다 따로 적지 않고, 저장할 때(persist, save) 마지막으로 알던 값(cafemap.sets의 v)과 달라진 것을 방금 고른 것으로 친다(setScan). 새 설정은 setCur와 setPut에 한 줄씩 더하면 된다.
+  //  빼는 것: 화면 모드, 권한, 위젯, 위치를 보내는 기기, 필터와 정렬, 보던 자리. 폰 알림(n_, nd)은 알림을 허용한 기기에서만 맞춘다(권한을 묻거나 새로 켜지 않는다)
+  //  cafemap.sets = { u 값이 누구의 것인지('' 로그인 전, '?' 모름), v, p 계정에 아직 못 넣은 것, pu 그것을 고른 계정 }
+  var SET_DEF = { names: '"all"', same: 'false', outline: 'true', start: '"me"', nav: '"kakao"', head: '"cone"', noRecent: 'false', navi: '""', rsv: '""', bdq: 'true', nd: '[]', pub: '[0,0,0]' }, setD = null;
+  function setNt3(k) { return k === 'dst' || k === 'news' || k === 'chat'; }   // 끈 것을 0으로 남기는 알림
+  function setDef(k) { return SET_DEF[k] || (k.indexOf('n_') === 0 && !setNt3(k.slice(2)) ? '0' : 'null'); }
+  function setCur() {
+    var o = { names: S.names, same: !!S.same, outline: !!S.outline, start: S.start, nav: S.nav, head: S.head, noRecent: !!S.noRecent, navi: naviName(load(NAVI_K)) ? load(NAVI_K) : '', rsv: rsvName(load(RSV_K)) ? load(RSV_K) : '', bdq: bdqOn() }, k, q = {};
+    if (signedIn() && xpReady) { var ps = pubParts(); o.pub = [ps.l ? 1 : 0, ps.d ? 1 : 0, ps.b ? 1 : 0]; }
+    if (signedIn() && pushOk() && Notification.permission === 'granted') {
+      NT_ROWS.forEach(function (g) { g[1].forEach(function (r) { var n = NT[r[0]]; o['n_' + r[0]] = setNt3(r[0]) ? (n === undefined ? null : n ? 1 : 0) : n ? 1 : 0; }); });
+      o.nd = ND;
+    }
+    for (k in hiddenU) if (/^[\w-]+$/.test(k)) o['h_' + k] = String(hiddenU[k] || '');
+    for (k in o) q[k] = JSON.stringify(o[k]);
+    return q;
+  }
+  function setPut(k, j) {   // 계정에서 온 값 하나를 이 기기에. 모르는 값은 버린다
+    var v; try { v = JSON.parse(j); } catch (e) { return; }
+    var one = function (a) { return a.indexOf(v) >= 0; };
+    if (k === 'names') { if (one(['all', 'tap'])) S.names = v; }
+    else if (k === 'same') S.same = !!v;
+    else if (k === 'outline') S.outline = !!v;
+    else if (k === 'start') { if (one(['me', 'korea', 'last'])) { S.start = v; S.startSet = true; } }
+    else if (k === 'nav') { if (one(['kakao', 'naver'])) S.nav = v; }
+    else if (k === 'head') { if (one(['cone', 'arrow'])) { S.head = v; headStyle(); } }
+    else if (k === 'noRecent') setNoRecent(!!v);   // 끄면 이 기기에 남은 검색 기록도 지운다(설정에서 끌 때와 같게)
+    else if (k === 'navi') { if (v === '' || naviName(v)) save(NAVI_K, v); }
+    else if (k === 'rsv') { if (v === '' || rsvName(v)) save(RSV_K, v); }
+    else if (k === 'bdq') save('cafemap.bdqOff', v ? 0 : 1);
+    else if (k === 'pub') { if (Array.isArray(v)) { XP.pubs = { l: v[0] ? 1 : 0, d: v[1] ? 1 : 0, b: v[2] ? 1 : 0 }; XP.pub = v[0] || v[1] || v[2] ? 1 : 0; if (!XP.pub) pubDelete(); } }
+    else if (k === 'nd') { if (Array.isArray(v)) { ND = v.slice(0, 3); save('cafemap.pushNd', ND); } }
+    else if (k.indexOf('n_') === 0) { var n = k.slice(2); if (v === null || (!v && !setNt3(n))) delete NT[n]; else NT[n] = v ? 1 : 0; save('cafemap.push', NT); }
+    else if (k.indexOf('h_') === 0) { if (v === null) delete hiddenU[k.slice(2)]; else hiddenU[k.slice(2)] = String(v); save('cafemap.hideUsers', hiddenU); }
+  }
+  function setSave() { save('cafemap.sets', setD); }
+  function setInit() {
+    var d = load('cafemap.sets'), oth = [], u = signedIn() ? who.u : '';
+    if (!d || !d.v) {
+      try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf(LSP + 'cafemap.xp.') === 0 && k !== LSP + 'cafemap.xp.' + u) oth.push(k.slice((LSP + 'cafemap.xp.').length)); } } catch (e) { /* 모르면 없는 것으로 */ }
+      d = { u: u || (oth.length === 1 ? oth[0] : oth.length ? '?' : ''), v: setCur(), p: {}, pu: u };   // 로그아웃해 둔 기기면 마지막 계정의 값. 여러 계정을 쓰던 기기면 누구의 값인지 모른다
+    }
+    setD = d; setD.p = setD.p || {}; setOn = 1; setSave(); setScan();
+  }
+  function setBase() { if (!setD) return; setD.v = setCur(); setSave(); }
+  function setOff() { setOn = 0; if (setD) { setD.p = {}; setD.pu = ''; } }
+  function setScan() {   // 달라진 것을 방금 고른 것으로 적는다
+    if (!setOn || !setD) return;
+    var c = setCur(), u = signedIn() ? who.u : '', k, ks = [], A = u && XP.seen && XP.seen.set || {};
+    for (k in c) if ((k in setD.v ? setD.v[k] : setDef(k)) !== c[k]) ks.push(k);
+    for (k in setD.v) if (k.indexOf('h_') === 0 && !(k in c) && setD.v[k] !== 'null') { c[k] = 'null'; ks.push(k); }   // 숨김을 푼 사용자
+    if (!ks.length) return;
+    if (setD.pu !== u) { setD.p = {}; setD.pu = u; }
+    ks.forEach(function (k) { setD.p[k] = { v: c[k], t: Math.max(Date.now(), (A[k] && A[k].t || 0) + 1) }; });
+    setD.v = c;
+    if (u && xpReady && setD.u === u) { setIn(); xpSave(); }
+    setSave();
+  }
+  function setIn() {   // 못 넣은 것을 계정 자료에. 로그인 전에 고른 것은 계정에 없는 설정만
+    if (!setD.p || setD.pu && setD.pu !== who.u) { setD.p = {}; return false; }
+    XP.seen = XP.seen || {}; var A = XP.seen.set = XP.seen.set || {}, ch = false, k;
+    for (k in setD.p) if (!A[k] || (setD.pu && setD.p[k].t > A[k].t)) { A[k] = setD.p[k]; ch = true; }
+    setD.p = {}; if (ch && TEST) save('cafemap.testSrvSeen', XP.seen);
+    return ch;
+  }
+  function setSync() {   // 계정 자료를 받은 뒤: 못 넣은 것을 넣고, 계정의 값을 이 기기에 입힌다
+    if (!setOn || !setD || !signedIn() || !xpReady) return;
+    var u = who.u, own = !setD.u || setD.u === u, ch = setIn(), A = XP.seen.set, c = setCur(), k, j, ap = [], nt = false;
+    for (k in A) if (k.indexOf('h_') === 0 && !(k in c)) c[k] = 'null';
+    for (k in c) {
+      if (A[k] && typeof A[k].v === 'string') j = A[k].v;
+      else if (own || k === 'pub') { if (c[k] !== setDef(k)) { A[k] = { v: c[k], t: 1 }; ch = true; } continue; }   // 시각 없이 쓰던 사람: 처음 값과 다른 것은 고른 것으로. 먼저 올라간 것이 남는다
+      else j = setDef(k);   // 앞 계정의 값은 새 계정에 넘기지 않는다
+      if (j !== c[k]) ap.push([k, j]);
+    }
+    setD.u = u;
+    if (ap.length) {
+      setOn = 0;
+      ap.forEach(function (x) { setPut(x[0], x[1]); if (x[0].indexOf('n') === 0 && (x[0][1] === '_' || x[0] === 'nd')) nt = true; if (x[0] === 'pub') ch = true; });
+      persist(); setOn = 1;
+      refilter(); draw(); renderChips(); if (nt) pushSync();
+      if (P.kind === 'menu') renderPanel();
+    }
+    setBase(); if (ch) xpSave();
+  }
   function frcApply() {
     document.body.style.setProperty('--mec', S.frc[0]);
     try { fcPush(); } catch (e) { /* 로그인 전 */ }
@@ -33699,6 +33797,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var headRaf = 0, headDeg = null;
   function headStyle() { document.body.classList.toggle('hdarw', S.head === 'arrow'); }   // B423
   headStyle(); frcApply();   // B483
+  setInit();   // B831
   function onHeading(e) {
     var h = typeof e.webkitCompassHeading === 'number' ? e.webkitCompassHeading : (e.absolute || e.type === 'deviceorientationabsolute') && typeof e.alpha === 'number' ? 360 - e.alpha : null;
     if (h === null || isNaN(h)) return;
