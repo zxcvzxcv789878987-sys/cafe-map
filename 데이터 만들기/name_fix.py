@@ -87,6 +87,28 @@ def prune_brands(d):
     return gone
 
 
+DEX_MIN = 10
+
+
+def dex_flag(d, now=None, removed=()):
+    """브랜드 도감에 넣을 브랜드를 정한다(사용자 2026-12-22). 우리 지도에 매장이 DEX_MIN곳 이상이면 도감에 넣는다(직영, 가맹, 지역 분포는 보지 않는다. 난이도는 앱이 따로 정한다).
+    도감에 넣지 않는 브랜드는 brands 줄을 [이름, 묶음, 0]으로 적는다. 지도 로고와 필터에는 그대로 나온다.
+    한 번 도감에 들어간 브랜드는 매장이 줄어도 빼지 않는다: now(지금 올라가 있는 cafes.js 자료)에서 도감에 있던 이름. removed는 removed.js의 이름표."""
+    from gone_report import hash36
+    was = {b[0] for b in (now or {}).get('brands', []) if len(b) < 3 or b[2] != 0} if now and any(len(b) > 2 for b in now['brands']) else set()
+    cnt = [0] * len(d['brands'])
+    for i, b in enumerate(d['brand']):
+        if b is None or b < 0:
+            continue
+        g = d['sgg'][d['dong'][d['dongOf'][i]][1]]
+        sd = d['sido'][g[1]]
+        if removed and hash36((d.get('cname') or {}).get(str(i), d['name'][i]) + '|' + (sd if g[0] == sd else sd + ' ' + g[0]) + ' ' + d['road'][i]) in removed:
+            continue
+        cnt[b] += 1
+    d['brands'] = [b[:2] if cnt[j] >= DEX_MIN or b[0] in was else b[:2] + [0] for j, b in enumerate(d['brands'])]
+    return sum(len(b) == 2 for b in d['brands'])
+
+
 def apply(d):
     """d(cafes.js 자료)의 이름을 고치고 원래 이름을 cname에 남긴다. 고친 수를 돌려준다."""
     cname = d.get('cname') or {}

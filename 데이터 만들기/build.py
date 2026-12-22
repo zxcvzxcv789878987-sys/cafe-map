@@ -1698,6 +1698,11 @@ for i in range(len(names)):
 import name_fix
 print('브랜드 매장 이름 고침', name_fix.apply(data))
 print('매장 없는 브랜드 도감에서 뺌', name_fix.prune_brands(data))
+# 브랜드 도감은 매장이 10곳 이상인 브랜드만(사용자 2026-12-22). 지도 로고와 필터는 그대로
+_nowp, _rmp = os.path.join(here, '..', 'cafes.js'), os.path.join(here, '..', 'removed.js')
+_nows = open(_nowp, encoding='utf-8').read() if os.path.exists(_nowp) else ''
+_rm = set(re.findall(r"^\s*'([0-9a-z]+)'", open(_rmp, encoding='utf-8').read(), re.M)) if os.path.exists(_rmp) else set()
+print('브랜드 도감에 넣은 브랜드', name_fix.dex_flag(data, json.loads(_nows[_nows.index('{'):_nows.rindex('}') + 1]) if _nows else None, _rm), '/', len(data['brands']))
 # 공공 이름이 옛 이름으로 남아 카카오와 짝을 못 지은 카페에 같은 주소의 카카오 장소 번호를 붙인다(B152). 앱이 볼 때 카카오에 물어 지금 이름을 보인다(kakao_same_addr.py).
 if os.path.exists(places_path):
     import kakao_same_addr
