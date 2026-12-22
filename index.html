@@ -26231,6 +26231,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     box.appendChild(ic); box.appendChild(el('div', 'rtx')); box.appendChild(btn('roff', '알림 끄기', function () { rideStop(); }));
     ride.box = box;   // B331 카드는 지도에 띄우지 않고 종 단추(alDraw)가 보여 준다
     rideDraw(); rideMarks();
+    rideGap(ride);   // B749
     if (lastFix && Date.now() - lastFix.t < 60000) rideFix(lastFix.p);
     startWatch();
     toast(ride.off + '에서 내리기 ' + alTx(ride.m, g.m === 'S') + '에 알려 드릴게요');   // B370(사용자 2026-12-15) 켜졌다는 안내, 승차 알림과 같은 모양
@@ -26325,12 +26326,47 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     o.appendChild(box); document.body.appendChild(o);
   }
   var RIDE_PASS_TX = function (sub) { return '하차 알림을 껐어요. 아직 타고 계시면 다음 ' + (sub ? '역' : '정류장') + '에서 내리시면 돼요.'; };
-  if (TEST) window.testRideAt = function (lng, lat) { if (ride) rideFix({ coords: { longitude: lng, latitude: lat } }); return ride ? [ride.left, ride.hit, !!ride.now, ride.g.p] : null; };   // B421 시험: 그 자리에 있는 것처럼 남은 정거장을 센다
+  if (TEST) window.testRideAt = function (lng, lat, sp, t) { if (ride) rideFix({ coords: { longitude: lng, latitude: lat, speed: sp }, timestamp: t }); return ride ? [ride.left, ride.hit, !!ride.now, ride.g.p] : null; };   // B421 시험: 그 자리에 있는 것처럼 남은 정거장을 센다
+  // B749(사용자 2026-12-22 "지금 내리세요 알림을 보고 내리려 하면 늦다") 내릴 곳까지 길로 80m로 고정하면 시속 50km에서는 멈추기 12초쯤 전이라 늦었다.
+  //  이제 지금 속도로 15초 갈 거리에서 울린다. 버스는 80~150m, 지하철은 80~200m 안에서만. 다음 위치가 올 때까지 가는 거리의 절반을 더한다.
+  //  앞 정류장에 다가가거나 서 있을 때 울려 먼저 내리는 일이 없게, 앞 정류장에서 내릴 곳까지(gap)의 4분의 3을 넘지 않는다. 간격을 모르면 100m까지.
+  function rideNowM(r, rest, avg, p) {
+    var t = p.timestamp || Date.now(), k = r.tk = (r.tk || []).filter(function (x) { return t - x[0] <= 8000 && t > x[0]; }), z = k[k.length - 1], o = k[0], v = p.coords.speed;
+    if (!(typeof v === 'number' && v >= 0)) v = o && t - o[0] >= 2000 ? Math.max(0, o[1] - rest) / ((t - o[0]) / 1000) : null;
+    k.push([t, rest]);
+    var top = r.g.m === 'S' ? Math.min(200, avg * .4) : r.gap ? Math.min(150, r.gap * .75) : 100;
+    return Math.max(80, Math.min(top, v === null ? 100 : v * (15 + Math.min(4, z ? (t - z[0]) / 1000 : 1) / 2)));
+  }
+  // 내릴 곳 바로 앞 정류장까지의 길이. 길 모양에는 정류장 자리가 없어, 우리 정류장 자료에서 길 옆 30m 안의 정류장을 찾는다. 건너편 정류장이 섞이면 더 짧게 잡혀 덜 일찍 울릴 뿐이다
+  function rideGap(r) {
+    var P = r.g.p, e = P[P.length - 1], ky = 110540, kx = Math.cos(e[1] * Math.PI / 180) * 111320, d = .004, nm = function (v) { return String(v || '').replace(/\([^)]*\)|[\s.,]/g, ''); };
+    if (r.g.m === 'S') return;
+    if (P.length === (r.g.c || P.length - 1) + 1) { var a = P[P.length - 2]; r.gap = Math.hypot((a[0] - e[0]) * kx, (a[1] - e[1]) * ky); return; }
+    var keys = busKeys(e[0] - d, e[1] - d, e[0] + d, e[1] + d);
+    busLoad(keys, function () {
+      var g = 400, n = 0;
+      keys.forEach(function (k) { (busTiles[k] || []).forEach(function (o) {
+        n++; if (nm(o[2]) === nm(r.off)) return;
+        var x = (o[1] / 1e5 - e[0]) * kx, y = (o[0] / 1e5 - e[1]) * ky, rest = 0;
+        for (var j = P.length - 1; j > 0 && rest < g; j--) {   // 내릴 곳에서 거슬러 올라가며
+          var bx = (P[j][0] - e[0]) * kx, by = (P[j][1] - e[1]) * ky, dx = (P[j - 1][0] - e[0]) * kx - bx, dy = (P[j - 1][1] - e[1]) * ky - by, L = Math.hypot(dx, dy);
+          if (!L) continue;
+          var t = Math.max(0, Math.min(1, ((x - bx) * dx + (y - by) * dy) / (L * L)));
+          if (Math.hypot(x - bx - dx * t, y - by - dy * t) <= 30 && rest + L * t > 40) { g = Math.min(g, rest + L * t); break; }
+          rest += L;
+        }
+      }); });
+      if (n) r.gap = g;
+    });
+  }
   function rideFix(p) {
     var r = ride, ll = [p.coords.longitude, p.coords.latitude], P = r.g.p, c = r.g.c || P.length - 1;
     var kx = Math.cos(ll[1] * Math.PI / 180) * 111320, ky = 110540, best = 1e18, bj = 0, bt = 0, j, k;
     // B466(사용자 2026-12-16) "지금 내리세요" 뒤에 내릴 곳에서 150m 넘게 멀어지면 내렸거나 지나친 것이라, 하차 알림을 끄고 묻는 창을 띄운다
-    if (r.now && Math.hypot((P[P.length - 1][0] - ll[0]) * kx, (P[P.length - 1][1] - ll[1]) * ky) > 150) { rideStop(); ridePassBox(r.off, r.g.m === 'S'); return; }
+    //  B749 더 일찍 울리므로, 울린 뒤 가장 가까웠던 때보다 100m 넘게 멀어졌을 때만
+    var away = Math.hypot((P[P.length - 1][0] - ll[0]) * kx, (P[P.length - 1][1] - ll[1]) * ky);
+    if (r.now) r.nearM = Math.min(r.nearM == null ? away : r.nearM, away);
+    if (r.now && away > 150 && away > r.nearM + 100) { rideStop(); ridePassBox(r.off, r.g.m === 'S'); return; }
     for (j = 0; j < P.length - 1; j++) {   // 길(정거장을 이은 선)에서 지금 자리와 가장 가까운 칸
       var ax = (P[j][0] - ll[0]) * kx, ay = (P[j][1] - ll[1]) * ky, dx = (P[j + 1][0] - P[j][0]) * kx, dy = (P[j + 1][1] - P[j][1]) * ky, L2 = dx * dx + dy * dy;
       var t = L2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)) : 0, ex = ax + dx * t, ey = ay + dy * t;
@@ -26349,10 +26385,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     r.rem = tot && r.g.sec ? r.g.sec * (tot - done) / tot : null;   // 2분 전: 구간 걸리는 시간을 남은 길이로 나눠 어림
     if (!r.hit) { r.hit = r.m === 'm2' ? (r.rem != null ? r.rem <= 120 : left <= 1) : left <= (r.m === 's1' ? 1 : 2); if (r.hit && r.m === 's21') { r.m = 's1'; r.again = left > 1; } }   // B735 둘 다 골랐으면 1정거장 전에 한 번 더(again). 그사이 앱에서 나가면 서버에는 1정거장 전만 건다
     else if (r.again && left <= 1) { r.again = false; r.buzz = false; }
-    // B421(사용자 2026-12-15) 내릴 정류장까지 길로 80m 안에 들어오면(버스가 시속 30km면 10초쯤 전) 한 번 더 길게 떨고 "지금 내리세요".
+    // B421(사용자 2026-12-15) 내릴 정류장에 거의 다 오면(rideNowM, B749) 한 번 더 길게 떨고 "지금 내리세요".
     //  남은 정거장 0을 기준으로 하면 정류장 간격으로 어림하는 길(정류장 사이에 점이 많은 선)에서는 150~180m 앞에서 울려 너무 일렀다.
     //  폰 위치로만 알아서 앱을 보고 있을 때만 된다(앱에서 나가면 서버 알림이 고른 때에 한 번 온다).
-    if (tot - done <= 80 && !r.now) { r.now = true; r.hit = true; r.buzz = true; r.again = false; if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); if (document.visibilityState === 'visible') { rideCut(); toast('지금 내리세요!'); alRing(); } }
+    if (!r.now && tot - done <= rideNowM(r, tot - done, tot / c, p)) { r.now = true; r.hit = true; r.buzz = true; r.again = false; if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); if (document.visibilityState === 'visible') { rideCut(); toast('지금 내리세요!'); alRing(); } }
     if (r.hit && !r.buzz) { r.buzz = true; if (navigator.vibrate) navigator.vibrate([300, 150, 300]); if (document.visibilityState === 'visible') { if (r.again) rideHold(); else rideCut(); } }   // B332 앱을 보고 있으면 서버 알림은 끈다(두 번 울리지 않게)
     rideDraw();
   }
