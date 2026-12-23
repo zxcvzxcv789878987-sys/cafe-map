@@ -15,6 +15,13 @@ export default function (add) {
       same(await p.run(() => { const e = [].find.call(document.querySelectorAll('#panel button'), (x) => x.textContent.trim() === '3대'); return e.classList.contains('on') || e.getAttribute('aria-checked') === 'true' || e.getAttribute('aria-pressed') === 'true' || e.getAttribute('aria-selected') === 'true'; }), true, '고른 표시');
     }],
   ]);
+  add('위젯 설정의 확인 버튼', { 전체: true, phone: phone(ME, SPOT.강남, { store: { 'cafemap.shell': 2 } }), seed: 가족 }, [
+    ['B998', '위젯 설정의 확인 버튼이 앱의 다른 큰 버튼과 같은 크기', async (p) => {
+      await settings(p); await p.tap(/^홈 화면 위젯/, { in: '#panel' }); await p.sees('노선마다 보일 오는 차', { in: '#panel' });
+      await p.tap(await p.run(() => document.querySelector('#panel [role=radio][aria-checked=false]').textContent), { in: '#panel' }); await p.sees('확인', { in: '#panel' }); await p.calm();   // 바꿨을 때만 나온다
+      same((await p.run(() => { const e = document.querySelector('#panel .wsok .btn'), c = getComputedStyle(e); return [e.offsetHeight, c.fontSize, c.borderTopLeftRadius]; })).join(' '), '48 16px 14px', '확인 버튼의 높이, 글자, 모서리'); await p.look();
+    }],
+  ]);
   add('지난 버그: 날아가는 동안', { 전체: true, phone: phone(ME), seed: 가족 }, [
     ['B884', '장소를 고르고 지도가 날아가는 동안 마이에 들어가면 마이가 그대로 있음', async (p) => {
       await search(p, '예시빌딩');

@@ -152,7 +152,7 @@ export default [
   ['B951 카드에서 목록으로 돌아와도 고른 동이 안 돌아옴', '고른 동 밖의 카페를 검색해서 열었다가 뒤로 가면 고른 동이 처음 그대로', 'zoom: v.z }); regSet(v.r); }', 'zoom: v.z }); }'],
   ['B951 공유로 여러 곳을 찜해도 고른 동이 그대로', '공유로 고른 동 밖의 카페 두 곳을 찜하면 두 곳 모두 지도에 나옴', 'regAll(ks);   // B951', '   // B951'],
   ['B989 몰린 풍선을 벌리지 않음', 'B989', 'if (ps.length) frEdgeSpread(', 'if (0) frEdgeSpread('],
-  ['B990 위치 공유 창의 버튼이 작음', 'B990', '.frcta.btn, .frno.btn, .xbox .frbot .btn, #frdbar .btn { height: 48px; font-size: 16px; }', ''],
+  ['B990 위치 공유 창의 버튼이 작음', 'B990', '.frcta.btn, .frno.btn, #frdbar .btn { height: 48px; border-radius: 14px; font-size: 16px; }', ''],
   ['B991 어두운 화면의 약속 장소 핀이 검정', 'B991', ':root[data-theme=dark] .frdpin { background: #fff; }', ''],
   ['B983 화면 밖 친구에게 가도 고른 동이 그대로', 'B983', 'setFollow(false); regTo(ll, z); map.flyTo({ center: ll,', 'setFollow(false); map.flyTo({ center: ll,'],
   ['B903 뒤로가 칭호 창을 모름', '마이의 사진 메뉴와 칭호 창은 뒤로 한 번에 그것만 닫힘', "var np = $('nbpop'); if (np) { np._close(); histFwd = true; return true; }", ''],
@@ -187,4 +187,5 @@ export default [
   ['B974 길찾기의 정류장이 자료의 자리에 있음', '길찾기에서 타고 내리는 정류장이 지도의 정류장 아이콘과 같은 자리에 있음', 'return best && best.at;', 'return null;'],
   ['B974 커진 아이콘이 자료의 자리에 있음', '많이 확대해도 누른 정류장의 커진 아이콘이 지도의 아이콘 위에 있음', 'return best && best.at;', 'return null;'],
   ['B994 인증 창의 큰 버튼만 더 높음', 'B994', '.oshgo { margin-top: 12px; height: 48px;', '.oshgo { margin-top: 12px; height: 54px;'],
+  ['B998 위젯 설정의 확인 버튼만 큼', 'B998', '.wspage .wsok .btn { width: 100%; height: 48px;', '.wspage .wsok .btn { width: 100%; height: 50px;'],
 ];

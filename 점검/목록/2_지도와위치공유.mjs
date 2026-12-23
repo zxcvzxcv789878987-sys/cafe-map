@@ -49,9 +49,9 @@ const 안겹침 = async (p) => {
   const 겹침 = 다섯.filter((a) => a[2] < 42 || a[3]); ok(!겹침.length, '겹치거나 안 눌리는 풍선 [각도, 수, 사이, 안 눌림, 버튼까지] ' + 겹침.length + '곳 ' + JSON.stringify(겹침.slice(0, 5)));
   const 붙음 = 다섯.filter((a) => a[4] < 31); ok(!붙음.length, '벌린 풍선이 버튼이나 판에 붙음 ' + JSON.stringify(붙음.slice(0, 5)));
 };
-// 창에 보이는 버튼의 [글자, 높이, 글자 크기, 글자 줄 수]
-const 버튼들 = (p, q) => p.run((q) => [...document.querySelectorAll(q)].filter((e) => e.offsetHeight).map((e) => { const g = document.createRange(); g.selectNodeContents(e); const c = getComputedStyle(e), y = [...new Set([...g.getClientRects()].map((r) => Math.round(r.top)))]; return [e.textContent, Math.round(e.getBoundingClientRect().height), c.fontSize, y.length]; }), q);
-const 버튼크기 = async (p, q, n) => { await p.calm(); const l = await 버튼들(p, q), 틀림 = l.filter((a) => a[1] !== 48 || a[2] !== '16px' || a[3] !== 1); ok(l.length === n, '버튼 수 ' + n + '이어야 하는데 ' + JSON.stringify(l)); ok(!틀림.length, '높이 48px, 글자 16px, 한 줄이 아닌 버튼 ' + JSON.stringify(틀림)); };
+// 창에 보이는 버튼의 [글자, 높이, 글자 크기, 글자 줄 수, 모서리]
+const 버튼들 = (p, q) => p.run((q) => [...document.querySelectorAll(q)].filter((e) => e.offsetHeight).map((e) => { const g = document.createRange(); g.selectNodeContents(e); const c = getComputedStyle(e), y = [...new Set([...g.getClientRects()].map((r) => Math.round(r.top)))]; return [e.textContent, Math.round(e.getBoundingClientRect().height), c.fontSize, y.length, c.borderTopLeftRadius]; }), q);
+const 버튼크기 = async (p, q, n) => { await p.calm(); const l = await 버튼들(p, q), 틀림 = l.filter((a) => a[1] !== 48 || a[2] !== '16px' || a[3] !== 1 || a[4] !== '14px'); ok(l.length === n, '버튼 수 ' + n + '이어야 하는데 ' + JSON.stringify(l)); ok(!틀림.length, '높이 48px, 글자 16px, 모서리 14px, 한 줄이 아닌 버튼 ' + JSON.stringify(틀림)); };
 // 숫자 점(같은 자리에 겹친 카페)을 화면의 (가로 가운데, 세로 y) 근처로 옮겨 놓고 누른 뒤, 뜬 목록에서 가려지거나 화면 밖으로 나간 줄을 센다
 const 숫자점 = async (p, y) => {
   await p.tap({ css: '#chips .bndsw' }); await wait(300);   // 지역 경계를 꺼서 고른 동 밖의 카페도 그리게
@@ -84,7 +84,7 @@ export default function (add) {
     ['B943', '초대장 링크로 들어오면 받는 동안 스켈레톤이 보이고, 다른 창이 겹치지 않고, 뒤로는 초대장만 닫힘', async (p) => {
       const g = 'exampleshare0003', t = p.net.clock.now(), V = (k, v) => p.world.db.set('v2/' + k, v), h = async () => (await p.rect('.frmapsh .frshp')).h; await wait(2500);   // 처음 한 번 확인할 때 이미 있던 친구를 적어 둔다
       V('lg/' + g, { o: PAL.u, e: t + 5 * 36e5, t, k: 'examplekey000001', m: { [PAL.u]: 'examplekey000001' } }); V('fan/' + ME.u + '/u-new', t); V('fol/u-new/' + ME.u, t); V('rank/u-new', { n: '새로운친구', x: 10, v: 0, d: 0, o: 0, r: 0, b: 0, s: 0, t });
-      p.world.slow.set('/v2/lg/' + g, 2500); await p.go('?lj=' + g + '.examplekey000001'); await p.sees({ css: '.frmapsh .skl' }, { ms: 9000, what: '초대장을 받는 동안 스켈레톤이 없음' }); await p.calm(); const h0 = await h();
+      let 답하기; p.world.slow.set('/v2/lg/' + g, new Promise((f) => { 답하기 = f; })); await p.go('?lj=' + g + '.examplekey000001'); await p.sees({ css: '.frmapsh .skl' }, { ms: 9000, what: '초대장을 받는 동안 스켈레톤이 없음' }); await p.calm(400); const h0 = await h(); 답하기();
       await p.sees('수락하기', { in: '.frmapsh', ms: 9000 }); await p.calm(); near(await h(), h0, 3, '초대장을 받은 뒤 시트 높이 차이'); await p.look(); await wait(2600); ok(!await p.has({ css: '#fral' }), '초대장을 보는 동안 다른 창이 겹쳐 뜸');
       const b = await p.rect('.frmapsh .frinvt'); await p.tapAt(b.x + 20, b.y + b.h / 2); await wait(200); ok(await p.depth() > 0, '화면을 눌렀는데 지도 첫 화면 칸이 없음'); await p.back(); ok(!await p.has({ css: '.frmapsh' }), '뒤로 가도 초대장이 그대로'); ok(await p.depth() > 0 && !await p.has('한 번 더 누르면 종료돼요'), '초대장만 닫히지 않고 앱에서 나가려 함'); await p.sees('새로운친구 님이 친구 신청을 보냈어요', { ms: 6000 });
     }, { 길이: 40000 }],
@@ -192,7 +192,7 @@ export default function (add) {
     ['B989', 이름 + '에서 친구와 약속 장소의 풍선이 같은 쪽에 몰려도 겹치지 않고 모두 눌림', 안겹침, { 길이: 60000 }],
   ]);
   for (const [이름, w, h] of [['폰', 375, 812], ['폭이 320인 폰', 320, 568]]) add('위치 공유 모양: 버튼 ' + 이름, { phone: 넓은({ w, h }), seed: (db, t) => people(db, t, ME, PAL, PAL2), 전체: true }, [
-    ['B990', 이름 + '에서 위치 공유 창의 버튼이 모두 높이 48px, 글자 16px이고 한 줄', async (p) => {
+    ['B990', 이름 + '에서 위치 공유 창의 버튼이 모두 높이 48px, 글자 16px, 모서리 14px이고 한 줄', async (p) => {
       await 시작창(p); await 버튼크기(p, '#xinfo .frpg .btn', 1); await p.tap('약속 장소 정하기', { in: '#xinfo' }); await p.type('판교역'); await wait(170); await p.tap(/^판교역/, { in: '#panel' }); await p.sees('약속 장소로 정하기', { ms: 9000 }); await 버튼크기(p, '#frdbar .btn', 1); await p.tap('약속 장소로 정하기');
       await p.tap('1시간', { in: '#xinfo', ms: 6000 }); await p.tap('위치 공유 시작', { in: '#xinfo' }); await p.sees('위치 공유 중', { in: '#xinfo', ms: 8000 }); await p.tap('위치 공유 중', { in: '#xinfo' }); await p.sees('나가기', { in: '#xinfo' }); await 버튼크기(p, '#xinfo .frpg .btn', 2); await p.look();
       await p.tap('연장', { in: '#xinfo' }); await p.sees('연장하기', { in: '#xinfo' }); await 버튼크기(p, '#xinfo .frpg .btn', 1); await p.back(); await p.sees('나가기', { in: '#xinfo' });
