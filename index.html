@@ -5795,6 +5795,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 시험 모드: 주소 뒤에 ?test 를 붙이면 켜진다(평소에 보기 어려운 화면을 버튼으로 띄워 보는 곳).
   // 서버에 쓰는 요청은 모두 가짜로 성공시키고, 이 기기의 기록은 'test.'를 붙인 따로 된 칸에 둔다. 진짜 로그인과 기록은 건드리지 않는다.
   var TEST = /[?&]test(?:[=&]|$)/.test(location.search), testBody = '';
+  // 바깥 서버(중계 서버, Firebase, 로그인, 길찾기)가 25초 안에 답을 시작하지 않으면 그만두고 실패로 본다. 전에는 답이 없는 요청이 끝나지 않아 스켈레톤이나 누른 단추가 그대로 남았다.
+  //  답이 오기 시작하면 느려도 끝까지 받는다. 시간을 스스로 정한 요청(signal), 사진 올리기(FormData), 두 번 적히면 안 되는 새 글(Firebase POST)은 그대로 둔다.
+  if (window.AbortController) (function () {
+    var real = window.fetch.bind(window), out = /^https:\/\/(cafemap-blog\.rdh0811\.workers\.dev|[\w-]+\.firebaseio\.com|(identitytoolkit|securetoken)\.googleapis\.com|api\.geoapify\.com|api\.heigit\.org)\//;
+    window.fetch = function (u, o) {
+      if (typeof u !== 'string' || !out.test(u) || (o && (o.signal || (window.FormData && o.body instanceof FormData) || (o.method === 'POST' && u.indexOf('firebaseio') > 0)))) return real(u, o);
+      var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 25000), end = function () { clearTimeout(t); };
+      var p = real(u, Object.assign({}, o, { signal: c.signal })); p.then(end, end); return p;
+    };
+  })();
   // B253 광고 칸(마이 내 레벨 아래, 카페 카드 탭바 아래). 광고 회사에 가입하기 전에는 ADS가 비어 있어 칸을 만들지 않고, 시험 모드(?test)에서만 예시를 보여 준다.
   var ADS = null;
   function adSlot() {
@@ -13996,7 +14006,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var OFF_STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var blkKey = '', blkSrc = null;
   function cafeBlk() {   // 멈춰 있을 때 그린 카페 점 자리를 지도에 알린다(lm-cafeblk)
-    if (map.isMoving()) return;
+    if (map.isMoving() || (dotAnim && map.getZoom() >= 15)) return;   // 점이 자라거나 비켜서는 동안은 장면마다 보내지 않고 다 멈춘 자리만 한 번 보낸다(보낼 때마다 지도가 다시 그려졌다)
     var sc = mapSrc('lm-cafeblk'); if (!sc) return;
     var fs = [], key = '';
     if (map.getZoom() >= 15) for (var k = 0; k < hits.length; k++) {
@@ -26890,8 +26900,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var c = centerCity(), key = c + '/' + q;
     if (routeQ[key]) return routeQ[key];
     if (!routeQWait[key]) routeQWait[key] = fetch(BUS_API.replace(/\/bus$/, '/routes') + '?q=' + encodeURIComponent(q) + '&c=' + encodeURIComponent(c))
-      .then(function (r) { return r.ok ? r.json() : { r: [] }; }).catch(function () { return { r: [] }; })
-      .then(function (v) { routeQ[key] = v.r || []; delete routeQWait[key]; if (P.kind === 'search') renderLate(); });
+      .then(function (r) { if (!r.ok) throw new Error('routes'); return r.json(); }).catch(function () { return { r: [], err: 1 }; })
+      .then(function (v) {
+        routeQ[key] = v.r || []; delete routeQWait[key];
+        if (v.err) setTimeout(function () { delete routeQ[key]; }, 15000);   // 못 받은 것은 없음으로 기억하지 않고 15초 뒤부터 다시 묻는다(서버도 한 곳이라도 못 받으면 err를 준다)
+        if (P.kind === 'search') renderLate();
+      });
     return null;
   }
   // 똑같은 번호를 먼저, 그 안에서 지금 보는 지역(예: 경기 수원시 팔달구)에 든 노선을 먼저.
@@ -28896,7 +28910,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (trTrainMemo[k]) return trTrainMemo[k];
       var q = k.split('|');
       return (trTrainMemo[k] = fetch(BUS_API.replace(/\/bus$/, '/train') + '?a=' + encodeURIComponent(q[0]) + '&b=' + encodeURIComponent(q[1]) + '&d=' + q[2])
-        .then(function (r) { return r.ok ? r.json() : { r: [] }; }).then(function (j) { return { k: k, r: (j && j.r) || [] }; }, function () { delete trTrainMemo[k]; return { k: k, r: [] }; }));
+        .then(function (r) { if (!r.ok) throw new Error('train'); return r.json(); }).then(function (j) { if (j.err) throw new Error('train'); return { k: k, r: j.r || [] }; }).catch(function () { delete trTrainMemo[k]; return { k: k, r: [] }; }));   // 못 받은 것은 기억하지 않는다
     })).then(function (all) {
       var by = {}; all.forEach(function (v) { by[v.k] = v.r; }); var hit = false;
       var mn = function (h) { return +h.slice(0, 2) * 60 + +h.slice(2, 4); };

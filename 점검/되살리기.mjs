@@ -35,4 +35,6 @@ export default [
   ['B880 밀 때 목록도 끌림', 'B880', 'if (e.cancelable) e.preventDefault();   // 막을 수 없으면', '// 막을 수 없으면'],
   ['B885 새로 받은 목록이 삭제를 닫음', 'B885', 'if (NB.l) { fresh(); nbSeen();', 'if (NB.l) { draw(); nbSeen();'],
   ['B885 마이를 다시 그려 삭제를 닫음', 'B885', 'function renderLate() {', 'function renderLate() { renderPanel(); return;'],
+  ['B888 답이 없으면 끝없이 기다림', 'B888', 'c.abort(); }, 25000), end', 'c.abort(); }, 1e9), end'],
+  ['B889 못 받은 버스 번호를 없음으로 기억', 'B889', 'if (v.err) setTimeout(function () { delete routeQ[key]; }, 15000);', ''],
 ];
