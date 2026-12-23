@@ -8172,7 +8172,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var first = !eggCount();
     XP.ega = XP.ega || {}; ids.forEach(function (id) { XP.ega[id] = now; }); xpSave();
     eggPopup(first, ids.length);
-    if (P.kind === 'menu') renderPanel();
+    if (P.kind === 'menu') renderLate();
   }
   function eggPopup(first, n) {
     var old = $('xinfo'); if (old) old.remove();
@@ -14113,7 +14113,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           else stampDot(i, px, py, r, sr / r);
           ctx.globalAlpha = .42;
         } else { ctx.beginPath(); ctx.arc(px, py, THIN_DOT, 0, 6.2832); ctx.fillStyle = tp0 && tp0.length > 1 ? C.inv : COL[grp[i]]; ctx.fill(); }
-        hits.push(tp0 && tp0.length > 1 ? { x: px, y: py, r: 7, pile: tp0 } : { x: px, y: py, r: 7, i: i });
+        hits.push(tp0 && tp0.length > 1 ? { x: px, y: py, r: 7, pile: tp0, th: 1 } : { x: px, y: py, r: 7, i: i });
       }
       ctx.globalAlpha = 1;
       for (pass2 = 0; pass2 < 2; pass2++) for (k = 0; k < vc; k++) {
@@ -14811,7 +14811,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       });
       $('app').appendChild(old);
     }
-    pileBox = old; pileAt = old._at; popMv(old, true); queueHist();   // B631 뒤로 가기로 이 목록만 닫게 한 칸
+    pileBox = old; old._num = 0; pileAt = old._at; popMv(old, true); queueHist();   // B631 뒤로 가기로 이 목록만 닫게 한 칸
     requestDraw();
   }
   function pileSlide(v) { if (pileBox) pileBox.style.translate = v; pileOuts.forEach(function (b) { b.style.translate = v; }); }   // 지도를 끄는 동안 점과 같이 민다
@@ -14821,7 +14821,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     pileOuts.concat(pileBox || []).forEach(function (b) {
       var at = b._at, plx = at.x * scale - ox, ply = at.y * scale - oy; if (RB) { rp(plx, ply); plx = RPX; ply = RPY; }
       var ofl = offs.get(at.i); if (ofl) { plx += ofl.x; ply += ofl.y; }   // B743
-      if (b === pileBox && plx > 0 && plx < W && ply > 0 && ply < H && !hits.some(function (h) { return h.pile && h.pile.indexOf(at.i) >= 0; })) closePile();   // B857 축소하거나 걸러서 묶음 점이 없어지면 목록도 닫는다
+      if (b === pileBox && plx > 0 && plx < W && ply > 0 && ply < H) {   // B857 축소하거나 걸러서 묶음 점이 없어지거나 숫자 없는 작은 점이 되면 목록도 닫는다
+        var hp = hits.filter(function (h) { return h.pile && h.pile.indexOf(at.i) >= 0; })[0];
+        if (hp && !hp.th) b._num = 1; else if (!hp || b._num) closePile();
+      }
       if (b._dx === undefined) {   // 열 때 한 번 정하고 그 뒤로는 점에 붙어 다닌다: 옆이 모자라면 안쪽으로 밀고, 위가 모자라면 점 아래에
         var w2 = b.offsetWidth / 2, h = b.offsetHeight, lm = frEdgeBase(H, mc.getBoundingClientRect().top), up = ply - 18 - (lm.T - FR_EG + 6), dn = lm.B + FR_EG - 6 - ply - 18;
         b._dx = Math.max(16 - w2, Math.min(w2 - 16, Math.max(0, 8 - (plx - w2)) - Math.max(0, plx + w2 - (W - 8))));
@@ -18206,11 +18209,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var fxQuiet = false, fxPlayed = '', fxT0 = 0;
   // B885 뒤늦게 받은 자료로 판을 다시 그릴 때는 renderLate. 손가락이 판에 닿아 있거나(8초까지) 줄을 끄는 중이거나 밀어 연 단추가 나와 있으면 끝난 뒤에 그린다.
   //  바로 그리면 손가락 밑의 줄이 새것으로 바뀌어 누름, 스크롤, 밀기, 끌기가 끊긴다. 사용자가 눌러서 바뀌는 것은 renderPanel로 바로 그린다
-  var lateT = 0, pnTouch = null;
+  //  B893 판 안의 글 쓰는 칸이 잡혀 있을 때도 기다린다. 다시 그리면 칸이 새것으로 바뀌어 자판이 닫히고 치던 글자가 사라졌다(길찾기에서 도착지를 치는 중에 계정 자료가 온 때)
+  var lateT = 0, pnTouch = null, pnLate = false;
   ['touchstart', 'touchend', 'touchcancel'].forEach(function (n) { panel.addEventListener(n, function (e) { pnTouch = [].filter.call(e.touches, function (t) { return panel.contains(t.target); })[0]; }, { capture: true, passive: true }); });
+  function pnTyping() { var a = document.activeElement, q = $('rtq'); return panel.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT' && /^(text|search|url|tel|number|email)$/.test(a.type)) || q && panel.contains(q) && Date.now() - q._t < 400; }   // 길찾기 칸은 그리고 30ms 뒤에 잡히므로 그사이도 같게 본다
   function pnBusy() { return pnTouch && panel.contains(pnTouch.target) && Date.now() - touchAt < 8000 || panel.querySelector('.sdz, .frsw.mv, .nbgo'); }
   function renderLate() {
-    clearTimeout(lateT); if (!pnBusy()) { renderPanel(); return; }
+    clearTimeout(lateT); if (!pnTyping() && !pnBusy()) { pnLate = true; try { renderPanel(); } finally { pnLate = false; } return; }
     var k = P.kind; lateT = setTimeout(function () { if (P.kind === k) renderLate(); }, 200);
   }
   function renderPanel() {
@@ -22631,7 +22636,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!SHARE.db || (!fbMine().length && !signedIn())) return;
     fbLoad().then(function (list) {
       fbLast = list; fbCount(list); cafeReward(list);
-      if (P.kind === 'menu') renderPanel();
+      if (P.kind === 'menu') renderLate();
     });
   }
   // 새 답 수: 문의(fbNew)와 없는 카페 제보(cafeNew)를 따로 센다(빨간 점이 뜨는 메뉴 줄이 달라서).
@@ -30707,12 +30712,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var recBox = el('div', 'rtrec');
     if (pick) {
       // 누른 칸: 글자가 없으면 내 위치, 내 장소(누르면 이 칸에), 그 아래 최근 길찾기. 글자를 치면 찾은 곳만
-      var inp = $('rtq');
+      var inp = $('rtq'); if (!pnLate) inp._t = Date.now();   // B893 뒤늦게 다시 그린 때는 내려 둔 자판을 다시 올리지 않는다
       inp.addEventListener('input', function () { var v = inp.value.trim(); recBox.hidden = !!v; rtAsk(v, list); });
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { var f = list.querySelector('.row'); if (f) f.click(); } else if (e.key === 'Escape') rtCancel(); });
       rtFill(list);
       recBox.hidden = !!rtQ.q;
-      setTimeout(function () { try { inp.focus(); } catch (e) { /* 그대로 둔다 */ } }, 30);
+      if (!pnLate) setTimeout(function () { try { inp.focus(); } catch (e) { /* 그대로 둔다 */ } }, 30);
     } else {
       // 내 장소(B32): 누르면 도착으로
       var myb = el('div', 'rtmybox'); rtMyp(myb, function (x) { RT.to = { name: mypName(x), lat: x.lat, lng: x.lng }; if (rtFull()) rtGo(); else renderPanel(); }, true); if (myb.firstChild) sc.appendChild(myb);   // B599 흰 묶음
