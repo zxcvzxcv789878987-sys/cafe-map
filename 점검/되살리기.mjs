@@ -178,4 +178,5 @@ export default [
   ['B978 친구 신청 창이 떠 있어도 축하 창이 뜸', '친구 신청 창이 떠 있는 동안에는 보너스 달성, 레벨 업, 새 칭호 창이 기다렸다가 하나씩 뜸', "if (xpHold()) { xpQueue.unshift(it); xpBusy = false; return; } xpCelebrate(", "xpCelebrate("],
   ['B979 레벨 업 창의 확인 단추가 화면 밖', 'B979', '#lvup .box > .got { flex: 0 1 auto; min-height: 72px; overflow-y: auto; }', ''],
   ['B980 뒤늦은 자료가 연 메뉴를 지움', 'B980', "'.sdz, .frsw.mv, .nbgo') || popOn() || m", "'.sdz, .frsw.mv, .nbgo') || m"],
+  ['B999 움직임을 줄인 폰의 보너스 그림이 1초 비어 있음', 'B999', "if (REDUCE) g.classList.add('go');", "if (false) g.classList.add('go');"],
 ];
