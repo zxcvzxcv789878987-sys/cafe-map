@@ -10434,7 +10434,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var i = nr.i, ll = mercToLngLat(mx[i], my[i]), z = Math.max(map.getZoom(), 15.5), dur = flyMsTo(ll, z), H = map.getContainer().clientHeight;   // B350 셋째: 가장 가까운 매장도 지도에 그린 자리로
     liveHoldOn(dur + 1000);
     map.flyTo({ center: ll, zoom: z, offset: mobile.matches ? [0, -H * .2] : [180, 0], duration: dur, curve: 1.2, essential: true });
-    setTimeout(function () { selectCafe(i, true); }, dur + 80);   // 날아가는 사이 카카오 자리로 옮겨졌으면 카드를 열며 그 자리로 맞춘다
+    var navOk = navTok();   // B884
+    setTimeout(function () { if (navOk()) selectCafe(i, true); }, dur + 80);   // 날아가는 사이 카카오 자리로 옮겨졌으면 카드를 열며 그 자리로 맞춘다
   }
   // 전국 지도 조각 미리 받기(사용자 2026-11-28: 홈으로 갈 때 전국 지도가 늦게 떠서 화면이 깨진다).
   //  내 위치에서 시작하면 전국 크기(줌 4~7) 지도 조각을 한 번도 받지 않아, 날아가는 동안 빈 곳이 보였다.
@@ -20297,7 +20298,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     frDstBar();
   }
   function frDstEnd(back) { if (!frDst || frDst.busy) return; var pre = frDst.pre; frDst = null; var q = $('q'); q.placeholder = q.dataset.ph || q.placeholder; frDstBar(); if (back && pre) frPreBack(pre); }   // B643 back: 뒤로 나오면 시작 창으로
-  function frPreBack(pre) { setTimeout(function () { if (P.kind) closePanel(); openFriends({ mode: pre.mode, share: pre }); }, 0); }
+  function frPreBack(pre) { setTimeout(function () { if (P.kind) closePanel(); else if (place) placeClear(); openFriends({ mode: pre.mode, share: pre }); }, 0); }   // B884 목록이 뜨기 전에 정해도 고른 장소를 푼다
   // B865(사용자 2026-12-23) 시작 창에서 보이는 시간을 직접 골랐으면(pre.tm) 약속 장소를 정하자마자 시작한다. 안 골랐거나 직접 설정한 시각이 그사이 지났으면 시작 창으로 돌아간다
   function frPreLate(pre) { return pre.sel === 2 && pre.at <= Date.now() + 60000; }
   function frPreGo(pre) { return !!(pre && pre.tm && !frPreLate(pre)); }
@@ -25701,7 +25702,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (S.seen === 'want') { openPanel('list'); return; }
       hereKind = 'cafe';
       if (!placeOn() && !chainOn()) { $('q').value = ''; $('qClear').hidden = true; }
-      searchGuide = !inCity(S.reg); syncSearchBox(); openPanel('search'); dockAuto = true; dockSync();
+      searchGuide = !inCity(S.reg); syncSearchBox(); navQuiet++; try { openPanel('search'); } finally { navQuiet--; } dockAuto = true; dockSync();   // B883 저절로 여는 목록은 옮겨 간 것으로 세지 않는다. 세면 검색에서 고른 정류장, 역, 주차장 창이 버려졌다
     }, 0);
   }
   $('raillogo').addEventListener('click', function () { location.reload(); });   // B140 왼쪽 위 앱 캐릭터를 누르면 새로고침(사용자 2026-12-11)
@@ -27614,7 +27615,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var pOff = mobile.matches ? [0, Math.round((halfTop() + 8 + window.innerHeight - cafeHalf(420)) / 2 - map.getContainer().getBoundingClientRect().top - H / 2)] : [180, 0];
     map.flyTo({ center: ll, zoom: z, offset: pOff, duration: dur, curve: 1.2, essential: true });
     // 날아가기가 끝나면 그 자리의 카페로 판을 연다(폰이 느려 날아가기가 늦게 끝나도 전국 개수가 나오지 않게 도착을 기다린다)
-    var opened = false, openNear = function () { if (opened) return; opened = true; if (!placeOn()) return; nearFit(); hereKind = 'cafe'; searchGuide = false; openPanel('search'); };
+    //  B884 그사이 다른 화면에 들어갔으면 열지 않는다. 전에는 마이나 길찾기에 들어가도 이 목록이 그 위를 덮었다
+    var opened = false, navOk = navTok(), openNear = function () { if (opened) return; opened = true; if (!placeOn() || !navOk()) return; nearFit(); hereKind = 'cafe'; searchGuide = false; openPanel('search'); };
     // 가장 가까운 세 곳의 점이 서로 44px, 장소 점과 30px보다 가까우면 그만큼 더 확대한다(최대 18, B10 점검 33). 같은 건물(10m 안)은 확대해도 안 갈라지니 이름을 쌓아서 보여 준다.
     var nearFit = function () {
       var cx = (x.lng + 180) / 360, cy = mercY(x.lat), a = [], k, j, z0 = map.getZoom(), sc0 = 512 * Math.pow(2, z0), mw = 40075016 * Math.cos(x.lat * Math.PI / 180), min = 1e9;
