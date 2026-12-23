@@ -238,4 +238,5 @@ export default [
   ['B1015 확인 페이지의 제목이 두 번', 'B1015', "o.querySelector('.xbox.done > h2:not(:first-child)') ? '' : h && h.firstChild", "h && h.firstChild"],
   ['B1015 그림 없는 계정 삭제 창의 제목이 사라짐', 'B340', "'.xbox.done > h2:not(:first-child)'", "'.xbox.done > h2'"],
   ['B1017 작은 버튼이 34px', 'B1017', ".btn.sm { height: 36px; font-size: 14px; padding: 0 14px; border-radius: 8px; }", ".btn.sm { height: 34px; font-size: 13px; padding: 0 12px; }"],
+  ['B1019 계정을 지워도 고른 길과 읽음 표시가 남음', 'B1019', "Promise.all(['lgl/', 'lgr/', 'lgs/', 'lgt/'].map(function (x) { return del(x + g); })); }) : true;   // 내가 만든 방은 방과 모두의 위치, 길, 읽음 표시, 채팅까지\n          }, function () { return false; }).then(function (v) { return Promise.all([del('lgr/' + g + '/' + u), del('lgs/' + g + '/' + u)]", "Promise.all(['lgl/'].map(function (x) { return del(x + g); })); }) : true;   // 내가 만든 방은 방과 모두의 위치, 길, 읽음 표시, 채팅까지\n          }, function () { return false; }).then(function (v) { return Promise.all([]"],
 ];
