@@ -8714,7 +8714,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     setTimeout(end, 450);
   }
   function dragPick(tabs) {
-    var start = null, away = false;
+    var start = null, away = false, side = sideOnly(tabs);   // B880 탭을 옆으로 끄는 동안 화면이 위아래로 움직이지 않게
     tabs.style.touchAction = 'pan-y';
     tabs.addEventListener('pointerdown', function (e) { start = e.target.closest('button'); away = false; });
     tabs.addEventListener('pointermove', function (e) {
@@ -8729,6 +8729,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (t && t !== s0 && tabs.contains(t)) { eggFound('drag'); t.click(); }
       // 망설임(어려운 짝): 다른 칸까지 끌고 갔다가 처음 칸으로 돌아와 손을 뗌. 설정이 안 바뀌어서 끌어서 바꾸기와 같이 깨지지 않는다.
       else if (aw && t === s0) eggFound('drag2');
+      else if (t === s0 && side.d > 0) s0.click();   // B880 한 칸 안에서 손가락이 옆으로 조금 밀린 누름
     });
   }
   // 걷는 길 선에서 내 위치까지의 거리(미터). 위치가 40m보다 정확할 때만 보고, 두 번 연달아 100m 밖이면 에그.
@@ -18845,10 +18846,37 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (Math.abs(to - o.x) < .3 && Math.abs(o.v) < 15) { o.x = to; o.v = 0; return true; }
     return false;
   }
+  // B880(사용자 2026-12-23 "삭제 가 보이면서 아래로도 끌려서 불편한데") 손길 하나는 옆으로 밀기와 위아래 스크롤 가운데 하나만 한다. 줄 밀기(swipeRow)와 끌어서 탭 고르기(dragPick)가 함께 쓴다.
+  //  아이폰은 touch-action: pan-y를 적어도 옆으로 미는 동안 손가락이 위아래로 조금 벗어나면 목록을 스크롤한다. 브라우저가 스크롤을 시작한 뒤에는 막을 수 없어서 옆으로 4px만 가도 바로 정한다(45도까지 옆).
+  //  옆이면 손을 뗄 때까지 스크롤을 막고, 위아래면 브라우저에 맡기고 이 손길로는 밀지 않는다. 왼쪽 끝에서 시작해 뒤로 가기가 받은 손길(B134)도 밀지 않는다.
+  //  g.d: 0 아직 모름, 1 옆, -1 밀지 않음. g.ask(옆, 위아래, px): 옆은 px만큼, 위아래는 8px 넘게 갔으면 정한다. tap: 스크롤을 막은 손길에는 브라우저가 누름을 만들지 않아서, 짧게 누른 것이면 누른 자리에 누름을 보낸다
+  function sideOnly(n, tap) {
+    var g = { d: 0 }, id = null, x0 = 0, y0 = 0, t0 = 0, far = false;
+    g.ask = function (nx, ny, px) { nx = Math.abs(nx); ny = Math.abs(ny); if (!g.d) g.d = ny > nx ? (ny > 8 ? -1 : 0) : nx >= px ? 1 : 0; return g.d; };
+    var one = function (l) { return [].filter.call(l, function (t) { return t.identifier === id; })[0]; };
+    n.addEventListener('pointerdown', function (e) { if (e.isPrimary !== false) g.d = 0; });
+    n.addEventListener('touchstart', function (e) {
+      if (id !== null && one(e.touches) && !one(e.changedTouches)) { if (!g.d) g.d = -1; return; }   // 손가락을 하나 더 댔다
+      var t = e.changedTouches[0]; id = t.identifier; x0 = t.clientX; y0 = t.clientY; t0 = e.timeStamp; far = false; g.d = e.defaultPrevented ? -1 : 0;
+    }, { passive: true });
+    n.addEventListener('touchmove', function (e) {
+      var t = one(e.touches); if (!t || g.d < 0) return;
+      var nx = t.clientX - x0, ny = t.clientY - y0; if (Math.max(Math.abs(nx), Math.abs(ny)) >= 8) far = true;
+      if (g.ask(nx, ny, 4) < 1) return;
+      if (e.cancelable) e.preventDefault();   // 막을 수 없으면 이미 스크롤하는 중이고, 곧 pointercancel이 온다
+    }, { passive: false });
+    n.addEventListener('touchend', function (e) {
+      if (!one(e.changedTouches)) return; id = null; if (g.d < 1) return;
+      if (e.cancelable) e.preventDefault();
+      if (tap && !far && e.timeStamp - t0 < 750) e.target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: x0, clientY: y0 }));
+    });
+    n.addEventListener('touchcancel', function () { id = null; });
+    return g;
+  }
   // 줄 하나를 좌우로 밀면 단추(acts: [이름, 할 일, 빨강])가 나온다. 친구 관리(B492)와 알림함(B849)이 함께 쓴다.
   //  tap: 밀지 않고 눌렀을 때. SW.open: 지금 열린 줄을 닫는 함수(한 번에 한 줄만 열린다)
   function swipeRow(r, acts, tap, SW) {
-    var sw = el('div', 'frsw'), W = 62 * acts.length, pos = 0, base = 0, x0 = 0, y0 = 0, on = false, go = false, moved = false, raf = 0, sp = { x: 0, v: 0 }, tr = [], d0 = 0;
+    var sw = el('div', 'frsw'), W = 62 * acts.length, pos = 0, base = 0, x0 = 0, y0 = 0, on = false, go = false, moved = false, raf = 0, sp = { x: 0, v: 0 }, tr = [], d0 = 0, pid = 0;
     // B772 at: 줄을 그만큼 밀고, 단추 칸도 드러난 폭에 맞춰 늘린다(끝까지 당겨도 빈 틈이 없게). 닫히면 단추를 숨긴다. 자리는 화면 점에 맞춘다
     var as = [], PR = Math.max(1, window.devicePixelRatio || 1), at = function (v) {
       pos = v; v = Math.round(v * PR) / PR; r.style.transform = v ? 'translateX(' + v + 'px)' : ''; sw.classList.toggle('mv', !!v);
@@ -18873,13 +18901,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       sw.appendChild(a); as.push(a);
     });
     sw.appendChild(r);
-    r.addEventListener('pointerdown', function (e) { if (e.button > 0) return; on = true; go = false; moved = false; x0 = e.clientX; y0 = e.clientY; d0 = e.timeStamp; });
+    var side = sideOnly(r, true);   // B880
+    r.addEventListener('pointerdown', function (e) { if (e.button > 0 || on && !e.isPrimary) return; on = true; go = false; moved = false; pid = e.pointerId; x0 = e.clientX; y0 = e.clientY; d0 = e.timeStamp; });
     r.addEventListener('pointermove', function (e) {
-      if (!on) return;
+      if (!on || e.pointerId !== pid) return;
       var nx = e.clientX - x0, ny = e.clientY - y0;
       if (!go) {
-        if (Math.abs(ny) > 8 && Math.abs(ny) > Math.abs(nx)) { on = false; return; }
-        if (Math.abs(nx) < 8) return;
+        if (side.ask(nx, ny, 8) < 0) { on = false; return; }
+        if (!side.d || Math.abs(nx) < 8) return;
         go = moved = true; document.dispatchEvent(new Event('pressoff')); if (SW.open && SW.open !== set) SW.open(0);
         try { r.setPointerCapture(e.pointerId); } catch (er) { /* 잡지 못해도 계속 */ }
         cancelAnimationFrame(raf); raf = 0; base = pos; tr = [[d0, pos, x0]];
@@ -18888,8 +18917,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       at(p); tr.push([e.timeStamp, p, e.clientX]); while (tr.length > 2 && e.timeStamp - tr[0][0] > 90) tr.shift();
     });
     var end = function (e) {   // 손가락이 튕기면(초당 300px 넘게) 그쪽으로 열거나 닫고, 아니면 반을 넘었는지로
-      if (!on) return; on = false; if (!go) return;
-      var a = tr[0], b = tr[tr.length - 1], dt = e.type === 'pointerup' && b && b[0] > a[0] && e.timeStamp - b[0] < 80 ? (b[0] - a[0]) / 1000 : 0, v = dt ? (b[1] - a[1]) / dt : 0, u = dt ? (b[2] - a[2]) / dt : 0, d = Math.abs(u) > 300 ? (u < 0 ? -1 : 1) : 0;
+      if (!on || e.pointerId !== pid) return; on = false; if (!go) return;
+      if (e.type === 'pointercancel') { set(Math.abs(base) > W / 2 ? (base < 0 ? -W : W) : 0); return; }   // B880 폰이 손길을 가져갔으면 밀기 전으로
+      var a = tr[0], b = tr[tr.length - 1], dt = b && b[0] > a[0] && e.timeStamp - b[0] < 80 ? (b[0] - a[0]) / 1000 : 0, v = dt ? (b[1] - a[1]) / dt : 0, u = dt ? (b[2] - a[2]) / dt : 0, d = Math.abs(u) > 300 ? (u < 0 ? -1 : 1) : 0;
       set(d ? (pos * d > 0 ? d * W : 0) : pos > W / 2 ? W : pos < -W / 2 ? -W : 0, v);
     };
     r.addEventListener('pointerup', end); r.addEventListener('pointercancel', end);
