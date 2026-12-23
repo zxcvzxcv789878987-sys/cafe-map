@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>카페지도</title>
+<script src="share.js"></script>
+<script>
+// B878 안드로이드 앱(1.2.6부터)의 채팅 알림에서 누른 읽음과 답장을 처리하는 화면 없는 페이지. 앱의 ReplyService가 숨은 웹뷰로 열고 cafeDo를 부른다.
+//  로그인 정보는 이 주소의 저장 칸(cafemap.auth)에만 있고 앱에는 넘기지 않는다. 주소에 붙은 값으로는 아무 일도 하지 않는다.
+//  index.html의 frcSend(보내기), frcRdPut(읽음), pushSend(상대에게 알림)와 같은 자리에 같은 모양으로 적는다.
+(function () {
+  var S = window.CAFE_SHARE, API = 'https://cafemap-blog.rdh0811.workers.dev/push/send', GID = /^[0-9A-Za-z_-]{1,64}$/, KEY = /^[0-9a-z]{8,20}$/;
+  function load(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function net(url, o) {   // 답이 없으면 8초에 끊는다
+    var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 8000);
+    o = o || {}; o.signal = c.signal;
+    return fetch(url, o).then(function (r) { clearTimeout(t); if (!r.ok) throw new Error(r.status); return r; }, function (e) { clearTimeout(t); throw e; });
+  }
+  function put(p, tk, v) { return net(S.db + '/v2/' + p + '.json?auth=' + encodeURIComponent(tk), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) }); }
+  function auth() {
+    var a = load('cafemap.auth');
+    if (!a || !a.u || !a.r) return Promise.reject(new Error('login'));
+    return net('https://securetoken.googleapis.com/v1/token?key=' + S.key, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(a.r) })
+      .then(function (r) { return r.json(); }).then(function (d) { if (d.user_id !== a.u) throw new Error('user'); return { u: a.u, t: d.id_token }; });
+  }
+  // 알림에 보인 마지막 메시지(c)까지만 읽음. 이 기기의 안 읽은 수(B870)는 인터넷이 안 돼도 맞게 먼저 고친다
+  function seen(g, c) { var r = load('cafemap.frcRead') || {}; if ((r[g] || '') < c) { r[g] = c; try { localStorage.setItem('cafemap.frcRead', JSON.stringify(r)); } catch (e) { /* 저장이 막혀도 서버에는 적는다 */ } } }
+  function read(g, c, a) {
+    return net(S.db + '/v2/lgs/' + g + '/' + a.u + '.json?auth=' + encodeURIComponent(a.t)).then(function (r) { return r.json(); })
+      .then(function (v) { if (String(v || '').slice(0, c.length) < c) return put('lgs/' + g + '/' + a.u, a.t, c); });
+  }
+  function rand(n) { var b = crypto.getRandomValues(new Uint8Array(n)), s = ''; for (var i = 0; i < n; i++) s += (b[i] % 36).toString(36); return s; }
+  function cut(x) { var ch = Array.from(x), o = [], s = ''; ch.forEach(function (y) { if ((s + y).length > 200) { o.push(s); s = ''; } s += y; }); if (s.trim()) o.push(s); return o; }   // 한 메시지는 200자까지라 길면 나눠 보낸다
+  function send(g, x, a) {
+    var k = Date.now().toString(36) + rand(6), v = { u: a.u, x: x, t: { '.sv': 'timestamp' } };
+    return put('lgt/' + g + '/' + k, a.t, v).catch(function (e) {   // 답만 못 받았을 수 있다. 같은 번호가 이미 있으면 보낸 것이다(같은 말이 두 번 가지 않게)
+      if (/^4/.test(e.message) && e.message !== '401') throw e;
+      return net(S.db + '/v2/lgt/' + g + '/' + k + '.json?auth=' + encodeURIComponent(a.t)).then(function (r) { return r.json(); }).then(function (q) { if (!q) return put('lgt/' + g + '/' + k, a.t, v); });
+    }).then(function () { return net(API, { method: 'POST', body: JSON.stringify({ g: g, c: k, t: a.t, k: 'chat' }) }).catch(function () {}); });
+  }
+  window.cafeDo = function (o) {
+    var done = function (ok) { if (window.CafeReply) CafeReply.done(o.n, ok); return ok; };
+    var c = KEY.test(o.c || '') ? o.c : '', x = String(o.x || '').trim();
+    if (!GID.test(o.g || '') || (o.a !== 'read' && (o.a !== 'reply' || !x))) return Promise.resolve(done(false));
+    if (o.a === 'read' && c) seen(o.g, c);
+    return auth().then(function (a) {
+      var p = Promise.resolve();
+      if (o.a === 'reply') cut(x).slice(0, 10).forEach(function (y) { p = p.then(function () { return send(o.g, y, a); }); });
+      return p.then(function () { if (!c) return; seen(o.g, c); return read(o.g, c, a).catch(function (e) { if (o.a === 'read') throw e; }); });   // 답장은 갔는데 읽음만 못 적었으면 보낸 것으로 본다
+    }).then(function () { return done(true); }, function (e) { console.warn('[reply] ' + e.message); return done(false); });
+  };
+})();
+</script></head><body></body></html>
