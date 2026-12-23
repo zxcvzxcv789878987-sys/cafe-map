@@ -42,7 +42,7 @@ if (!opt.그대로) { let no = 0; const k = (opt.되돌림 || '').split(',').fil
   if (no) { say('실패. 최신 파일에 고친 것만 다시 넣어 주십시오. 일부러 되돌린 것이면 되돌림=<커밋 앞 8자>를 붙여 주십시오'); process.exit(1); } }
 
 // 서버에서 도는 것. 묶음을 무게대로 나눠 제 몫만 본다
-const N = Math.max(1, Math.min(8, +opt.나눔 || (args.includes('전체') ? 6 : opt.고르기 || args.includes('초안') ? 1 : 4)));
+const N = Math.max(1, Math.min(8, +opt.나눔 || (args.includes('전체') ? 8 : opt.고르기 || args.includes('초안') ? 1 : 4)));
 const INSIDE = `import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from 'node:fs';
 const copy = (a, b) => { mkdirSync(b, { recursive: true }); for (const x of readdirSync(a)) statSync(a + '/' + x).isDirectory() ? copy(a + '/' + x, b + '/' + x) : writeFileSync(b + '/' + x, readFileSync(a + '/' + x)); };   // cpSync는 윈도우에서 한글 길을 만나면 말없이 꺼진다
 import { spawnSync } from 'node:child_process';
@@ -89,7 +89,7 @@ jobs:
           path: out
           retention-days: 1
 `;
-const pass = args.filter((a) => a === room || WORD.includes(a) || /^(고르기|시각)=/.test(a)).concat('그대로=' + ref, '몇=' + (opt.몇 || 2), files.map((f) => f.as + '=fixed/' + f.as));
+const pass = args.filter((a) => a === room || WORD.includes(a) || /^(고르기|시각)=/.test(a)).concat('그대로=' + ref, '몇=' + (opt.몇 || (args.includes('전체') ? 1 : 2)), files.map((f) => f.as + '=fixed/' + f.as));
 const tree = [['.github/workflows/check.yml', YML], ['run.mjs', INSIDE], ['.gitattributes', '* -text\n'], ['job.json', JSON.stringify({ args: pass.flat(), n: N })], ...files.map((f) => ['fixed/' + f.as, f.buf])];
 const walk = (d) => { for (const x of readdirSync(d)) { const p = join(d, x); if (statSync(p).isDirectory()) walk(p); else tree.push(['점검/' + relative(HERE, p).replace(/\\/g, '/'), readFileSync(p)]); } };
 for (const d of ['틀', '목록', '예시', '밖']) walk(join(HERE, d)); for (const f of ['점검.mjs', '되살리기.mjs']) tree.push(['점검/' + f, readFileSync(join(HERE, f))]);
