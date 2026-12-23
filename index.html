@@ -18423,7 +18423,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var lateT = 0, pnTouch = null, pnLate = false;
   ['touchstart', 'touchend', 'touchcancel'].forEach(function (n) { panel.addEventListener(n, function (e) { pnTouch = [].filter.call(e.touches, function (t) { return panel.contains(t.target); })[0]; }, { capture: true, passive: true }); });
   function pnTyping() { var a = document.activeElement, q = $('rtq'); return panel.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT' && /^(text|search|url|tel|number|email)$/.test(a.type)) || q && panel.contains(q) && Date.now() - q._t < 400; }   // 길찾기 칸은 그리고 30ms 뒤에 잡히므로 그사이도 같게 본다
-  function pnBusy() { var m = $('mcdd') || $('omenu'); return pnTouch && panel.contains(pnTouch.target) && Date.now() - touchAt < 8000 || panel.querySelector('.sdz, .frsw.mv, .nbgo') || m && !m._gone && !m.classList.contains('alfd'); }   // B918 펼친 작은 메뉴도(승하차 알림 판은 빼고). 늦게 온 자료가 목록을 다시 그리며 찜 탭의 메뉴를 닫았다
+  // B992 컴퓨터에서 마우스로 누르고 있는 것도 손가락과 같게 본다. 누름(click)이 시작되면 바로 비워, 누른 것이 바꾸는 화면은 늦어지지 않는다
+  var pnMs = null, pnMsT = 0;
+  panel.addEventListener('mousedown', function (e) { if (!e.button) { pnMs = e.target; pnMsT = Date.now(); } }, true);
+  window.addEventListener('click', function () { pnMs = null; }, true);
+  ['mouseup', 'dragend'].forEach(function (n) { window.addEventListener(n, function () { setTimeout(function () { pnMs = null; }, 0); }, true); });
+  function pnBusy() { var m = $('mcdd') || $('omenu'); return pnTouch && panel.contains(pnTouch.target) && Date.now() - touchAt < 8000 || pnMs && panel.contains(pnMs) && Date.now() - pnMsT < 8000 || panel.querySelector('.sdz, .frsw.mv, .nbgo') || m && !m._gone && !m.classList.contains('alfd'); }   // B918 펼친 작은 메뉴도(승하차 알림 판은 빼고). 늦게 온 자료가 목록을 다시 그리며 찜 탭의 메뉴를 닫았다
   function renderLate() {
     clearTimeout(lateT); if (!pnTyping() && !pnBusy()) { pnLate = true; try { renderPanel(); } finally { pnLate = false; } return; }
     var k = P.kind; lateT = setTimeout(function () { if (P.kind === k) renderLate(); }, 200);
@@ -28359,8 +28364,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (t && !t.hidden && t.offsetHeight) return Math.round(t.getBoundingClientRect().bottom + 60);
     return 240 + 47 * rtPendN;
   }
-  // B911 넓은 화면의 길 맞춤 여백. 컴퓨터는 지도가 판 옆에서 시작해(B140) 왼쪽을 비울 것이 없고, 태블릿은 판이 지도 왼쪽을 덮어 핀이 판에 가리지 않게 판보다 조금 더 비운다
-  function rtPadW(right) { return { top: 96, bottom: 70, left: dock() ? 70 : 456, right: right }; }
+  // B911 넓은 화면의 길 맞춤 여백. 컴퓨터는 지도가 판 옆에서 시작해(B140) 왼쪽을 비울 것이 없고, 태블릿은 판이 지도 왼쪽을 덮어 핀이 판에 가리지 않게 판보다 조금 더 비운다. 아래는 핀이 뒤로 버튼과 탭 바에 닿지 않게 비운다
+  function rtPadW(right) { return { top: 96, bottom: 96, left: dock() ? 70 : 456, right: right }; }
   function clearRoute() {
     var had = routeOn; routeOn = false; routeLine = null; offN = 0; onRouteSeen = false; headShow();
     frRtGone();   // B590
@@ -31158,7 +31163,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var hd = el('div', 'ssec'); hd.appendChild(el('b', null, '주소')); box.appendChild(hd);
       adr.forEach(function (x) { var w = placeRow({ name: x.name, kind: x.addr, lat: x.lat, lng: x.lng }); w._pk = ['adr', x]; box.appendChild(w); });
     }
-    if (got.busy && ++rtQ.n < 40) { clearTimeout(rtLT); var q0 = rtQ.q; rtLT = setTimeout(function () { if (rtQ.q === q0 && srchRt()) rtRes(); }, 300); }   // 정류장, 주차장 색인을 받는 중이면 받을 때까지
+    if (got.busy && ++rtQ.n < 40) { clearTimeout(rtLT); var q0 = rtQ.q; rtLT = setTimeout(rtRedraw, 300, q0, function () { if (srchRt()) rtRes(); }); }   // 정류장, 주차장 색인을 받는 중이면 받을 때까지
     if (!got.n && !adr.length) {
       if (rtQ.q.replace(/\s/g, '').length < 2) box.appendChild(el('p', 'mypnote', '두 글자 이상 입력해 주세요'));
       else if ((got.busy || rtQ.list === null) && rtQ.n < 40) box.appendChild(skelRows(4, { k: 'row', inset: true }));   // B151, B650
@@ -31184,6 +31189,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     renderPanel();
   }
   var rtLT = 0;
+  // B992 찾은 곳을 누르거나 넘기고 있으면 손을 뗀 뒤에 새로 그린다. 바로 그리면 눌린 줄이 새것으로 바뀌어 누른 것이 무시됐다(정류장 자료를 받는 동안은 0.3초마다 그린다)
+  function rtRedraw(q, f) { clearTimeout(rtLT); if (rtQ.q !== q) return; if (pnBusy()) rtLT = setTimeout(rtRedraw, 100, q, f); else f(); }
   function rtLocPut(x) {   // B636 정류장은 좌표가 칸 자료에 있어 받은 뒤 넣는다(busGo와 같은 고르기)
     if (!x.bus) { rtPut(x); return; }
     var o = x.bus, ps = o.alts || [o[2]], keys = ps.map(function (p) { return p[0]; }).filter(function (k, n, a) { return a.indexOf(k) === n; }), pk = RT.pick;
@@ -31198,10 +31205,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     clearTimeout(rtT); clearTimeout(rtLT);
     if (!text) { rtQ = { q: '', list: [] }; rtFill(list); return; }
     rtQ = { q: text, list: null, n: 0, c: myLoc ? myLonLat() : map.getCenter() };
-    rtLT = setTimeout(function () { if (rtQ.q === text) rtFill(list); }, 120);
+    rtLT = setTimeout(rtRedraw, 120, text, function () { rtFill(list); });
     rtT = setTimeout(function () {   // 주소는 카카오 주소 검색. 하루 한도는 장소 검색과 같이 센다
       if (rtQ.q !== text) return;
-      var done = false, fin = function (l) { if (done || rtQ.q !== text) return; done = true; rtQ.list = l; rtFill(list); };
+      var done = false, fin = function (l) { if (done || rtQ.q !== text) return; done = true; rtQ.list = l; rtRedraw(text, function () { rtFill(list); }); };
       if (!placeReady() || text.replace(/\s/g, '').length < 2) { fin([]); return; }
       setTimeout(function () { fin([]); }, 8000);
       var go = function () {
@@ -32751,7 +32758,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         map.addLayer({ id: 'drive', type: 'line', source: 'drive', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2f6fdf', 'line-width': 8 } }, 'walk-edge');
         meMarker(d.me);
         routeInfo.to.car = { min: Math.max(1, Math.round((d.sec || 0) / 60)), dist: Math.round(d.dist), src: d.src };
-        if (P.kind === 'route') renderPanel();
+        if (P.kind === 'route') renderLate();   // B992
         fit(pts.concat(d.c));
       }, function () { /* 위치를 못 받으면 걷는 길만 둔다 */ });
     };
