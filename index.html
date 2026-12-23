@@ -3286,6 +3286,7 @@ body:has(#fral) #toast, body:has(.frmapsh) #toast { z-index: 97; }   /* B648 더
 .frstrip .nm { width: 58px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .frstrip small { font-size: 11px; font-weight: 700; color: var(--ok); }
 .frstrip small.w { color: var(--ink-3); }
+.frstrip small.et { white-space: nowrap; }   /* B869 10분이 9분이 될 때 줄 수가 바뀌어 창이 출렁이지 않게 한 줄로 */
 .frstrip .frav.fc { box-shadow: 0 0 0 3px var(--fc); }   /* B294 지도와 같은 색 테두리, 나는 빨강 */
 /* B295 바텀 시트를 아래로 끌어 닫기. 시트 안 손길은 자바스크립트가 받고, 친구 목록은 세로, 사람 줄은 가로로만 스크롤 */
 .frshp { touch-action: none; }
@@ -19882,6 +19883,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var all = v[k] || {};
         Object.keys(all).forEach(function (u) {
           var p = all[u];
+          if (u === who.u && p && typeof p.a === 'number') FR.mel = { u: u, a: p.a, o: p.o, t: p.t };   // B869
           if (u === who.u) {   // 내 위치: 다른 기기가 맡았으면 이 기기는 멈춘다. 이번 판 전에 든 그룹(기기 표시 없음)은 지금 위치를 받는 기기가 맡는다
             if (frHere(g)) frYield(g, p); else if (p && !p.d && lastFix && Date.now() - lastFix.t < 120000) frHereSet(g, true);
             return;
@@ -20273,16 +20275,70 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var r = frRtAny(g, u); if (!r || frRtDone(u, r)) return '';
     var d = FR.grp[g] && FR.grp[g].d, nm = typeof r.n === 'string' ? r.n : frRtOk(g, u) ? d.n : '';
     if (nm.length > 14) nm = nm.slice(0, 13) + '…';   // 이름표가 화면 밖으로 길어지지 않게
-    var m = Math.ceil((r.e - Date.now()) / 60000), t = m <= 0 ? '' : m >= 60 ? Math.floor(m / 60) + '시간' + (m % 60 ? ' ' + m % 60 + '분' : '') : m + '분';
-    return nm ? (t ? nm + '까지 ' + t : nm + ' 곧 도착') : (t ? t + ' 남음' : '곧 도착');
+    var m = frEtaMin(g, u); if (m === null) return '';   // B869
+    var t = m < 2 ? '' : trMin(m * 60);
+    return nm ? (t ? nm + '까지 ' + t : nm + ' 곧 도착') : (t ? '도착까지 ' + t : '곧 도착');
+  }
+  // B869(사용자 2026-12-23 "무제한인데 뭐가 남았단 거지? 예상도착시간이라면 멈출 경우 어떻게?") 도착까지 남은 시간은 시계가 아니라 그 사람의 지금 자리에서 남은 길로 셈한다.
+  //  멈추면 그대로 있고, 움직이면 줄어든다. 길을 고른 때 걸린다던 시간 전체를 길 위의 자리에 나눠 둔다: 도보와 차는 길이대로, 대중교통은 타는 곳과 내리는 곳마다
+  //  거기까지 걸리는 시간을 알고(lgr x에 같이 올린다) 그 사이만 길이대로. 기다리는 시간은 타고 가는 동안에 나눠 넣어, 정류장에 서 있는 동안은 줄지 않고 출발해도 뚝 떨어지지 않는다.
+  //  보는 사람마다 셈하지만 같은 길과 서버에 올라간 같은 위치를 써서 숫자가 같다(내 것도 서버에 올라간 내 위치로).
+  //  위치가 5분 넘게 안 오거나, 길에서 200m(대중교통은 지하라 위치가 튀어 500m) 넘게 벗어난 채 1분이 지나면 시간을 보이지 않고 언제 위치인지 보인다.
+  function frPosOf(u) {
+    if (u !== who.u) { var l = FR.loc[u]; return l && !frStale(l.t) ? l : null; }
+    var q = FR.mel; if (q && q.u === u) return Date.now() - q.t < 300000 ? q : null;
+    return lastFix ? { a: lastFix.p.coords.latitude, o: lastFix.p.coords.longitude, t: lastFix.t } : null;
+  }
+  // 선 c(길이 s)에서 p와 가장 가까운 자리까지의 길이. 같은 길을 두 번 지나면(왕복, 고리) 앞서 있던 자리 a0에 가까운 쪽, 처음이면 앞쪽
+  function lineAt(c, s, p, a0) {
+    var kx = Math.cos(p[1] * Math.PI / 180) * 111320, ky = 110540, v = [], best = Infinity, i;
+    for (i = 0; i < c.length - 1; i++) {
+      var ax = (c[i][0] - p[0]) * kx, ay = (c[i][1] - p[1]) * ky, dx = (c[i + 1][0] - c[i][0]) * kx, dy = (c[i + 1][1] - c[i][1]) * ky, L = dx * dx + dy * dy,
+        t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy);
+      v.push([d, s[i] + (s[i + 1] - s[i]) * t]); if (d < best) best = d;
+    }
+    var g = [], cur = null;
+    v.forEach(function (x) { if (x[0] > best + 30) { cur = null; return; } if (!cur) g.push(cur = x); else if (x[0] < cur[0]) { g[g.length - 1] = cur = x; } });
+    if (typeof a0 === 'number') g.sort(function (x, y) { return Math.abs(x[1] - a0) - Math.abs(y[1] - a0); });
+    return { d: best, at: g[0][1] };
+  }
+  function frEtaRoad(r) {   // 길 위의 자리마다 거기까지 걸리는 시간: n [[길이 m, 초]...]
+    if (r.q && r.q.p === r.p && r.q.x === r.x) return r.q;
+    var c = polyDec(r.p), s = [0]; if (c.length < 2) return null;
+    for (var i = 1; i < c.length; i++) s.push(s[i - 1] + distM(c[i - 1][1], c[i - 1][0], c[i][1], c[i][0]));
+    var L = s[s.length - 1], m = /^T,(\d+)/.exec(r.x || ''), tot = m ? +m[1] : (r.e - r.t) / 1000;
+    if (!(tot >= L / 90 && tot <= L * 3 + 7200)) tot = L / (r.m === 'c' ? 8 : r.m === 't' ? 5.5 : 70 / 60);   // 전체 시간을 모르거나(예전 판에서 올린 길, 폰 시계가 틀림) 말이 안 되면 흔한 빠르기로
+    var n = [[0, 0]], add = function (a, t) { var z = n[n.length - 1]; if (a >= z[0] && t >= z[1] && t <= tot) n.push([a, t]); };
+    if (m) frXfDec(r.x).forEach(function (x) { if (!(x.t1 >= x.t0)) return; var z = n[n.length - 1][0], a = lineAt(c, s, x.at, z).at, b = lineAt(c, s, x.to, a).at; if (b > a) { add(a, x.t0); add(b, x.t1); } });
+    n.push([Math.max(L, n[n.length - 1][0]), tot]);
+    return (r.q = { p: r.p, x: r.x, c: c, s: s, n: n, tot: tot });
+  }
+  function frEtaLeft(q, a) {   // 그 자리에서 남은 초
+    for (var i = 1; i < q.n.length; i++) { var x = q.n[i - 1], y = q.n[i]; if (a <= y[0]) return q.tot - (y[0] > x[0] ? x[1] + (y[1] - x[1]) * (a - x[0]) / (y[0] - x[0]) : y[1]); }
+    return 0;
+  }
+  var frEtaSt = {};
+  function frEtaMin(g, u) {   // 도착까지 몇 분(1이면 곧 도착). 보일 수 없으면 null
+    var r = frRtAny(g, u), p = r && frPosOf(u), q = p && frEtaRoad(r), k = g + '|' + u, z = frEtaSt[k], now = Date.now(); if (!q) return null;
+    if (!z || z.p !== r.p || z.x !== r.x) z = frEtaSt[k] = { p: r.p, x: r.x, m: null };
+    var at = lineAt(q.c, q.s, [p.o, p.a], z.a);
+    if (at.d > (r.m === 't' ? 500 : 200)) { z.off = z.off || now; return z.m !== null && now - z.off < 60000 ? z.m : null; }
+    z.off = 0;
+    var e = frEtaLeft(q, at.at) / 60, up = Math.max(1, Math.ceil(e - .01)), gap = p.t - (z.t || 0);
+    if (z.m !== null && gap <= 60000 && Math.abs(e - z.m) >= 4 && !(z.pe !== undefined && z.pt !== p.t && Math.abs(z.pe - e) < 3)) { z.pe = e; z.pt = p.t; return z.m; }   // 한 번 튄 위치로 크게 바뀌지 않게, 다음 위치도 그러면 바꾼다
+    z.pe = undefined; z.a = at.at; z.t = p.t;
+    // 제자리에서 위치가 조금씩 흔들려도 숫자가 오르내리지 않게: 늘 때는 30초 넘게 늘어야, 줄 때는 확실히 줄었거나 15초 동안 줄어 있어야 바꾼다
+    if (z.m === null || gap > 60000 || e > z.m + .5 || e < z.m - 1.25) { z.m = up; z.low = 0; }
+    else if (up < z.m) { z.low = z.low || now; if (now - z.low >= 15000) { z.m = up; z.low = 0; } }
+    else z.low = 0;
+    return z.m;
   }
   function frEtaTxt(g, u) {
     var d = FR.grp[g] && FR.grp[g].d; if (!d) return '';
-    var l = FR.loc[u], p = u === who.u ? (lastFix ? [lastFix.p.coords.longitude, lastFix.p.coords.latitude] : null) : l ? [l.o, l.a] : null;
-    if (p && distM(p[1], p[0], d.a, d.o) < 80) return '도착';
-    var r = frRtOk(g, u); if (!r) return '';
-    var m = Math.ceil((r.e - Date.now()) / 60000);
-    return m > 0 ? (m >= 60 ? Math.floor(m / 60) + '시간 남음' : m + '분 남음') : '곧 도착';
+    var l = u === who.u ? frPosOf(u) : FR.loc[u];
+    if (l && distM(l.a, l.o, d.a, d.o) < 80) return '도착';
+    var m = frRtOk(g, u) ? frEtaMin(g, u) : null; if (m === null) return '';   // B869
+    return m < 2 ? '곧 도착' : '도착까지 ' + trMin(m * 60);
   }
   function frRtLoad() {
     if (!FR.rt) FR.rt = {};
@@ -20365,10 +20421,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var s2 = '';
       [5, 15, 40, 100].some(function (tl) { s2 = polyEnc(polySimp(line, tl)); return s2.length <= 9000; });
       if (s2.length > 9000) return;
-      var old = FR.rt[g] && FR.rt[g][who.u], r = { p: s2, e: Date.now() + sec * 1000, a: Math.round(end[1] * 1e5) / 1e5, o: Math.round(end[0] * 1e5) / 1e5, m: md, t: Date.now() }, xs = x ? frXfEnc(x) : '';   // t: B689 가장 최근 길 고르기
+      var old = FR.rt[g] && FR.rt[g][who.u], r = { p: s2, e: Date.now() + sec * 1000, a: Math.round(end[1] * 1e5) / 1e5, o: Math.round(end[0] * 1e5) / 1e5, m: md, t: Date.now() }, xs = frXfEnc(x, sec);   // t: B689 가장 최근 길 고르기
       if (xs) r.x = xs;
       if (nm) r.n = nm;
-      if (old && old.p === s2 && (old.x || '') === xs && (old.n || '') === nm && Math.abs(old.e - r.e) < 120000) return;
+      if (old && old.p === s2 && (old.x || '') === xs && (old.n || '') === nm) return;   // B869 걸리는 시간은 x에 들어 있다
       (FR.rt[g] = FR.rt[g] || {})[who.u] = r;
       var body = { p: r.p, e: r.e, a: r.a, o: r.o, m: r.m, t: { '.sv': 'timestamp' } }, path = 'lgr/' + g + '/' + who.u;
       if (xs) body.x = xs;
@@ -20384,17 +20440,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // B540(사용자 2026-12-17) 대중교통 길이면 타는 곳마다 일반 길찾기와 같은 노선 표시(B406, 노선 색 동그라미에 호선 번호나 버스 그림)를 올린다.
   //  "경도,위도,색,종류,호선;..." 글자로(규칙 x, 2000자까지)
-  function frXfEnc(x) {
-    var o = [];
+  //  B869 맨 앞에 "T,전체 초", 타는 곳마다 뒤에 ",거기까지 초,내리는 곳까지 초,내리는 경도,위도"를 붙인다. 예전 판은 앞의 다섯 가지만 읽는다
+  function frXfEnc(x, sec) {
+    var o = ['T,' + Math.round(sec)], z = 0; if (!x) return o[0];
+    var rd = x.s.filter(function (g) { return g.m !== 'W' && !g.via; }).length, sum = x.s.reduce(function (a, g) { return a + (g.sec || 0); }, 0), wt = rd ? Math.max(0, sec - sum) / rd : 0, f = sum > sec ? sec / sum : 1;   // wt: 구간에 안 든 기다리는 시간
     x.s.forEach(function (g) {
+      var t0 = z; z += (g.sec || 0) * f + (g.m === 'W' || g.via ? 0 : wt);
       if (g.m === 'W' || g.via) return;
-      var p = g.sn || g.pr || g.p; if (!p || !p.length) return;
-      o.push([Math.round(p[0][0] * 1e5) / 1e5, Math.round(p[0][1] * 1e5) / 1e5, trSegColor(g), g.m, g.m === 'S' ? (trRail(g) ? (trRail(g) === 'K' ? '[고속]' : '[일반]') : trLab(g)) : ''].join(','));
+      var p = g.sn || g.pr || g.p, e; if (!p || !p.length) return; e = p[p.length - 1];
+      o.push([Math.round(p[0][0] * 1e5) / 1e5, Math.round(p[0][1] * 1e5) / 1e5, trSegColor(g), g.m, g.m === 'S' ? (trRail(g) ? (trRail(g) === 'K' ? '[고속]' : '[일반]') : trLab(g)) : '', Math.round(t0), Math.round(z), Math.round(e[0] * 1e5) / 1e5, Math.round(e[1] * 1e5) / 1e5].join(','));
     });
-    var t = o.join(';'); return t.length <= 2000 ? t : '';
+    var t = o.join(';'); return t.length <= 2000 ? t : o[0];
   }
   function frXfDec(t) {
-    return String(t || '').split(';').map(function (z) { var a = z.split(','); return a.length >= 4 ? { at: [+a[0], +a[1]], c: /^#[0-9a-fA-F]{3,8}$/.test(a[2]) ? a[2] : '#888888', m: a[3], lab: a[4] || '' } : null; }).filter(function (q) { return q && isFinite(q.at[0]) && isFinite(q.at[1]); });
+    return String(t || '').split(';').map(function (z) { var a = z.split(','); return a.length >= 4 ? { at: [+a[0], +a[1]], c: /^#[0-9a-fA-F]{3,8}$/.test(a[2]) ? a[2] : '#888888', m: a[3], lab: a[4] || '', t0: +a[5], t1: a.length > 8 ? +a[6] : NaN, to: [+a[7], +a[8]] } : null; }).filter(function (q) { return q && isFinite(q.at[0]) && isFinite(q.at[1]); });
   }
   // B540 지나온 길은 뗀다: 그 사람의 지금 자리에서 가장 가까운 선 위 점부터 끝까지(선에서 80m 넘게 벗어나 있으면 다 그린다). k는 뗀 자리(선 조각 번호와 비율)
   //  일반 길찾기 경로 남기기(B541)도 이 함수로 자른다
@@ -21368,7 +21427,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             b._sg = sg; b.textContent = '';
             var pa = frPic(el('span', 'frav'), u); if (kn) { pa.classList.add('fc'); pa.style.setProperty('--fc', frColor(g, u)); }   // B866
             if (old) pa.classList.add('old');
-            b.appendChild(pa); b.appendChild(el('span', 'nm', frName(u))); b.appendChild(el('small', inn ? (old ? 'old' : null) : 'w', tx));
+            b.appendChild(pa); b.appendChild(el('span', 'nm', frName(u))); b.appendChild(el('small', inn ? (old ? 'old' : /^도착까지 \d+분$/.test(tx) ? 'et' : null) : 'w', tx));
             b.setAttribute('aria-label', frName(u) + (inn ? ', 참여' : ', 초대함'));
           });
           if (us.join() === order) return;
