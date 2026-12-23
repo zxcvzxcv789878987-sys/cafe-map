@@ -484,6 +484,14 @@ input[type=range] { width: 100%; accent-color: var(--ink); margin: 0; }
 .trrow.on { border-color: #6a5ae0; background: rgba(106, 90, 224, .05); }
 .trtop { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .trtop b { font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
+/* B863 고른 길의 도착 시간 새로고침 단추. 보이는 크기는 32px, 누르는 자리는 44px */
+.trlist.hasrf { position: relative; }
+.trlist.hasrf .trtop { padding-right: 36px; }
+.trrf { position: absolute; right: 14px; top: 9px; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(128, 128, 128, .14); color: var(--ink-2); }
+.trrf::after { content: ""; position: absolute; inset: -6px; }
+.trrf:active { background: rgba(128, 128, 128, .28); }
+.trrf svg.i { width: 16px; height: 16px; display: block; }
+.trrf.spin svg.i { animation: rfspin .8s linear infinite; }
 .trtop span { font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .trtop .trend { font-size: 13px; font-weight: 700; color: #e03131; }   /* B641 지금 운행하지 않는 버스를 타는 길 */
 .trat { flex: none; align-self: flex-start; display: flex; align-items: center; gap: 4px; margin: -4px 0 4px 4px; height: 30px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-2); cursor: pointer; }   /* B708 대중교통 시각 줄(탭 줄 아래) */
@@ -17960,7 +17968,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B169(사용자 2026-12-11: 판이 지도를 가려 답답해서 내리면 길찾기가 풀린다. 카카오맵처럼). 폰의 길 판은 펼침과 가장 낮은 단계 둘이다.
   //  펼친 판을 끌어내리면 가장 낮은 단계(손잡이와 고른 길의 시간 줄)로 내려가고, 거기서는 더 내려가지 않는다. 누르거나 끌어올리면 다시 펼친다.
   //  길찾기 중 빈 지도를 누르면 판과 위 검색 줄이 비켜 지도만 보이고, 한 번 더 누르면 가장 낮은 단계로 돌아온다. 길을 끝내려면 펼친 판의 뒤로 화살표.
-  var rtMin = false, rtHide = false, rtTapT = 0, rtMk = '';
+  var rtMin = false, rtHide = false, rtTapT = 0, rtMk = '', rtMinT = 0;
   function rtSheet() { return mobile.matches && P.kind === 'route' && !!routeInfo; }
   function rtFade() { if (!REDUCE) Array.prototype.forEach.call(panel.children, function (c) { c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' }); }); }
   function rtToMin() {
@@ -17968,7 +17976,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var h0 = panel.offsetHeight; panel.classList.add('rtmin'); var h1 = panel.offsetHeight; panel.classList.remove('rtmin');
     rtMin = true; panel.classList.remove('rise');
     panel.style.transition = 'transform .3s cubic-bezier(.35, 0, .35, 1)'; panel.style.transform = 'translateY(' + Math.max(0, h0 - h1) + 'px)';
-    setTimeout(function () {
+    clearTimeout(rtMinT); rtMinT = setTimeout(function () {
       if (!rtMin || !rtSheet() || rtHide) return;
       panel.style.transition = 'none'; panel.classList.add('rtmin'); panel.style.transform = '';
       var sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = 0;
@@ -17985,6 +17993,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function rtSheetShow(hide) {
     rtGoBtn(hide);
     rtHide = hide; document.body.classList.toggle('rtmap', hide); panel.classList.remove('rise');
+    if (!hide && rtMin) panel.classList.add('rtmin');   // B864 펼친 채 끌다가 비킨 판
     if (hide) { panel.style.transition = 'transform .2s cubic-bezier(.35, 0, 1, 1)'; panel.style.transform = 'translateY(calc(100% + 30px))'; return; }
     if (!rtMin) { panel.style.transition = 'none'; panel.classList.add('rtmin'); rtMin = true; void panel.offsetWidth; }
     panel.style.transition = 'transform .3s cubic-bezier(0, 0, .15, 1)'; panel.style.transform = '';
@@ -18024,19 +18033,30 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 가장 낮은 단계의 손길: 누르거나 끌어올리면 펼친다.
   //  B677(사용자 2026-12-18 "한 번 더 내려질 수 있게, 지도 터치랑 똑같이 상단 시트도 사라지며 이 길로 가기 버튼") 끌어내리면 손가락을 따라오고, 40px 넘게 내리면 지도를 누를 때처럼 판과 위 칸이 비킨다
   (function () {
-    var y0 = -1, dy = 0;
-    var back = function () { panel.style.transition = 'transform .2s cubic-bezier(.35, 0, .35, 1)'; panel.style.transform = ''; };
+    // B864(사용자 2026-12-23 "손을 때야 그제서야움직임 바로 움직이게") 끌어올리기 시작하면 바로 펼친 내용으로 바꾸고 그만큼 내려 둔 채(base) 손가락을 따라 올린다.
+    //  내려가는 중에 다시 잡아도 그 자리에서 이어진다. 놓은 뒤의 기준은 전과 같다
+    var y0 = -1, dy = 0, base = 0, full = false;
+    var put = function (y) { panel.style.transform = y > 0 ? 'translateY(' + y + 'px)' : ''; };
+    var back = function () { if (full) { rtToMin(); return; } panel.style.transition = 'transform .2s cubic-bezier(.35, 0, .35, 1)'; panel.style.transform = ''; };
     panel.addEventListener('pointerdown', function (e) {
-      if (!rtMin || !rtSheet()) return;
-      y0 = e.clientY; dy = 0; panel.style.transition = 'none';
+      if (!rtMin || !rtSheet() || rtHide) return;
+      clearTimeout(rtMinT);
+      base = new DOMMatrixReadOnly(getComputedStyle(panel).transform).m42; full = !panel.classList.contains('rtmin');
+      y0 = e.clientY; dy = 0; panel.style.transition = 'none'; put(base);
       try { panel.setPointerCapture(e.pointerId); } catch (err) { /* 잡지 못해도 계속한다 */ }
     });
-    panel.addEventListener('pointermove', function (e) { if (y0 < 0) return; dy = e.clientY - y0; panel.style.transform = dy > 0 ? 'translateY(' + dy + 'px)' : ''; });
+    panel.addEventListener('pointermove', function (e) {
+      if (y0 < 0) return; dy = e.clientY - y0;
+      if (!full && base + dy < -3) { var h1 = panel.offsetHeight; panel.classList.remove('rtmin'); base += Math.max(0, panel.offsetHeight - h1); full = true; }
+      put(base + dy);
+    });
     panel.addEventListener('pointerup', function () {
       if (y0 < 0) return; y0 = -1;
       var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); };
       panel.addEventListener('click', stop, { capture: true, once: true }); setTimeout(function () { panel.removeEventListener('click', stop, true); }, 400);
-      if (dy > 40) rtSheetShow(true); else if (dy < -30 || Math.abs(dy) < 8) rtToFull(); else back();
+      if (dy > 40) rtSheetShow(true);
+      else if (dy < -30 || Math.abs(dy) < 8) { if (!full) rtToFull(); else { rtMin = false; void panel.offsetWidth; panel.style.transition = 'transform .3s cubic-bezier(0, 0, .15, 1)'; panel.style.transform = ''; } }
+      else back();
     });
     panel.addEventListener('pointercancel', function () { if (y0 < 0) return; y0 = -1; back(); });
   })();
@@ -25524,7 +25544,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     bndSync();
     var box = $('chips'), fl = filterLabel(), rl = rtLive();
     box.textContent = '';
-    box.classList.toggle('rthid', rl && !rtCafe); if (rl) box.appendChild(rtCafeChip());   // B786 숨긴 동안에는 지역, 필터, 보너스 카페 칩도 숨긴다
+    box.classList.toggle('rthid', rl && !rtCafe); if (rtCafeOn()) box.appendChild(rtCafeChip());   // B786 숨긴 동안에는 지역, 필터, 보너스 카페 칩도 숨긴다
     box.appendChild(regionChip());
     // 걸러 보기와 설정은 필터 칩 하나에 다 들어 있다. 칩 이름은 늘 "필터"다. 켜 둔 조건이 있으면 칩이 진해지고, 옆의 x로 한 번에 푼다.
     box.appendChild(chip('필터', !!fl, 'filter', { icon: 'filter', caret: true, sub: fl ? ['reset', 'x', '필터 모두 풀기'] : null }));
@@ -30110,11 +30130,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  카카오 하루 한도(1,000번)를 아끼려고 같은 길은 15초에 한 번만 다시 묻는다. 그 안에 또 끌면 묻지 않는다.
   function trSkel(list) { list.appendChild(skelRows(skelFill(130, Math.max(0, list.getBoundingClientRect().top)), { k: 'tr' })); }   // B747 화면 아래 끝까지
   var trPullAt = {};
-  // B798(사용자 2026-12-22 "노선하나선택후 새로고침") 고른 길 화면에서 끌어내리면 길은 그대로 두고 탈 버스와 지하철의 도착 시간만 새로 받는다. 시각을 정한 길은 시간표라 받을 것이 없다
+  // B798(사용자 2026-12-22 "노선하나선택후 새로고침") 고른 길 화면에서 길은 그대로 두고 탈 버스와 지하철의 도착 시간만 새로 받는다. 시각을 정한 길은 시간표라 받을 것이 없다
+  // B863(사용자 2026-12-23 "바텀시트를 내려했는데 새로고침되서") 끌어내리면 시트가 내려가고, 새로고침은 오른쪽 위 단추(당근 시드 32px)로 한다. 받는 동안에는 단추를 또 눌러도 묻지 않는다
   function trLiveOn() { var T = routeInfo && routeInfo.transit; return !!T && !T.at && !!(T.r[T.sel] && T.r[T.sel].s.some(function (g) { return !g.via && g.m !== 'W' && !trRail(g); })); }
-  function trLiveNew(sc) { sc.querySelectorAll('.trtxt .rn').forEach(function (n) { if (n._new) n._new(); }); }
+  function trLiveNew(sc) { return [].filter.call(sc.querySelectorAll('.trtxt .rn'), function (n) { if (n._new) n._new(); return n._sk; }); }   // 답을 기다리는 칸들
+  function trLiveBtn(sc) {
+    var list = sc.querySelector('.trlist'); if (!list || !trMapOn() || !trLiveOn()) return;
+    var b = btn('trrf', null, function () {
+      if (b._on) return; b._on = true; b.classList.add('spin'); b.setAttribute('aria-busy', 'true');
+      var w = trLiveNew(sc), t0 = Date.now(), tk = setInterval(function () {
+        var t = Date.now() - t0; if (b.isConnected && (t < 500 || t < 8000 && w.some(function (n) { return n.isConnected && n._sk; }))) return;
+        clearInterval(tk);
+        var off = function () { if (!b._on) return; b._on = false; b.classList.remove('spin'); b.removeAttribute('aria-busy'); };
+        b.addEventListener('animationiteration', off, { once: true }); setTimeout(off, 900);   // 돌던 바퀴를 마저 돌고 선다
+      }, 100);
+    });
+    b.setAttribute('aria-label', '새로고침'); b.appendChild(icon('refresh')); list.classList.add('hasrf'); list.appendChild(b);
+  }
   function trPull(sc, r) {
-    var dest = r.to && r.to.dest; if (!dest) return;
+    var dest = r.to && r.to.dest; if (!dest || trMapOn()) return;   // B863 고른 길의 시트는 끌면 내려간다
     sc.setAttribute('data-sdrag', '');
     var key = JSON.stringify([dest.from || 'me', dest.vias || [], dest.to]), ind = null, y0 = 0, x0 = 0, st = 0, pull = 0;
     var mk = function () {
@@ -30129,7 +30163,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     sc.addEventListener('touchstart', function (e) {
       st = 0; pull = 0;
-      if (e.touches.length !== 1 || sc.scrollTop > 0 || r !== routeInfo || rtMin || trMapOn() && !trLiveOn()) { st = -1; return; }   // B798 고른 길을 지도로 보는 판도 내용을 끌면 도착 시간을 새로 받는다(낮은 단계로는 손잡이를 끌거나 지도를 눌러서)
+      if (e.touches.length !== 1 || sc.scrollTop > 0 || r !== routeInfo || rtMin) { st = -1; return; }
       y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
     }, { passive: true });
     sc.addEventListener('touchmove', function (e) {
@@ -30147,7 +30181,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (st !== 1) { st = 0; return; }
       st = 0; var go = pull >= 60; back();
       if (!go) return;
-      if (trMapOn()) { trLiveNew(sc); return; }   // B798
       var now = Date.now();
       if (now - (trPullAt[key] || 0) < 15000) return;   // B431(사용자 2026-12-16) 15초 안에 또 끌면 알리지 않고 그냥 둔다
       trPullAt[key] = now;
@@ -30854,6 +30887,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var rtCafe = false, rtCafeK = '';
   function rtLive() { return routing() || rtKept && routeOn && !!routeInfo; }
   function rtHid() { return !rtCafe && rtLive(); }
+  // B862(사용자 2026-12-23) 폰에서는 길을 고르는 동안 스위치를 두지 않고, 이 길로 가기를 누른 뒤(rtKept)에만 둔다. 그 단추가 없는 넓은 화면은 길을 보는 동안에도 둔다
+  function rtCafeOn() { return rtLive() && (rtKept || !mobile.matches); }
   function rtCafeChip() {
     var c = chip('카페 보기', false, 'rtcafe', { icon: 'cup' }), w = el('span', 'bndsw');
     w.setAttribute('aria-hidden', 'true'); w.setAttribute('aria-checked', rtCafe ? 'true' : 'false'); w.appendChild(el('span', 'bndk')); c.appendChild(w);
@@ -30865,14 +30900,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     requestDraw(); setTimeout(function () { rtCafeK = ''; rtCafeSync(); }, 230);
   }
   function rtCafeSync() {   // draw가 부른다. 길이 생기거나 없어지면 칩 줄을 맞춘다
-    var on = rtLive(); if (!on) rtCafe = false; else if (S.seen === 'want') rtCafe = true;
-    var k = (on ? 1 : 0) + '' + (rtCafe ? 1 : 0) + (P.kind === 'route' ? 'r' : '');
+    var on = rtLive(); if (!on) rtCafe = false; else if (S.seen === 'want') rtCafe = true; else if (!rtCafeOn()) rtCafe = false;
+    var k = (on ? 1 : 0) + '' + (rtCafe ? 1 : 0) + (rtCafeOn() ? 1 : 0) + (P.kind === 'route' ? 'r' : '');
     if (k === rtCafeK) return; rtCafeK = k;
     setTimeout(function () { renderChips(); rtCafeTop(); }, 0);
   }
   function rtCafeTop() {   // 폰의 길찾기 화면은 칩 줄이 없어 위 칸 바로 아래에 같은 칩을 단다
     var t = $('rttop'); if (!t) return; var o = t.querySelector(':scope > .rtcfw'); if (o) o.remove();
-    if (t.hidden || !rtLive()) return;
+    if (t.hidden || !rtCafeOn()) return;
     var w = el('div', 'rtcfw'); w.appendChild(rtCafeChip()); w.firstChild.addEventListener('click', function () { rtCafeFlip(); }); t.appendChild(w);
   }
   // 카페를 대중교통 길의 목적지로: 지도에 찍힌 카페 점 자리, 뒤로는 카페 카드.
@@ -30919,7 +30954,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         mb.setAttribute('role', 'tab'); mb.setAttribute('aria-selected', String(on)); mb.appendChild(el('b', null, z[1])); mseg.appendChild(mb);
       });
       sc.appendChild(mseg);
-      if (r.transit) { renderTransit(sc, r); rtAd(sc); trPull(sc, r); panel.appendChild(sc); return; }
+      if (r.transit) { renderTransit(sc, r); trLiveBtn(sc); rtAd(sc); trPull(sc, r); panel.appendChild(sc); return; }
       if (r.fail) {
         var fm = el('div', 'trmsg'); fm.appendChild(el('b', null, r.net ? '인터넷 연결을 확인하고 다시 해 주세요' : r.fail === 'car' ? '차 길을 찾지 못했어요' : '걷는 길을 찾지 못했어요'));
         if (!r.net) fm.appendChild(el('div', null, '다른 탭을 눌러 보거나 카카오맵에서 보세요'));
@@ -33990,7 +34025,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!mobile.matches || e.touches.length !== 1 || !P.kind || topDrop()) return;
       if (P.kind === 'menu' || P.kind === 'list') return;   // B270(사용자 2026-12-13): 탭 페이지(마이, 찜, 길찾기)와 목록 페이지는 끌어내려도 닫히지 않는다. 바텀 시트이던 때 남은 동작이었다
       var t = e.target, box = t.closest && t.closest('.dours, .scroll, .bddl');   // B455 보너스 고르기 목록은 그 안에서 스크롤
-      var rb = trMapOn() && !trLiveOn() && t.closest && t.closest('.rtbody');   /* B798 */   // B557 화면 절반으로 연 고른 길 판은 내용을 끌어내려도 낮은 단계로(이 손길이 맡는다)
+      var rb = trMapOn() && t.closest && t.closest('.rtbody');   // B557 화면 절반으로 연 고른 길 판은 내용을 끌어내려도 낮은 단계로(이 손길이 맡는다)
       if (rb) box = rb;
       else if (!box || !panel.contains(box) || t.closest('[data-sdrag], .orv, .ophbox .obscroll, input, textarea, select')) return;
       if (twoStage() && snap === 'half' && P.kind === 'detail') return;
