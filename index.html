@@ -6288,6 +6288,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 로고는 그 브랜드 점을 처음 그릴 때 받는다(B1 속도: 전에는 앱을 켜자마자 229개, 1.2MB를 한꺼번에 받아 지도 바탕과 다퉜다).
   // B828(사용자 2026-12-22 "지도 위 카페 로고 몇몇이 안나타나있어"): 받기가 한 번 실패한 로고는 앱을 다시 열 때까지 컵 그림으로 남았다.
   //  이제 2초, 6초, 20초, 1분 뒤에 다시 받고(네 번까지), 그래도 안 되면 쉬었다가 인터넷이 돌아오거나 앱을 다시 볼 때 또 받는다. 받으면 바로 다시 그린다.
+  // B894(2026-12-23) 인터넷이 잠깐 끊겨 못 받은 것(바탕 지도, 정류장과 주차장 칸, 동 경계 등)을 스스로 다시 받는다. 1초, 2초, 4초, 8초, 그 뒤로는 15초마다.
+  //  인터넷이 돌아왔다고 하거나 앱에 다시 들어오면 바로 받는다. 전에는 한 번 못 받은 것을 없는 것으로 기억해, 앱에서 나갔다 들어올 때까지 지도가 비거나 아이콘이 없었다
+  var missL = {}, missT = 0, missN = 0, missAt = 0;
+  function netMiss(key, again) {
+    missL[key] = again; if (missT) return;
+    if (Date.now() - missAt > 40000) missN = 0;   // 한동안 잘 받았으면 다시 1초부터
+    missT = setTimeout(function () { if (!document.hidden) missGo(); }, Math.min(1000 << missN, 15000));
+  }
+  function missGo() { clearTimeout(missT); missT = 0; missAt = Date.now(); if (missN < 4) missN++; var l = missL; missL = {}; for (var k in l) l[k](); }
+  function missNow() { if (missT) { missN = 0; missGo(); } }
+  window.addEventListener('online', missNow);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) missNow(); });
+  // 칸 파일 하나를 받아 box[k]에 담는다. 없는 칸(404)은 빈 칸이다. 못 받은 칸은 빈 칸으로 두고 뒤에서 다시 받다가, 받아지면 show로 화면을 고친다
+  function cellGet(dir, k, box, show) {
+    return fetch(dir + '/' + k + '.json').then(function (r) { if (r.status === 404) return []; if (!r.ok) throw r.status; return r.json(); }).then(function (v) { box[k] = v || []; return true; }, function () {
+      if (!box[k]) box[k] = [];
+      netMiss(dir + '/' + k, function () { cellGet(dir, k, box, show).then(function (ok) { if (ok) { clearTimeout(show._t); show._t = setTimeout(show, 60); } }); });
+    });
+  }
   var LOGO_WAIT = [2000, 6000, 20000, 60000], logoBad = [], logoAt = 0;
   // B828 둘째(사용자 아이폰 2026-12-22 20:43, 율전동 스타벅스가 속이 하얀 동그라미): 다 받았다고 한 로고를 그렸는데 아무것도 그려지지 않는 때가 있고,
   //  그 빈 점이 점 그림(dotSprites)에 저장돼 계속 하얗게 남았다. 이제 풀린 것을 기다려 작은 판에 옮겨 그려 보고, 정말 그려졌을 때만 그 판을 지도에 쓴다.
@@ -9973,6 +9992,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       style: { version: 8, sources: {}, layers: [{ id: 'sea', type: 'background', paint: { 'background-color': '#A9DCF2' } }] },
       localIdeographFontFamily: '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'
     });
+    mapMend(dm, 'dm');
     dmOpen = { map: dm, close: close, top: function () { if (card) hideCard(); else close(); } };
     // B181(사용자 2026-12-11: 땅을 다시 가운데로): 마이에서 열면 창 크기로 지도를 만든 뒤 페이지로 늘어나서 땅이 왼쪽 위로 치우쳤다.
     //  처음 전국 화면에서 아직 손대지 않았으면 크기가 바뀔 때마다 전국을 다시 가운데에 맞춘다
@@ -12189,7 +12209,32 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       for (var k = 0; k < NR; k++) out.push([regPath(k), regChain(k).length, rLeaf[k] ? 1 : 0, shapeOf(k) ? 1 : 0, tot[k], ins[k]]);
       return out;
     } };
-  map.on('error', function (e) { console.error('지도 오류', e && e.error && e.error.message); });
+  mapMend(map, 'map');
+  // B894 바탕 지도를 받다가 끊긴 것만 다시 받는다. 지도 도구(MapLibre)는 못 받은 조각을 화면에 있는 동안 다시 받지 않고, 조각 목록이나 글자 모양을 못 받으면 앱에서 나갈 때까지 빈 채로 둔다.
+  //  지도 도구 안의 이름(4.7.1)을 쓰므로 그 판을 바꾸면 공통 점검의 B894를 꼭 본다
+  function mapMend(m, key) {
+    m.on('error', function (e) {
+      var msg = e && e.error && e.error.message, src = e && e.sourceId && m.getSource(e.sourceId), miss = e && (e.tile || (src && src._tileJSONRequest === null && !src.loaded()));
+      if (e && e.tile) e.tile._miss = 1;
+      console[miss && missN < 3 && /Failed to fetch|AJAXError/.test(msg) ? 'warn' : 'error']('지도 오류', msg);   // 스스로 다시 받을 것은 거듭 안 될 때만 오류로 적는다
+      if (miss) netMiss(key, go);
+    });
+    function go() {
+      var st = m.style, g = st && st.glyphManager && st.glyphManager.entries || {}, sc = st && st.sourceCaches || {}, a, b;
+      for (a in g) for (b in g[a].requests) if (!g[a].ranges[b]) delete g[a].requests[b];   // 글자 모양을 못 받은 것도 기억해 두어, 그 글자가 든 조각(정류장, 역 아이콘까지)이 모두 안 나왔다
+      for (a in sc) {
+        var src = sc[a].getSource(); if (src._tileJSONRequest === null && !src.loaded()) src.load();
+        for (b in sc[a]._tiles) tile(sc[a], b, sc[a]._tiles[b]);
+      }
+    }
+    function tile(c, k, t) {
+      if (!t._miss || t.state !== 'errored') return;
+      t._miss = 0; t.actor = null; t.state = 'loading'; c._sourceErrored = false;
+      c._loadTile(t, k, 'loading').then(function () {   // 길이 없는 채로 둔 정류장과 출구는 길을 받은 뒤 길가에 다시 붙인다
+        if (t.state === 'loaded' && m === map && c.id === 'openmaptiles') { busSnap = {}; exitAt = {}; busSnapWait = true; busSnapView = ''; }
+      });
+    }
+  }
   // 지도가 아이콘을 찾을 때 그 자리에서 그려서 넘겨 준다.
   function icImg(id) {
     if (id === 'ic-bus-fav') return drawIconFav(ICONS.bus[0], ICONS.bus[1], true);
@@ -12709,8 +12754,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
   }
   function baseStyle() {
-    if (!baseStyleP) baseStyleP = Promise.all([fetch(styleUrl()).then(function (r) { return r.json(); }),
-      fetch('bounds.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })]).then(function (a) {
+    var get = function (u) { return fetch(u).then(function (r) { if (!r.ok && r.status !== 404) throw 0; return r.ok ? r.json() : null; }).catch(function () { throw { net: 1 }; }); };   // net: 인터넷이 끊겨 못 받았다(B894)
+    if (!baseStyleP) baseStyleP = Promise.all([get(styleUrl()), get('bounds.json')]).then(function (a) {
       var st = a[0];
       st.layers = st.layers.filter(function (l) { return l.type !== 'symbol' && l.type !== 'fill-extrusion' && l.type !== 'raster'; });
       officialBounds(st, a[1]);
@@ -12724,7 +12769,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       Object.assign(st.sources, landmarkSources());
       st.layers = st.layers.concat(landmarkLayers());
       map.setStyle(st);
-    }).catch(function () { map.setStyle(styleUrl()); });
+    }).catch(function (e) { if (e && e.net) netMiss('style', applyStyle); else map.setStyle(styleUrl()); });   // B894 못 받았으면 다시 받는다. 전에는 바로 한 번 더 받아서, 받아지면 우리 색도 역도 정류장도 없는 지도가, 또 못 받으면 빈 지도가 남았다
   }
   applyStyle();
   map.on('styledata', lgDongFill);   // B587
@@ -12831,6 +12876,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     dsKey = key; save('cafemap.dongShape', { v: 1, s: out });
   }
   // 경계가 새로 왔다. 경계 없이 정해 둔 동 이름표 자리를 버리고 다시 그린다.
+  // B894 못 받은 동 경계를 다시 받는다. 경계가 없다고 적어 둔 동도 다시 본다
+  function legalAgain() {
+    lgLoadFail = false; lgFail = {}; for (var r = 0; r < NR; r++) if (rLeaf[r] && shapeCache[r] === null) delete shapeCache[r];
+    if (LG) for (var c in lgWait) if (lgWait[c].length && !lgFile[c]) legalShapesFor(lgWait[c]._i, requestDraw);
+    legalArrived();
+  }
   function legalArrived() {
     for (var r = 0; r < NR; r++) if (rLeaf[r] && shapeCache[r] === undefined) delete anchorCache[r];
     layoutCache = {};
@@ -14386,7 +14437,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var LIVE_PAD = .5 / 65536;   // B104 화면 둘레로 더 묻는 너비(반 칸, 수원에서 약 240m)
   var LIVE_ZOOM = 14.5, liveHold = 0, kidIndex = null, liveTiles = {}, liveQueue = [], liveBusy = false, liveCalls = 0, liveCallT = 0, liveTry = {}, liveSdk = 0, livePlaces = null;
   // 다 불러오면 기다리던 곳(로드뷰 칸 등)을 바로 부른다(B1 속도: 전에는 0.2초마다 들여다봐서 그만큼 늦었다).
-  var liveSdkWait = [];
+  var liveSdkWait = [], liveSdkN = 0;
   function liveSdkFlush(ok) { var w = liveSdkWait; liveSdkWait = []; w.forEach(function (f) { f(ok); }); }
   function liveSdkLoad(done) {
     if (liveSdk === 2) return done();
@@ -14398,7 +14449,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var sc = document.createElement('script');
     sc.src = 'https://dapi.kakao.com/v2/maps/sdk.js?appkey=' + encodeURIComponent(liveKey) + '&libraries=services&autoload=false';
     sc.onload = ready;
-    sc.onerror = function () { liveSdk = 3; liveSdkFlush(false); };      // 키나 등록 주소가 틀리면 조용히 끈다.
+    sc.onerror = function () {   // 키나 등록 주소가 틀리면 조용히 끈다. B894 인터넷이 끊겨 못 받은 것일 수 있어 마흔 번까지 다시 받아 본다(전에는 앱에서 나갈 때까지 장소 검색이 안 됐다)
+      liveSdk = 3; liveSdkFlush(false); sc.remove();
+      if (++liveSdkN <= 40) netMiss('kakao', function () { if (liveSdk !== 3) return; liveSdk = 0; liveSdkLoad(function () { liveFetch(); srchAgain(); }); });
+    };
     document.head.appendChild(sc);
   }
   // B152(사용자 2026-12-09): 간판을 바꿨는데 공공 자료에는 옛 이름으로 남은 카페(D.kq, 데이터 만들기/kakao_same_addr.py)는
@@ -14851,12 +14905,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     keys.forEach(function (k) {
       if (busTiles[k]) return;
       left++;
-      if (!busWait[k]) busWait[k] = fetch('bus/' + k + '.json').then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; })
-        .then(function (v) { busTiles[k] = v || []; delete busWait[k]; });
+      if (!busWait[k]) busWait[k] = cellGet('bus', k, busTiles, busAgain).then(function () { delete busWait[k]; });
       busWait[k].then(fin);
     });
     if (!left) done();
   }
+  function busAgain() { busKeyStr = ''; busRefresh(); srchAgain(); }   // B894
   function busRefresh() {
     var src = mapSrc('lm-busstops'); if (!src) return;
     if (map.getZoom() < 14.8) return;
@@ -14942,8 +14996,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var isle = null, isleReq = 0, isleTry = 0, isleHold = false, isleSrc = null, isleFC = null;
   function islePut() { var sc = isleFC && mapSrc('lm-isle'); if (!sc || sc === isleSrc) return; isleSrc = sc; sc.setData(isleFC); }
   function isleGo() { isleHold = false; busSnapWait = true; busSnapView = ''; map.triggerRepaint(); }   // 지도가 멈추면(idle) 기다리던 정류장을 그린다
-  function isleLoad() {
-    if (isle || isleReq || isleTry > 2) return;
+  function isleLoad(again) {
+    if (isle || isleReq || (isleTry && again !== 1)) return;
     isleReq = 1; isleHold = !isleTry++;
     if (isleHold) setTimeout(function () { if (isleHold) isleGo(); }, 2500);
     fetch('busisle.json').then(function (r) { if (!r.ok) throw r.status; return r.json(); }).then(function (d) {
@@ -14952,7 +15006,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       isle = d; isleReq = 0; isleFC = { type: 'FeatureCollection', features: f }; islePut();
       if (!isleHold) Object.keys(busSnap).forEach(function (k) { if (k[0] !== 'x') delete busSnap[k]; });   // 늦게 왔으면 이미 찍은 정류장도 다시 붙인다(x: 출구)
       isleGo();
-    }).catch(function () { isleReq = 0; if (isleHold) isleGo(); });
+    }).catch(function () { isleReq = 0; if (isleHold) isleGo(); netMiss('isle', function () { isleLoad(1); }); });
   }
   map.on('styledata', islePut);
   function busSnapAt(key, s, any) {   // any: 출구(B345)처럼 큰길, 골목 가리지 않고 가장 가까운 길에 붙인다
@@ -15052,7 +15106,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (exitReq || map.getZoom() < 15.8) return;
     exitReq = 1; var sc = document.createElement('script'); sc.src = 'subway_exits.js';
     sc.onload = function () { exitFC = { type: 'FeatureCollection', features: [] }; exitPut(); exitSnapRun(); };
-    sc.onerror = function () { exitReq = 0; sc.remove(); };
+    sc.onerror = function () { exitReq = 0; sc.remove(); netMiss('exit', exitLoad); };
     document.head.appendChild(sc);
   }
   map.on('moveend', exitLoad); map.on('styledata', exitPut); exitLoad();
@@ -16422,8 +16476,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     keys.forEach(function (k) {
       if (parkTiles[k]) return;
       left++;
-      if (!parkWait[k]) parkWait[k] = fetch('park/' + k + '.json').then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; })
-        .then(function (v) { parkTiles[k] = v || []; delete parkWait[k]; });
+      if (!parkWait[k]) parkWait[k] = cellGet('park', k, parkTiles, parkAgain).then(function () { delete parkWait[k]; });
       parkWait[k].then(fin);
     });
     if (!left) done();
@@ -16515,6 +16568,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (parkNearCur >= 0) { var clat = D.lat[parkNearCur] / 1e5, clng = D.lng[parkNearCur] / 1e5; busKeys(clng - .006, clat - .006, clng + .006, clat + .006).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); }
     return keys;
   }
+  function parkAgain() { parkKeyStr = ''; parkRefresh(); srchAgain(); }   // B894
   function parkRefresh() {
     var src = mapSrc('lm-parks'); if (!src) return;
     var keys = parkKeys();
@@ -16613,8 +16667,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     keys.forEach(function (k) {
       if (taxiTiles[k]) return;
       left++;
-      if (!taxiWait[k]) taxiWait[k] = fetch('taxi/' + k + '.json').then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; })
-        .then(function (v) { taxiTiles[k] = v || []; delete taxiWait[k]; });
+      if (!taxiWait[k]) taxiWait[k] = cellGet('taxi', k, taxiTiles, taxiAgain).then(function () { delete taxiWait[k]; });
       taxiWait[k].then(fin);
     });
     if (!left) done();
@@ -16641,6 +16694,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var go = function () { taxiAirLive(function () { var s2 = mapSrc('lm-taxis'); if (!s2) return; taxiFC = { type: 'FeatureCollection', features: taxiFeats(keys) }; s2.setData(taxiFC); taxiSrc = s2; }); };
     go(); taxiAirTick = setInterval(function () { if (!document.hidden) go(); }, 60000);
   }
+  function taxiAgain() { taxiKeyStr = ''; taxiRefresh(); srchAgain(); }   // B894
   function taxiRefresh() {
     var src = mapSrc('lm-taxis'); if (!src) return;
     if (map.getZoom() < 14.8) { taxiAirCheck([]); return; }
@@ -16700,8 +16754,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var taxiKk = null;
   function taxiFind(words, alts) {
     if (!taxiIdx) {
-      if (!taxiIdxWait) taxiIdxWait = fetch('taxi/idx.json').then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; })
-        .then(function (v) { taxiIdx = (v || []).concat(TAXI_AIR); taxiIdxWait = null; if (P.kind === 'search') renderLate(); });
+      if (!taxiIdxWait) { var tb = {}, put = function () { taxiIdx = tb.idx.concat(TAXI_AIR); taxiIdxWait = null; srchAgain(); }; taxiIdxWait = cellGet('taxi', 'idx', tb, put).then(put); }
       return null;
     }
     alts = alts || words.map(function (w) { return [w]; });
@@ -26291,7 +26344,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // ----- 법정동, 법정리 이름으로 찾기 -----
   // 지역 목록의 동은 카페가 있는 법정동뿐이다. 카페가 없는 동과 법정리는 legal.js(국토교통부 브이월드 법정구역정보)에서 따로 찾는다.
   // legal.js는 1MB쯤이고 동 경계와 이름표 자리에도 쓰여서 앱을 켜면 바로 받아 둔다.
-  var LG = null, lgText = null, lgPath = null, lgLoading = false;
+  var LG = null, lgText = null, lgPath = null, lgLoading = false, lgSaid = false;
   var lgCbs = [];
   function legalLoad(cb) {
     if (LG) { if (cb) cb(); return; }
@@ -26302,8 +26355,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     sc.onload = function () { LG = window.LEGAL || null; if (LG && LG.g) LG.g = LG.g.map(dongRen); lgDongFill(); lgLoading = false; var cs = lgCbs; lgCbs = []; cs.forEach(function (f) { f(); }); if (LG && P.kind === 'search') renderLate(); };
     sc.onerror = function () {
       // 사람이 기다리는 중(검색, 새 동네 지도)이면 알린다. 켤 때 미리 받다가 실패한 것은 조용히 넘어간다.
-      var waiting = lgCbs.some(function (f) { return f !== legalArrived; }) || P.kind === 'search';
-      lgLoading = false; lgLoadFail = true; lgCbs = []; sc.remove();
+      var waiting = lgCbs.some(function (f) { return f !== legalArrived; }) || (P.kind === 'search' && !lgSaid);   // 검색에서는 한 번만 알린다(뒤에서 다시 받을 때마다 뜨지 않게)
+      if (waiting) lgSaid = true;
+      lgLoading = false; lgLoadFail = true; lgCbs = []; sc.remove(); netMiss('legal', legalAgain);
       if (waiting) toast('동네 자료를 못 받았어요. 인터넷을 확인해 주세요');
     };
     document.head.appendChild(sc);
@@ -26335,11 +26389,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (lgFile[code] === 1) return;
     lgFile[code] = 1;
     var fin = function (ok) { var w = lgWait[code] || []; lgWait[code] = []; if (ok) w.forEach(function (f) { f(); }); };
-    fetch('legal/' + code + '.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    fetch('legal/' + code + '.json').then(function (r) { if (!r.ok && r.status !== 404) throw r.status; return r.ok ? r.json() : null; }).then(function (j) {
       if (!j || j.src !== LG.src) { lgFile[code] = 0; lgFail[code] = 1; fin(false); return; }
       j.i.forEach(function (k, n) { lgRaw[k] = j.r[n]; });
       lgFile[code] = 2; fin(true);
-    }).catch(function () { lgFile[code] = 0; lgFail[code] = 1; fin(false); });
+    }).catch(function () { lgFile[code] = 0; lgFail[code] = 1; lgWait[code]._i = i; netMiss('legal', legalAgain); });   // 기다리던 것(새 동네 지도의 경계 등)은 두었다가 받아지면 부른다
   }
   function legalShape(k) {
     if (lgShape[k] !== undefined) return lgShape[k];
@@ -26378,6 +26432,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 색인 파일(busidx/, 데이터 만들기/bus_tiles.py)을 찾는 글자에 맞는 것만 그때 받는다. 이름은 점으로 나눈 조각의 첫 글자별, 번호는 앞 두 자리별.
   //  한 줄: [이름, 도시, [[칸, 칸 안 순번, 정류장 번호], ...]]. 칸과 순번으로 bus/칸.json의 정류장을 찾아 연다.
   var busIdx = {}, busIdxWait = {};
+  function srchAgain() { if (P.kind === 'search') renderLate(); }
   function busFind(words, alts) {
     alts = alts || words.map(function (w) { return [w]; });
     var q = words.join(''), num = /^\d{2,}$/.test(q), files = [];
@@ -26387,8 +26442,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     files.forEach(function (f) {
       if (busIdx[f]) return;
       wait = true;
-      if (!busIdxWait[f]) busIdxWait[f] = fetch('busidx/' + f + '.json').then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; })
-        .then(function (v) { busIdx[f] = v || []; delete busIdxWait[f]; if (P.kind === 'search') renderLate(); });
+      if (!busIdxWait[f]) busIdxWait[f] = cellGet('busidx', f, busIdx, srchAgain).then(function () { delete busIdxWait[f]; srchAgain(); });
     });
     if (wait) return null;
     var out = [], seen = {}, ct = srchCenter();   // B618
@@ -26458,8 +26512,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     files.forEach(function (f) {
       if (parkIdx[f]) return;
       wait = true;
-      if (!parkIdxWait[f]) parkIdxWait[f] = fetch('parkidx/' + f + '.json').then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; })
-        .then(function (v) { parkIdx[f] = v || []; delete parkIdxWait[f]; if (P.kind === 'search') renderLate(); });
+      if (!parkIdxWait[f]) parkIdxWait[f] = cellGet('parkidx', f, parkIdx, srchAgain).then(function () { delete parkIdxWait[f]; srchAgain(); });
     });
     if (wait) return null;
     var out = [], seen = {}, ct = srchCenter();   // B618
@@ -30922,6 +30975,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (fastWait || window.FAST) return; fastWait = true;
     var sc = document.createElement('script'); sc.src = 'fast.js'; sc.async = true;
     sc.onload = function () { if (P.kind === 'route' && routeInfo && routeInfo.transit) renderLate(); };
+    sc.onerror = function () { fastWait = false; sc.remove(); netMiss('fast', fastLoad); };   // B894
     document.head.appendChild(sc);
   }
   function fastLine(n) { return String(n || '').replace(/\s+/g, '').replace(/^수도권/, '').replace(/^용인/, '').replace(/(선|라인)$/, ''); }
@@ -32458,7 +32512,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var a = window.PUB_PHOTOS && window.PUB_PHOTOS[cidOf(i)];
     return a ? a.map(function (x) { return { s: x[0], i: x[0], u: x[2] || '', t: '', b: PUB_SRC[x[1]] || '', w: 1000, h: 750, pub: 1 }; }) : [];
   }
-  setTimeout(function () { var sc = document.createElement('script'); sc.src = 'photos.js'; sc.async = true; document.head.appendChild(sc); }, 1500);
+  setTimeout(function go() { var sc = document.createElement('script'); sc.src = 'photos.js'; sc.async = true; sc.onerror = function () { sc.remove(); netMiss('photos', go); }; document.head.appendChild(sc); }, 1500);
   function cafeBlog(i, done) {
     var c = cidOf(i);
     if (blogMem[c]) { done(blogMem[c]); return; }
@@ -34699,7 +34753,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         };
         map.on('moveend', arrive);
         pend.off = function () { map.off('moveend', arrive); };
-        setTimeout(function () { map.off('moveend', arrive); }, 8000);
+        setTimeout(function off() { if (mapUp) map.off('moveend', arrive); else map.once('load', function () { setTimeout(off, 4000); }); }, 8000);   // B894 지도가 8초 넘게 늦게 뜨면 도착도 늦다. 전에는 도착을 놓쳐 동이 골라지지 않고 '이 화면 N곳' 단추도 안 나왔다
       }
       // 시작 화면이 아직 떠 있어 처음 움직임(cafeIntro)을 하기 전이면 날아가지 않고, 그 움직임이 확대해 들어갈 곳만 새 위치로 바꾼다.
       if (introTo) { introTo.c = ll; introTo.z = Math.max(introTo.z, 15); if (zTo >= LIVE_ZOOM) { liveHoldOn(6000); liveFetchAt(ll[0], ll[1], zTo); } return; }   // B93 새 자리도 받을 때까지 기다린다
