@@ -1,5 +1,5 @@
 // 주요 화면을 사람이 하듯 차례로 눌러 본다. 화면마다 콘솔 오류, 빈 화면, 끝나지 않는 불러오기, 겹치거나 잘린 버튼, 뒤로 한 칸을 같이 본다.
-import { ok, same, near, top, openCafe, search, route, settings, sharing, wait, Fail, 사람 } from '../틀/손.mjs';
+import { cheer, ok, same, near, top, openCafe, spotOf, search, route, settings, sharing, wait, Fail, 사람 } from '../틀/손.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람;
 export default function (add) {
   add('지도와 카페 카드', { phone: phone(ME), seed: (db, now) => people(db, now, ME, PAL) }, [
@@ -17,6 +17,12 @@ export default function (add) {
       const nm = await openCafe(p); await p.tap('#panel .oact.ohw'); await p.until('document.querySelector("#panel .ohw").getAttribute("aria-label").indexOf("찜 취소")===0', 3000, '찜 버튼이 켜지지 않음'); await p.home();
       await p.tap('[data-tab=want]'); await p.sees(nm.slice(0, 12), { in: '#panel', what: '찜한 카페가 찜 목록에 없음' }); await p.look(); ok(p.world.db.get('v2/want/' + ME.u), '찜이 서버에 올라가지 않음');
       await p.tap('찜 취소', { in: '#panel' }); await p.back1(); await p.until((u) => true); await p.tap('[data-tab=want]'); await p.gone(nm.slice(0, 12), { in: '#panel' }); await p.back1(); same(await p.top(), 'map', '찜에서 뒤로 가면');
+    }],
+    ['B741 B596', '카페 앞에서 콘센트를 인증하고, 고치고, 지움', async (p) => {
+      const nm = await openCafe(p), mine = () => { const s = p.world.db.get('v2/seats') || {}; for (const c in s) if (s[c][ME.a]) return s[c][ME.a]; return null; }, up = () => p.drag(188, 440, 188, 60, 160); await p.move(await spotOf(p, nm), { speed: null }); await up(); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.sees('어느 자리에 콘센트가 있나요?', { in: '#osheet' }); await p.look();
+      await p.tap({ css: '#osheet .oshop' }, { nth: 0 }); await p.tap('인증하기', { in: '#osheet .oshgo, #osheet' }); await p.sees({ css: '#panel .ommine' }, { ms: 6000, what: '인증한 뒤 카드에 내 인증이 없음' }); await cheer(p); same((mine() || {}).o, 1, '서버에 간 인증'); await p.home();
+      await openCafe(p, nm); await up(); await p.tap('인증 수정하기', { in: '#panel' }); await p.tap({ css: '#osheet .oshop' }, { nth: 1 }); await p.tap('수정하기', { in: '#osheet' }); await p.calm(); ok(mine() && mine().c.length === 2, '고친 자리가 서버에 없음 ' + JSON.stringify(mine())); await p.look();
+      await p.tap('인증 수정하기', { in: '#panel' }); await p.tap('내 인증 지우기', { in: '#osheet' }); await p.calm(); if (await p.has('지우기', '#xinfo')) await p.tap('지우기', { in: '#xinfo' }); await p.sees('콘센트 인증하기', { in: '#panel', ms: 5000, what: '지운 뒤에도 인증하기 버튼이 없음' }); ok(!mine(), '지웠는데 서버에 남음'); await p.look(); await p.move(SPOT.강남, { speed: null });
     }],
     ['', '이 화면 목록에서 카페를 열고 한 칸씩 뒤로', async (p) => { await p.tap('#count'); await p.look(); await p.tap('#panel .hrow'); await p.sees({ css: '#panel h1.hcopy' }); await p.back1({ css: '#panel .hrow' }); await p.back1(); same(await p.top(), 'map', '목록에서 뒤로 가면'); }],
     ['', '필터를 걸고 풀기', async (p) => {

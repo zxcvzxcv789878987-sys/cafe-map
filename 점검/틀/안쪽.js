@@ -11,12 +11,14 @@
   try { if (O.store && location.hostname !== 'cafemap.kr' && !sessionStorage.__j) { sessionStorage.__j = 1; for (var k in O.store) localStorage.setItem(k, typeof O.store[k] === 'string' ? O.store[k] : JSON.stringify(O.store[k])); } } catch (e) { /* 막힘 */ }
   // 안드로이드 앱은 시계 줄과 아래 단추 줄(뒤로, 홈, 최근)의 높이를 이렇게 넘긴다. 옛 웹뷰에서는 env(safe-area-inset-*)가 0이라 이 값을 안 쓰는 버튼은 그 줄에 깔린다
   if (O.bars) document.addEventListener('DOMContentLoaded', function () { var s = document.documentElement.style; s.setProperty('--sat', O.bars[0] + 'px'); s.setProperty('--sab', O.bars[1] + 'px'); s.setProperty('--sal', '0px'); s.setProperty('--sar', '0px'); });
+  // 아이폰의 사파리에는 칸을 전체 화면으로 키우는 기능이 없어 앱이 직접 키운다
+  if (/iPhone/.test(navigator.userAgent)) { delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen; delete Element.prototype.webkitRequestFullScreen; }
   // 위치
   var G = window.__geo = O.geo || { mode: 'deny' }, W = {}, wn = 0; try { if (sessionStorage.__at) G.at = JSON.parse(sessionStorage.__at); } catch (e) { /* 막힘 */ }
-  var pos = function () { return { coords: { latitude: G.at[1], longitude: G.at[0], accuracy: G.acc || 12, altitude: null, altitudeAccuracy: null, heading: G.head === undefined ? null : G.head, speed: G.speed === undefined ? null : G.speed }, timestamp: Date.now() }; };
-  var give = function (ok, no) { if (G.mode === 'deny' || G.mode === 'off' || G.mode === 'late') { if (no) no({ code: { deny: 1, off: 2, late: 3 }[G.mode], message: '점검', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }); } else ok(pos()); };
+  var pos = function () { return { coords: { latitude: G.at[1], longitude: G.at[0], accuracy: G.acc || 12, altitude: null, altitudeAccuracy: null, heading: G.head === undefined ? null : G.head, speed: G.speed === undefined ? null : G.speed }, timestamp: Date.now() - (G.age || 0) }; };
+  var give = function (ok, no) { if (G.mode === 'mute') return; if (G.mode === 'deny' || G.mode === 'off' || G.mode === 'late') { if (no) no({ code: { deny: 1, off: 2, late: 3 }[G.mode], message: '점검', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }); } else ok(pos()); };
   if (window.Geolocation) {
-    Geolocation.prototype.getCurrentPosition = function (ok, no) { setTimeout(function () { give(ok, no); }, 20); };
+    Geolocation.prototype.getCurrentPosition = function (ok, no) { setTimeout(function () { give(ok, no); }, G.wait || 20); };
     Geolocation.prototype.watchPosition = function (ok, no) { var n = ++wn; W[n] = [ok, no]; setTimeout(function () { if (W[n]) give(ok, no); }, 20); return n; };
     Geolocation.prototype.clearWatch = function (n) { delete W[n]; };
   }
@@ -129,9 +131,11 @@
   };
   J.depth = function () { return (history.state && history.state.cmLayer && history.state.d) || 0; };
   // 맨 위에 떠 있는 창. 뒤로 가기가 한 칸씩 가는지 볼 때 이름을 견준다
+  // 컴퓨터(1060px부터)는 왼쪽에 이 화면의 카페 목록이 늘 떠 있다. 그것만 있으면 지도 첫 화면이다
+  J.dock = function () { if (innerWidth < 1060 || J.depth() > 1) return false; var p = document.getElementById('panel'), t = document.querySelector('#tabbar [aria-current=page]'), q = document.getElementById('q'); return !p.hidden && p.getBoundingClientRect().left < 100 && (!t || t.getAttribute('data-tab') === 'map') && !(q && q.value) && !p.querySelector('h1.hcopy,.rtseg'); };
   J.top = function () {
     var ids = ['waitov', 'coach', 'lvup', 'celeb', 'egrev', 'fral', 'cmpick', 'cmsheet', 'ssheet', 'omenu', 'mcdd', 'bview', 'pview', 'rvbig', 'fdview', 'xinfo', 'dmap', 'osheet', 'vsheet', 'nsheet', 'panel'], best = null;
-    ids.forEach(function (id) { var e = document.getElementById(id), b = e && !e._gone && J.box(e); if (b && !b.out) { var h = document.elementFromPoint(b.x + b.w / 2, b.y + b.h / 2); if (h && e.contains(h) && !best) best = id; } }); return best || 'map';
+    ids.forEach(function (id) { var e = document.getElementById(id), b = e && !e._gone && J.box(e); if (b && !b.out) { var h = document.elementFromPoint(b.x + b.w / 2, b.y + b.h / 2); if (h && e.contains(h) && !best) best = id; } }); return !best || best === 'panel' && J.dock() ? 'map' : best;
   };
   // 화면 전체 훑기. 문제를 글로 돌려준다
   J.look = function (o) {
@@ -145,7 +149,7 @@
       if (b.out) return;
       var c = getComputedStyle(e); if (c.pointerEvents === 'none') return;
       var sx = J.scroller(e, 1), sy = J.scroller(e), f = b.full;
-      if (!sx && (f.r > W0 + 1.5 || f.l < -1.5)) add('화면 밖으로 나감', e, '왼쪽 ' + Math.round(f.l) + ' 오른쪽 ' + Math.round(f.r));
+      if (!sx && !e.closest('.maplibregl-marker') && (f.r > W0 + 1.5 || f.l < -1.5)) add('화면 밖으로 나감', e, '왼쪽 ' + Math.round(f.l) + ' 오른쪽 ' + Math.round(f.r));
       if (!sy && !e.closest('#panel,#nsheet') && f.b > H0 + 1.5 && f.t < H0 - 4) add('아래로 잘림', e, '아래 ' + Math.round(f.b));
       if (o.inset && !sy && b.w < W0 - 2 && !J.hit(e, b.x + b.w / 2, b.y + b.h / 2)) { if (f.t < o.inset[0] - 2) add('시계 줄에 걸림', e, '위 ' + Math.round(f.t)); if (f.b > H0 - o.inset[1] + 2) add('탐색 바에 깔림', e, '아래 ' + Math.round(f.b)); }
       var cx = b.x + b.w / 2, cy = b.y + b.h / 2, h = J.hit(e, cx, cy);

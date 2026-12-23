@@ -43,9 +43,14 @@ export class Phone {
   static at(d) { const f = ((d.stackTrace || {}).callFrames || []).filter((c) => /cafe-map\//.test(c.url)).slice(0, 4).map((c) => (c.url.split('/').pop().split('?')[0] || 'index.html') + ':' + (c.lineNumber + 1) + (c.functionName ? ' ' + c.functionName : '')); return f.length ? '(' + f.join(' < ') + ')' : d.url ? d.url.split('/').pop() + ':' + (d.lineNumber + 1) : ''; }
   // 규칙에 막힌 쓰기와 읽기(자료실이 적어 둔 것). 두 번 겹쳐 올린 원두 기록은 앱이 받아서 다시 올리는 것이 정해진 일이라 뺀다
   dbBad() { const o = []; for (const x of this.world.db.log.splice(0)) if ((x.bad || / /.test(x.m)) && !(x.m === 'PUT' && /^\/?v2\/xp\/[^/]+$/.test(x.path) && x.val && x.val.rv)) o.push('서버 규칙에 막힘: ' + x.m + ' ' + x.path + (x.bad ? ' (' + x.bad + ')' : '')); return o; }
+  // 그 칸을 손가락으로 누르고 있는 모양(:active)으로 굳힌 채 f를 부른다. 흉내 낸 손가락은 누름 표시가 뜨는 때가 들쭉날쭉하다
+  async pressed(css, f) {
+    await this.cdp('DOM.enable'); await this.cdp('CSS.enable'); const d = await this.cdp('DOM.getDocument', { depth: 0 }), n = await this.cdp('DOM.querySelector', { nodeId: d.root.nodeId, selector: css }); if (!n.nodeId) throw new Fail(css + ' 없음');
+    try { await this.cdp('CSS.forcePseudoState', { nodeId: n.nodeId, forcedPseudoClasses: ['active'] }); await wait(250); return await f(); } finally { await this.cdp('CSS.forcePseudoState', { nodeId: n.nodeId, forcedPseudoClasses: [] }).catch(() => {}); await this.cdp('CSS.disable').catch(() => {}); await this.cdp('DOM.disable').catch(() => {}); }
+  }
   // 화면 안에서 셈하기. f는 함수나 글, a는 넘길 값
   async run(f, ...a) {
-    const r = await this.cdp('Runtime.evaluate', { expression: typeof f === 'function' ? '(' + f + ')(' + a.map((x) => JSON.stringify(x)).join(',') + ')' : f, awaitPromise: true, returnByValue: true, userGesture: true });
+    const r = await this.cdp('Runtime.evaluate', { expression: typeof f === 'function' ? '(' + f + ')(' + a.map((x) => JSON.stringify(x)).join(',') + ')' : f, awaitPromise: true, returnByValue: true, userGesture: true }).catch((e) => { if (/reference chain/.test(e.message)) return { result: {} }; throw e; });   // 지도처럼 글로 옮길 수 없는 값은 버린다
     if (r.exceptionDetails) { const x = r.exceptionDetails.exception || {}; throw new Error('화면 안 셈이 멈춤: ' + String(x.description || x.value || r.exceptionDetails.text).slice(0, 300)); }
     return r.result.value;
   }
@@ -120,7 +125,10 @@ export class Phone {
   // 화면 크기를 바꾼다(자판이 올라와 보이는 칸이 줄어든 것처럼). h를 안 주면 처음 크기로
   async size(h, w) { const o = this.o; await this.cdp('Emulation.setDeviceMetricsOverride', { width: w || o.w || 375, height: h || o.h || 812, deviceScaleFactor: o.dpr || 1, mobile: !this.pc, screenWidth: o.w || 375, screenHeight: o.h || 812 }); await wait(120); await this.calm(1500); }
   async home() {
-    for (let k = 0; k < 16; k++) { if (await this.depth() <= this.base && await this.top() === 'map') return; if (await this.depth() <= this.base) { const t = await this.run('!document.getElementById("panel").hidden'); if (!t) return; await this.tap('[data-tab=map]'); } else await this.back(); }
+    for (let k = 0; k < 16; k++) {   // 알림으로 새로 들어온 화면은 아직 손을 안 대서 바닥이 한 칸 낮다. 창이 남아 있으면 한 번 더 뒤로 간다
+      const d = await this.depth(), t = await this.top(); if (t === 'map' && (d <= this.base || this.pc && d < 2)) return;
+      if (d <= this.base && await this.run('!document.getElementById("panel").hidden')) await this.tap('[data-tab=map]'); else if (d > 0) await this.back(); else return;
+    }
     throw new Fail('뒤로를 16번 눌러도 지도로 돌아오지 않음. 맨 위 ' + await this.top());
   }
   has(q, inn) { return this.run('window.__J.has(' + JSON.stringify(Q(q)) + ',' + JSON.stringify(inn || null) + ')'); }
@@ -156,8 +164,8 @@ export class Phone {
   async enter() { await this.run('window.__J.away(false)'); await wait(150); await this.calm(2500); }   // 앱에 들어옴
   move(at, o) { return this.run((a, b) => { window.__J.move(a, b); }, at, o || {}); }   // 폰이 그 자리로 옮겨 감. o: { speed 초속 m, acc 오차 m }
   async shot(file) { try { const r = await this.cdp('Page.captureScreenshot', { format: 'jpeg', quality: 80 }, 8000); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, Buffer.from(r.data, 'base64')); return file; } catch { return null; } }
-  // 움직이는 동안 장면마다 잰다. const 끝 = await p.film(() => 잴 값); (누르거나 끌기) const l = await 끝();  l은 [[지난 밀리초, 값], …]
-  async film(f) { await this.run('(function(){var R=window.__film={on:1,l:[]},f=' + f + ',t=performance.now(),go=function(){if(!R.on)return;try{R.l.push([Math.round(performance.now()-t),f()])}catch(e){}requestAnimationFrame(go)};go()})()'); return () => this.run('(window.__film.on=0,window.__film.l)'); }
+  // 움직이는 동안 장면마다 잰다. const 끝 = await p.film(() => 잴 값 또는 '잴 식'); (누르거나 끌기) const l = await 끝();  l은 [[지난 밀리초, 값], …]
+  async film(f) { const F = typeof f === 'function' ? String(f) : 'function(){return ' + f + '}'; await this.run('(function(){var R=window.__film={on:1,l:[]},f=' + F + ',t=performance.now(),go=function(){if(!R.on)return;try{R.l.push([Math.round(performance.now()-t),f()])}catch(e){}requestAnimationFrame(go)};go()})()'); return () => this.run('(window.__film.on=0,window.__film.l)'); }
   asked(path) { return this.world.asked.filter((x) => x.p === path); }
   answer(path, f) { this.world.answers.set(path, f); }
   async close() { this.c.off(this.sid); try { await this.c.send('Target.closeTarget', { targetId: this.tid }); } catch { /* 이미 닫힘 */ } }

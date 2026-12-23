@@ -47,7 +47,7 @@ export default function (add) {
       await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 }); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); await p.move(at(M, B, .3), { speed: 10 }); await wait(300); const b0 = await buzz(); ok(!await p.has(지금), '아직 멀었는데 내리라고 함');
       await p.move(at(M, B, .88), { speed: 10 }); await wait(500); ok(await buzz() > b0, '한 정거장 전인데 알리지 않음'); ok(!await p.has(지금), '한 정거장 전인데 지금 내리라고 함'); await p.move(at(M, B, .981), { speed: 9 }); await p.sees(지금, { what: '내릴 곳 앞에서 지금 내리세요가 없음' }); await p.look(); await p.move(at(M, B, .995), { speed: 5 }); await p.move([B[0] - .004, B[1] + .002], { speed: 5 }); await p.sees('강남역에서 내리셨나요?'); await p.look(); await p.tap('확인'); await p.move(SPOT.판교, { speed: null });
     }],
-    ['B769', '내린 뒤에 앱에 들어가면 울리지 않고 묻는 창만 뜸', async (p) => {
+    ['B769 B882', '내린 뒤에 앱에 들어가면 울리지 않고 묻는 창만 뜸', async (p) => {
       await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 }); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); await p.move([127.05, 37.45], { speed: 10 }); await wait(400); await p.run((a) => { sessionStorage.__at = JSON.stringify(a); }, [127.0252, 37.4982]); await p.go('', { fly: false }); await p.sees('강남역에서 내리셨나요?', { ms: 6000 }); same(await p.run('window.__did.buzz'), 0, '진동'); ok(!await p.has(지금), '이미 내렸는데 지금 내리세요가 뜸');
     }],
   ]);

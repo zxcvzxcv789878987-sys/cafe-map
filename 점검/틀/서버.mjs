@@ -15,6 +15,10 @@ export const APP = 'https://zxcvzxcv789878987-sys.github.io/cafe-map/', NEW = 'h
 const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', svg: 'image/svg+xml', webp: 'image/webp', woff2: 'font/woff2', pbf: 'application/x-protobuf', txt: 'text/plain; charset=utf-8', mp4: 'video/mp4' };
 const mime = (f) => MIME[f.split('.').pop().toLowerCase()] || 'application/octet-stream';
 // 저장소 파일을 꺼내는 줄. git 하나를 띄워 두고 계속 묻는다
+// 길만 바둑판으로 든 지도 조각(벡터 타일). 앱은 정류장과 출구를 길에 붙여 그려서, 길이 하나도 없으면 아이콘이 나오지 않는다
+const vi = (n) => { const o = []; while (n > 127) { o.push(n & 127 | 128); n = Math.floor(n / 128); } o.push(n); return o; }, pb = (f, b) => [...vi(f << 3 | 2), ...vi(b.length), ...b], zz = (n) => vi(n < 0 ? -2 * n - 1 : 2 * n), str = (t) => [...Buffer.from(t)];
+const line = (x0, y0, x1, y1, c) => pb(2, [...pb(2, [0, c]), 24, 2, ...pb(4, [9, ...zz(x0), ...zz(y0), 10, ...zz(x1 - x0), ...zz(y1 - y0)])]);
+const ROADS = Buffer.from(pb(3, [...pb(1, str('transportation')), ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => { const v = 256 + k * 512, c = k % 2; return [...line(v, -64, v, 4160, c), ...line(-64, v, 4160, v, c)]; }), ...pb(3, str('class')), ...pb(4, pb(1, str('primary'))), ...pb(4, pb(1, str('minor'))), 40, 128, 32, 120, 2]));
 export class Repo {
   constructor(dir, ref) {
     this.ref = ref; this.wait = []; this.buf = []; this.size = 0; this.need = -1; this.mem = new Map();
@@ -67,7 +71,7 @@ export class Net {
     await new Promise((r) => d.listen(0, '127.0.0.1', r)); this.doors.push(d); return 'http://127.0.0.1:' + d.address().port;
   }
   // 한 묶음이 쓰는 세상: 자료실, 답, 물어 온 기록이 서로 섞이지 않게 묶음마다 따로 둔다
-  world(id) { let w = this.worlds.get(id); if (!w) { w = { id, db: new Store(this.rules, () => this.clock.now()), asked: [], answers: new Map(), slow: new Map() }; this.worlds.set(id, w); } return w; }
+  world(id) { let w = this.worlds.get(id); if (!w) { w = { id, db: new Store(this.rules, () => this.clock.now()), asked: [], answers: new Map(), slow: new Map(), files: new Map() }; this.worlds.set(id, w); } return w; }
   async on(q, r) {
     const host = q.headers.host || '', url = new URL('https://' + host + q.url), p = decodeURIComponent(url.pathname);
     const w = this.ports.get(q.socket.remotePort) || this.world('');
@@ -80,14 +84,14 @@ export class Net {
       if (p === '/mv.html') return send(200, MIME.html, readFileSync(join(HERE, '예시', 'mv.html')));   // 옛 주소의 기록을 넘기는 페이지(저장소 zxcvzxcv789878987-sys.github.io의 사본)
       const f = p.replace(/^\/(cafe-map\/)?/, '') || 'index.html';
       if (f === '빈 화면') return send(200, MIME.html, '<!doctype html><meta charset=utf-8><title>점검</title>');
-      const b = w.over && w.over[f] || await this.file(f); if (!b) { w.asked.push({ host, p, miss: 1 }); return send(404, MIME.html, '<!doctype html>404'); }
+      const o = w.files.get(f) || w.files.get(f.replace(/[^/]*$/, '*')), b = o ? await o(await this.file(f), f) : w.over && w.over[f] || await this.file(f); if (b && b.__code) return send(b.__code, 'text/plain', ''); if (!b) { w.asked.push({ host, p, miss: 1 }); return send(404, MIME.html, '<!doctype html>404'); }
       return send(200, mime(f), b, { 'cache-control': 'max-age=600' });
     }
     if (NOISE.test(host) && !/^accounts\.google\.com$/.test(host)) return send(204, 'text/plain', '');
     const rec = { host, p, q: Object.fromEntries(url.searchParams), m: q.method, body, at: this.clock.now() }; w.asked.push(rec);
     if (host.endsWith('firebaseio.com')) {
       const bad = this.bent(w, 'firebase'); if (bad) return bad === 'cut' ? q.socket.destroy() : bad === 'slow' ? void setTimeout(() => w.db.rest(q, url, body, this.uid(url), r), 3000) : J({ error: '점검' }, 500);
-      for (const [k, ms] of w.slow) if (k.startsWith('/v2/') && p.startsWith(k)) await new Promise((f) => setTimeout(f, ms));   // 자료실의 한 자리만 늦게: slow.set('/v2/rank', 900)
+      for (const [k, ms] of w.slow) if (k.startsWith('/v2/') && p.startsWith(k)) { if (ms !== 'deny') await (ms.then ? ms : new Promise((f) => setTimeout(f, ms))); else if (q.method !== 'GET') return J({ error: 'Permission denied' }, 401); }   // 자료실의 한 자리만 늦게: slow.set('/v2/rank', 900). 약속(Promise)을 주면 그것이 끝날 때까지 답을 쥐고 있는다. 쓰기만 막기: slow.set('/v2/lgt', 'deny')
       return w.db.rest(q, url, body, this.uid(url), r);
     }
     if (host === 'securetoken.googleapis.com') { const m = /refresh_token=r-([^&]+)/.exec(body); return m ? J({ user_id: m[1], refresh_token: 'r-' + m[1], id_token: 't-' + m[1], access_token: 't-' + m[1], expires_in: '3600', token_type: 'Bearer' }) : J({ error: { message: 'TOKEN_EXPIRED' } }, 400); }
@@ -101,10 +105,11 @@ export class Net {
       return bad === 'slow' ? void setTimeout(go, 3000) : go();
     }
     if (host === 'tiles.openfreemap.org') {
+      if (w.slow.has(host)) await new Promise((f) => setTimeout(f, w.slow.get(host)));
       if (p === '/styles/liberty') return this.out(send, 'liberty.json'); if (p === '/planet') return this.out(send, 'planet.json');
       if (p.startsWith('/sprites/')) return this.out(send, 'sprite' + (p.includes('@2x') ? '@2x' : '') + (p.endsWith('.png') ? '.png' : '.json'));
       if (p.startsWith('/natural_earth/')) return send(200, 'image/png', PNG.clear);
-      return send(200, MIME.pbf, '');   // 글자 모양과 지도 조각은 빈 것
+      return send(200, MIME.pbf, w.roads && p.startsWith('/planet/') ? ROADS : '');   // 글자 모양과 지도 조각은 빈 것. 길이 있어야 하는 묶음은 seed에서 world.roads = 1
     }
     if (host === 'unpkg.com' && /maplibre-gl\.(js|css)$/.test(p)) return this.out(send, p.split('/').pop());
     if (host === 'cdn.jsdelivr.net') return /\.css$/.test(p) ? this.out(send, 'pretendard.css') : this.out(send, existsSync(join(OUT, 'f_' + p.split('/').pop())) ? 'f_' + p.split('/').pop() : 'f_PretendardVariable.subset.91.woff2');   // 사본이 없는 글자 조각은 다른 조각을 줘서 폰 글꼴로 나오게 한다

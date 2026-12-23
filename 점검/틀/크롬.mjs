@@ -6,9 +6,10 @@ import { join } from 'node:path';
 const PATHS = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'];
 export const TMP = join(tmpdir(), 'cafemap-check');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const tidy = (...dirs) => spawn(process.execPath, ['-e', 'const fs=require("fs");let n=0;const go=()=>{const l=process.argv.slice(1).filter((d)=>{try{fs.rmSync(d,{recursive:true,force:true});return false}catch{return true}});if(l.length&&++n<60)setTimeout(go,300)};setTimeout(go,300)', ...dirs], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+// 따로 도는 청소. 프로필 폴더가 지워질 때까지 되풀이한다. 6초가 지나도 안 지워지면 그 프로필을 쓰는 크롬이 아직 떠 있는 것이라 그 크롬(pid)을 끈다
+const tidy = (dirs, pid = 0) => spawn(process.execPath, ['-e', 'const fs=require("fs"),[pid,...ds]=process.argv.slice(1);let n=0;const go=()=>{const l=ds.filter((d)=>{try{fs.rmSync(d,{recursive:true,force:true});return false}catch{return true}});if(!l.length)return;if(++n===20&&+pid)require("child_process").spawnSync("taskkill",["/PID",pid,"/T","/F"],{windowsHide:true,stdio:"ignore"});if(n<90)setTimeout(go,300)};setTimeout(go,300)', String(pid), ...dirs], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 export function sweep() {   // 갑자기 꺼진 점검이 남긴 프로필을 치운다. 이름의 숫자는 그 점검의 프로세스 번호
-  try { const l = readdirSync(TMP).filter((d) => { const m = /^p(\d+)_/.exec(d); if (!m || +m[1] === process.pid) return false; try { process.kill(+m[1], 0); return false; } catch { return true; } }).map((d) => join(TMP, d)); if (l.length) tidy(...l); } catch { /* 없으면 그만 */ }
+  try { const l = readdirSync(TMP).filter((d) => { const m = /^p(\d+)_/.exec(d); if (!m || +m[1] === process.pid) return false; try { process.kill(+m[1], 0); return false; } catch { return true; } }).map((d) => join(TMP, d)); if (l.length) tidy(l); } catch { /* 없으면 그만 */ }
 }
 export async function openChrome({ port, profile, args = [] }) {
   const exe = PATHS.find((p) => p && existsSync(p)); if (!exe) throw new Error('크롬을 찾지 못했습니다');
@@ -39,8 +40,8 @@ export async function openChrome({ port, profile, args = [] }) {
   });
   const kill = () => { if (ps.exitCode === null && ps.pid) spawnSync('taskkill', ['/PID', String(ps.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); };
   process.on('exit', kill);
-  // 한 번 쓰고 버리는 프로필이라 곧바로 끈다. 딸린 프로세스는 줄이 끊겨 스스로 꺼지고, 프로필 폴더는 따로 도는 청소가 지운다(다 꺼질 때까지 2~4초 걸려서 기다리지 않는다)
-  const close = async () => { stop('닫음'); ps.kill(); process.off('exit', kill); if (!profile) tidy(dir); };
+  // 크롬에게 스스로 닫으라고 하고 기다리지 않는다. 억지로 끄면 끝난 크롬이 윈도우에 한참 남아 메모리를 잡는다. 남은 프로필과 안 닫힌 크롬은 따로 도는 청소가 맡는다
+  const close = async () => { if (!dead) await Promise.race([send('Browser.close').catch(() => {}), wait(1500)]); stop('닫음'); process.off('exit', kill); ps.unref(); inp.destroy(); out.destroy(); if (!profile) tidy([dir], ps.pid); };
   await send('Browser.getVersion', {}, undefined, 20000);
   return { send, on: (sid, f) => subs.set(sid, f), off: (sid) => subs.delete(sid), close, pid: ps.pid, dir, isDead: () => dead };
 }

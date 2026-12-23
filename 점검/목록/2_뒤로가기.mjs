@@ -4,7 +4,7 @@ const { ME, PAL, SPOT, phone, people } = 사람;
 // 한 주소에 카페가 여럿 겹친 곳(검은 점)을 가까운 곳부터. 지금 보는 동 밖의 카페는 지도에 안 나오므로 눌러서 열리는 곳을 쓴다
 export const pileAt = (p) => p.run(() => { const C = window.CAFES, c = cafeMap.getCenter(), m = {}; const l = []; for (let i = 0; i < C.lng.length; i++) { const k = C.lng[i] + ',' + C.lat[i]; if (Math.abs(C.lng[i] / 1e5 - c.lng) < .05 && Math.abs(C.lat[i] / 1e5 - c.lat) < .05) m[k] = (m[k] || 0) + 1; } for (const k in m) if (m[k] > 1 && m[k] < 5) { const [x, y] = k.split(',').map((v) => v / 1e5); l.push([x, y, m[k], Math.hypot(x - c.lng, y - c.lat)]); } return l.sort((a, b) => a[3] - b[3]).slice(0, 9); });
 export async function openPile(p) {
-  for (const a of await pileAt(p)) { await p.run((a) => { cafeMap.jumpTo({ center: [a[0], a[1]], zoom: 17 }); }, a); await p.calm(2500, 1); await wait(120); if (await p.has({ css: '#nohere' })) continue; const q = await p.run((a) => { const z = cafeMap.project([a[0], a[1]]); return [z.x, z.y]; }, a); await p.tapAt(q[0], q[1]); await p.calm(); if (await p.has({ css: '.pile:not([inert])' })) return a; await p.home(); }
+  for (const a of await pileAt(p)) { await p.run((a) => { cafeMap.jumpTo({ center: [a[0], a[1]], zoom: 17 }); }, a); await p.calm(2500, 1); await wait(120); if (await p.has({ css: '#nohere' })) continue; const q = await p.run((a) => { const z = cafeMap.project([a[0], a[1]]), m = cafeMap.getContainer().getBoundingClientRect(); return [z.x + m.left, z.y + m.top]; }, a); await p.tapAt(q[0], q[1]); await p.calm(); if (await p.has({ css: '.pile:not([inert])' })) return a; await p.home(); }
   throw new Fail('둘레의 겹친 카페를 눌러도 목록이 열리지 않음');
 }
 // 찜 탭에 카페 하나와 정류장 하나를 넣어 둔다

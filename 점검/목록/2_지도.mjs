@@ -1,0 +1,64 @@
+// 지도 위의 점, 이름, 내 위치. 사용자가 찾았던 버그를 한 줄씩
+import { ok, same, near, alone, see, openCafe, spotOf, inkOn, dots, stacks, wait, 사람 } from '../틀/손.mjs';
+const { ME, PAL, SPOT, phone, people } = 사람;
+const mid = (p, css) => p.run((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, css);
+// 누르고 있는 동안 버튼 가운데가 움직였는지
+const press = async (p, css) => { const a = await mid(p, css); let m = 0; await p.touch('touchStart', [a]); for (let k = 0; k < 8; k++) { await wait(35); const b = await mid(p, css); m = Math.max(m, Math.hypot(b[0] - a[0], b[1] - a[1])); } await p.touch('touchMove', [[a[0], a[1] - 90]]); await p.touch('touchEnd', []); await wait(300); return m; };
+export default function (add) {
+  add('지도의 점과 이름', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.v6': { outline: false } } }), seed: (db, now, w) => { people(db, now, ME); w.roads = 1; }, 전체: true }, [
+    ['B743 B546', '카페 점이 역, 정류장, 출구, 택시, 주차장 아이콘을 덮지 않음', async (p) => {
+      const out = []; let sum = 0;
+      for (const [n, x, y] of [['평내호평역', 127.24435, 37.65315], ['홍대입구역', 126.9239, 37.5570], ['동대문역사문화공원역', 127.0079, 37.5651]]) for (const z of [16, 17]) {
+        await see(p, x, y, z); await inkOn(p); const d = await dots(p); ok(d.length > 8, n + ' ' + z + '단계에 카페 점이 ' + d.length + '개뿐');
+        const ic = await p.run(() => { const L = ['lm-bus', 'lm-taxi', 'lm-taxi-air', 'lm-exit', 'lm-parking', 'lm-kparking', 'lm-station-ic'].filter((l) => cafeMap.getLayer(l)), s = {}, o = []; for (const f of cafeMap.queryRenderedFeatures({ layers: L })) { const c = f.geometry.coordinates, k = c.join(); if (typeof c[0] !== 'number' || s[k]) continue; s[k] = 1; const q = cafeMap.project(c); o.push([q.x, q.y, f.layer.id]); } return o; });
+        sum += ic.length;
+        for (const a of d) for (const b of ic) { const dx = Math.max(0, Math.abs(a[0] - b[0]) - 8), dy = Math.max(0, Math.abs(a[1] - b[1]) - 8); if (Math.hypot(dx, dy) < a[2] - 1) out.push(n + ' ' + z + '단계 ' + b[2] + ' ' + Math.round(b[0]) + ',' + Math.round(b[1])); }
+      }
+      ok(sum > 20, '여섯 화면의 교통 아이콘이 모두 ' + sum + '개뿐'); ok(!out.length, '아이콘을 덮은 점 ' + out.length + '개: ' + out.slice(0, 5).join(' / ')); await see(p, SPOT.강남[0], SPOT.강남[1], 16);
+    }],
+    ['B857', '겹친 카페의 목록은 끌어도 점에 붙어 있고, 축소해서 숫자 점이 없어지면 닫힘', async (p) => {
+      const q = await stacks(p); ok(q.length, '숫자가 적힌 점이 화면에 없음'); await p.tapAt(q[0][0], q[0][1]); await p.sees({ css: '.pile' }, { what: '숫자 점(' + q[0].map(Math.round).join() + ')을 눌러도 목록이 안 열림' }); await p.calm(); await p.look({ skip: ['.pile'] }); const x = async () => { const r = await p.rect('.pile'); return r.x + r.w / 2; }, a = await x();
+      await p.run('cafeMap.panBy([-40,0],{duration:0})'); await wait(300); ok(await p.has({ css: '.pile' }), '지도를 조금 끌었을 뿐인데 목록이 닫힘'); near(await x() - a, 40, 3, '지도를 40px 끌었을 때 목록이 움직인 거리'); await p.run('cafeMap.zoomTo(8,{duration:500})'); await wait(700); await p.calm(2000, 1); await p.gone({ css: '.pile' }); same(await p.depth(), 1, '목록이 닫힌 뒤 남은 칸'); await see(p, SPOT.강남[0], SPOT.강남[1], 16);
+    }],
+    ['B851', '이 화면 버튼을 누르고 있어도 제자리', async (p) => { await p.home(); await p.sees({ css: '#count' }); near(await press(p, '#count'), 0, .6, '누르는 동안 움직인 거리'); await p.home(); }],
+    ['B498', '꾹 눌러 꽂은 핀의 끝이 누른 자리에 있고, 확대해도 그 자리를 따라감', async (p) => {
+      await see(p, 127.0290, 37.5005, 16.5); const s = await p.run(() => { const C = window.CAFES, L = cafeMap.getStyle().layers.map((l) => l.id).filter((x) => /^lm-/.test(x)); for (let y = 300; y < 560; y += 22) for (let x = 60; x < 320; x += 22) { let m = 1e9; for (let i = 0; i < C.lng.length; i++) { const q = cafeMap.project([C.lng[i] / 1e5, C.lat[i] / 1e5]); m = Math.min(m, Math.hypot(q.x - x, q.y - y)); } if (m > 34 && !cafeMap.queryRenderedFeatures([[x - 14, y - 14], [x + 14, y + 14]], { layers: L }).length) return [x, y]; } return null; });
+      ok(s, '빈 자리를 못 찾음'); const at = await p.run((x, y) => { const q = cafeMap.unproject([x, y]); return [q.lng, q.lat]; }, s[0], s[1]); await p.hold(s[0], s[1], 750); await p.sees({ css: '.lppin' }); await wait(300);
+      const tip = () => p.run(() => { const r = document.querySelector('.lppin').getBoundingClientRect(); return [r.left + r.width / 2, r.bottom]; }); let t = await tip(); near(t[0], s[0], 2.5, '핀 끝의 가로'); near(t[1], s[1], 4, '핀 끝의 세로');
+      await p.run('cafeMap.zoomTo(17.3,{duration:300})'); await wait(500); await p.calm(2000, 1); t = await tip(); const e = await p.run((a) => { const q = cafeMap.project(a); return [q.x, q.y]; }, at); near(t[0], e[0], 2.5, '확대한 뒤 핀 끝의 가로'); near(t[1], e[1], 4, '확대한 뒤 핀 끝의 세로'); await p.back1(); same(await p.top(), 'map', '핀에서 뒤로 가면'); await see(p, SPOT.강남[0], SPOT.강남[1], 16);
+    }],
+    ['B580', '지역 경계를 꺼도 지도 배율이 그대로', async (p) => { const z = () => p.run('+cafeMap.getZoom().toFixed(2)'), a = await z(), r = await p.text('#chips .on, #chips button'); await p.tap('지역 경계', { in: '#chips' }); await wait(900); await p.calm(2000, 1); near(await z(), a, .02, '끈 뒤 배율'); await p.tap('지역 경계', { in: '#chips' }); await wait(900); await p.calm(2000, 1); near(await z(), a, .02, '다시 켠 뒤 배율'); same(await p.text('#chips .on, #chips button'), r, '지역 이름'); }],
+  ]);
+  add('카페 이름 보이기', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.v6': { names: 'tap' } } }), seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B845', '카페 이름이 누를 때만이면 누른 카페의 이름만 나옴', async (p) => {
+      await inkOn(p); await p.run('cafeMap.panBy([3,0],{duration:0})'); await wait(500); const a = await p.run('window.__ink.names()'); same(a.length, 0, '누르기 전에 그린 카페 이름 ' + a.slice(0, 3).join(', ') + ' 수'); await inkOn(p);
+      const nm = await openCafe(p); await wait(500); const b = await p.run('window.__ink.names()'); ok(b.length, '누른 카페의 이름이 지도에 없음'); ok(b.length === 1, '누른 카페 말고도 이름이 나옴: ' + b.join(', ')); ok(b[0] === '?' || nm.replace(/\s/g, '').startsWith(b[0].replace(/…$/, '').replace(/\s/g, '')), '누른 카페(' + nm + ')가 아닌 이름 ' + b[0]);
+    }],
+  ]);
+  add('내 위치 버튼', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.shell': 2 } }), seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B207', '새 위치가 3초 뒤에 와도 누르면 바로 지도가 움직임', async (p) => { for (let k = 0; k < 2; k++) await p.drag(300, 500, 60, 260, 160); await p.calm(2000, 1); await p.move(SPOT.강남); await p.run('window.__geo.wait=3000'); await p.film('Math.round(cafeMap.getCenter().lng*1e5)'); await p.tap('#locate', { calm: 0 }); await wait(700); const l = await p.run('(window.__film.on=0,window.__film.l)'); ok(l.some((x) => x[0] < 650 && x[1] !== l[0][1]), '0.6초 안에 지도가 움직이지 않음'); await p.run('window.__geo.wait=0'); await wait(3200); await p.calm(2500, 1); }],
+    ['B622', '내 위치 아이콘의 동그라미가 25px', async (p) => { const r = await p.rect('.me .dot'); near(r.w, 25, .6, '동그라미 너비'); }],
+    ['B776', '가만히 있으면 오차 안에서 흔들리는 위치에 캐릭터가 움직이지 않고, 걸으면 따라감', async (p) => {
+      await p.tap('#locate'); await p.calm(3000, 1); await wait(600); const at = () => p.run(() => { const e = document.querySelector('.me'), m = new DOMMatrix(getComputedStyle(e.closest('.maplibregl-marker') || e).transform), c = cafeMap.getCenter(); return [m.m41, m.m42, c.lng, c.lat]; }); let a = null, m = 0, s = 7;   // 버튼을 누른 뒤 처음 받은 자리로 한 번 미끄러져 맞춘 뒤부터 잰다
+      for (let k = 0; k < 14; k++) { s = (s * 16807) % 2147483647; const g = (s % 628) / 100, d = .00006; await p.move([SPOT.강남[0] + Math.cos(g) * d, SPOT.강남[1] + Math.sin(g) * d], { speed: 0, acc: 20 }); await wait(k ? 450 : 2800); const b = await at(); a = a || b; m = Math.max(m, Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); } near(m, 0, 1.5, '흔들리는 위치에 움직인 거리');
+      for (let k = 1; k < 9; k++) { await p.move([SPOT.강남[0] + k * .00012, SPOT.강남[1]], { speed: 1.4, acc: 8 }); await wait(500); } const c = await at(); ok(Math.abs(c[2] - a[2]) > .0004 || Math.abs(c[0] - a[0]) > 20, '걸어도 캐릭터가 따라오지 않음'); await p.move(SPOT.강남); await wait(1500);
+    }],
+    ['B503', '권한이 있는데 위치를 못 찾으면 설정 창 대신 알림만', async (p) => { await p.before('if(window.__geo&&sessionStorage.__late)window.__geo.mode="late"'); await p.run('sessionStorage.__late=1'); await p.go('', { fly: false }); await p.calm(1500, 1); await p.run('sessionStorage.removeItem("__late")'); await p.tap('#locate', { calm: 0 }); await p.sees(/지난 위치를 보여 드려요|찾지 못했어요/, { ms: 6000 }); ok(!await p.has({ css: '#xinfo' }), '위치 켜는 법 창이 뜸'); }],
+  ]);
+  add('위치 권한이 없는 앱', { phone: { ...phone(ME, SPOT.강남, { store: { 'cafemap.shell': 2, 'cafemap.locOk': 0 } }), geo: { mode: 'off', at: SPOT.강남 }, noPerm: true }, seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B271', '앱에서 위치를 못 받으면 위치 켜는 법 창이 뜨고 설정으로 갈 수 있음', async (p) => { await p.tap('#locate', { calm: 0 }); await p.sees({ css: '#xinfo' }, { ms: 5000, what: '위치 켜는 법 창이 뜨지 않음' }); await p.look(); ok(/설정/.test(await p.text('#xinfo')), '설정 버튼이 없음'); await p.back1(); same(await p.top(), 'map', '뒤로 가면'); }],
+  ]);
+  add('인터넷이 잠깐 끊겼을 때', { 초안: true, phone: phone(ME), seed: (db, now, w) => { people(db, now, ME); w.roads = 1; }, 전체: true }, [
+    ['B894', '지도와 정류장을 받다가 잠깐 끊겨도 스스로 다시 받음', async (p) => {
+      // 지도 모양, 조각 목록, 조각, 글자 모양, 정류장 칸을 저마다 처음 부른 때부터 0.3초 동안 끊는다
+      const T = 'tiles.openfreemap.org', at = {}, cut = (k) => Date.now() - (at[k] = at[k] || Date.now()) < 300;
+      p.world.slow.set(T, (u) => cut(u.startsWith('/planet/') ? '조각' : u.split('/')[1]) ? 'cut' : 0); p.world.files.set('bus/*', (b) => cut('정류장') ? { __code: 503 } : b);
+      try {
+        await p.cdp('Network.clearBrowserCache'); await p.run('caches.keys().then(function(k){return Promise.all(k.map(function(x){return caches.delete(x)}))})'); await p.go('', { fly: false });
+        const see = () => { const m = window.cafeMap, s = m.style.sourceCaches || {}, bad = Object.keys(s).filter((k) => Object.values(s[k]._tiles).some((t) => t.state === 'errored')), n = (l) => m.queryRenderedFeatures({ layers: l.filter((x) => m.getLayer(x)) }).length; return { 바탕: !!s.openmaptiles && s.openmaptiles.getSource().loaded(), 다뜸: m.loaded(), 못받은조각: bad.join(), 길: m.queryRenderedFeatures().filter((f) => f.source === 'openmaptiles').length, 정류장: n(['lm-bus']), 역: n(['lm-station-ic']) }; };
+        let s; for (let k = 0; k < 60; k++) { s = await p.run(see); if (s.바탕 && s.다뜸 && !s.못받은조각 && s.길 && s.정류장 && s.역) break; await wait(250); }
+        ok(['styles', 'planet', '조각', 'fonts', '정류장'].every((k) => at[k]), '끊어 보지 못한 것이 있음: 끊은 것 ' + Object.keys(at).join(', ')); ok(s.바탕 && s.다뜸 && !s.못받은조각 && s.길 && s.정류장 && s.역, '이어진 뒤에도 돌아오지 않음 ' + JSON.stringify(s)); await p.look(); p.errs.splice(0, p.errs.length, ...p.errs.filter((x) => !/지도 오류 Failed to fetch/.test(x)));   // 일부러 끊은 것
+      } finally { p.world.slow.delete(T); p.world.files.delete('bus/*'); }
+    }],
+  ]);
+}
