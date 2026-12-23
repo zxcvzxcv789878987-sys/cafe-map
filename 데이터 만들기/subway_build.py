@@ -42,6 +42,13 @@ COLOR = {
     '부산김해경전철': '#8652A1', '동해선': '#0066B3', '대구1호선': '#D93F5C', '대구2호선': '#00AA80', '대구3호선': '#FFB100',
     '대경선': '#3A8AC4', '광주1호선': '#009088', '대전1호선': '#007448', 'GTX-A': '#9A6292',
 }
+# 표준데이터의 이름이 지금 역 이름과 다른 것(B896, 2026-12-23). (표준데이터 이름, 노선) → 지금 이름
+#  서해구청: 2026년 7월 1일에 서구청에서 바뀜(인천시 고시 2026-156호). TAGO와 레일포털도 서해구청이다.
+#  신길온천: 표준데이터는 능길역이지만 이름 바꾸기가 법원 결정으로 멈춰 역과 노선도, TAGO, 레일포털, 서울 실시간이 모두 신길온천이다.
+#   이름이 달라 TAGO 역 번호를 못 붙였고, 그래서 이 두 역은 도착 정보와 시간표가 비어 있었다.
+NAME_NOW = {('서구청', '인천2호선'): '서해구청', ('능길역', '4호선'): '신길온천', ('능길역', '수인분당선'): '신길온천'}
+# TAGO에 다른 이름으로 있는 역(7호선 이수는 TAGO에 총신대입구(이수)).
+TAGO_NAME = {('이수', '7호선'): '총신대입구'}
 # 서울 열린데이터광장 실시간 도착정보가 주는 노선(서울시 안의 역만). 그 밖은 시간표로 "예정"을 보여 준다.
 SEOUL_RT = {'1호선', '2호선', '3호선', '4호선', '5호선', '6호선', '7호선', '8호선', '9호선', '수인분당선', '신분당선', '경의중앙선',
             '경춘선', '공항철도', '우이신설선', '서해선', '경강선', '신림선'}
@@ -112,11 +119,16 @@ def read_rows():
             la, lo = float(r[ix['역위도']]), float(r[ix['역경도']])
         except ValueError:
             continue
-        la, lo = FIX.get((r[ix['역사명']].strip(), line), (la, lo))
-        out.append({'name': r[ix['역사명']].strip(), 'line': line, 'la': la, 'lo': lo})
+        # 경춘선 상봉, 중랑, 광운대는 노선번호가 경의중앙선(I4108)으로 적혀 있다. 노선 이름을 믿는다(B896)
+        if r[ix['노선명']].strip() == '경춘선':
+            line = '경춘선'
+        nm = r[ix['역사명']].strip()
+        la, lo = FIX.get((nm, line), (la, lo))
+        out.append({'name': NAME_NOW.get((nm, line), nm), 'line': line, 'la': la, 'lo': lo})
     if skip:
         print('노선 이름을 모르는 줄(빠짐):', skip)
-    return out + gtx_rows()
+    out += gtx_rows()
+    return out + rail_rows(out)
 
 
 # GTX-A(B214, 2026-12-11): 국가철도공단 표준데이터(2026-06-18 기준)에 GTX-A가 없다. 서울시 역사마스터 정보(열린데이터광장 OA-21232,
@@ -134,6 +146,34 @@ def gtx_rows():
     rows = json.load(open(p, encoding='utf-8'))
     return [{'name': GTX_NAME.get(x['BLDN_NM'], x['BLDN_NM']), 'line': 'GTX-A', 'la': float(x['LAT']), 'lo': float(x['LOT']), 'gtx': 1}
             for x in rows if x['ROUTE'] == '수도권 광역급행철도']
+
+
+# 표준데이터에 역은 있는데 그 역에 서는 노선 하나가 빠진 것(B896, 2026-12-23: 용산역 경의중앙선, 청량리역 수인분당선과 경춘선, 회기역 경춘선, 까치산역 2호선).
+#  레일포털 "도시철도 전체노선정보"(작업/kric/routes.json, subway_lines_build.py가 받는다)에 그 노선의 역으로 적혀 있고
+#  같은 이름의 역이 표준데이터의 다른 노선에 있으면 그 역에 노선을 더한다. 좌표는 그 역의 것을 쓰고 역의 가운데 셈에는 넣지 않는다(더한 노선 때문에 역 자리가 움직이지 않게).
+def rail_rows(rows):
+    from subway_lines_build import LINE, NAME, RAW
+    if not os.path.exists(RAW):
+        print('레일포털 노선정보가 없어 빠진 노선을 못 찾음:', RAW)
+        return []
+    k = lambda n: re.sub(r'[·.\s]', '', short(n))
+    reg = lambda line: region_of(line)
+    have, by = set(), {}
+    for r in rows:
+        nm = TAGO_NAME.get((r['name'], r['line']), r['name'])
+        have.add((k(nm), r['line']))
+        by.setdefault((k(r['name']), reg(r['line'])), r)
+    out = []
+    for code, L in json.load(open(RAW, encoding='utf-8')).items():
+        line = LINE.get(code)
+        for x in L if line else []:
+            n = k(NAME.get((line, x['stinNm']), x['stinNm']))
+            r = by.get((n, reg(line)))
+            if (n, line) not in have and r:
+                have.add((n, line))
+                out.append({'name': r['name'], 'line': line, 'la': r['la'], 'lo': r['lo'], 'rail': 1})
+    print('레일포털로 더한 노선:', [(r['name'], r['line']) for r in out])
+    return out
 
 
 def dist(a, b, c, d):
@@ -195,8 +235,9 @@ def main():
         cands = []
         # 가운뎃점이 든 이름(시청·용인대)은 TAGO에 점(.)으로 적혀 있어 앞마디로 찾고, 견줄 때는 점들을 뗀다.
         same = lambda a, b: re.sub(r'[·.\s]', '', short(a)) == re.sub(r'[·.\s]', '', short(b))
-        for q in dict.fromkeys([short(r['name']), re.sub(r'\(.*?\)', '', r['name']).strip(), re.split(r'[·.]', short(r['name']))[0]]):
-            cands += [c for c in tago_search(key, q, cache) if same(c['subwayStationName'], r['name'])]
+        nm = TAGO_NAME.get((r['name'], r['line']), r['name'])
+        for q in dict.fromkeys([short(nm), re.sub(r'\(.*?\)', '', nm).strip(), re.split(r'[·.]', short(nm))[0]]):
+            cands += [c for c in tago_search(key, q, cache) if same(c['subwayStationName'], nm)]
         cands = list({c['subwayStationId']: c for c in cands}.values())
         ok = [c for c in cands if tago_line_ok(c['subwayRouteName'], c['subwayStationId'], r['line'])]
         # 철도 이름 하나에 노선이 둘인 곳: 경원선 용산~망우(이촌, 옥수, 왕십리 등)는 경의중앙선이 다니고,
@@ -231,8 +272,9 @@ def main():
             g = {'name': nm, 'la': r['la'], 'lo': r['lo'], 'rows': []}
             groups.append(g)
         g['rows'].append(r)
-        g['la'] = sum(x['la'] for x in g['rows']) / len(g['rows'])
-        g['lo'] = sum(x['lo'] for x in g['rows']) / len(g['rows'])
+        own = [x for x in g['rows'] if not x.get('rail')]   # B896 레일포털로 더한 노선은 자리 셈에서 뺀다
+        g['la'] = sum(x['la'] for x in own) / len(own)
+        g['lo'] = sum(x['lo'] for x in own) / len(own)
     order = list(COLOR)
     out = []
     for g in groups:
