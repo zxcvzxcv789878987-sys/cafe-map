@@ -185,4 +185,5 @@ export default [
   ['B971 서버가 기억하는 동안 물음', 'B971', 'var BUS_TICK = 16500;', 'var BUS_TICK = 15000;'],
   ['B974 길찾기의 정류장이 자료의 자리에 있음', '길찾기에서 타고 내리는 정류장이 지도의 정류장 아이콘과 같은 자리에 있음', 'return best && best.at;', 'return null;'],
   ['B974 커진 아이콘이 자료의 자리에 있음', '많이 확대해도 누른 정류장의 커진 아이콘이 지도의 아이콘 위에 있음', 'return best && best.at;', 'return null;'],
+  ['B994 인증 창의 큰 버튼만 더 높음', 'B994', '.oshgo { margin-top: 12px; height: 48px;', '.oshgo { margin-top: 12px; height: 54px;'],
 ];

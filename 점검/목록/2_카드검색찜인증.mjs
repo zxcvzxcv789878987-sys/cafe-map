@@ -226,4 +226,13 @@ export default function (add) {
   add('반만 연 카드와 지도', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
     ['B957', '카페 카드를 반만 열어도 검색칸 뒤의 지도가 그대로 그려짐', async (p) => { await p.home(); same(await holes(p, 375, 60), 0, '카드를 열기 전에 빈 자리(점)'); await openCafe(p); await wait(600); const n = await holes(p, 375, 60); ok(n < 60, '화면 맨 위에서 지도가 그려지지 않은 점이 ' + n + '개'); }],
   ]);
+  add('큰 버튼', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
+    ['B994', '카드, 인증 창, 필터, 공유 창의 큰 버튼이 모두 높이 48px, 글자 16px, 모서리 14px', async (p) => {
+      const all = async (...l) => { for (const q of l) same(await p.run((q) => { const b = document.querySelector(q), c = b && getComputedStyle(b); return b ? b.offsetHeight + 'px ' + c.fontSize + ' ' + c.borderTopLeftRadius : '없음'; }, q), '48px 16px 14px', q); };
+      await p.home(); await openCafe(p); await up(p); await all('#panel .omgo'); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.sees({ css: '#osheet .oshgo' }); await wait(400); await all('#osheet .oshnone', '#osheet .oshgo'); await p.look(); await p.home();
+      await p.tap({ css: '#chips [data-act=filter]' }); await p.sees({ css: '#panel .pfoot .btn' }); await all('#panel .pfoot .btn'); await p.look(); await p.home();
+      await p.tap('[data-tab=want]'); await p.tap(/공유로 찜하기/, { in: '#panel' }); await p.sees('SNS 열기', { in: '#xinfo' }); await wait(300); await all('#xinfo .two .btn', '#xinfo .two .btn.pri'); await p.look(); await p.home();
+      await p.go('?sht=' + encodeURIComponent('예시로 공유한 글'), { fly: false }); await p.sees('어느 카페인가요?'); await p.type('수원역', '#ssheet input'); await wait(500); await p.tap({ css: '#ssheet .ssr:nth-of-type(1)' }); await wait(300); await all('#ssheet .ssdo'); await p.look(); await p.go('');
+    }],
+  ]);
 }
