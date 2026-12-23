@@ -1,5 +1,5 @@
 // 지도 위의 점, 이름, 내 위치. 사용자가 찾았던 버그를 한 줄씩
-import { ok, same, near, alone, see, openCafe, spotOf, INK, inkOn, dots, stacks, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, alone, see, openCafe, spotOf, INK, inkOn, dots, stacks, icons, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람;
 const mid = (p, css) => p.run((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, css);
 // 누르고 있는 동안 버튼 가운데가 움직였는지
@@ -59,6 +59,12 @@ export default function (add) {
         let s; for (let k = 0; k < 60; k++) { s = await p.run(see); if (s.바탕 && s.다뜸 && !s.못받은조각 && s.길 && s.정류장 && s.역) break; await wait(250); }
         ok(['styles', 'planet', '조각', 'fonts', '정류장'].every((k) => at[k]), '끊어 보지 못한 것이 있음: 끊은 것 ' + Object.keys(at).join(', ')); ok(s.바탕 && s.다뜸 && !s.못받은조각 && s.길 && s.정류장 && s.역, '이어진 뒤에도 돌아오지 않음 ' + JSON.stringify(s)); await p.look(); p.errs.splice(0, p.errs.length, ...p.errs.filter((x) => !/지도 오류 Failed to fetch/.test(x)));   // 일부러 끊은 것
       } finally { p.world.slow.delete(T); p.world.files.delete('bus/*'); }
+    }],
+  ]);
+  add('넓은 화면의 지도 누르기', { phone: { ...phone(ME, SPOT.강남), phone: 'pc', w: 1366, h: 768 }, seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['', '컴퓨터에서도 카페 점과 숫자 점, 택시 승강장 아이콘을 그 자리에서 누를 수 있음', async (p) => {
+      await openCafe(p); await p.home(); await see(p, SPOT.강남[0], SPOT.강남[1], 16); const q = await stacks(p); ok(q.length, '숫자가 적힌 점이 화면에 없음'); await p.tapAt(q[0][0], q[0][1]); await p.sees({ css: '.pile' }, { what: '숫자 점(' + q[0].map(Math.round).join() + ')을 눌러도 목록이 안 열림' }); await p.home();
+      await see(p, 126.96917, 37.55438, 17); const l = await icons(p, 'lm-taxi'); ok(l.length, '택시 승강장 아이콘이 없음'); await p.tapAt(l[0][0], l[0][1]); await p.sees({ css: '#nsheet .oshbox' }, { ms: 4000, what: '택시 승강장(' + l[0].slice(0, 2).map(Math.round).join() + ')을 눌러도 창이 안 열림' }); await p.look();
     }],
   ]);
 }

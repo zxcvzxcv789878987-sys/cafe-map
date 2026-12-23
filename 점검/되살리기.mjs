@@ -202,4 +202,9 @@ export default [
   ['B997 레벨 업의 확인만 작고 둥긂', '폭이 320인 폰에서 보너스 달성, 레벨 업, 새 칭호 창의 버튼이 앱의 다른 큰 버튼과 같은 크기', "height: 48px; padding: 0 44px; border-radius: 14px; background: #fff; color: var(--pri);", "height: 46px; padding: 0 44px; border-radius: 999px; background: #fff; color: var(--pri);"],
   ['B997 에그를 여는 버튼의 글이 두 줄', '폭이 320인 폰에서 이스터 에그를 여는 창, 카드, 규칙 창의 버튼이 앱의 다른 큰 버튼과 같은 크기', ".egsheet .two .btn:first-child { flex: 0 0 96px; }", ""],
   ['B997 댓글 창의 버튼만 큼', '로그인하고 댓글 쓰기 버튼이 앱의 다른 큰 버튼과 같은 크기', "width: 100%; height: 48px; margin-top: 16px; border-radius: 14px; background: var(--pri);", "width: 100%; height: 54px; margin-top: 16px; border-radius: 16px; background: var(--pri);"],
+  ['B996 내비 앱 버튼이 52px', 'B996', '.nvgo { width: 100%; height: 48px;', '.nvgo { width: 100%; height: 52px;'],
+  ['B1006 카카오가 답하지 못해도 없는 곳이라고 함', 'B1006', "!placeReady() || rtQ.bad || placeBad(rtQ.q.trim()) ? PLACE_BAD", "!placeReady() ? PLACE_BAD"],
+  ['B1007 응암 둘레를 반대로 돌며 역을 셈', 'B1007', "var A = R.adj[u]; if (!R.one) return A;", "var A = R.adj[u]; return A;"],
+  ['B1007 반대로 가는 열차를 탈 열차로 봄', 'B1007', "return !loop(b) || loop(a) || rim(n); }", "return true; }"],
+  ['B993 최근 길찾기의 역이 옛 자리', '틀린 자리로 남은 최근 길찾기의 역도 지금 자리로 찾음', "return q[0] === x && q[1] === y ? e : Object", "return true ? e : Object"],
 ];

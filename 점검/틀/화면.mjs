@@ -52,7 +52,7 @@ export class Phone {
   async run(f, ...a) {
     const r = await this.cdp('Runtime.evaluate', { expression: typeof f === 'function' ? '(' + f + ')(' + a.map((x) => JSON.stringify(x)).join(',') + ')' : f, awaitPromise: true, returnByValue: true, userGesture: true }).catch((e) => { if (/reference chain/.test(e.message)) return { result: {} }; throw e; });   // 지도처럼 글로 옮길 수 없는 값은 버린다
     if (r.exceptionDetails) { const x = r.exceptionDetails.exception || {}; throw new Error('화면 안 셈이 멈춤: ' + String(x.description || x.value || r.exceptionDetails.text).slice(0, 300)); }
-    return r.result.value;
+    return r.result.unserializableValue === undefined ? r.result.value : Number(r.result.unserializableValue);   // -0과 NaN은 글로 온다
   }
   // 될 때까지 기다린다. 안 되면 what이 적힌 실패
   async until(f, ms = 4000, what = '기다린 것', ...a) {
@@ -83,9 +83,11 @@ export class Phone {
     }
   }
   async touch(type, pts) { await this.cdp('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p[0], y: p[1], id: i })) }); }
+  // 누르기와 떼기는 앞의 답을 기다리지 않고 잇달아 보낸다. 답을 기다렸다 떼면 느린 컴퓨터에서 0.5초가 넘어 길게 누른 것이 된다
   async tapAt(x, y) {
-    this.tm.n++; if (!this.pc) { await this.touch('touchStart', [[x, y]]); await this.touch('touchEnd', []); return; }
-    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await this.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
+    this.tm.n++; if (!this.pc) { await Promise.all([this.touch('touchStart', [[x, y]]), this.touch('touchEnd', [])]); return; }
+    const ms = (type, clickCount) => this.cdp('Input.dispatchMouseEvent', { type, x, y, button: clickCount ? 'left' : 'none', clickCount });
+    await ms('mouseMoved', 0); await Promise.all([ms('mousePressed', 1), ms('mouseReleased', 1)]);
   }
   // 앱이 켜지기 전에 화면 안에서 돌릴 글을 더한다(다음에 켤 때부터)
   before(js) { return this.cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'if (/github\\.io$/.test(location.hostname)) {' + (typeof js === 'function' ? '(' + js + ')()' : js) + '}' }); }

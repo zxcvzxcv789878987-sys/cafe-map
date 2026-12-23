@@ -19,6 +19,11 @@ const slowPick = async (p) => {
   await p.run(() => { for (const n of ['mousedown', 'touchstart']) addEventListener(n, (e) => { window.__row = e.target.closest('.row'); }, { capture: true, once: true }); }); if (p.pc) { await ms('mouseMoved'); await ms('mousePressed'); } else await p.touch('touchStart', [[a.x, a.y]]);
   await wait(400); const on = await p.run('!!window.__row&&__row.isConnected'); if (p.pc) await ms('mouseReleased'); else await p.touch('touchEnd', []); ok(on, '누르는 동안 눌린 줄이 새것으로 바뀜'); await p.sees({ css: '.rtseg' }); await p.calm(2500); p.world.files.delete('busidx/*'); await p.look();
 };
+// 카카오의 장소와 주소 찾기가 실패하게(bad) 하거나 되돌린다
+const kakaoBad = async (p, bad) => { await p.until('window.kakao&&kakao.maps&&kakao.maps.services', 5000, '카카오 도구가 켜지지 않음'); await p.run((bad) => { const S = kakao.maps.services, P = S.Places.prototype, G = S.Geocoder.prototype, k = window.__k0 = window.__k0 || [P.keywordSearch, G.addressSearch], f = (q, cb) => { setTimeout(() => cb([], 'ERROR'), 20); }; P.keywordSearch = bad ? f : k[0]; G.addressSearch = bad ? f : k[1]; }, bad); };
+// 6호선을 역 차례대로 타는 길 하나만 답으로 준다. a2: 다음 역을 답에 적을지
+const line6 = async (p, names, a2) => { const P = await p.run((L) => L.map((n) => { const s = SUBWAY.find((x) => x[2] === n && x[3].some((y) => y[0] === '6호선')); return [s[0] / 1e5, s[1] / 1e5]; }), names), e = P[P.length - 1], w = (q) => ({ m: 'W', sec: 120, d: 100, p: [q, [q[0] + .0005, q[1]]] }), n = names.length - 1; p.answer('/transit', () => ({ r: [{ t: 240 + n * 120, d: n * 1000, x: 0, f: 1550, k: 'SUBWAY', o: 0, s: [w(P[0]), { m: 'S', sec: n * 120, d: n * 1000, p: P, n: ['6호선'], v: ['일반'], a: names[0], b: names[n], c: n, a2: a2 ? names[1] : '', b0: names[n - 1], ns: names }, w(e)] }], st: 'OK', src: 'kakao' })); };
+const ride6 = async (p, names, a2) => { await line6(p, names, a2); await p.move(await p.run((n) => { const s = SUBWAY.find((x) => x[2] === n); return [s[0] / 1e5 + .003, s[1] / 1e5]; }, names[0])); await p.go(''); const n0 = p.asked('/push/ride').length; await route(p, names[names.length - 1] + '역'); await p.tap('.trrow'); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); for (let k = 0; k < 40 && !p.asked('/push/ride').slice(n0).some((x) => x.b && x.b.ps); k++) await wait(50); const r = p.asked('/push/ride').slice(n0).map((x) => x.b).filter((b) => b && b.ps).pop(); ok(r, '서버에 하차 알림을 걸지 않음'); await p.look(); await p.tap('하차 알림 켜짐', { in: '#panel' }); await p.gone('하차 알림 켜짐'); await p.home(); return r; };
 // 핀의 끝에서 12px 안에 버튼이나 탭 바가 있으면 그 이름
 const under = (p) => p.run(() => { const c = new Set(); for (const e of document.querySelectorAll('.rtpin')) { const r = e.getBoundingClientRect(), x = (r.left + r.right) / 2; for (const [a, b] of [[0, 0], [12, 0], [-12, 0], [0, 12], [9, 9], [-9, 9]]) { const q = document.elementFromPoint(x + a, r.bottom + b); if (q && !q.closest('.maplibregl-map, .rtpin')) c.add((q.closest('[aria-label]') || q).getAttribute('aria-label') || q.textContent.slice(0, 12)); } } return [...c].join(', '); });
 export default function (add) {
@@ -46,6 +51,35 @@ export default function (add) {
   ]);
   add('찾은 곳 천천히 누르기', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'walk' } }), seed, 전체: true }, [
     ['B992', '찾은 곳을 누르는 동안 목록이 새로 그려지지 않음', slowPick],
+    ['B1006', '길찾기 칸에서 카카오가 답하지 못하면 없는 곳이라 하지 않고, 같은 말로 다시 찾으면 나옴', async (p) => {
+      await p.go(''); await kakaoBad(p, true); await p.tap('[data-tab=route]'); await p.tap('도착지 검색'); await p.type('예시빌딩'); await p.sees('지금은 찾을 수 없어요. 잠시 뒤에 다시 해 주세요', { in: '#panel .rtlist' }); await p.look(); await kakaoBad(p, false); await wait(3200); await p.type('쀍뷁궯'); await p.sees('찾은 곳이 없어요', { in: '#panel .rtlist' }); await p.type('예시빌딩'); await p.sees(/^예시빌딩/, { in: '#panel .rtlist .row' }); await p.home();
+    }],
+  ]);
+  add('옛 자리로 남은 역', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.rtLast': 'car', 'cafemap.recentRt': [{ f: { me: true }, t: { name: '마곡역', lat: 37.55865, lng: 126.83769 }, at: 1 }, { f: { name: '예시빌딩', lat: 37.4985, lng: 127.029 }, t: { name: '예시아파트', lat: 37.396, lng: 127.112 }, v: [{ name: '이촌역', lat: 37.52919, lng: 126.96798 }], at: 1 }] } }), seed, 전체: true }, [
+    ['B993', '틀린 자리로 남은 최근 길찾기의 역도 지금 자리로 찾음', async (p) => {
+      const go = async (w) => { await p.tap('[data-tab=route]'); const n = p.net ? p.world.asked.length : 0; await p.tap(w, { in: '#panel' }); await p.sees({ css: '.rtseg' }, { ms: 6000 }); await p.calm(2500); const l = p.world.asked.slice(n).filter((x) => x.relay && x.q.t).map((x) => [x.q.f, x.q.t].join('/')); await p.tap('닫기', { in: '#rttop' }); await p.calm(1200); return l.join(' '); };
+      const a = await go(/마곡역/); ok(/126\.8254/.test(a) && !/126\.8376/.test(a), '마곡역을 옛 자리에서 찾음: ' + a); const b = await go(/이촌역/); ok(b && !/126\.9679/.test(b), '이촌역을 옛 자리에서 찾음: ' + b);
+    }],
+  ]);
+  add('길찾기의 큰 버튼', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'car' } }), seed, 전체: true }, [
+    ['B996', '내비 앱으로 안내 시작, 앱 고르기, 이 시각으로 찾기, 다시 찾기, 카카오맵에서 보기가 모두 높이 48px, 글자 16px, 모서리 14px', async (p) => {
+      const bad = [], see = async (css, n) => { for (const x of await p.run((s) => [].filter.call(document.querySelectorAll(s), (e) => e.getClientRects().length).map((e) => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return [e.textContent.trim(), Math.round(r.height * 10) / 10, c.fontSize, c.borderTopLeftRadius, e.scrollWidth <= e.clientWidth + 1]; }), css)) { n--; if (x[1] !== 48 || x[2] !== '16px' || x[3] !== '14px' || !x[4]) bad.push(x.join(' ')); } ok(n <= 0, css + ' 버튼이 모자람'); await p.look(); };
+      await route(p, '강남역', '자동차'); await see('#panel .nvgo', 1); await p.tap({ css: '#panel .nvgo' }); await p.sees({ css: '#vsheet .nvgo' }); await p.calm(1500); await see('#vsheet .nvgo', 1); await p.back1({ css: '.rtseg' });
+      await p.tap('대중교통', { in: '.rtseg' }); await p.calm(2500); await p.tap({ css: '#panel .trat' }); await p.sees('이 시각으로 찾기'); await p.calm(1500); await see('#vsheet .nvgo', 1); await p.back1({ css: '.rtseg' }); await p.home();
+      p.world.slow.set('/transit', 'err'); await p.go(''); await route(p, '강남역'); await p.sees('다시 찾기', { in: '#panel' }); await see('#panel .btn.ext', 2); p.world.slow.delete('/transit'); ok(!bad.length, '크기가 다름: ' + bad.join(' / ')); await p.home();
+    }],
+  ]);
+  add('6호선 응암 둘레', { phone: phone(ME, [126.9330, 37.6107], { store: { 'cafemap.rtLast': 'transit' } }), seed, 전체: true }, [
+    ['B1007', '한쪽으로만 도는 응암 둘레에서 하차 알림이 열차가 도는 차례로 역을 셈', async (p) => {
+      const out = ['응암', '새절', '증산', '디지털미디어시티', '월드컵경기장', '마포구청', '망원', '합정'], a = await ride6(p, ['불광', '독바위', '연신내', '구산', ...out]);
+      same(a.ps.join(), ['불광', '독바위', '연신내', '구산', ...out].join(), '불광에서 합정까지 지나는 역'); same(JSON.stringify(a.up), '[["역촌"]]', '불광으로 오는 열차가 있을 역');
+      const b = await ride6(p, [...out].reverse().concat('역촌', '불광'), 1); same(b.ps.slice(-3).join(), '응암,역촌,불광', '합정에서 불광까지 마지막 세 역'); same([...b.dn].sort().join(), ['불광', '독바위', '연신내', '구산', '응암'].sort().join(), '탈 열차의 종점이 될 수 있는 역');
+    }],
+    ['B1007', '연신내에서 거는 승차 알림이 구산이나 응암 뒤의 열차를 가깝다고 하지 않음', async (p) => {
+      await p.go(''); await station(p, '연신내역'); await p.tap('6호선', { in: '#nsheet .nshseg' }); await p.calm(1500); await p.tap('승차 알림 받기', { in: '#nsheet', nth: 0 }); for (let k = 0; k < 40 && !p.asked('/push/board').some((x) => x.b && x.b.up); k++) await wait(50);
+      const u = p.asked('/push/board').map((x) => x.b).filter((x) => x && x.up).pop(); ok(u && /^6호선/.test(u.l), '6호선 승차 알림에 앞 역이 없음'); await p.look();
+      const h = {}; u.up.forEach((x) => { h[x[0]] = x[2] < 0 ? 1 : h[u.up[x[2]][0]] + 1; }); same(['독바위', '불광', '역촌', '응암', '새절'].map((n) => h[n]).join(), '1,2,3,4,5', '연신내까지 남은 역'); ok(!h.구산, '연신내로 오지 않는 구산을 앞 역으로 셈');
+    }],
   ]);
   add('남긴 길로 다시 들어오기', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.rtLast': 'walk' } }), seed, 전체: true, keep: true }, [
     ['B922', '길을 남긴 채 카페 링크로 들어오면 찾는 화면 없이 카드가 그대로 있고 기록도 늘지 않음', async (p) => {
