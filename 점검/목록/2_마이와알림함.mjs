@@ -190,8 +190,8 @@ export default function (add) {
     ['B956', '프로필 사진이 늦게 올라가도 그사이 길찾기 칸에 치던 글자가 남음', async (p) => {
       await p.tap('[data-tab=me]'); p.world.slow.set('/pic', 4000); await wait(1500); await p.tap({ css: '#panel .xtier' }); await p.tap('사진 올리기', { in: '#panel' });
       await p.run(async () => { const c = document.createElement('canvas'); c.width = c.height = 400; const b = await new Promise((r) => c.toBlob(r, 'image/jpeg')), i = [...document.querySelectorAll('body > input[type=file]')].pop(), d = new DataTransfer(); d.items.add(new File([b], 'a.jpg', { type: 'image/jpeg' })); i.files = d.files; i.dispatchEvent(new Event('change')); });
-      await p.tap('[data-tab=route]'); await p.tap('도착지 검색'); await p.type('강남'); ok(!await p.has('프로필 사진을 바꿨어요'), '글자를 치기 전에 사진이 올라가서 볼 수 없음'); await p.sees('프로필 사진을 바꿨어요', { ms: 9000 }); await wait(500);
-      same(await p.run('(document.getElementById("rtq")||{}).value'), '강남', '사진이 올라간 뒤 길찾기 칸');
+      await p.tap('[data-tab=route]'); await p.tap('도착지 검색'); await p.type('강남'); ok(!await p.has('프로필 사진을 바꿨어요'), '글자를 치기 전에 사진이 올라가서 볼 수 없음'); await p.run('document.getElementById("rtq").__was = 1'); await p.sees('프로필 사진을 바꿨어요', { ms: 9000 }); await wait(500);
+      same(await p.run('(document.getElementById("rtq")||{}).value'), '강남', '사진이 올라간 뒤 길찾기 칸'); ok(await p.run('(function () { var q = document.getElementById("rtq"); return !!q && q.__was === 1 && document.activeElement === q; })()'), '사진이 올라가며 치던 칸이 새것으로 바뀌어 자판이 닫힘');
     }, { 길이: 40000 }],
   ]);
   add('앱이 알려 준 위젯 목록', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.shell': 2 } }), seed: (db, now) => people(db, now, ME) }, [

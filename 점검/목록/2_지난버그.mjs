@@ -13,9 +13,9 @@ export default function (add) {
       await search(p, '강남역', /^강남역.*신분당/); await p.sees({ css: '#nsheet .oshbox' }); await p.calm(1500); h.역 = await top(p, '#nsheet .oshbox'); await p.home(); await search(p, '강남역', /정류장 번호/); await p.sees('146', { in: '#nsheet' }); await p.calm(1500); h.정류장 = await top(p, '#nsheet .oshbox');
       const v = [h.카드, h.목록, h['목록에서 연 카드']], a = Math.max(...v), 줄 = [h.역, h.정류장]; ok(a - Math.min(...v) <= 2 && 줄.every((y) => y <= a + 34 && y >= a - 62), '여는 곳마다 높이가 다름 ' + JSON.stringify(h));   // 역과 정류장은 글자가 잘리지 않게 줄 끝에 맞춘다(B427)
     }],
-    ['B861', '버스 도착 답이 한 번 틀려도 다시 물어 보이고, 옆 정류장이 늦어도 먼저 보임', async (p) => {
-      const n = {}; p.answer('/bus', async (q, now) => { const k = q.n + '/' + q.a; n[k] = (n[k] || 0) + 1; if (Object.keys(n)[0] !== k) await wait(5000); return n[k] === 1 ? { err: 1, a: [], ts: now } : RELAY['/bus'](q, now); });
-      await search(p, '강남역', /정류장 번호/); await p.sees('146', { in: '#nsheet', ms: 4500, what: '첫 답이 틀린 뒤 다시 묻지 않거나 옆 정류장을 기다림' }); p.world.answers.delete('/bus');
+    ['B861', '버스 도착 답이 한 번 틀려도 다시 물어 보임', async (p) => {
+      const n = {}; p.answer('/bus', async (q, now) => { const k = q.n + '/' + q.a; n[k] = (n[k] || 0) + 1; return n[k] === 1 ? { err: 1, a: [], ts: now } : RELAY['/bus'](q, now); });
+      await search(p, '강남역', /정류장 번호/); await p.sees('146', { in: '#nsheet', ms: 4500, what: '첫 답이 틀린 뒤 다시 묻지 않음' }); p.world.answers.delete('/bus');
     }],
   ]);
   add('지난 버그: 길찾기', { 길게: 2, phone: phone(ME, SPOT.판교), seed: 가족 }, [

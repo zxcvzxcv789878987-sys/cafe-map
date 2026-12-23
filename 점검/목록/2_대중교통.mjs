@@ -62,6 +62,11 @@ export default function (add) {
       await search(p, '강남역9번출구', /정류장 번호 22167/); await p.sees('예시03', { in: '#nsheet', ms: 5000 }); await p.sees('예시02', { in: '#nsheet' });
       same(await p.run(() => [].map.call(document.querySelectorAll('#nsheet .alist .rt .no'), (e) => e.textContent).join()), '예시03,예시01,예시02', '버스 줄의 차례');
     }],
+    ['B861', '붙은 정류장의 답이 늦어도 이 정류장의 버스는 먼저 보임', async (p) => {
+      p.answer('/bus', async (q, now) => { const me = q.a === '22167'; if (!me) await wait(9000); return { ts: now, age: 0, more: 0, d: '예시', a: [[me ? '예시04' : '예시05', 400, 4, '간선', 900, '예시차고지', '', '', null, me ? '900000004' : '900000005']] }; });
+      await p.run('(function () { var f = Date.now; Date.now = function () { return f() + 3e5; }; })()');   // 앞줄이 받아 둔 답을 쓰지 않게 5분 뒤
+      await search(p, '강남역9번출구', /정류장 번호 22167/); await p.sees('예시04', { in: '#nsheet', ms: 5000, what: '붙은 정류장의 답을 기다리느라 버스가 안 보임' });
+    }, { 전체: true }],
     ['B950', '반대편 정류장을 누르면 창을 열 때 받아 둔 묵은 시간이 아니라 새로 받은 시간이 나옴', async (p) => {
       p.answer('/bus', (q, now) => ({ ts: now, age: 0, more: 0, d: '예시', sv: 1, a: [['146', 95, 2, '간선', 640, '예시차고지', '', '', null, '100100022']] }));
       await search(p, '강남역', /정류장 번호/); await p.sees({ css: '#nsheet .nshseg button' }); await p.sees('146', { in: '#nsheet' }); await wait(600);
