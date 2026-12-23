@@ -199,4 +199,7 @@ export default [
   ['B1003 로그아웃해도 승차 알림이 켜진 채', '로그아웃하고 다른 계정으로 로그인하면 앞 계정의 정류장 찜, 최근 길찾기, 문의가 넘어가지 않음', "BD = bdOk = null; bdEnd(); bdqSet(null); bdKeep(); }\n    setOff();", "}\n    setOff();"],
   ['B1003 앞 계정의 참여 요청에 거절이 뜸', '앞 계정이 위치 공유에 보낸 참여 요청이 새 계정에 거절됐다고 뜨지 않음', "if (q.u && q.u !== who.u) return;", ""],
   ['B1004 어두운 화면의 약관 링크가 어두운 보라', 'B1004', "--pri: ' + v('--pri-t') + '; ", ""],
+  ['B997 레벨 업의 확인만 작고 둥긂', '폭이 320인 폰에서 보너스 달성, 레벨 업, 새 칭호 창의 버튼이 앱의 다른 큰 버튼과 같은 크기', "height: 48px; padding: 0 44px; border-radius: 14px; background: #fff; color: var(--pri);", "height: 46px; padding: 0 44px; border-radius: 999px; background: #fff; color: var(--pri);"],
+  ['B997 에그를 여는 버튼의 글이 두 줄', '폭이 320인 폰에서 이스터 에그를 여는 창, 카드, 규칙 창의 버튼이 앱의 다른 큰 버튼과 같은 크기', ".egsheet .two .btn:first-child { flex: 0 0 96px; }", ""],
+  ['B997 댓글 창의 버튼만 큼', '로그인하고 댓글 쓰기 버튼이 앱의 다른 큰 버튼과 같은 크기', "width: 100%; height: 48px; margin-top: 16px; border-radius: 14px; background: var(--pri);", "width: 100%; height: 54px; margin-top: 16px; border-radius: 16px; background: var(--pri);"],
 ];

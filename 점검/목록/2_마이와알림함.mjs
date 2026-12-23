@@ -212,6 +212,25 @@ export default function (add) {
       const 물음 = () => p.world.asked.filter((x) => /\/v2\/week\//.test(x.p)).length, n = 물음(); await 시계(p, 5 * 864e5); await wait(1500); const b = await 남음(); ok(/^6일/.test(b), '주가 끝났는데 남은 시간이 ' + b); ok(물음() > n, '새 주의 순위를 받지 않음');
     }],
   ]);
+  // B997 큰 버튼은 앱 어디서나 높이 48px, 글자 16px, 모서리 14px이고 글이 한 줄로 다 들어간다
+  const 큰버튼 = async (p, q, n) => { const l = await p.run((q) => [...document.querySelectorAll(q)].filter((e) => e.offsetHeight).map((e) => { const g = document.createRange(); g.selectNodeContents(e); const c = getComputedStyle(e), b = e.getBoundingClientRect(), r = [...g.getClientRects()].filter((x) => x.width > 1), 끝 = (k, f) => f(...r.map((x) => x[k])); return [e.innerText.trim(), e.offsetHeight + 'px ' + c.fontSize + ' ' + c.borderTopLeftRadius, r.length > 0 && 끝('left', Math.min) >= b.left + 6 && 끝('right', Math.max) <= b.right - 6 && 끝('bottom', Math.max) - 끝('top', Math.min) < 30]; }), q); same(l.length, n, q + ' 버튼 수'); const 틀림 = l.filter((a) => a[1] !== '48px 16px 14px' || !a[2]); ok(!틀림.length, '48px, 16px, 14px이 아니거나 글이 한 줄에 안 들어감 ' + JSON.stringify(틀림)); };
+  add('저절로 뜨는 창의 버튼', { 전체: true, phone: { ...phone(ME, SPOT.강남, { store: { ['cafemap.nb.' + ME.u]: { s: { att1: 1, att2: 1 }, r: '' } } }), w: 320, h: 568 }, seed: (db, now) => { people(db, now, ME); db.set('v2/xp/' + ME.u, { xp: 12000, nick: ME.n, nickOk: 1, rv: 5, ad: 99, adf: 1, adk: Math.floor((now + 324e5) / 864e5) - 1, mad: 30 }); }, start: async (p) => { await p.go(''); } }, [
+    ['B997', '폭이 320인 폰에서 보너스 달성, 레벨 업, 새 칭호 창의 버튼이 앱의 다른 큰 버튼과 같은 크기', async (p) => {
+      for (const id of ['celeb', 'lvup', 'nbpop']) { await p.until('document.getElementById("' + id + '")', 25000, id + ' 창이 안 뜸'); await wait(id === 'lvup' ? 2200 : 900); await 큰버튼(p, id === 'lvup' ? '#lvup button' : '#' + id + ' .btn', id === 'nbpop' ? 2 : 1); await p.tap(/^(확인|나중에|닫기)$/, { in: '#' + id }); }
+    }, { 길이: 60000 }],
+  ]);
+  add('이스터 에그 창의 버튼', { 전체: true, phone: { ...phone(ME, SPOT.강남), w: 320, h: 568 }, seed: (db, now) => { people(db, now, ME); db.set('v2/xp/' + ME.u, { xp: 90000, nick: ME.n, nickOk: 1, rv: 5, mb: 200, md: 200, mv: 200, ad: 5, adk: Math.floor((now + 324e5) / 864e5), adf: now - 9 * 864e5, egg: { qmark: now - 9e7 }, ega: { qmark: 1 } }); } }, [
+    ['B997', '폭이 320인 폰에서 이스터 에그를 여는 창, 카드, 규칙 창의 버튼이 앱의 다른 큰 버튼과 같은 크기', async (p) => {
+      await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^이스터 에그/, { in: '#panel' }); await p.tap({ css: '#xinfo .egrib' }); await p.calm(); await 큰버튼(p, '.egsheet .btn', 1); await p.tap('확인', { in: '.egsheet' });
+      await p.tap(/\?\?\?/, { in: '#xinfo' }); await p.calm(); await 큰버튼(p, '.egsheet .btn', 2); await p.tap(/로 열기/, { in: '.egsheet' }); await p.calm(); await 큰버튼(p, '.egsheet .btn', 2); await p.tap(/한 번 더/, { in: '.egsheet' }); await p.until('document.querySelector("#egrev .late.on")', 9000, '카드가 안 뜸'); await wait(700); await 큰버튼(p, '#egrev button.ok', 1); await p.look();
+    }, { 길이: 40000 }],
+  ]);
+  add('로그인하지 않은 사람의 댓글 창', { 전체: true, phone: { ...phone(ME, SPOT.강남), w: 360, h: 640 }, seed: (db, now) => people(db, now, ME, PAL) }, [
+    ['B997', '로그인하고 댓글 쓰기 버튼이 앱의 다른 큰 버튼과 같은 크기', async (p) => {
+      const nm = await 카드(p); await 피드(p); await p.tap('올리기', { in: '.fdw' }); await p.sees('창가 자리가 넓고 조용해요', { in: '#panel' }); await p.home(); await settings(p); await p.tap('로그아웃', { in: '#panel' }); await p.home();
+      await 카드(p, nm); await p.tap('피드', { in: '.otseg' }); await p.tap(/창가 자리가 넓고/, { in: '#panel' }); await p.tap(/^댓글/, { in: '#fdview' }); await p.sees('로그인하고 댓글 쓰기', { in: '.cmtsheet' }); await p.calm(); await 큰버튼(p, '.cmtsheet .cmgo', 1); await p.look();
+    }, { 길이: 40000 }],
+  ]);
   add('마이의 사진 메뉴', { phone: phone(ME, SPOT.강남), seed: (db, now) => { people(db, now, ME); db.set('v2/xp/' + ME.u, { xp: 12000, nick: ME.n, nickOk: 1, rv: 5, ad: 5, adf: 1, adk: Math.floor((now + 324e5) / 864e5) - 1, mad: 5 }); }, start: async (p) => { await p.before('var s=window.setTimeout;window.setTimeout=function(f,ms){if(f&&f.name==="attendTick")ms=6e5;return s.call(window,f,ms)};'); await p.go(''); } }, [
     ['B980', '사진 메뉴를 연 동안 뒤늦은 자료가 와도 메뉴가 사라지지 않음', async (p) => {
       await p.tap('[data-tab=me]'); await p.tap({ css: '#panel .xtier' }); await p.sees('사진 올리기', { in: '#panel' }); ok(p.world.db.get('v2/xp/' + ME.u + '/ad') === 5, '메뉴를 열기 전에 오늘 접속이 이미 세어져 볼 수 없음');
