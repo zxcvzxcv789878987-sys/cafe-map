@@ -1,0 +1,229 @@
+// 카페 카드, 검색, 찜, 인증을 끝까지 써 보며 찾은 버그(B848). 자료가 늦게 오거나 못 올 때와 두 번 누를 때를 주로 본다
+import { inflateSync } from 'node:zlib';
+import { ok, same, near, alone, cheer, openCafe, search, see, settings, spotOf, wait, Fail, 사람 } from '../틀/손.mjs';
+import { 찜하기 } from './2_뒤로가기.mjs';
+const { ME, PAL, SPOT, phone, people } = 사람;
+const seed = (db, now) => people(db, now, ME, PAL), never = () => new Promise(() => {}), KBAD = '지금은 찾을 수 없어요. 잠시 뒤에 다시 해 주세요';
+// 카페의 이름표. 카드를 열면 앱이 그 카페에 올라온 링크를 이 이름표로 묻는다
+const cid = async (p) => { for (let k = 0; k < 40; k++) { const l = p.asked('/share').filter((x) => x.q.c); if (l.length) return l[l.length - 1].q.c; await wait(50); } throw new Fail('카페 이름표를 알 수 없음'); };
+// 서버 자료를 쥐고 있다가 부르면 준다
+const held = (p, K) => { let give; const late = new Promise((r) => { give = r; }); for (const k of K) p.world.slow.set(k, late); return () => { give(); for (const k of K) p.world.slow.delete(k); }; };
+const ago = (p, d) => p.net.clock.now() - d * 864e5, up = async (p) => { await p.drag(188, 440, 188, 60, 160); await p.calm(1500); };
+const link = async (p, id) => { await p.go('?cafe=' + id, { fly: false, calm: 200 }); await p.sees({ css: '#panel h1.hcopy' }, { ms: 9000 }); await wait(400); };
+const tab = (p, t) => p.tap(t, { in: '.otseg' });
+// 카카오 장소 찾기와 주소 찾기를 바꿔 끼운다. how: 'ERROR'(실패를 알림), null(끝내 답하지 않음), 1(원래대로)
+const kakao = async (p, how) => { await p.until('window.kakao&&kakao.maps&&kakao.maps.services', 5000, '카카오 도구가 켜지지 않음'); await p.run((how) => { const S = kakao.maps.services, P = S.Places.prototype, G = S.Geocoder.prototype; window.__kk = window.__kk || [P.keywordSearch, G.addressSearch]; window.__kn = 0; const f = (q, cb) => { window.__kn++; if (how) setTimeout(() => cb([], how), 20); }; P.keywordSearch = how === 1 ? window.__kk[0] : f; G.addressSearch = how === 1 ? window.__kk[1] : f; }, how); };
+// 화면을 찍은 PNG를 점의 색으로 푼다. at(x, y)는 [빨강, 초록, 파랑]
+const png = (b64) => {
+  const b = Buffer.from(b64, 'base64'), d = []; let w, h, c;
+  for (let o = 8; o < b.length;) { const n = b.readUInt32BE(o), k = b.toString('latin1', o + 4, o + 8), q = b.subarray(o + 8, o + 8 + n); if (k === 'IHDR') { w = q.readUInt32BE(0); h = q.readUInt32BE(4); c = q[9] === 6 ? 4 : 3; } if (k === 'IDAT') d.push(q); o += 12 + n; }
+  const r = inflateSync(Buffer.concat(d)), s = w * c, m = Buffer.alloc(h * s);
+  for (let y = 0; y < h; y++) for (let x = 0, f = r[y * (s + 1)]; x < s; x++) { const A = x >= c ? m[y * s + x - c] : 0, B = y ? m[(y - 1) * s + x] : 0, C = x >= c && y ? m[(y - 1) * s + x - c] : 0, g = A + B - C, a = Math.abs(g - A), u = Math.abs(g - B), e = Math.abs(g - C); m[y * s + x] = (r[y * (s + 1) + 1 + x] + (f === 1 ? A : f === 2 ? B : f === 3 ? (A + B) >> 1 : f === 4 ? (a <= u && a <= e ? A : u <= e ? B : C) : 0)) & 255; }
+  return { w, h, at: (x, y) => [m[y * s + x * c], m[y * s + x * c + 1], m[y * s + x * c + 2]] };
+};
+// 화면 맨 위 h px에서, 그대로 찍은 그림과 잘라 찍은 그림이 다른 점의 수. 크롬이 그리지 않고 건너뛴 자리는 잘라 찍으면 다시 그려진다
+const holes = async (p, W, h) => { const o = { format: 'png' }, a = png((await p.cdp('Page.captureScreenshot', o, 8000)).data), b = png((await p.cdp('Page.captureScreenshot', { ...o, clip: { x: 0, y: 0, width: W, height: h, scale: 1 } }, 8000)).data); let n = 0; for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) { const i = a.at(x, y), j = b.at(x, y); if (Math.abs(i[0] - j[0]) + Math.abs(i[1] - j[1]) + Math.abs(i[2] - j[2]) > 9) n++; } return n; };
+export default function (add) {
+  add('카드보다 늦게 온 자료', { phone: phone(ME), seed }, [
+    ['B899', '링크로 연 카드에 늦게 온 인증, 제보, 찜이 바로 나옴', async (p) => {
+      await openCafe(p); const id = await cid(p), db = p.world.db, t = ago(p, 1); await p.home();
+      db.set('v2/seats/' + id + '/astranger0001', { o: 1, c: 'n', t }); db.set('v2/gone/' + id, { agone0000001: { t }, agone0000002: { t } }); db.set('v2/want/' + ME.u + '/' + id, true);
+      const give = held(p, ['/v2/seats', '/v2/gone', '/v2/want']);
+      try { await link(p, id); await up(p); ok(!await p.has('1명 인증', '#panel'), '아직 안 온 인증이 보임'); give(); await p.sees('1명 인증', { in: '#panel' }); await p.sees('문을 닫았다는 제보 2명', { in: '#panel .gonebar' }); same(await p.run('document.querySelector("#panel .ohw").getAttribute("aria-pressed")'), 'true', '늦게 온 찜'); await p.look(); }
+      finally { give(); for (const k of ['v2/seats', 'v2/gone', 'v2/want/' + ME.u]) db.set(k, null); await p.go(''); }
+    }, { 전체: true }],
+    ['B899', '링크로 연 카드에 늦게 온 부탁 원두 셋(콘센트, 링크, 피드)이 바로 나옴', async (p) => {
+      await openCafe(p); const id = await cid(p), db = p.world.db, t = ago(p, 1), K = ['asks', 'pasks', 'rasks']; await p.home(); for (const k of K) db.set('v2/' + k + '/' + id, { astranger0001: { a: 2000, t } });
+      const give = held(p, K.map((k) => '/v2/' + k)), n = () => p.run('[].filter.call(document.querySelectorAll("#panel .omask,#panel .obpill"),function(e){return /2,000/.test(e.textContent)}).length');
+      try { await link(p, id); await p.until('!document.querySelector("#panel .oblog.wait")', 6000, '글 칸이 회색으로 남음'); same(await n(), 0, '아직 안 온 부탁'); give(); await wait(1200); same(await n(), 3, '늦게 온 부탁 원두 표시'); await p.look(); }
+      finally { give(); for (const k of K) db.set('v2/' + k, null); await p.go(''); }
+    }, { 전체: true }],
+    ['B899', '올리기 목록을 펼치거나 링크 주소를 적는 중에 늦게 온 자료가 그것을 지우지 않음', async (p) => {
+      await openCafe(p); const id = await cid(p), db = p.world.db, U = 'https://blog.naver.com/example_a/100000123'; await p.home(); db.set('v2/pasks/' + id, { astranger0001: { a: 2000, t: ago(p, 1) } }); db.set('v2/asks/' + id, { astranger0001: { a: 3000, t: ago(p, 1) } }); const give = held(p, ['/v2/pasks']), give2 = held(p, ['/v2/asks']);
+      try {
+        await link(p, id); await up(p); await p.until('!document.querySelector("#panel .oblog.wait")', 6000, '글 칸이 회색으로 남음'); await p.tap({ css: '#panel .obadd' }); await p.sees('후기 링크 올리기', { in: '#panel .obupl' }); give(); await wait(1200); await p.tap('후기 링크 올리기', { in: '#panel .obupl' });
+        await p.type(U, { css: '#panel .obshf input' }); give2(); await wait(1500); same(await p.run('(document.querySelector("#panel .obshf input")||{}).value'), U, '적던 주소');
+      } finally { give(); give2(); db.set('v2/pasks', null); db.set('v2/asks', null); await p.go(''); }
+    }, { 전체: true }],
+    ['B899', '카드를 읽는 중에 원두 자료가 늦게 와도 보던 자리와 고른 탭이 그대로', async (p) => {
+      await p.go(''); await openCafe(p); const id = await cid(p); await p.home(); other(p, { 'egs/qmark2': ago(p, 3), ['memo/' + id]: { m: '늦게 온 메모', t: ago(p, 3) } }); const give = held(p, ['/v2/xp']);
+      try {
+        await link(p, id); await up(p); await tab(p, '매장 정보'); await wait(700); const at = () => p.run(() => [(document.querySelector('.otseg .on') || {}).textContent, Math.round(document.querySelector('#panel .otabs').getBoundingClientRect().top), document.querySelector('#panel .omemol') ? 1 : 0]), a = await at(); ok(a[1] < 200, '탭 줄이 맨 위로 올라가지 않음'); same(a[2], 0, '아직 오지 않은 메모');
+        give(); await p.until('document.querySelector("#panel .omemol")', 5000, '늦게 온 메모가 카드에 없음'); await wait(600); const b = await at(); same(b[0], a[0], '고른 탭'); near(b[1], a[1], 4, '보던 자리');
+      } finally { give(); await p.go(''); }
+    }, { 전체: true }],
+    ['B899', '떠 있는 이 화면 목록에도 늦게 온 콘센트 인증이 바로 나옴', async (p) => {
+      await p.go(''); const nm = await openCafe(p), id = await cid(p), db = p.world.db; await p.home(); db.set('v2/seats/' + id + '/astranger0001', { o: 1, c: 'n', t: ago(p, 1) }); const give = held(p, ['/v2/seats']), row = (n) => p.run((n) => [].filter.call(document.querySelectorAll('#panel .hrow'), (e) => e.querySelector('.name').textContent === n).map((e) => !!e.querySelector('.tag')), n);
+      try { await p.go(''); await p.tap('#count'); await wait(500); same((await row(nm)).join(), 'false', nm + ' 줄(인증이 오기 전)'); give(); await wait(1500); same((await row(nm)).join(), 'true', nm + ' 줄(인증이 온 뒤)'); await p.look(); } finally { give(); db.set('v2/seats', null); await p.go(''); }
+    }, { 전체: true }],
+    ['B899', '대형 기준을 옮기는 대로 카드의 대형 카페 표시가 바뀌고, 뒤로 닫아도 보던 자리와 탭이 그대로', async (p) => {
+      await p.home(); await openCafe(p); await up(p); await tab(p, '매장 정보'); await wait(500); await p.run('document.querySelector("#panel .dours").scrollTop=0'); await wait(200); const big = () => p.has('대형 카페', '#panel .obig'), set = (v) => p.run('(function(){var e=document.querySelector("#xinfo input[type=range]");e.value=' + v + ';e.dispatchEvent(new Event("input",{bubbles:true}))})()'), py = parseInt(await p.text('#panel .obig .py'), 10); ok(py > 0, '넓이를 모르는 카페가 열림');
+      await p.tap({ css: '#panel .obig' }); await p.sees('대형 기준', { in: '#xinfo' }); await set(300); await wait(100); same(await big(), py >= 300, '기준 300평일 때 표시'); await set(30); await wait(100); same(await big(), py >= 30, '기준 30평일 때 표시'); await set(100); await p.back(); same(await big(), py >= 100, '닫은 뒤 표시'); same(await p.text('.otseg .on'), '매장 정보', '고른 탭'); await p.look();
+    }],
+  ]);
+  add('받는 사이에 누른 것', { phone: phone(ME), seed, 전체: true }, [
+    ['B913', '앱에 들어오자마자 누른 찜과 인증이 늦게 온 옛 자료에 지워지지 않음', async (p) => {
+      const db = p.world.db, at = (k) => { const o = db.get(k) || {}; for (const c in o) if (o[c][ME.a]) return 1; return 0; };
+      await p.before('(function(){var F=window.fetch;window.__old=[];window.fetch=function(u,o){var r=F.apply(this,arguments);if(/\\/v2\\/(want\\/[^/]+|seats)\\.json/.test(String(u&&u.url||u))&&!(o&&o.method&&o.method!=="GET"))return r.then(function(x){return x.text()}).then(function(b){return new Promise(function(f){window.__old.push(function(){f(new Response(b,{status:200,headers:{"Content-Type":"application/json"}}))})})});return r}})()');
+      await p.go(''); const nm = await openCafe(p); await p.move(await spotOf(p, nm), { speed: null }); await up(p); await p.tap({ css: '#panel .ohw' }); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.tap({ css: '#osheet .oshop' }, { nth: 0 }); await p.tap('인증하기', { in: '#osheet .oshgo, #osheet' }); await p.sees({ css: '#panel .ommine' }, { ms: 6000 }); await cheer(p); await p.until(() => true); ok(db.get('v2/want/' + ME.u) && at('v2/seats'), '찜이나 인증이 서버에 올라가지 않음');
+      ok(await p.run('window.__old.length') >= 2, '쥐고 있는 옛 자료가 없음'); await p.run('window.__old.splice(0).forEach(function(f){f()})'); await wait(1200); same(await p.run('document.querySelector("#panel .ohw").getAttribute("aria-pressed")'), 'true', '늦게 온 자료 뒤의 찜'); await p.sees({ css: '#panel .ommine' }, { what: '늦게 온 자료가 내 인증을 지움' }); await p.look();
+    }],
+  ]);
+  add('받는 사이에 누른 정류장 찜', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
+    ['B913', '앱에 들어오자마자 누른 정류장 찜이 늦게 온 옛 자료에 지워지지 않음', async (p) => {
+      await p.before('(function(){var F=window.fetch;window.__old=[];window.fetch=function(u,o){var r=F.apply(this,arguments);if(/\\/v2\\/favx\\/[^/]+\\.json/.test(String(u&&u.url||u))&&!(o&&o.method&&o.method!=="GET"))return r.then(function(x){return x.text()}).then(function(b){return new Promise(function(f){window.__old.push(function(){f(new Response(b,{status:200,headers:{"Content-Type":"application/json"}}))})})});return r}})()');
+      await p.go(''); await search(p, '강남역', /정류장 번호/); await p.tap('정류장 찜', { in: '#nsheet' }); await wait(1500); ok(Object.keys(p.world.db.get('v2/favx/' + ME.u) || {}).length, '정류장 찜이 서버에 올라가지 않음');
+      ok(await p.run('window.__old.length'), '쥐고 있는 옛 자료가 없음'); await p.run('window.__old.splice(0).forEach(function(f){f()})'); await wait(1500); await p.home(); await p.tap('[data-tab=want]'); await p.sees(/정류장 번호/, { in: '#panel', what: '늦게 온 자료가 정류장 찜을 지움' }); await p.look();
+    }],
+  ]);
+  // 다른 기기가 기록을 올린 것처럼 서버의 판 번호(rv)를 올려 둔다
+  const X = 'v2/xp/' + ME.u, memoOf = (p, id) => (p.world.db.get(X + '/memo/' + id) || {}).m, other = (p, o) => { for (const k in o) p.world.db.set(X + '/' + k, o[k]); p.world.db.set(X + '/rv', (p.world.db.get(X + '/rv') || 0) + 3); };
+  const withMemo = async (p) => { await openCafe(p); const id = await cid(p), t = ago(p, 3); await p.home(); p.world.db.set('v2/want/' + ME.u + '/' + id, true); other(p, { 'egs/qmark2': t, ['memo/' + id]: { m: '창가가 조용함', t }, ['pin/c' + id]: t }); await link(p, id); await up(p); await p.sees('창가가 조용함', { in: '#panel .omemol' }); await wait(1200); return id; };
+  const unpin = async (p) => { await p.go(''); await p.tap('찜', { in: '#tabbar' }); await p.sees('고정 1', { in: '#panel' }); const r = await p.rect('#panel .mcrow .row'); await p.hold(r.x + 90, r.y + r.h / 2, 700); await p.tap('고정 해제'); await p.gone('고정 1', { in: '#panel' }); };
+  add('두 기기를 같이 쓸 때의 메모와 고정', { phone: phone(ME), seed, 전체: true }, [
+    ['B917', '다른 기기가 기록을 올린 뒤에 고치고 지운 메모, 푼 고정이 되돌아가지 않음', async (p) => {
+      const id = await withMemo(p);
+      await p.until('localStorage["cafemap.xpDirty"]==="null"||!localStorage["cafemap.xpDirty"]', 8000, '앞서 바뀐 기록이 서버에 올라가지 않음'); await p.tap({ css: '#panel .omemol' }); await p.type('콘센트가 많음', { css: '#xinfo .memota' }); other(p, {}); await p.tap('저장', { in: '#xinfo' }); await wait(2600); same(memoOf(p, id), '콘센트가 많음', '서버에 남은 메모'); await p.sees('콘센트가 많음', { in: '#panel .omemol' });
+      await p.tap({ css: '#panel .omemol' }); await p.sees('지우기', { in: '#xinfo' }); other(p, {}); await p.tap('지우기', { in: '#xinfo' }); await wait(2600); same(memoOf(p, id), undefined, '지운 메모가 서버에'); ok(!await p.has({ css: '#panel .omemol' }), '지운 메모가 카드에 남음');
+      await unpin(p); other(p, { ['pin/c' + id]: ago(p, 3) }); await p.leave(); await wait(400); await p.enter(); await wait(2600); ok(!await p.has('고정 1', '#panel'), '푼 고정이 다른 기기의 옛것 때문에 되살아남');
+    }],
+    ['B917', '다른 기기에서 지운 메모와 푼 고정이 이 폰의 옛것 때문에 되살아나지 않음', async (p) => {
+      const id = await withMemo(p), db = p.world.db; await p.go(''); await p.tap('찜', { in: '#tabbar' }); await p.sees('고정 1', { in: '#panel' });
+      db.set(X + '/memo', null); db.set(X + '/pin', null); other(p, { del: { ['memo|' + id]: p.net.clock.now(), ['pin|c' + id]: p.net.clock.now() } }); await p.leave(); await wait(400); await p.enter(); await wait(2600);
+      ok(!await p.has('고정 1', '#panel'), '다른 기기에서 푼 고정이 그대로'); await p.sees('메모 0', { in: '#panel' }); await p.look();
+    }],
+  ]);
+  add('부탁을 두 번 누르기', { phone: phone(ME), seed, 전체: true }, [
+    ['B900', '부탁이 올라가는 동안 또 걸 수 없고 원두가 한 번만 나감', async (p) => {
+      const db = p.world.db, sp = () => (db.get('v2/xp/' + ME.u) || {}).sp || 0, a = sp(); await openCafe(p); await up(p); const give = held(p, ['/v2/asks']);
+      try {
+        await p.tap('원두 걸고 인증 부탁하기', { in: '#panel' }); await p.tap('원두 걸기', { in: '#xinfo', calm: 0 }); await wait(400);
+        if (!await p.has({ css: '#xinfo' }) && await p.has('원두 걸고 인증 부탁하기', '#panel')) { await p.tap('원두 걸고 인증 부탁하기', { in: '#panel', calm: 0 }); await p.tap('원두 걸기', { in: '#xinfo', calm: 0 }); }
+        else { await p.look({ calm: 100 }); const q = await p.rect('#xinfo .btn.pri'); if (q) await p.tapAt(q.x + q.w / 2, q.y + q.h / 2); }
+        await wait(300); give(); await wait(2500); same(sp() - a, 2000, '나간 원두'); await p.sees('인증을 부탁했어요', { in: '#xinfo' });
+      } finally { give(); }
+    }],
+  ]);
+  add('부탁을 못 올릴 때', { phone: phone(ME), seed, 전체: true }, [
+    ['B900', '부탁을 못 올리면 창이 그대로 있고 다시 걸 수 있음', async (p) => {
+      const db = p.world.db, sp = () => (db.get('v2/xp/' + ME.u) || {}).sp || 0, a = sp(); await p.home(); db.set('v2/asks', null); await p.go(''); await openCafe(p); await up(p); p.world.slow.set('/v2/asks', 'deny');
+      try { await p.tap('원두 걸고 인증 부탁하기', { in: '#panel' }); await p.tap('원두 걸기', { in: '#xinfo' }); await p.sees('부탁을 못 올렸어요', { ms: 6000 }); await p.sees('원두 걸기', { in: '#xinfo' }); same(sp(), a, '못 올렸을 때 쓴 원두'); } finally { p.world.slow.delete('/v2/asks'); }
+      await p.tap('원두 걸기', { in: '#xinfo' }); await p.sees('인증을 부탁했어요', { in: '#xinfo', ms: 6000 }); await wait(1200); same(sp() - a, 2000, '다시 걸어 나간 원두');
+    }],
+  ]);
+  add('부탁 취소를 두 번 누르기', { phone: phone(ME), seed, 전체: true }, [
+    ['B900', '30일이 지난 부탁에서 취소하기를 두 번 눌러도 원두가 한 번만 돌아옴', async (p) => {
+      await p.home(); const db = p.world.db; db.set('v2/asks', null); await p.go(''); const nm = await openCafe(p), id = await cid(p), t = ago(p, 31); await p.home();
+      db.set('v2/asks', { [id]: { [ME.a]: { a: 2000, t } } }); db.set('v2/xp/' + ME.u, { ...db.get('v2/xp/' + ME.u), sp: 2000, spl: [{ t, a: 2000, r: '인증 부탁', c: nm, k: id }] }); await p.go(''); await p.sees(/30일 동안 아직 아무도/, { in: '#xinfo', ms: 15000 }); await wait(500); const give = held(p, ['/v2/asks']);
+      try { const q = await p.aim('취소하기', { in: '#xinfo' }); await p.tapAt(q.x, q.y); await wait(150); await p.tapAt(q.x, q.y); await wait(300); give(); await wait(2500); same(Object.values(db.get('v2/xp/' + ME.u).spl).filter((x) => x.r === '부탁 취소' && x.k === id).length, 1, '원두를 돌려받은 수'); } finally { give(); db.set('v2/asks', null); }
+    }],
+  ]);
+  add('카드의 탭', { phone: phone(ME), seed, 전체: true }, [
+    ['B901', '같은 건물의 카페 제목의 수와 카드 수가 같음', async (p) => {
+      const R = '충민로 66'; await see(p, 127.12496, 37.47761, 17); const l = await p.run((R) => { const C = window.CAFES, o = []; for (let i = 0; i < C.name.length; i++) if (C.road[i] === R) o.push(C.name[i]); return o; }, R); ok(l.length > 13, R + '의 카페가 줄어 볼 수 없음 ' + l.length);
+      await search(p, l[0]); await p.tap(new RegExp('^' + l[0].replace(/[()]/g, '.')), { in: '#panel' }); await p.calm(2500); await up(p); await tab(p, '매장 정보'); const r = await p.run(() => [parseInt([].filter.call(document.querySelectorAll('#panel h2'), (e) => /같은 건물의 카페/.test(e.textContent))[0].textContent.replace(/\D/g, ''), 10), document.querySelectorAll('#panel .osame .osc').length]); ok(r[0] > 12, '제목의 수 ' + r[0]); same(r[1], r[0], '카드 수'); await p.look();
+    }],
+    ['B902', '다음 열차가 떠난 뒤에는 그다음 열차로 바뀌고, 다 떠나면 사라짐', async (p) => {
+      await p.home(); await p.before("var s=window.setInterval;window.setInterval=function(f,ms){arguments[1]=ms===15000?400:ms;return s.apply(window,arguments)}"); await p.go(''); await openCafe(p); await up(p); await tab(p, '매장 정보'); await p.sees({ css: '#panel .snext' }, { ms: 8000 }); const l = [await p.text('#panel .snext')];
+      const go = async (m) => { await p.run('(function(){var f=Date.now;Date.now=function(){return f()+' + m * 6e4 + '}})()'); await wait(900); l.push(await p.run('(function(){var e=document.querySelector("#panel .snext");return e&&!e.hidden?e.textContent:"없음"})()')); }, say = () => ' (' + l.join(' > ') + ')';
+      const first = parseInt(l[0].replace(/\D/g, ''), 10) || 0; await go(first + 1); ok(!/곧 도착/.test(l[1]) || !/곧 도착/.test(l[0]), '떠난 열차가 곧 도착으로 남음' + say()); ok(/분 뒤|곧 도착/.test(l[1]), '그다음 열차로 바뀌지 않음' + say()); await go(60); same(l[2], '없음', '한 시간 뒤 다음 열차 표시' + say());
+    }],
+    ['B906', '유튜브 답이 늦어도 글이 먼저 나오고 영상은 온 뒤에 들어감', async (p) => {
+      await p.go(''); p.answer('/blog', async (q) => { if (q.v === 'yt') await wait(6000); return q.v === 'yt' ? { p: [{ t: '늦게 온 영상', u: 'https://www.youtube.com/watch?v=exampleA001', b: '예시 채널', d: '20261120', p: '' }] } : { p: [{ t: '예시 글', u: 'https://blog.naver.com/example_a/100000009', b: '예시 블로그 가', d: '20261120' }], i: [] }; });
+      try { await openCafe(p); await up(p); await p.run('document.querySelector("#panel .dours").scrollTop=9999'); await p.sees('예시 글', { in: '#panel', ms: 4000, what: '유튜브 답을 기다리느라 글이 나오지 않음' }); ok(!await p.has('늦게 온 영상', '#panel'), '영상이 벌써 옴'); await p.sees('늦게 온 영상', { in: '#panel', ms: 6000 }); await p.sees('예시 글', { in: '#panel' }); await p.look(); } finally { p.world.answers.delete('/blog'); }
+    }],
+    ['B909', '피드를 받는 동안 회색 칸이 보이고, 받으면 사라짐', async (p) => {
+      await p.go(''); const give = held(p, ['/v2/comm']);
+      try { await openCafe(p); await up(p); await p.tap('피드', { in: '.otseg', calm: 0 }); await wait(500); same(await p.run('[].filter.call(document.querySelectorAll("#panel .fdsk"),function(e){var r=e.getBoundingClientRect();return r.width>80&&r.height>90}).length'), 3, '회색 칸 수'); give(); await p.gone({ css: '#panel .fdsk' }); await p.sees('아직 피드가 없어요', { in: '#panel' }); await p.look(); } finally { give(); }
+    }],
+    ['B907', '영업시간 제보에서 일요일 쉬는 날을 풀면 보이는 시간 그대로 보내짐', async (p) => {
+      await p.go(''); await openCafe(p); const id = await cid(p), db = p.world.db, t = ago(p, 9); await p.home(); db.set('v2/hrsdec/' + id, { d: 1, h: '0900-2200,'.repeat(6) + 'x', t, a: t }); await p.go(''); await openCafe(p); await up(p); await p.tap(/에 닫아요|쉬는 날|에 열어요/, { in: '#panel .obasic' }); await p.tap('시간이 달라요', { in: '#panel' }); await p.sees('영업시간 제보', { in: '#xinfo' });
+      same((await p.run('[].map.call(document.querySelectorAll("#xinfo .hrsf select"),function(e){return e.value})')).join(), '0900,2200', '채워진 시간'); await p.tap('일', { in: '#xinfo .dys' }); await p.tap('보내기', { in: '#xinfo' }); await p.sees('영업시간 제보를 보냈어요', { in: '#xinfo' }); same(db.get('v2/hrs/' + id + '/' + ME.a).h, Array(7).fill('0900-2200').join(), '보낸 시간');
+    }],
+  ]);
+  add('카카오가 답하지 않거나 실패할 때', { phone: phone(ME), seed }, [
+    ['B908', '답이 없으면 회색 줄에 멈추지 않고, 되풀이해 묻지 않음', async (p) => {
+      await p.before("var s=window.setTimeout;window.setTimeout=function(f,ms){arguments[1]=ms===8000?1500:ms;return s.apply(window,arguments)}"); await p.go(''); await kakao(p, null); await search(p, '쀍뷁궯'); await p.sees(KBAD, { in: '#panel', ms: 6000 }); await wait(5000); same(await p.run('window.__kn'), 1, '카카오에 물은 수'); await p.look(); await kakao(p, 1); await p.home();
+    }, { 전체: true }],
+    ['B908', '실패하면 없는 곳이라 하지 않고, 같은 말로 다시 찾으면 나옴', async (p) => {
+      await kakao(p, 'ERROR'); await search(p, '예시빌딩'); await p.sees(KBAD, { in: '#panel' }); await kakao(p, 1); await wait(3200); await search(p, '예시빌딩'); await p.sees(/^예시빌딩/, { in: '#panel .row' }); await p.look(); await p.home();
+    }],
+    ['B908', '내 장소 등록도 실패하면 없는 곳이라 하지 않고, 같은 말로 다시 찾으면 나옴', async (p) => {
+      await p.go(''); await kakao(p, 'ERROR'); await p.tap('#q'); await p.tap('집', { in: '#panel .myp' }); await p.type('예시아파트'); await p.sees(KBAD, { in: '#panel' }); await p.look(); await kakao(p, 1); await wait(3200); await p.type('예시아파트'); await p.sees(/^예시아파트/, { in: '#panel .row' }); await p.look();
+    }, { 전체: true }],
+  ]);
+  const mid = (p) => p.run('(function(){var r=cafeMap.getContainer().getBoundingClientRect();return [r.left+r.width/2,r.left]})()'), pc = (w, h) => ({ ...phone(ME, SPOT.강남), phone: 'pc', w, h });
+  for (const [w, h] of [[1366, 768], [1100, 700]]) add('컴퓨터에서 고른 곳의 자리 ' + w, { phone: pc(w, h), seed }, [
+    ['B910', '폭 ' + w + '에서 지도 왼쪽에 다 보이는 카페를 눌러도 지도가 밀리지 않음', async (p) => {
+      await see(p, SPOT.강남[0], SPOT.강남[1], 17); const m = await mid(p), l = (await alone(p, 200, h - 160)).filter((a) => a.x > m[1] + 60 && a.x < m[1] + 330 && a.gap > 30); ok(l.length, '지도 왼쪽에 카페가 없음'); const c = () => p.run('(function(){var q=cafeMap.project([127.0276,37.4979]);return q.x})()'), a = await c(); await p.tapAt(l[0].x, l[0].y); await p.sees({ css: '#panel h1.hcopy' }); await wait(1200); near(await c(), a, 2, l[0].name + '을 누른 뒤 지도가 옆으로 움직임'); await p.look();
+    }, { 전체: w > 1200 }],
+    ['B910', '폭 ' + w + '에서 검색으로 찾아간 장소와 카페가 지도 가운데에 옴', async (p) => {
+      await p.home(); await search(p, '예시빌딩'); await p.tap(/^예시빌딩/, { in: '#panel' }); await wait(2600); await p.calm(2500); const m = await mid(p), r = await p.rect('.plpin .pldot'); near(r.x + r.w / 2, m[0], 6, '고른 장소의 가로 자리'); await p.look(); await p.tap('#qClear');
+      await search(p, '스타벅스 판교'); await p.tap(/^스타벅스/, { in: '#panel .row' }); await wait(2800); await p.calm(2500); const nm = await p.text('#panel h1.hcopy'), x = await p.run((n) => { const C = window.CAFES, c = cafeMap.getCenter(); let b = null, m = 1e9; for (let i = 0; i < C.lng.length; i++) if (C.name[i] === n) { const d = Math.hypot(C.lng[i] / 1e5 - c.lng, C.lat[i] / 1e5 - c.lat); if (d < m) { m = d; b = i; } } return cafeMap.project([C.lng[b] / 1e5, C.lat[b] / 1e5]).x + cafeMap.getContainer().getBoundingClientRect().left; }, nm); near(x, m[0], 60, nm + '의 가로 자리'); await p.look();
+    }, { 전체: true }],
+  ]);
+  add('공유로 찜하기', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
+    ['B927', '공유로 찜하면 올린 글이 열린 카드의 SNS 후기에 바로 보임', async (p) => {
+      const U = 'https://blog.naver.com/example_z/100000777', T = '예시로 공유한 글', post = []; p.answer('/share', (q, now, b) => b && b.u ? (post.push(b.c), { ok: 1, first: 1, pay: 1, x: { t: T, u: U, b: '예시 블로그 하', d: '20261222' } }) : q.peek ? { ok: 1, t: T, d: '' } : { p: [] });
+      await p.go('?sht=' + encodeURIComponent(T) + '&shu=' + encodeURIComponent(U)); await p.sees('어느 카페인가요?'); await p.type('스타벅스 강남', '#ssheet input'); await wait(500); await p.tap({ css: '#ssheet .ssr' }); await p.tap('1곳 찜하기', { in: '#ssheet' });
+      await p.sees('SNS에 올렸어요', { ms: 6000 }); same(post.length, 1, '서버에 올린 글'); await wait(400); ok((await p.run('document.querySelector("#panel .oblog").textContent')).includes(T), '올렸다고 하는데 카드의 SNS 후기에 그 글이 없음'); same(await p.run('document.querySelector("#panel .ohw").getAttribute("aria-pressed")'), 'true', '찜'); await up(p); await p.run('(function(){var s=document.querySelector("#panel .oblog"),d=s.closest(".dours,.scroll");if(d)d.scrollTop+=s.getBoundingClientRect().top-160})()'); await wait(300); await p.look();
+    }],
+  ]);
+  add('찜 메뉴', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [   // 앞 묶음에서 받은 원두로 레벨 업 창이 늦게 뜨므로 새로 켜서 본다
+    ['B918', '찜 탭에서 메뉴를 띄운 동안 늦게 온 자료가 메뉴를 닫지 않음', async (p) => {
+      await 찜하기(p); const give = held(p, ['/v2/want']); await p.go(''); await p.tap('찜', { in: '#tabbar' }); await p.sees({ css: '#panel .mcrow' }); await wait(900); const r = await p.rect('#panel .mcrow'); await p.hold(r.x + 120, r.y + r.h / 2); await p.sees('상단 고정', { in: '#mcdd' }); give(); await wait(1500);
+      ok(await p.has('상단 고정', '#mcdd'), '늦게 온 자료가 상단 고정 메뉴를 닫음'); await p.tap('상단 고정', { in: '#mcdd' }); await p.sees('고정 1', { in: '#panel' }); await p.look(); await unpin(p);
+    }],
+    ['B918', '줄을 꾹 눌러 뜬 상단 고정 메뉴에서 바로 종류를 눌러도 종류 메뉴가 열림', async (p) => {
+      await 찜하기(p); await p.tap('[data-tab=want]'); await p.sees({ css: '#panel .mcrow' }); const r = await p.rect('#panel .mcrow'); await p.hold(r.x + 120, r.y + r.h / 2); await p.sees('상단 고정', { in: '#mcdd' }); await p.tap('.mckind'); await p.sees('교통', { in: '#mcdd', ms: 1500, what: '종류를 눌러도 메뉴가 열리지 않음' }); await wait(400); ok(await p.has('교통', '#mcdd'), '열린 종류 메뉴가 저절로 닫힘'); await p.look(); await p.back1({ css: '#panel .mcrow' });
+    }],
+  ]);
+  add('컴퓨터의 Esc', { phone: pc(1366, 768), seed, 전체: true }, [
+    ['B928', '사진 위에 뜬 신고 창에서 Esc를 누르면 그 창만 닫히고, 한 번에 한 겹씩 닫힘', async (p) => {
+      const at = () => p.run('["xinfo","pview"].filter(function(k){var e=document.getElementById(k);return e&&!e._gone}).join()'); await openCafe(p); await p.tap({ css: '#panel .ophbox img, #panel .ophoto button' }); await wait(500); await p.tap('이 사진 신고', { in: '#pview' }); same(await at(), 'xinfo,pview', '사진 위의 신고 창');
+      await p.key('Escape'); await wait(400); same(await at(), 'pview', 'Esc를 한 번 누른 뒤 남은 창'); await p.key('Escape'); await wait(500); same(await at(), '', 'Esc를 두 번 누른 뒤 남은 창'); ok(await p.text('#panel h1.hcopy'), '카드까지 닫힘');
+    }],
+  ]);
+  for (const [w, h] of [[820, 1180], [1366, 768]]) add('내린 카드에서 탭 바꾸기 ' + w, { phone: w > 1000 ? pc(w, h) : { ...phone(ME, SPOT.강남), w, h }, seed, 전체: true }, [
+    ['B916', '폭 ' + w + '에서 카드를 내린 뒤 탭을 눌러도 그 탭이 처음부터 보임', async (p) => {
+      await openCafe(p); await p.until('!document.querySelector("#panel .oblog.wait")', 6000, '글 칸이 회색으로 남음');
+      for (const t of ['매장 정보', '피드', 'SNS']) { await p.run('(function(){var d=document.querySelector("#panel .dours");d.scrollTop=d.scrollHeight})()'); await wait(300); await tab(p, t); await wait(900); const n = await p.run('(function(){var q=function(c){return document.querySelector("#panel "+c).getBoundingClientRect()};return Math.round(q(".otstick").bottom-q(".otabs").top)||0})()'); ok(n <= 2, t + ' 탭의 윗부분 ' + n + 'px이 탭 줄 뒤에 숨음'); }
+      await p.look();
+    }],
+  ]);
+  const reg = (p) => p.run('(document.querySelector("#chips [data-act=region]")||{textContent:""}).textContent.trim()'), num = (p, q) => p.run('(function(){var e=document.querySelector(' + JSON.stringify(q) + ');return e&&!e.hidden&&e.getClientRects().length?+e.textContent.replace(/\\D/g,""):0})()');
+  add('고른 동과 카페 목록', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
+    ['B951', '고른 동 밖의 정류장을 검색해서 가면 그 둘레의 카페가 나옴', async (p) => {
+      await p.home(); const a = await reg(p); ok(a, '고른 동이 없음'); await search(p, '강남역', /정류장 번호/); await p.sees({ css: '#nsheet' }, { ms: 9000 }); await p.home(); await p.calm(2500); ok(await reg(p) !== a, '정류장이 있는 동으로 바뀌지 않음(' + a + ')'); const n = await num(p, '#count'); ok(n > 10, '정류장 둘레에 나온 카페 ' + n + '곳'); await p.look();
+    }],
+    ['B951', '이 화면 목록의 교통에서 고른 동 밖의 정류장에 다녀오면 고른 동이 처음 그대로', async (p) => {
+      await p.go(''); const a = await reg(p); let out = 0; await p.tap('#count'); await p.tap({ css: '#panel .hkindb' }); await p.tap('교통', { in: '#omenu' }); const rows = await p.run('document.querySelectorAll("#panel .scroll .row").length'); ok(rows > 2, '이 화면의 교통 ' + rows + '곳');
+      for (let k = 1; k <= Math.min(rows, 7) && !out; k++) { await p.tap({ css: '#panel .scroll .row:nth-of-type(' + k + ')' }); await p.sees({ css: '#nsheet' }, { ms: 9000 }); await p.calm(2500); if (await reg(p) !== a) out = 1; await p.back(); await p.sees({ css: '#panel .hkindb' }, { ms: 4000 }); await p.calm(1500); same(await reg(p), a, '목록으로 돌아온 뒤 고른 동'); }
+      ok(out, '고른 동 밖의 정류장이 목록에 없음'); await p.look();
+    }],
+    ['B951', '고른 동 밖의 카페를 검색해서 열었다가 뒤로 가면 고른 동이 처음 그대로', async (p) => {
+      await p.go(''); const a = await reg(p); await search(p, '투썸플레이스 수원역', /투썸플레이스 수원역/); await p.sees({ css: '#panel h1.hcopy' }, { ms: 9000 }); await p.calm(2500); ok(await reg(p) !== a, '카페가 있는 동으로 바뀌지 않음(' + a + ')');
+      await p.back(); await p.calm(1500); same(await reg(p), a, '검색 결과로 돌아온 뒤 고른 동'); await p.home(); await p.calm(1500); const n = await num(p, '#count'); ok(n > 10, '돌아온 자리에 나온 카페 ' + n + '곳'); await p.look();
+    }],
+    ['B951', '공유로 고른 동 밖의 카페 두 곳을 찜하면 두 곳 모두 지도에 나옴', async (p) => {
+      await p.go(''); const a = await reg(p); await settings(p); await p.tap('마지막 본 곳', { in: '#panel' }); await wait(300);   // 기본(내 위치에서 시작)이면 공유로 들어올 때 고른 동이 없다
+      await p.go('?sht=' + encodeURIComponent('예시로 공유한 글'), { fly: false }); await p.sees('어느 카페인가요?'); same(await reg(p), a, '마지막 본 동에서 시작'); await p.type('수원역', '#ssheet input'); await wait(500);
+      for (const k of [1, 2]) await p.tap({ css: '#ssheet .ssr:nth-of-type(' + k + ')' }); await p.tap('2곳 찜하기', { in: '#ssheet' }); await p.sees('2곳을 찜했어요', { ms: 6000 }); await p.calm(3000); ok(await reg(p) !== a, '찜한 카페가 있는 지역으로 바뀌지 않음(' + a + ')');
+      const n = await num(p, '#count'); ok(n > 1, '날아간 자리에 나온 카페 ' + n + '곳'); await p.look();
+    }],
+  ]);
+  for (const [s, ph] of Object.entries({ 폰: phone(ME, SPOT.강남), 컴퓨터: { ...phone(ME, SPOT.강남), phone: 'pc', w: 1366, h: 768 } })) add('경계 스위치와 목록 ' + s, { phone: ph, seed, 전체: true }, [
+    ['B952', s + '에서 지역 경계를 끄면 떠 있는 카페 목록도 바로 바뀜', async (p) => {
+      await p.home(); if (!p.pc) await p.tap('#count'); await p.sees({ css: '#panel .hkn' }); await wait(500); const a = await num(p, '#panel .hkn'), sw = async () => { await p.tap({ css: '#chips [data-act=bnd]' }); await wait(600); return num(p, '#panel .hkn'); }; ok(a > 0, '목록의 카페 수 ' + a);
+      const b = await sw(); ok(b > a, '경계를 끈 뒤 목록의 카페 ' + b + '곳(끄기 전 ' + a + '곳)'); await p.look(); same(await sw(), a, '다시 켠 뒤 목록의 카페');
+    }],
+  ]);
+  add('기다리는 화면이 뜨기 전에 뒤로', { phone: phone(ME), seed, 전체: true }, [
+    ['B953', '기록 없이 방문 인증을 누르고 바로 뒤로 가면 위치 확인도 그만둠', async (p) => {
+      await p.home(); await openCafe(p); await up(p); const d = await p.depth(); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.tap('기록 없이 방문 인증', { in: '#osheet', calm: 0 }); await p.run('history.back()'); for (let k = 0; k < 12; k++) { await wait(100); ok(!await p.has({ css: '#waitov' }), '돌아간 카드 위에 기다리는 화면이 뜸'); } same(await p.depth(), d, '뒤로 칸'); same(await p.top(), 'panel', '맨 위 화면');
+    }],
+  ]);
+  add('반만 연 카드와 지도', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
+    ['B957', '카페 카드를 반만 열어도 검색칸 뒤의 지도가 그대로 그려짐', async (p) => { await p.home(); same(await holes(p, 375, 60), 0, '카드를 열기 전에 빈 자리(점)'); await openCafe(p); await wait(600); const n = await holes(p, 375, 60); ok(n < 60, '화면 맨 위에서 지도가 그려지지 않은 점이 ' + n + '개'); }],
+  ]);
+}
