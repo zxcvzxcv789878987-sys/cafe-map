@@ -120,7 +120,7 @@ export default [
   ['B924 지하철 시간을 다시 받지 않음', 'B924', '{ last = Date.now(); ask(false); } }, 1000);', '{ last = Date.now(); } }, 1000);'],
   ['B925 길을 찾는 동안 아무 표시가 없음', 'B925', "toastBusy(true, '길을 찾고 있어요');   // B925", '// B925'],
   ['B925 위치를 새로 못 받으면 실패만 알림', '새 위치를 못 받으면 지도에 보이는 내 위치에서 길을 찾음', 'if (!myLoc || !er || er.code === 1) { no(er); return; }', 'no(er); return;'],
-  ['B926 앞 글자의 목록에서 고름', 'B926', 'if (v && rtDrawn !== v) rtFill(list); ', ''],
+  ['B926 앞 글자의 목록에서 고름', 'B926', "if (v && (rtDrawn !== v || !list.querySelector('.row'))) rtFill(list); ", ''],
   ['B926 기록이 가득 차면 새 기록이 안 올라감', '계정의 기록이 가득 차 있어도 이 폰의 기록이 계정에 올라감', "if (list.map(rtTripKey).join('|') !== srv.filter(ok).map(rtTripKey).join('|'))", 'if (list.length !== srv.length)'],
   ['B929 Esc가 길찾기까지 닫음', 'B929', "else if (e.key === 'Escape') { e.stopPropagation(); rtCancel(); } });", "else if (e.key === 'Escape') rtCancel(); });"],
   ['B899 카드에 늦게 온 자료를 안 넣음', 'B899', 'if (detSync.m !== cardMemo(P.cafe)) cardAgain(); else detSync.f(true);', ''],
