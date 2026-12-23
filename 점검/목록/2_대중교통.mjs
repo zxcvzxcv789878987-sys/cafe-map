@@ -79,6 +79,37 @@ export default function (add) {
       p.world.slow.delete('/route'); await p.sees('예시 정류장 3', { in: '#nsheet', ms: 9000 });
     }],
   ]);
+  // 버스 한 대짜리 답. late: 몇 번째 물음을 얼마나 늦게 답할지
+  const bus = (p, sec, late = () => 0) => { let n = 0; p.answer('/bus', async (q, now) => { const ms = late(n++); if (ms) await wait(ms); return { ts: now + ms, age: 0, more: 0, d: '예시', sv: 1, a: [['146', sec, 2, '간선', 640, '예시차고지', '', '', null, '100100022']] }; }); };
+  add('정류장 도착 정보', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
+    ['B975', '첫 물음의 답이 20초 걸려도 하나 더 물어 버스 시간을 6초 안에 보여 줌', async (p) => {
+      bus(p, 95, (n) => (n ? 0 : 20000)); await search(p, '강남역', /정류장 번호/); await p.sees('146', { in: '#nsheet', ms: 6000, what: '늦은 답을 기다리느라 버스 시간이 안 나옴' }); await p.look();
+    }],
+    ['B975', '검색에서 고른 정류장은 지도가 날아가는 동안 도착 정보를 미리 받음', async (p) => {
+      bus(p, 95); await p.home(); const n = p.asked('/bus').length; await search(p, '판교역서편', /정류장 번호/); await wait(500);
+      ok(!await p.run(() => !!document.querySelector('#nsheet.on .alist')), '창이 벌써 열려 미리 받는지 볼 수 없음'); ok(p.asked('/bus').length > n, '창이 열리기 전에 묻지 않음'); await p.sees('146', { in: '#nsheet', ms: 5000 });
+    }],
+    ['B975', '1분 전에 본 정류장을 다시 열면 받아 둔 시간이 바로 나오고, 새로 받으면 바뀜', async (p) => {
+      bus(p, 400); await search(p, '역삼역', /정류장 번호/); await p.sees('146', { in: '#nsheet', ms: 5000 }); await p.home(); await p.run('(function () { var f = Date.now; Date.now = function () { return f() + 6e4; }; })()');   // 1분 뒤
+      bus(p, 95, () => 6000); await search(p, '역삼역', /정류장 번호/); await p.sees({ css: '#nsheet .alist' }, { ms: 5000 }); const t = await p.run(() => { const b = document.querySelector('#nsheet .alist b[data-s]'); return b ? b.textContent : '빈 줄'; }); ok(/^5분/.test(t), '받아 둔 시간 대신 "' + t + '"'); await p.look();
+      let v = ''; for (let k = 0; k < 90 && !/^1분/.test(v); k++) { await wait(100); v = await p.run(() => { const b = document.querySelector('#nsheet .alist b[data-s]'); return b ? b.textContent : ''; }); } ok(/^1분/.test(v), '새로 받은 시간으로 바뀌지 않고 "' + v + '"');
+    }],
+    ['B975', '도착 정보를 못 받으면 창을 둔 채로 몇 초 안에 스스로 다시 받음', async (p) => {
+      p.world.slow.set('/bus', 'cut'); await search(p, '선릉역', /정류장 번호/); await p.sees('도착 정보를 불러오지 못했어요', { in: '#nsheet', ms: 9000 }); p.world.slow.delete('/bus'); bus(p, 95); await p.sees('146', { in: '#nsheet', ms: 12000 });
+    }],
+  ]);
+  // 자리가 틀렸던 역. 서울시 역사마스터와 국가철도공단 표준데이터의 주소가 가리키는 자리 [이름, 노선, 위도, 경도]
+  const MOVED = [['마곡', '5호선', 37.56018, 126.82545], ['이촌', '4호선', 37.52229, 126.97473], ['이촌', '경의중앙선', 37.52243, 126.97341], ['신촌', '2호선', 37.55513, 126.93693], ['신촌', '경의중앙선', 37.55973, 126.9426], ['동구릉', '8호선', 37.61105, 127.13793], ['동래', '동해선', 35.19722, 129.09122]];
+  add('자리를 옮긴 역', { phone: phone(ME, 사람.SPOT.강남, { store: { 'cafemap.subfav': [[12683769, 3755865, '마곡']] } }), seed: (db, now) => people(db, now, ME) }, [
+    ['B993', '마곡, 이촌, 신촌, 동구릉, 부산 동래역이 제자리에 찍힘', async (p) => {
+      const S = await p.run(() => window.SUBWAY.map((s) => [s[2], s[3].map((l) => l[0]), s[1] / 1e5, s[0] / 1e5]));
+      const far = MOVED.map(([n, l, la, lo]) => [n + ' ' + l, Math.round(Math.min(...S.filter((s) => s[0] === n && s[1].includes(l)).map((s) => Math.hypot((s[2] - la) * 111000, (s[3] - lo) * 88000))))]).filter((x) => !(x[1] < 120)); ok(!far.length, '제자리에서 120m 넘게 떨어진 역: ' + far.map((x) => x[0] + ' ' + x[1] + 'm').join(', '));
+      ok(S.filter((s) => s[0] === '신촌').length === 2, '신촌역 둘이 하나로 묶임');
+    }],
+    ['B993', '자리가 바뀌기 전에 찜하고 공유한 역도 그대로 열리고 찜이 남아 있음', async (p) => {
+      await p.run(() => { location.hash = '#pl=s3755865_12683769'; }); await p.sees('마곡역', { in: '#nsheet', ms: 9000 }); same(await p.run(() => document.querySelector('#nsheet .nfav').getAttribute('aria-pressed')), 'true', '옛 자리로 한 찜');
+    }],
+  ]);
   add('주차장', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
     ['B955', '주차장 창이 쉬는 날을 24시간이라고 하지 않고, 처음에만 무료인 곳을 무료라고 하지 않음', async (p) => {
       // 주차장 자료(park 폴더)에서 평일에만 열고 처음 60분만 무료인 곳이다. 자료가 바뀌어 이런 곳이 아니게 되면 다른 곳으로 바꾼다
