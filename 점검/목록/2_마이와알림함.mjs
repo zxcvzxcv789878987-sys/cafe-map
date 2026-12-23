@@ -265,4 +265,52 @@ export default function (add) {
       await p.go(''); await settings(p); await p.tap(/^홈 화면 위젯/, { in: '#panel' }); await p.sees(/예시 정류장/, { in: '#panel' }); await p.sees(/강남역/, { in: '#panel' }); await p.look();
     }],
   ]);
+  // 사용자가 시안을 보고 정한 일곱 가지(2026-12-24)
+  add('랭킹의 시상대', { phone: phone(ME), seed: (db, now) => people(db, now, ME, PAL, PAL2) }, [
+    ['B1011', '이번 주 랭킹의 시상대와 메달은 원두를 모은 사람만 받고, 아무도 없으면 시상대 없이 줄만 나옴', async (p) => {
+      const db = p.world.db, now = p.net.clock.now(), k = Object.keys(db.get('v2/week') || {})[0], N = ['하늘', '밤샘개발', '라떼한잔']; ok(k, '예시에 이번 주 랭킹이 없음');
+      const 넣 = (i, x) => db.set('v2/week/' + k + '/u-ex' + i, { n: N[i], k: +k, x, b: 0, d: 0, t: now - (i + 1) * 36e5, ax: now, ab: now, ad: now });
+      const 봄 = async () => { await p.home(); await p.tap('[data-tab=me]'); await p.tap('전체 랭킹', { in: '#panel' }); await p.calm(2000); await p.sees('하늘', { in: '#xinfo' }); return p.run(() => { const v = (e) => +(e.textContent.replace(/[^0-9]/g, '') || 0), P = document.querySelector('#xinfo .rkpod'), L = [...document.querySelectorAll('#xinfo .rkl .xli:not(.rkempty):not(.rkghost)')]; return { 받침: P ? P.querySelectorAll('.rkps').length : 0, 사람: P ? [...P.querySelectorAll('.rkpv')].map(v) : [], 줄: L.length, 메달: [...document.querySelectorAll('#xinfo .xli')].filter((e) => e.querySelector('.rt') && !v(e.querySelector('.rt')) && !e.querySelector('.rkn')).length }; }); };
+      N.forEach((_, i) => 넣(i, 0)); const a = await 봄(); same(a.사람.length, 0, '아무도 안 모은 주의 시상대에 선 사람 수'); same(a.받침, 0, '아무도 안 모은 주의 시상대 받침 수'); same(a.메달, 0, '원두 0인데 메달을 단 줄 수'); ok(a.줄 >= 3, '원두 0인 사람이 줄에 없음 ' + JSON.stringify(a));
+      넣(0, 4500); await p.go(''); const b = await 봄(); same(b.사람.length, 1, '한 명만 모은 주의 시상대에 선 사람 수'); ok(b.사람[0] > 0, '시상대에 원두 0인 사람이 섬'); same(b.받침, 3, '시상대 받침 수'); same(b.메달, 0, '원두 0인데 메달을 단 줄 수'); await p.look();
+    }, { 길이: 50000 }],
+  ]);
+  const 묻기 = async (p, 말) => { await p.sees('쓰던 글을 지우고 나갈까요?', { ms: 3000 }); await p.calm(1200); };
+  add('쓰던 글 묻기', { phone: phone(ME), seed: (db, now) => people(db, now, ME, PAL) }, [
+    ['B1012', '피드를 쓰다가 뒤로 가거나 X를 누르면 묻고, 계속 쓰면 글이 그대로고, 나가면 닫히고, 쓴 것이 없으면 바로 닫힘', async (p) => {
+      const 열 = async () => { await p.home(); await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); await p.tap('첫 피드 올리기', { in: '#panel' }); await p.sees({ css: '.cmta' }); };
+      await 열(); await p.back(); await p.gone({ css: '#cmsheet' }); await p.gone({ css: '#lvask' });
+      await p.tap('첫 피드 올리기', { in: '#panel' }); await p.type('창가 자리가 넓어요', '.cmta'); await p.back(); await 묻기(p); await p.look(); await p.back(); await p.gone({ css: '#lvask' }); same(await p.run('document.querySelector(".cmta").value'), '창가 자리가 넓어요', '묻는 창에서 뒤로 간 뒤의 글');
+      await p.tap({ css: '#cmsheet .cmsh .ib' }); await 묻기(p); await p.tap('계속 쓰기'); await p.gone({ css: '#lvask' }); same(await p.run('document.querySelector(".cmta").value'), '창가 자리가 넓어요', '계속 쓰기를 누른 뒤의 글');
+      await p.back(); await 묻기(p); await p.tap('나가기'); await p.gone({ css: '#cmsheet' }); await p.gone({ css: '#lvask' }); await p.sees('첫 피드 올리기', { in: '#panel' });
+    }, { 길이: 60000 }],
+    ['B1012', '문의하기와 없는 카페 제보도 쓰던 글이 있으면 묻고, 나가면 앞 화면으로 한 칸만 감', async (p) => {
+      for (const [줄, 글칸] of [[/^문의하기/, '#xinfo textarea'], [/^없는 카페 제보/, '#xinfo input.cafin']]) {
+        await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(줄, { in: '#xinfo' }); await p.type('글씨가 겹쳐 보여요', 글칸); await p.back(); await 묻기(p); await p.tap('계속 쓰기'); await p.gone({ css: '#lvask' }); same(await p.run((c) => document.querySelector(c).value, 글칸), '글씨가 겹쳐 보여요', 줄 + ' 계속 쓰기를 누른 뒤의 글');
+        await p.back(); await 묻기(p); await p.tap('나가기'); await p.gone({ css: '#lvask' }); await p.sees('내 없는 카페 제보', { in: '#xinfo' }); await p.back(); await p.gone({ css: '#xinfo' }); await p.sees('문의와 제보', { in: '#panel' });
+      }
+    }, { 길이: 60000 }],
+    ['B1015', '문의를 보낸 뒤 화면에 제목이 한 번만 나옴', async (p) => {
+      await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^문의하기/, { in: '#xinfo' }); await p.type('글씨가 겹쳐 보여요', '#xinfo textarea'); await p.tap('보내기', { in: '#xinfo' }); await p.sees('문의를 보냈어요'); await p.calm(1500);
+      same(await p.run(() => [...document.querySelectorAll('#xinfo h2')].filter((e) => e.textContent.trim() === '문의를 보냈어요' && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').length), 1, '문의를 보냈어요 제목이 보이는 수');
+    }, { 길이: 40000 }],
+  ]);
+  add('검색은 한 번에', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
+    ['B1013', '장소 답이 오기 전에는 회색 줄만 있다가 한 번에 나오고, 답이 늦으면 1초쯤 뒤 있는 것부터 나옴', async (p) => {
+      await p.run(() => {
+        window.__kakaoMore = [{ id: '9100001', place_name: '서초구청', x: '127.0326', y: '37.4837', address_name: '서울 서초구 서초동 1376-3', road_address_name: '서울 서초구 서초동 1376-3', category_name: '사회,공공기관 > 행정기관 > 구청', category_group_code: '', phone: '', distance: '', place_url: '' }];
+        const P = kakao.maps.services.Places.prototype, f = P.keywordSearch; window.__late = 250; P.keywordSearch = function (...a) { setTimeout(() => f.apply(this, a), window.__late); };
+        window.__see = []; const 봄 = () => { const s = document.querySelector('#panel .scroll'); const h = s && document.getElementById('q').value.trim() ? [...s.querySelectorAll('.ssec b')].map((b) => b.textContent.split(' ')[0]).join() : ''; if (h && window.__see[window.__see.length - 1] !== h) window.__see.push(h); requestAnimationFrame(봄); }; 봄();
+      });
+      await p.tap('#q'); await p.type('서초구청', '#q'); await p.sees('장소 1곳', { in: '#panel', ms: 5000 }); await wait(700); const a = await p.run('window.__see.filter((x) => !/이렇게|검색/.test(x))'), 끝 = a[a.length - 1]; ok(/장소/.test(끝), '장소가 안 나옴 ' + a); ok(a.length === 1, '묶음이 한 번에 나오지 않고 나중에 끼어듦 ' + JSON.stringify(a));
+      await p.run('window.__late = 6000; window.__see = []'); await p.type('서초', '#q'); const t = Date.now(); await p.sees(/카페 [\d,]{2,}곳/, { in: '#panel', ms: 4500 }); ok(Date.now() - t < 4500, '장소 답이 늦으면 다른 결과도 안 나옴');
+    }, { 길이: 40000 }],
+  ]);
+  add('작은 버튼과 문구', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.push': { newc: 1 }, 'cafemap.pushNd': ['서울특별시 강남구 역삼동', '서울특별시 서초구 서초동', '서울특별시 강남구 논현동'] } }), seed: (db, now) => people(db, now, ME, PAL, PAL2) }, [
+    ['B1017', '설정, 닉네임, 받을 동네의 작은 버튼이 높이 36px, 글자 14px, 모서리 8px로 같고 3곳을 넘기면 해요체로 알림', async (p) => {
+      const 잼 = (css) => p.run((css) => [...document.querySelectorAll(css)].filter((e) => e.getClientRects().length).map((e) => { const c = getComputedStyle(e); return [Math.round(e.getBoundingClientRect().height), c.fontSize, c.borderRadius].join(' '); }), css), 봄 = async (css, 말) => { const a = await 잼(css); ok(a.length && a.every((x) => x === '36 14px 8px'), 말 + '의 작은 버튼 크기가 다름 ' + JSON.stringify(a)); };
+      await settings(p); await p.calm(1200); await 봄('#panel .btn.sm', '설정'); await p.tap('바꾸기', { in: '#panel' }); await p.calm(1200); await 봄('.nkfield .nkre', '닉네임'); await p.home(); await settings(p); await p.tap(/^알림/, { in: '#panel' }); await p.tap(/^받을 동네/, { in: '#panel' }); await p.calm(1200); await 봄('#panel .btn.sm', '받을 동네');
+      await p.tap('더하기', { in: '#panel' }); await p.sees('3곳까지 고를 수 있어요');
+    }, { 길이: 50000 }],
+  ]);
 }
