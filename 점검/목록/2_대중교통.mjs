@@ -162,7 +162,7 @@ export default function (add) {
       await p.tap('#alfab'); await p.sees('360번이 12분 뒤에 도착해요', { in: '#omenu' }); await p.sees(/도착하기 \d+분 전에 알려 드려요/, { in: '#omenu' }); await p.look(); await p.tap('접기', { in: '#omenu' });
       on = false; await p.leave(); await wait(300); await p.enter(); await p.until('/1분/.test((document.querySelector("#alfab")||{}).textContent) && !/12분/.test(document.querySelector("#alfab").textContent)', 6000, '알림이 온 뒤 남은 시간이 없음'); same(await fab(p), '360 1분', '알림이 온 뒤의 버튼');
       await p.tap('#alfab'); await p.sees('360번이 1분 뒤에 도착해요', { in: '#omenu' }); await p.tap('끄기', { in: '#omenu' }); await p.gone({ css: '#alfab' }); p.world.answers.delete('/push/board');
-    }],
+    }, { 전체: true }],
   ]);
   add('빠른 하차', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
     ['B973', '서울교통공사 자료에 없는 역에도 빠른 하차가 가는 방향의 칸으로 나오고, 부산 1호선 시청에 서울 1호선 시청의 칸이 나오지 않음', async (p) => {
