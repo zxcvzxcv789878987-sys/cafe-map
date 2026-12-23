@@ -18182,7 +18182,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     rtKeepFit();   // B574
     if (kind === 'route') { toastBusy(false); toastDone(/길을 찾는 중|내 위치를 찾는 중/); }   // B178 길이 떴으면 찾는 중 알림을 바로 치운다
     // 카드는 아래에서 위로 올라오며 나타난다(이미 카드가 떠 있을 때 내용만 바뀌는 경우는 빼고).
-    var fresh = kind === 'detail' ? was !== 'detail' : !was, keep = was === kind ? snap : kind === 'detail' && P.keepH === -1 ? 'full' : 'half';   // B354
+    var fresh = kind === 'detail' ? was !== 'detail' : !was, keep = was === kind ? snap : kind === 'detail' && P.keepFull ? 'full' : 'half';   // B354
     if (mo) fresh = false;   // B722 아래에서 올라오지 않고 앞 시트 높이에서
     // B291(사용자 2026-12-13) 반만 열린 카드에서 다른 카페를 누르면 카드가 맨 위로 튀었다가 내려왔다. 자리(transform)를 지운 채 새 내용의 높이를 재느라
     //  그 순간 카드가 전체 높이 자리로 그려지고, 거기서 반 높이로 움직였다. 떠 있는 판의 내용만 바뀔 때는 지금 자리에서 움직이게 자리를 남겨 둔다.
@@ -18211,27 +18211,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 카드의 높이 단계: half 화면의 절반쯤만 보임, full 전체. 카드 자체는 늘 전체 높이이고, 아래로 밀어 놓아서 반만 보이게 한다.
   // lift: 반만 올라온 카드를 그보다 더 올려 둔 높이. 카페정보 판을 열어 둔 동안 카드를 화면의 3분의 2쯤까지 올린다.
   var snap = 'half', lift = 0;
-  // 반만 열린 높이: 어느 카드든 같다.
+  // 반만 열린 높이: 어느 카드든 같다. 줄이 한두 곳인 목록도 같다(B873. 전에는 줄만큼만 올라와 여는 곳마다 달랐고, 지도를 움직이면 높이도 바뀌었다).
   // 필터 칩 줄 아래부터 화면 맨 아래까지의 절반(사용자 2026-11-28). 카드가 처음 열리는 높이는 모두 이것이다.
   //  B473(사용자 2026-12-16: 카페, 주차장, 택시, 버스, 지하철, N곳 카드 첫 높이 통일): 카페 카드도 내용(사진, 이름, 주소, 영업시간 줄)에 맞추지 않고,
   //  역, 정류장, 택시 승강장, 주차장 카드(nshSheet)도 같은 높이로 연다. 375x812에서 360px.
-  function cardHalf() { var c = $('chips'), b = c ? c.getBoundingClientRect().bottom : window.innerHeight * .08; return Math.round((window.innerHeight - b) / 2); }
+  function halfTop() { return chipsBot() || window.innerHeight * .08; }   // B873 전체 화면 검색에서 열 때는 필터 줄이 숨어 있어 0으로 재고 큰 폰에서 46px 높게 열렸다. 숨기 전 자리를 쓴다
+  function cardHalf() { var b = halfTop(); return Math.round((window.innerHeight - b) / 2); }
   // B552 카페 카드는 반만 열려도 찜, 더보기, 길찾기 줄까지 보인다(사용자 2026-12-17). 그 높이를 재어 두고 지도를 옮길 때도 쓴다.
   var cafeHeadH = 0;
-  function cafeHalf() { var c = $('chips'), b = c ? c.getBoundingClientRect().bottom : window.innerHeight * .08; return Math.max(cardHalf(), Math.min(window.innerHeight - b - 60, cafeHeadH || 430)); }
+  function cafeHalf(h) { return Math.max(cardHalf(), Math.min(window.innerHeight - halfTop() - 60, h || cafeHeadH || 420)); }   // h: 목록은 마지막에 연 카드에 따라 달라지지 않게 보통 카드 높이로
   function halfPx() {
-    var c = $('chips'), b = c ? c.getBoundingClientRect().bottom : window.innerHeight * .08, half = cardHalf();
+    var b = halfTop(), half = P.kind === 'search' && hereHalf ? cafeHalf(420) : cardHalf();   // B873(사용자 2026-12-23 "높이 통일필요") 이 화면 N곳, 장소와 약속 장소의 가까운 카페도 카페 카드, 역, 정류장과 같은 높이
     if (panel.offsetHeight) half -= Math.max(0, window.innerHeight - panel.offsetTop - panel.offsetHeight);   // B473 화면 아래에서 떠 있는 판(N곳 목록)도 위 끝이 같은 자리에 오게
-    if (P.kind === 'detail' && P.keepH > 0) return Math.round(Math.max(150, Math.min(P.keepH, window.innerHeight - b - 60)));   // B354 N곳 판 높이 그대로
     var cbr = P.kind === 'detail' && panel.querySelector('.dbody > .cbar'), obs = cbr && cbr.offsetParent && panel.querySelector('.oin > .obasic');
     if (obs) { cafeHeadH = Math.round(obs.getBoundingClientRect().bottom - panel.getBoundingClientRect().top + obs.closest('.dours').scrollTop + cbr.offsetHeight + 2); half = Math.max(half, Math.min(window.innerHeight - b - 60, cafeHeadH)); }   // B552
     // 메뉴는 예전 한 단계 판과 같은 높이(화면의 62%)로 연다
     if (P.kind === 'menu') return Math.round(Math.min(window.innerHeight * .62, panel.offsetHeight));
-    // 지금 화면 판(반만 올라온 검색 판)은 줄이 적으면 그 줄들만큼만 올라온다(한두 곳인데 화면 절반을 가리지 않게).
-    if (P.kind === 'search' && hereHalf) {
-      var sc = panel.querySelector('.scroll'), lastEl = sc && sc.lastElementChild;
-      if (lastEl) return Math.round(Math.max(150, Math.min(half, lastEl.getBoundingClientRect().bottom - panel.getBoundingClientRect().top + sc.scrollTop + 18)));
-    }
     return half;
   }
   // B737 반만 연 카드는 판을 아래로 밀어 놓은 것이라, 맨 아래 줄은 민 만큼 되올린다. 반보다 더 내려가면(열릴 때, 닫힐 때) 판과 같이 움직인다.
@@ -27336,7 +27331,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (S.reg >= 0) { var pr = regionFor((x.lng + 180) / 360, mercY(x.lat), z); if (pr !== S.reg) { S.reg = pr; S.showAll = false; hoverPill = -1; persist(); } }
     refilter(); renderChips();
     liveHoldOn(dur + 1000);
-    map.flyTo({ center: ll, zoom: z, offset: mobile.matches ? [0, -H * .2] : [180, 0], duration: dur, curve: 1.2, essential: true });
+    // B873 바텀시트 위 남은 지도의 가운데로(카페 카드와 같은 셈. 작은 폰에서 핀이 바텀시트에 붙던 것)
+    var pOff = mobile.matches ? [0, Math.round((halfTop() + 8 + window.innerHeight - cafeHalf(420)) / 2 - map.getContainer().getBoundingClientRect().top - H / 2)] : [180, 0];
+    map.flyTo({ center: ll, zoom: z, offset: pOff, duration: dur, curve: 1.2, essential: true });
     // 날아가기가 끝나면 그 자리의 카페로 판을 연다(폰이 느려 날아가기가 늦게 끝나도 전국 개수가 나오지 않게 도착을 기다린다)
     var opened = false, openNear = function () { if (opened) return; opened = true; if (!placeOn()) return; nearFit(); hereKind = 'cafe'; searchGuide = false; openPanel('search'); };
     // 가장 가까운 세 곳의 점이 서로 44px, 장소 점과 30px보다 가까우면 그만큼 더 확대한다(최대 18, B10 점검 33). 같은 건물(10m 안)은 확대해도 안 갈라지니 이름을 쌓아서 보여 준다.
@@ -27354,7 +27351,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (min >= 44) return;
       var z2 = Math.min(18, z0 + Math.log2(44 / min));
       if (z2 - z0 < .15) return;
-      map.flyTo({ center: ll, zoom: z2, offset: mobile.matches ? [0, -H * .2] : [180, 0], duration: flyMsTo(ll, z2), curve: 1.2, essential: true });
+      map.flyTo({ center: ll, zoom: z2, offset: pOff, duration: flyMsTo(ll, z2), curve: 1.2, essential: true });
     };
     map.once('moveend', openNear); setTimeout(openNear, dur + 3000);
   }
@@ -31282,9 +31279,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function selectCafe(i, pan, from) {
     // 목록에서 열면 그 목록의 높이(반, 전체)와 스크롤 자리를 기억해 두고, 카드의 뒤로 화살표로 돌아갈 때 그대로 연다(사용자 2026-12-03)
     if (from && P.kind === from) { var sc0 = panel.querySelector('.scroll'); P.prevView = { snap: snap, top: sc0 ? sc0.scrollTop : 0, half: hereHalf, c: map.getCenter(), z: map.getZoom(), guide: from === 'search' && searchGuide && !$('q').value.trim() }; } else P.prevView = null;
-    // B354(사용자 2026-12-15) "이 화면 N곳" 판에서 카페를 고르면 카드가 그 판보다 크게 올라왔다. 판이 떠 있던 높이 그대로 연다(전체였으면 전체로).
-    if (from === 'search' && P.kind === 'search' && hereHalf && mobile.matches) P.keepH = snap === 'full' ? -1 : Math.round(window.innerHeight - panel.getBoundingClientRect().top);
-    else if (P.kind !== 'detail') P.keepH = 0;
+    // B354 전체로 올린 "이 화면 N곳" 판에서 고르면 카드도 전체로. 반만 연 판에서는 그 판 높이를 물려받지 않는다: 카페가 적어 낮은 판이면 카드가 잘렸다(B873, 사용자 2026-12-23).
+    //  대신 판을 카드와 같은 높이로 열어(halfPx) 카드가 판보다 크게 올라오지 않는다
+    if (P.kind !== 'detail') P.keepFull = from === 'search' && P.kind === 'search' && hereHalf && mobile.matches && snap === 'full';
     sel = i; P.cafe = i; P.prev = from; P.ktab = -1;
     parkNearSync();   // B634 카드를 만들기(0.1초쯤) 전에 근처 주차장을 먼저 지도에 넣어, 카페 점이 커지기 시작할 때 주차장도 같이 커진다
     selFocus = { i: i, t: Date.now() }; if (!selFocusOn) { selFocusOn = true; map.on('dragstart', function () { selFocus = null; }); }   // B350
