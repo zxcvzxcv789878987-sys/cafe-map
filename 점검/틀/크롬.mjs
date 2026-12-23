@@ -12,7 +12,9 @@ const tidy = (dirs, pid = 0) => { const t = spawn(process.execPath, ['-e', 'cons
 export function sweep() {   // 갑자기 꺼진 점검이 남긴 프로필을 치운다. 이름의 숫자는 그 점검의 프로세스 번호
   try { const l = readdirSync(TMP).filter((d) => { const m = /^p(\d+)_/.exec(d); if (!m || +m[1] === process.pid) return false; try { process.kill(+m[1], 0); return false; } catch { return true; } }).map((d) => join(TMP, d)); if (l.length) tidy(l); } catch { /* 없으면 그만 */ }
 }
-export async function openChrome({ port, profile, args = [] }) {
+// 켠 크롬이 답하지 않으면(2026-12-24 깃허브 서버에서 한 번) 끄고 새로 켠다
+export async function openChrome(o) { for (let k = 1; ; k++) try { return await start(o); } catch (e) { if (k === 3 || /찾지 못/.test(e.message)) throw e; } }
+async function start({ port, profile, args = [] }) {
   const exe = PATHS.find((p) => p && existsSync(p)); if (!exe) throw new Error('크롬을 찾지 못했습니다');
   const dir = profile || join(TMP, 'p' + process.pid + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
   mkdirSync(dir, { recursive: true });
@@ -43,6 +45,6 @@ export async function openChrome({ port, profile, args = [] }) {
   process.on('exit', kill);
   // 크롬에게 스스로 닫으라고 하고 기다리지 않는다. 억지로 끄면 끝난 크롬이 윈도우에 한참 남아 메모리를 잡는다. 남은 프로필과 안 닫힌 크롬은 따로 도는 청소가 맡는다
   const close = async () => { if (!dead) await Promise.race([send('Browser.close').catch(() => {}), wait(1500)]); stop('닫음'); process.off('exit', kill); ps.unref(); inp.destroy(); out.destroy(); if (care) care.stdin.end('bye'); };
-  await send('Browser.getVersion', {}, undefined, 20000);
+  try { await send('Browser.getVersion', {}, undefined, 20000); } catch (e) { stop('답이 없음'); kill(); process.off('exit', kill); ps.unref(); inp.destroy(); out.destroy(); if (care) care.stdin.end(); throw e; }
   return { send, on: (sid, f) => subs.set(sid, f), off: (sid) => subs.delete(sid), close, pid: ps.pid, dir, isDead: () => dead };
 }
