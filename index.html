@@ -10323,7 +10323,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!pass[nr.i]) { S.reg = -1; changed(); }
     var i = nr.i, ll = mercToLngLat(mx[i], my[i]), z = Math.max(map.getZoom(), 15.5), dur = flyMsTo(ll, z), H = map.getContainer().clientHeight;   // B350 셋째: 가장 가까운 매장도 지도에 그린 자리로
     liveHoldOn(dur + 1000);
-    map.flyTo({ center: ll, zoom: z, offset: mobile.matches ? [0, -H * .2] : [180, 0], duration: dur, curve: 1.2, essential: true });
+    map.flyTo({ center: ll, zoom: z, offset: mobile.matches ? [0, -H * .2] : [sideOff(), 0], duration: dur, curve: 1.2, essential: true });
     var navOk = navTok();   // B884
     setTimeout(function () { if (navOk()) selectCafe(i, true); }, dur + 80);   // 날아가는 사이 카카오 자리로 옮겨졌으면 카드를 열며 그 자리로 맞춘다
   }
@@ -12071,6 +12071,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B140 넓은 컴퓨터 화면(1060px 이상): 왼쪽에 늘 붙은 판과 세로 탭 줄, 지도는 남은 오른쪽에만
   var dockMQ = window.matchMedia('(min-width: 1060px)');
   function dock() { return dockMQ.matches; }
+  // B910 컴퓨터(1060px부터)는 지도가 왼쪽 판 옆에서 시작하니 판에 가리는 곳이 없다. 태블릿은 지도 위에 뜬 왼쪽 카드(440px)만큼 비켜 둔다
+  function sideOff() { return dock() ? 0 : 180; }
   // 전국 화면(처음부터 단추, 앱을 열 때)의 범위(사용자 2026-11-28: 너무 멀리 축소된다, 대한민국이 폰 화면에 알맞게 차게).
   //  남한 본토와 제주까지만 넣는다(서쪽 신안 섬들 125.95, 동쪽 포항 호미곶 129.6, 남쪽 제주 33.1, 북쪽 강원 고성 38.6).
   //  백령도, 울릉도, 독도는 넣지 않는다(넣으면 바다가 너무 많아진다). 위아래 여백은 검색창과 칩 줄, 아래 단추를 피한다(fitPad).
@@ -14675,7 +14677,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (nearDist && got.indexOf(nearDist.i) >= 0) nearDist.up(); } else requestDraw();
       // B350(사용자 2026-12-15 르뽀): 카드를 연 카페가 방금 카카오 자리로 옮겨졌으면 지도도 그 자리로 따라간다(연 지 10초 안, 지도를 끌지 않았을 때 한 번)
       if (selFocus && got.indexOf(selFocus.i) >= 0 && P.kind === 'detail' && P.cafe === selFocus.i && Date.now() - selFocus.t < 10000) {
-        var fH = map.getContainer().clientHeight; map.easeTo({ center: mercToLngLat(mx[selFocus.i], my[selFocus.i]), offset: mobile.matches ? [0, -fH * .2] : [180, 0], duration: 600 }); selFocus = null;
+        var fH = map.getContainer().clientHeight; map.easeTo({ center: mercToLngLat(mx[selFocus.i], my[selFocus.i]), offset: mobile.matches ? [0, -fH * .2] : [sideOff(), 0], duration: 600 }); selFocus = null;
       }
       if (!liveQueue.length && liveHold) { liveHold = 0; requestDraw(); }
       liveNext();
@@ -15433,10 +15435,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     parkLoad(keys, function () { parkPaint(keys); parkKeyStr = ''; one(); });
     setTimeout(go0, 600);
   }
+  // B951 고른 동 밖의 정류장, 역, 주차장으로 가면 고른 동도 그곳으로 바꾼다(카페나 장소로 갈 때와 같이). 전에는 그대로 두어 그 둘레에 카페가 하나도 안 나왔다
+  function regSet(r) { if (r === S.reg) return; S.reg = r; hoverPill = -1; refilter(); renderChips(); persist(); }
+  function regTo(ll, z) { if (S.reg < 0) return; var r = regionFor((ll[0] + 180) / 360, mercY(ll[1]), z); if (regChain(r).indexOf(S.reg) < 0) regSet(r); }
+  // 카페 여러 곳을 한꺼번에 보여 줄 때: 모두 드는 가장 작은 지역으로. 지금 고른 지역에 다 들면 그대로 둔다
+  function regAll(ks) {
+    if (S.reg < 0 || ks.every(function (k) { return regMask[D.dongOf[k]]; })) return;
+    var c = null; ks.forEach(function (k) { var r = regChain(dongReg[D.dongOf[k]]); c = c ? c.filter(function (x, n) { return x === r[n]; }) : r; });
+    regSet(c.length ? c[c.length - 1] : -1);
+  }
   function busFlyNow(ll, open) {
     if (P.kind) { navQuiet++; try { closePanel(); } finally { navQuiet--; } }
     setFollow(false);
     var z = Math.max(map.getZoom(), 17), c = map.getCenter();
+    regTo(ll, z);
     if (Math.abs(c.lng - ll[0]) < 1e-5 && Math.abs(c.lat - ll[1]) < 1e-5 && Math.abs(map.getZoom() - z) < .01) { open(); return; }
     var done = false, go = function () { if (done) return; done = true; open(); };
     // 이동을 먼저 시작하고 그다음 끝 신호를 기다린다. 판을 닫으며 생긴 지도 움직임이 이 이동에 끊기면서 보내는 끝 신호를 받지 않으려고.
@@ -18257,7 +18269,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // now: 움직임 없이 바로 닫는다(끌어내려 닫을 때는 이미 내려가 있다).
   var routeHold = false;   // 길찾기 중에 카페 카드를 열어 본 상태(길은 지도에 그대로)
   var srchView = '';   // B628 검색 판이 마지막으로 그린 것: here(이 화면 N곳 목록), guide(안내 판), q(검색 결과)
-  function hereSnap() { var sc0 = panel.querySelector('.scroll'); return { c: map.getCenter(), z: map.getZoom(), top: sc0 ? sc0.scrollTop : 0, half: hereHalf, hk: hereKind, snap: snap }; }   // B628
+  function hereSnap() { var sc0 = panel.querySelector('.scroll'); return { c: map.getCenter(), z: map.getZoom(), top: sc0 ? sc0.scrollTop : 0, half: hereHalf, hk: hereKind, snap: snap, r: S.reg }; }   // B628
   var pvShut = null, srchQ = '';   // B299 방금 닫은 판(검색 줄을 누르면 판을 닫은 뒤에 창을 연다)
   function closePanel(now) {
     nsunderOff();   // B524
@@ -18366,7 +18378,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var k = P.prev, v = P.prevView; sel = -1; P.prev = null; P.prevView = null;
     if (v && k === 'search') searchGuide = !!v.guide;   // 검색 안내 판에서 열었으면 안내 판으로, 이 화면 N곳 목록에서 열었으면 목록으로
     // 카드를 열 때 지도가 그 카페로 옮겨 갔으면 목록을 그리기 전에 보던 자리로 되돌린다(이 화면 N곳이 처음부터 같은 목록으로 나오게, 옮겨 간 거리는 짧다)
-    if (v) map.jumpTo({ center: v.c, zoom: v.z });
+    if (v) { map.jumpTo({ center: v.c, zoom: v.z }); regSet(v.r); }   // B951 고른 동도. 전에는 다른 동의 카페를 열었다가 돌아오면 그 동이 남아, 보던 자리에 카페가 하나도 안 나왔다
     openPanel(k);
     if (v) {
       if (k === 'search') { hereHalf = v.half; if (!v.half) { panel.removeAttribute('data-snap'); panel.style.removeProperty('--snapoff'); } }
@@ -25997,7 +26009,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var act = t.dataset.act;
     if (act === 'rtcafe') { rtCafeFlip(); return; }   // B786
     if (act === 'bnd') {   // B528 지역 칩 안 경계 스위치. 칩을 다시 그리지 않아야 손잡이가 미끄러진다
-      S.outline = !S.outline; t.setAttribute('aria-checked', S.outline ? 'true' : 'false'); refilter(); draw(); persist();
+      S.outline = !S.outline; t.setAttribute('aria-checked', S.outline ? 'true' : 'false'); refilter(); draw(); if (P.kind === 'search') renderPanel(); persist();   // B952 떠 있는 카페 목록도
       setTimeout(renderChips, 230);   // B580 손잡이가 미끄러진 뒤 칩을 다시 그린다
       return;
     }
@@ -27229,11 +27241,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var sc = el('div', 'scroll sguide'), t = $('q').value.trim(); panel.appendChild(sc);
     var note = function (s) { sc.appendChild(el('p', 'mypnote', s)); };
     if (!t) { note('주소나 아파트, 건물 이름으로 찾아 주세요'); return; }
-    if (mypQ.q !== t || mypQ.list === null) {
-      if (!placeReady()) { note(placeCapped() ? '오늘은 더 찾을 수 없어요. 내일 다시 해 주세요' : '지금은 찾을 수 없어요. 잠시 뒤에 다시 해 주세요'); return; }
+    if (mypQ.q !== t || mypQ.list === null || oldBad(mypQ)) {
+      if (!placeReady()) { note(placeCapped() ? '오늘은 더 찾을 수 없어요. 내일 다시 해 주세요' : PLACE_BAD); return; }
       mypAsk(t); sc.appendChild(skelRows(4, { k: 'row', inset: true })); return;   // B151, B650
     }
-    if (!mypQ.list.length) { note('찾은 곳이 없어요'); return; }
+    if (!mypQ.list.length) { note(mypQ.bad ? PLACE_BAD : '찾은 곳이 없어요'); return; }
     mypQ.list.forEach(function (x) {
       var row = btn('row'), pin = el('span', 'pin'), body = el('span', 'body');
       pin.style.setProperty('--c', 'var(--surface-2)'); pin.style.setProperty('--t', 'var(--ink-2)'); pin.appendChild(icon('pin'));
@@ -27245,28 +27257,29 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 주소(도로명, 지번)는 카카오 주소 검색으로, 건물과 아파트 이름은 장소 검색으로 찾는다. 주소 결과를 먼저. 하루 한도는 장소 검색과 같이 센다.
   function mypAsk(text) {
-    if (mypQ.q === text) return;
+    if (mypQ.q === text && !oldBad(mypQ)) return;
     clearTimeout(mypT);
     mypT = setTimeout(function () {
       if (!mypSet || $('q').value.trim() !== text) return;
-      mypQ = { q: text, list: null };
+      var my = mypQ = { q: text, list: null }, adr = [], plc = [], errs = 0;
       var shown = function () { if (mypSet && P.kind === 'search' && $('q').value.trim() === text) renderPanel(); };
-      var fail = function () { if (mypQ.q === text && mypQ.list === null) { mypQ.list = []; shown(); } };
+      // B908 못 받았으면 없는 곳이라 하지 않고 다시 찾을 수 있게 둔다. 둘 가운데 하나만 받았으면 받은 것을 보인다
+      var fail = function () { if (mypQ !== my || my.list !== null) return; my.list = adr.concat(plc).slice(0, 15); if (!my.list.length) my.bad = Date.now(); shown(); };
       setTimeout(fail, 8000);
       var go = function () {
-        var S2 = kakao.maps.services, c = myLoc ? myLonLat() : map.getCenter(), adr = [], plc = [], wait = 2;
+        var S2 = kakao.maps.services, c = myLoc ? myLonLat() : map.getCenter(), wait = 2;
         placeDay.n++; save('placeDay', placeDay);
-        var fin = function () { if (--wait || mypQ.q !== text) return; mypQ.list = adr.concat(plc).slice(0, 15); shown(); };
+        var fin = function (st) { if (st === S2.Status.ERROR) errs++; if (--wait || mypQ !== my) return; if (errs) { fail(); return; } my.list = adr.concat(plc).slice(0, 15); shown(); };
         new S2.Geocoder().addressSearch(text, function (data, st) {
           if (st === S2.Status.OK) data.slice(0, 5).forEach(function (a) {
             var r = a.road_address, bn = r && r.building_name;
             adr.push({ name: r ? r.address_name : a.address_name, addr: bn || (r && a.address ? a.address.address_name : ''), lat: +a.y, lng: +a.x });
           });
-          fin();
+          fin(st);
         });
         livePlaces.keywordSearch(text, function (data, st) {
           if (st === S2.Status.OK) data.forEach(function (x) { plc.push({ name: x.place_name, addr: x.road_address_name || x.address_name, lat: +x.y, lng: +x.x }); });
-          fin();
+          fin(st);
         }, { location: new kakao.maps.LatLng(c.lat, c.lng), sort: S2.SortBy.ACCURACY });
       };
       if (liveSdk === 2) go();
@@ -27440,6 +27453,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var PLACE_DAY_MAX = 300, placeDay = load('placeDay') || {};
   if (placeDay.d !== new Date().toDateString()) placeDay = { d: new Date().toDateString(), n: 0 };
   function placeCapped() { return placeDay.n >= PLACE_DAY_MAX; }
+  var PLACE_BAD = '지금은 찾을 수 없어요. 잠시 뒤에 다시 해 주세요';
   function placeReady() { return !!liveKey && !placeCapped() && liveSdk !== 3; }
   // 카카오 장소 검색이 못 알아듣는 줄임말(B36, 사용자 2026-12-05가 고름). 뜻이 둘이라 두 곳을 다 얹는다.
   //  더 넣을 것은 사용자가 정한다(스스로 지어 넣지 않는다).
@@ -27466,23 +27480,28 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function srchRt() { return P.kind === 'menu' && menuTab === 'route' && !!RT.pick; }
   function srchNow() { return srchRt() ? rtQ.q : $('q').value.trim(); }
   function srchShow(text) { if (srchNow() !== text) return; if (pnBusy()) { setTimeout(srchShow, 200, text); return; } if (srchRt()) rtRes(); else if (P.kind === 'search') renderPanel(); }
+  // B908 카카오에서 못 받았는가. 못 받은 것은 3초가 지나 다시 찾을 때 다시 묻는다
+  function placeBad(t) { return placeQ.q === t && !!placeQ.bad || !!liveKey && liveSdk === 3; }
+  function oldBad(q) { return !!q.bad && Date.now() - q.bad > 3000; }
   function placeAsk(text) {
-    if (placeQ.q === text || placeP === text) return;
+    if (placeQ.q === text && !oldBad(placeQ) || placeP === text) return;
     clearTimeout(placeT); placeP = '';
     if (!placeReady()) return;
     placeP = text;
     placeT = setTimeout(function () {
       placeP = '';
       if (srchNow() !== text) return;
-      placeQ = { q: text, list: null }; qTrailAdd(text);
-      // 못 받으면(카카오 오류, 응답 없음) 빈 결과로 두고, 같은 말을 다시 치면 다시 묻는다
-      var fail = function () { if (placeQ.q !== text || placeQ.list !== null) return; placeQ = { q: '', list: [] }; srchShow(text); };
+      var my = placeQ = { q: text, list: null }; qTrailAdd(text);
+      // 못 받으면(카카오 오류, 응답 없음) 빈 결과로 두고, 같은 말을 다시 치면 다시 묻는다. B908 전에는 응답이 없으면 8초마다 끝없이 다시 물으며 회색 줄에 멈췄고, 오류면 없는 곳으로 기억했다
+      var fail = function () { if (placeQ !== my || my.list !== null) return; my.list = []; my.bad = Date.now(); srchShow(text); };
       setTimeout(fail, 8000);
       var go = function () {
         var S2 = kakao.maps.services, c = myLoc ? myLonLat() : map.getCenter();
         placeDay.n++; save('placeDay', placeDay);
         livePlaces.keywordSearch(text, function (data, st) {
-          if (placeQ.q !== text) return;
+          if (placeQ !== my) return;
+          if (st === S2.Status.ERROR) { fail(); return; }
+          my.bad = 0;
           // 이름이 검색어와 똑같은 곳만 먼저, 나머지는 카카오가 준 차례 그대로(B36, 사용자 2026-12-05).
           //  검색어로 시작하는 곳까지 먼저 두면 "성대"에 성균관대학교보다 성대역주유소가 위로 올라왔다.
           var nq = text.replace(/\s+/g, ''), rank = function (x) { var n = String(x.place_name || '').replace(/\s+/g, ''); return n === nq ? 0 : 1; };
@@ -27584,7 +27603,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     refilter(); renderChips();
     liveHoldOn(dur + 1000);
     // B873 바텀시트 위 남은 지도의 가운데로(카페 카드와 같은 셈. 작은 폰에서 핀이 바텀시트에 붙던 것)
-    var pOff = mobile.matches ? [0, Math.round((halfTop() + 8 + window.innerHeight - cafeHalf(420)) / 2 - map.getContainer().getBoundingClientRect().top - H / 2)] : [180, 0];
+    var pOff = mobile.matches ? [0, Math.round((halfTop() + 8 + window.innerHeight - cafeHalf(420)) / 2 - map.getContainer().getBoundingClientRect().top - H / 2)] : [sideOff(), 0];
     map.flyTo({ center: ll, zoom: z, offset: pOff, duration: dur, curve: 1.2, essential: true });
     // 날아가기가 끝나면 그 자리의 카페로 판을 연다(폰이 느려 날아가기가 늦게 끝나도 전국 개수가 나오지 않게 도착을 기다린다)
     //  B884 그사이 다른 화면에 들어갔으면 열지 않는다. 전에는 마이나 길찾기에 들어가도 이 목록이 그 위를 덮었다
@@ -27721,7 +27740,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 지점 n곳이 다 보이게 난다. 목록이 떠 있으면 그 위 칸에
   function chainFit(n, half) {
     var b = new maplibregl.LngLatBounds(); chainPts(n).forEach(function (p) { b.extend(p); });
-    var H = map.getContainer().clientHeight, W = map.getContainer().clientWidth, pd = mobile.matches ? { top: 150, bottom: half ? Math.round(H * .52) : 130, left: 46, right: 60 } : { top: 90, bottom: 60, left: Math.min(460, Math.round(W * .5)), right: 90 };
+    var H = map.getContainer().clientHeight, W = map.getContainer().clientWidth, pd = mobile.matches ? { top: 150, bottom: half ? Math.round(H * .52) : 130, left: 46, right: 60 } : { top: 90, bottom: 60, left: dock() ? 90 : Math.min(460, Math.round(W * .5)), right: 90 };
     var cam = map.cameraForBounds(b, { padding: pd, maxZoom: 15.5 }); if (!cam) return 0;
     var c = maplibregl.LngLat.convert(cam.center), ms = flyMsTo([c.lng, c.lat], cam.zoom);
     setFollow(false); liveHoldOn(ms + 1000);
@@ -27961,8 +27980,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!shown) {
       if (busy && joined.length >= 2) { sc.appendChild(skelRows(5, { k: 'row', inset: true, head: true })); return; }   // B151, B650 묶음 이름 줄과 .row 모양
       var e = el('div', 'empty');
-      e.appendChild(el('b', null, joined.length < 2 ? '두 글자 이상 입력해 주세요' : '맞는 카페나 장소가 없어요'));
-      if (joined.length >= 2 && !eggWord && !busy) eggNoSearch(e);
+      var bad = placeBad(qv.trim());
+      e.appendChild(el('b', null, joined.length < 2 ? '두 글자 이상 입력해 주세요' : bad ? PLACE_BAD : '맞는 카페나 장소가 없어요'));
+      if (joined.length >= 2 && !eggWord && !busy && !bad) eggNoSearch(e);
       sc.appendChild(e);
     }
   }
@@ -31613,7 +31633,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var selFocus = null, selFocusOn = false;   // B350 카드를 연 카페(지도가 초점을 맞춘 뒤 카카오 자리를 받으면 한 번 따라간다)
   function selectCafe(i, pan, from) {
     // 목록에서 열면 그 목록의 높이(반, 전체)와 스크롤 자리를 기억해 두고, 카드의 뒤로 화살표로 돌아갈 때 그대로 연다(사용자 2026-12-03)
-    if (from && P.kind === from) { var sc0 = panel.querySelector('.scroll'); P.prevView = { snap: snap, top: sc0 ? sc0.scrollTop : 0, half: hereHalf, c: map.getCenter(), z: map.getZoom(), guide: from === 'search' && searchGuide && !$('q').value.trim() }; } else P.prevView = null;
+    if (from && P.kind === from) { var sc0 = panel.querySelector('.scroll'); P.prevView = { snap: snap, top: sc0 ? sc0.scrollTop : 0, half: hereHalf, c: map.getCenter(), z: map.getZoom(), r: S.reg, guide: from === 'search' && searchGuide && !$('q').value.trim() }; } else P.prevView = null;
     // B354 전체로 올린 "이 화면 N곳" 판에서 고르면 카드도 전체로. 반만 연 판에서는 그 판 높이를 물려받지 않는다: 카페가 적어 낮은 판이면 카드가 잘렸다(B873, 사용자 2026-12-23).
     //  대신 판을 카드와 같은 높이로 열어(halfPx) 카드가 판보다 크게 올라오지 않는다
     if (P.kind !== 'detail') P.keepFull = from === 'search' && P.kind === 'search' && hereHalf && mobile.matches && snap === 'full';
@@ -31628,10 +31648,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (S.reg >= 0 && !regMask[D.dongOf[i]]) { S.reg = dongReg[D.dongOf[i]]; hoverPill = -1; refilter(); renderChips(); persist(); }
     var dll = mercToLngLat(mx[i], my[i]), z = map.getZoom(), pt = map.project(dll), box = map.getContainer(), W = box.clientWidth, H = box.clientHeight;   // B350(사용자 2026-12-15 르뽀): 자료 좌표가 아니라 지도에 그린 자리(카카오 자리로 옮겼으면 그 자리)로 초점을 맞춘다
     // 카드에 가려지지 않는 자리로 옮긴다. PC는 카드가 왼쪽, 휴대폰은 아래.
-    var off = mobile.matches ? [0, -H * .2] : [180, 0];
+    var off = mobile.matches ? [0, -H * .2] : [sideOff(), 0];
     // B517 폰은 카드(반 높이) 위 남은 지도의 가운데로, 카드가 이미 떠 있어도 늘 옮긴다(전에는 카드에 가려질 때만 옮겨서 두 번째부터는 안 왔다)
     if (mobile.matches) { var chp = $('chips'), bt = box.getBoundingClientRect().top, ct = chp && chp.offsetHeight ? chp.getBoundingClientRect().bottom - bt + 8 : 130, cb = window.innerHeight - cafeHalf() - bt; off = [0, Math.round((ct + cb) / 2 - H / 2)]; }
-    var hiddenByCard = mobile.matches ? pt.y > H * .42 : (pt.x < 470 && pt.y < H - 40);   // 컴퓨터의 카드는 왼쪽 14px부터 440px 폭
+    var hiddenByCard = mobile.matches ? pt.y > H * .42 : (!dock() && pt.x < 470 && pt.y < H - 40);   // 태블릿의 카드는 왼쪽 14px부터 440px 폭
     var outside = pt.x < 40 || pt.x > W - 40 || pt.y < (mobile.matches ? 130 : 90) || pt.y > H - 40;
     // 조금 옮길 때는 다른 짧은 이동과 같은 0.6초. 전국 지도처럼 멀리서 크게 확대해 들어갈 때는 내 위치 단추와 같은 날아가기(1.2~2초, 사용자 2026-11-28).
     if (pan || outside || hiddenByCard || z < 13 || mobile.matches && from !== 'same') {
@@ -33100,6 +33120,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           });
           return;
         }
+        regAll(ks);   // B951 고른 동 밖의 카페도 보이게. 전에는 지도만 옮겨 가고 방금 찜한 카페가 안 나왔다
         var w0 = 1e9, s0 = 1e9, e0 = -1e9, n0 = -1e9;
         ks.forEach(function (k) { var x = D.lng[k] / 1e5, y = D.lat[k] / 1e5; w0 = Math.min(w0, x); e0 = Math.max(e0, x); s0 = Math.min(s0, y); n0 = Math.max(n0, y); });
         map.fitBounds([[w0, s0], [e0, n0]], { padding: fitPad(), maxZoom: 16, duration: 1600 });
@@ -35232,7 +35253,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return (coachCafe = best);
   }
   // 지도의 점 단계에서 옮길 자리. 다음 카드 단계에서 카드를 열 때(selectCafe) 지도가 다시 움직이지 않게, 카드를 열 때와 같은 자리에 카페를 둔다.
-  // (폰: 화면 가운데보다 20% 위, 컴퓨터: 가운데에서 오른쪽으로 180px. 배율이 13 이상이고 카드에 가리지 않으면 selectCafe는 지도를 옮기지 않는다.)
+  // (폰: 화면 가운데보다 20% 위, 태블릿: 가운데에서 오른쪽으로 180px, 컴퓨터: 한가운데. 배율이 13 이상이고 카드에 가리지 않으면 selectCafe는 지도를 옮기지 않는다.)
   function coachZoom() {
     var i = coachPickCafe();
     if (i < 0) return false;
@@ -35241,7 +35262,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 안내를 시작할 때 미리 받아 두므로 보통은 도착하기 전에 다 와 있다.
     var ll = mercToLngLat(mx[i], my[i]), z = Math.max(map.getZoom(), 15), dur = flyMsTo(ll, z);   // B350 셋째: 첫 안내도 지도에 그린 자리로
     liveHoldOn(dur + 1000);
-    map.flyTo({ center: ll, zoom: z, offset: mobile.matches ? [0, -H * .2] : [180, 0], duration: dur, curve: 1.2 });
+    map.flyTo({ center: ll, zoom: z, offset: mobile.matches ? [0, -H * .2] : [sideOff(), 0], duration: dur, curve: 1.2 });
     return true;
   }
   // 그 카페의 카드를 열고, pop이면 카페지도 정보 탭(콘센트 기록이 있는 곳)을 연다.
@@ -35954,7 +35975,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function nsPrevOpen(pv) {   // B299 역, 정류장 창을 연 판으로 돌아간다
     var h = pv.here;   // B628 이 화면 N곳 목록이면 보던 지도 자리, 고른 칸(카페, 교통, 주차장), 높이, 스크롤 그대로
     if (pv.kind === 'search') {
-      if (h) { map.jumpTo({ center: h.c, zoom: h.z }); hereKind = h.hk; }
+      if (h) { map.jumpTo({ center: h.c, zoom: h.z }); hereKind = h.hk; regSet(h.r); }
       $('q').value = pv.q || ''; $('qClear').hidden = !pv.q; searchGuide = !!pv.guide; syncSearchBox(); openPanel('search');
       if (h) { hereHalf = h.half; if (!h.half) { panel.removeAttribute('data-snap'); panel.style.removeProperty('--snapoff'); panel.style.transition = 'none'; panel.style.transform = ''; panel.classList.remove('rise'); void panel.offsetWidth; panel.classList.add('rise'); renderPanel(); } if (twoStage()) setSnap(h.snap, true); var sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = h.top; requestDraw(); }
     }
