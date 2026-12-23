@@ -207,6 +207,8 @@ export default [
   ['B1007 응암 둘레를 반대로 돌며 역을 셈', 'B1007', "var A = R.adj[u]; if (!R.one) return A;", "var A = R.adj[u]; return A;"],
   ['B1007 반대로 가는 열차를 탈 열차로 봄', 'B1007', "return !loop(b) || loop(a) || rim(n); }", "return true; }"],
   ['B993 최근 길찾기의 역이 옛 자리', '틀린 자리로 남은 최근 길찾기의 역도 지금 자리로 찾음', "return q[0] === x && q[1] === y ? e : Object", "return true ? e : Object"],
+  ['B973 서울교통공사에 없는 역의 자료를 쓰지 않음', '서울교통공사 자료에 없는 역에도 빠른 하차가 가는 방향의 칸으로 나오고, 부산 1호선 시청에 서울 1호선 시청의 칸이 나오지 않음', "if (!window.EXITS) { exitLoad(); return ''; }", "return '';"],
+  ['B973 부산 1호선에 서울 1호선의 칸이 나옴', '서울교통공사 자료에 없는 역에도 빠른 하차가 가는 방향의 칸으로 나오고, 부산 1호선 시청에 서울 1호선 시청의 칸이 나오지 않음', "L = /^([1-8])호$/.exec(ln)", "L = /([1-8])호/.exec(ln)"],
   ['B961 도감 종이 아래에 흰 띠가 남음', 'B961', "#xinfo.xpage:has(> .xbox.dex.dxfull) { padding-bottom: 0; }", ""],
   ['B963 링크 숫자가 피드보다 늦게 나옴', 'B963', "(both && num(k) !== false ? ' ' + num(k) : '')", "(got[k] ? ' ' + got[k].length : '')"],
   ['B968 시트가 올라오면 풍선이 따라 올라감', 'B968', 'B = Math.min(B, frEgA.g.B);   // 시트가', "B = Math.min(B, $('panel').getBoundingClientRect().top - 33);   // 시트가"],

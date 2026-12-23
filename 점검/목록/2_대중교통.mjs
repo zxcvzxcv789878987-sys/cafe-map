@@ -18,6 +18,9 @@ const cut = (p) => p.run(() => {
     row: [].filter.call(sh.querySelectorAll('.nshrow .lb, .nshrow .v'), (e) => { const q = e.getBoundingClientRect(); return q.height && q.top < L - 1 && q.bottom > L + 1; }).map((e) => e.textContent),
     btn: [].filter.call(document.querySelectorAll('.npair button, #ctrl button'), (e) => { const q = e.getBoundingClientRect(), h = Math.min(q.bottom, innerHeight) - Math.max(q.top, r.top); return q.height && h > 2 && h < q.height - 2; }).map((e) => e.getAttribute('aria-label') || e.id) };
 });
+// 지하철 한 번으로 가는 길 하나만 답으로 준다. names: 타는 역부터 내리는 역까지 차례대로
+const train = async (p, ln, names) => { await p.until('window.SUBWAY', 9000, '역 자료를 받지 못함'); const P = await p.run((q) => q[1].map((n) => { const s = SUBWAY.find((x) => x[2] === n && x[3].some((y) => y[0] === q[0])); return [s[0] / 1e5, s[1] / 1e5]; }), [ln, names]), e = P[P.length - 1], n = names.length - 1, w = (q) => ({ m: 'W', sec: 120, d: 100, p: [q, [q[0] + .0005, q[1]]] }); p.answer('/transit', () => ({ r: [{ t: 240 + n * 180, d: n * 2000, x: 0, f: 1550, k: 'SUBWAY', o: 0, s: [w(P[0]), { m: 'S', sec: n * 180, d: n * 2000, p: P, n: [ln], v: ['일반'], a: names[0], b: names[n], c: n, a2: names[1], b0: names[n - 1], ns: names }, w(e)] }], st: 'OK', src: 'kakao' })); };
+const doors = (p) => p.run(() => [].map.call(document.querySelectorAll('#panel .fastxs .fastx'), (e) => e.getAttribute('aria-label')).join(' / '));
 export default function (add) {
   add('지하철 노선 창과 시간표', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
     ['B895', '노선 창에 이 방향으로 가는 열차만 나오고, 뒤 열차가 앞 열차보다 먼저 온다고 하지 않음', async (p) => {
@@ -147,6 +150,16 @@ export default function (add) {
       p.answer('/park', () => ({})); await p.home(); await search(p, '서귀서초등학교 인근', /서귀서초등학교 인근/); await p.sees('주차면', { in: '#nsheet', ms: 6000 });
       const h = await p.run(() => { const r = document.querySelector('#nsheet .nshrow'), e = document.createElement('a'); e.className = 'nshmap'; e.textContent = '예시 버튼'; r.parentNode.parentNode.appendChild(e); const c = getComputedStyle(e), v = [Math.round(e.getBoundingClientRect().height), c.fontSize, c.borderRadius, Math.round(e.getBoundingClientRect().width) > 280].join(); e.remove(); return v; });
       same(h, '48,16px,14px,true', '버튼의 높이, 글자, 모서리, 폭을 다 쓰는지');
+    }, { 전체: true }],
+  ]);
+  add('빠른 하차', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
+    ['B973', '서울교통공사 자료에 없는 역에도 빠른 하차가 가는 방향의 칸으로 나오고, 부산 1호선 시청에 서울 1호선 시청의 칸이 나오지 않음', async (p) => {
+      p.world.files.set('exits.js', () => Buffer.from('window.EXITS=' + JSON.stringify({ '1호|성균관대': [['의왕', 'E', '2-2'], ['의왕', 'E', '9-3'], ['의왕', 'L', '5-1'], ['화서', 'E', '3-1'], ['화서', 'L', '6-1']], '부산1호|시청': [['양정', 'L', '7-3'], ['연산', 'L', '2-4']] })));
+      p.answer('/fastexit', (q) => ({ ok: 1, r: q.s === '시청' ? [{ d: '종각 방면', f: '계단', n: '1-1' }] : [] }));
+      await search(p, '강남역', /^강남역.*신분당선/); await train(p, '1호선', ['수원', '화서', '성균관대']); await p.go(''); await route(p, '강남역'); await p.tap('.trrow'); await p.sees({ css: '#panel .fastxs' }, { ms: 6000 }); await p.look();
+      same(await doors(p), '계단 2-2, 9-3 / 노약자, 장애인 승강기 5-1', '성균관대역의 빠른 하차');
+      await train(p, '부산1호선', ['양정', '시청']); await p.go(''); await route(p, '강남역'); await p.tap('.trrow'); await p.sees({ css: '#panel .fastxs' }, { ms: 6000 });
+      same(await doors(p), '노약자, 장애인 승강기 2-4', '부산 시청역의 빠른 하차'); p.world.answers.delete('/transit'); p.world.answers.delete('/fastexit'); p.world.files.delete('exits.js');
     }, { 전체: true }],
   ]);
 }
