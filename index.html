@@ -15321,12 +15321,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return out;
   }
   function busZY(z, y) { return z && z._y || y; }
-  function busFetch(y, fresh, force) {
+  function busFetch(y, fresh, force, part) {   // part: B861 붙은 정류장이 1.2초 넘게 늦으면 이 정류장 것만 먼저 주고, 다 받은 것은 late로 준다
     var la = y[2] / 1e5, lo = y[3] / 1e5;
     return new Promise(function (res) { busLoad(busKeys(lo, la, lo, la), res); }).then(function () {
       var sib = busSibs(y);
       if (!sib.length) return busFetch1(y, fresh, force);
-      return Promise.all([busFetch1(y, fresh, force)].concat(sib.map(function (t) { return busFetch1(t, fresh, force).then(null, function () { return null; }); }))).then(function (L) {
+      var p0 = busFetch1(y, fresh, force), mix = function (L) {
         var d = L[0], m = {}, o = {}, k;
         for (k in d) o[k] = d[k];
         o.a = (d.a || []).slice(); o.a.forEach(function (z) { m[z[9] || z[0]] = 1; });
@@ -15337,15 +15337,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           (e.a || []).forEach(function (z) { var q = z[9] || z[0]; if (m[q]) return; m[q] = 1; z._y = sib[j]; o.a.push(z); });
         });
         return o;
-      });
+      };
+      var all = Promise.all([p0].concat(sib.map(function (t) { return busFetch1(t, fresh, force).then(null, function () { return null; }); }))).then(mix);
+      if (!part) return all;
+      return Promise.race([all, p0.then(function (d) { return new Promise(function (ok) { setTimeout(ok, 1200); }).then(function () { var o = mix([d]); o.late = all; return o; }); })]);
     });
   }
   function busFetch1(y, fresh, force) {
     var key = y[5] + '/' + (y[4] || '') + '/' + (y[6] || ''), c = busPre[key];
     if (c && !fresh && Date.now() - c.t < 15000) return c.p;
-    var p = fetch(BUS_API + '?c=' + encodeURIComponent(y[5]) + '&n=' + encodeURIComponent(y[4] || '') + '&a=' + encodeURIComponent(y[6] || '') + (force ? '&f=1' : ''))
-      .then(function (r) { if (!r.ok) throw new Error('bus'); return r.json(); })
-      .then(function (d) {
+    // B861(사용자 2026-12-23 "버스 도착시간 정보가 너무 늦게 나타남") 서버가 버스 회사 답을 못 받았다고 하면(err) 0.8초 뒤 한 번 더 묻고, 그래도 안 되면 기억하지 않는다(전에는 실패를 15초 기억해 다시 열어도 실패였다)
+    var go = function (again) {
+      return fetch(BUS_API + '?c=' + encodeURIComponent(y[5]) + '&n=' + encodeURIComponent(y[4] || '') + '&a=' + encodeURIComponent(y[6] || '') + (force ? '&f=1' : ''))
+        .then(function (r) { if (!r.ok) throw new Error('bus'); return r.json(); })
+        .then(function (d) { return d.err && !again ? new Promise(function (ok) { setTimeout(ok, 800); }).then(function () { return go(true); }) : d; });
+    };
+    var p = go(false).then(function (d) {
+        if (d.err && busPre[key] && busPre[key].p === p) delete busPre[key];
         d.t0 = Date.now() - (d.age || 0) * 1000;   // t0: 서버가 받은 시각(남은 초를 여기서부터 센다)
         // 정거장 수는 카카오맵처럼 센다(D3, 사용자 2026-12-09): 1이면 바로 앞 정류장을 떠나 다음이 내 정류장.
         //  서울시 자료는 한 칸 적게 온다(같은 때 종로1가 14대를 견줘 보니 카카오가 늘 서울시 값 + 1). 다른 도시는 이미 카카오와 같은 셈.
@@ -29211,15 +29219,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  노선마다 다음 두 대의 시간을 노선 옆에 적는다(B359 사용자 2026-12-15: 카카오맵처럼 두 대, 정거장 수는 빼고). 노선 이름은 글자와 숫자만 견준다. 맞는 노선이 없으면 비워 둔다.
   //  B432(사용자 2026-12-16: 버스 카드는 "곧 도착", 길찾기는 "2분") 길찾기는 처음에 한 번 받은 시간을 세기만 해서, 30초마다 새로 받는 정류장 창과 점점 달라졌다.
   //  이제 정류장 창처럼 30초마다 새로 받아 다시 쓴다(화면이 꺼져 있으면 묻지 않는다). 바로 앞 정류장을 떠난 버스는 곧 도착(D3)도 그때마다 다시 본다.
+  // B861 처음 받는 동안 시간 자리에 스켈레톤(전에는 비어 있어 시간이 안 나오는 것처럼 보였다). 받았거나 못 받으면 치운다
+  function trSk(rn, on) {
+    if (!on) { rn.querySelectorAll('.trwt').forEach(function (e) { e.remove(); }); return; }
+    [].forEach.call(rn.children, function (r1) { var w = el('span', 'trwt'); w.appendChild(skelBar(12, '92px', 'display:inline-block;vertical-align:middle')); r1.lastChild.appendChild(w); });
+  }
   function trArr(g, rn) {
     var nm = function (v) { return String(v || '').replace(/[^0-9A-Za-z가-힣]/g, ''); };
+    trSk(rn, true);
     trStop(g, function (s0) {
-      if (!s0) return;   // 정류장 자료가 이미 있으면 판에 붙기 전에 불리므로 붙었는지는 도착을 받은 뒤에 본다
+      if (!s0) { trSk(rn, false); return; }   // 정류장 자료가 이미 있으면 판에 붙기 전에 불리므로 붙었는지는 도착을 받은 뒤에 본다
       var y = busTuple(s0), tk = 0, key = busKeyOf(y), shown = null, lastAsk = Date.now();
       // B592 정류장 창과 같은 자료(busLast)를 보이고, 정류장 창이 새로 받으면 그것으로 바로 다시 쓴다. 노선 이름에 붙은 (심야) 같은 괄호도 떼고 견준다
       var nm2 = function (v) { return nm(String(v || '').replace(/\([^)]*\)/g, '')); };
       var paint = function (d) {
-        shown = d;
+        shown = d; trSk(rn, false);
         Array.prototype.forEach.call(rn.children, function (r1) {
           var same = function (f) { return d.a.filter(function (q) { return f(q[0]) === f(r1._n); }); }, zs = same(nm); if (!zs.length) zs = same(nm2);
           var z = zs.sort(function (a, b) { return (a[1] < 0 ? 1e9 : a[1]) - (b[1] < 0 ? 1e9 : b[1]); })[0], tm = r1.lastChild;
@@ -29234,11 +29248,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var draw = function (fresh, force) {
         busFetch(y, fresh, force).then(function (d) {
           if (!rn.isConnected) { clearInterval(tk); return; }
-          if (!d || d.err || !d.a) { if (force) trTmBack(rn); return; }
+          if (!d || d.err || !d.a) { if (force) trTmBack(rn); trSk(rn, false); return; }
           trTmBack(rn); paint(busMerge(y, d));
-        }, function () { if (force) trTmBack(rn, true); });
+        }, function () { if (force) trTmBack(rn, true); trSk(rn, false); });
       };
-      rn._new = function () { if (rn._sk) return; trTmWait(rn); lastAsk = Date.now(); draw(true, true); };   // B798
+      rn._new = function () { if (rn._sk) return; trSk(rn, false); trTmWait(rn); lastAsk = Date.now(); draw(true, true); };   // B798
       draw(false);
       tk = setInterval(function () {   // 정류장 창처럼 30초마다 새로 받고, 그사이 정류장 창이 받은 것이 있으면 그것으로
         if (!rn.isConnected) { clearInterval(tk); return; }
@@ -29258,15 +29272,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       keys.forEach(function (kk) { (busTiles[kk] || []).forEach(function (o) { if (/하차/.test(o[2])) return; var m = distM(at[1], at[0], o[0] / 1e5, o[1] / 1e5); if (m < 300) C.push({ o: o, m: m, nm: trNo(o[2]) === trNo(g.a) ? 0 : 1 }); }); });
       C.sort(function (p, q) { return p.nm - q.nm || p.m - q.m; });
       C = C.slice(0, 3);
-      var first = C[0] && C[0].o;
-      var next = function () {
-        var c = C.shift();
-        if (!c) { if (first) cb(first); else busNearest(at, cb); return; }   // 노선을 못 찾으면 적어 두지 않는다(다음에 다시 찾는다)
-        busFetch(busTuple(c.o)).then(function (d) {
-          if (d && (d.a || []).some(function (z) { return want.indexOf(trNo(z[0])) >= 0; })) done(c.o); else next();
-        }, next);
+      // B861 앞 후보의 답이 1.5초 안에 안 오면 다음 후보도 같이 묻는다(전에는 앞 답이 와야 다음을 물어 늦은 시간이 더해졌다). 답이 온 차례가 아니라 후보 차례로 고르는 것은 그대로다
+      var hit = [], at0 = 0, end = false, tm = 0;
+      var look = function () {
+        for (var k = 0; k < C.length && !end; k++) { if (hit[k] == null) return; if (hit[k]) { end = true; clearTimeout(tm); done(C[k].o); } }
+        if (end) return;
+        end = true; clearTimeout(tm); if (C[0]) cb(C[0].o); else busNearest(at, cb);   // 노선을 못 찾으면 적어 두지 않는다(다음에 다시 찾는다)
       };
-      next();
+      var next = function () {
+        clearTimeout(tm); if (end || at0 >= C.length) return;
+        var k = at0++, got = function (v) { hit[k] = v; if (!v && k === at0 - 1) next(); look(); };
+        busFetch(busTuple(C[k].o)).then(function (d) { got(!!d && (d.a || []).some(function (z) { return want.indexOf(trNo(z[0])) >= 0; })); }, function () { got(false); });
+        tm = setTimeout(next, 1500);
+      };
+      if (C.length) next(); else look();
     });
   }
   // B789(사용자 2026-12-22 "대중교통 검색시 시간이 바로 보이게", A안) 결과 줄마다 처음 타는 곳에 다음에 오는 두 대의 시간. 고른 길 화면과 같은 자료(busFetch, subFetch)를 쓰고
@@ -29334,8 +29353,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function trSubArr(g, rn) {
     var sp = trSubPick(g); if (!sp) return;
+    trSk(rn, true);   // B861
     var ask = function (fresh) { subFetch(sp.st, fresh).then(function (d) {
-      if (!rn.isConnected) return;
+      trSk(rn, false); if (!rn.isConnected) return;
       if (fresh) trTmBack(rn);   // B798
       if (!d || !d.L) return;
       var t = sp.t(d), tm = rn.firstChild && rn.firstChild.lastChild;
@@ -29343,8 +29363,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!tm || !t.length) return;
       tm.textContent = '';
       t.forEach(function (z) { tm.appendChild(trTime(z[0], d.t0)); });   // B367
-    }, function () { if (fresh) trTmBack(rn, true); }); };
-    rn._new = function () { if (rn._sk) return; trTmWait(rn); ask(true); };   // B798
+    }, function () { trSk(rn, false); if (fresh) trTmBack(rn, true); }); };
+    rn._new = function () { if (rn._sk) return; trSk(rn, false); trTmWait(rn); ask(true); };   // B798
     ask(false);
   }
   // B798 도착 시간 칸: 새로 받는 동안 작은 스켈레톤(trTmWait), 받으면 보던 시간을 되돌린 뒤 새 시간으로 바꾸고, 못 받으면 보던 시간을 되돌린다(trTmBack)
@@ -29548,6 +29568,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (pend) toastBusy(false); else if (!keep) toastBusy(true, '대중교통 길을 찾고 있어요');
     (dest.from ? Promise.resolve(dest.from) : myFix()).then(function (me) {   // dest.from: 길찾기 칸에서 고른 출발지(D4)
       if (!dest.from) { meMarker(me); startWatch(); }
+      busLoad(busKeys(me[0] - .004, me[1] - .004, me[0] + .004, me[1] + .004), function () {});   // B861 처음 탈 정류장을 찾을 자료(trStop)를 길을 찾는 동안 받아 둔다
       var leg = function (p, q) {   // p에서 q까지 한 구간. 경유지(D4)가 있으면 두 번 부른다.
         var u = BUS_API.replace(/\/bus$/, '/transit') + '?f=' + p[0].toFixed(5) + ',' + p[1].toFixed(5) + '&t=' + q[0].toFixed(5) + ',' + q[1].toFixed(5) + (trAtOn(dest) ? '&at=' + dest.at.s + (dest.at.ab ? '&ab=1' : '') : '');   // B708 시각을 정하면 시간표로
         var near = distM(p[1], p[0], q[1], q[0]) < 1000;
@@ -32006,7 +32027,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var merge = function (k, d) { return busMerge(pair ? pair[k] : x, d); };   // B592 길찾기의 탈 버스 시간과 같은 자료, 같은 규칙
     var ask = function (k, fresh, force) {
       var y = pair ? pair[k] : x;
-      got[k] = busFetch(y, fresh, force).then(function (d) { d = merge(k, d); if (d.d) { dirs[k] = d.d; showDir(); } return d; });
+      got[k] = busFetch(y, fresh, force, true).then(function (d) { d = merge(k, d); if (d.d) { dirs[k] = d.d; showDir(); } return d; });
+      var mine = got[k];
+      mine.then(function (d) {   // B861 늦게 온 붙은 정류장의 버스를 채운다
+        if (d.late) d.late.then(function (e) { if (!o.isConnected || got[k] !== mine) return; got[k] = Promise.resolve(merge(k, e)); if (k === (pair ? cur : 0) && redraw) redraw(); }, function () {});
+      }, function () {});
       got[k].then(function (d) {
         // 다시 묻는 간격은 점점 길게(1.5, 2.5, 4, 6, 9초). 2026-11-28 검수: 방면이 몇 초 뒤에야 채워지는 정류장이 있었다.
         var gaps = [1500, 2500, 4000, 6000, 9000];
