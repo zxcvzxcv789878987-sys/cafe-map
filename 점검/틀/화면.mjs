@@ -25,7 +25,7 @@ export class Phone {
     chrome.on(p.sid, (m, a) => p.event(m, a));
     const S = (m, a) => p.cdp(m, a), pc = o.phone === 'pc'; p.pc = pc;
     await Promise.all([S('Page.enable'), S('Runtime.enable'), S('Log.enable'), S('Network.enable'), S('Emulation.setDeviceMetricsOverride', { width: o.w || 375, height: o.h || 812, deviceScaleFactor: o.dpr || 1, mobile: !pc, screenWidth: o.w || 375, screenHeight: o.h || 812 }),
-      S('Emulation.setTouchEmulationEnabled', pc ? { enabled: false } : { enabled: true, maxTouchPoints: 5 }), o.inset ? S('Emulation.setSafeAreaInsetsOverride', { insets: { top: o.inset[0], bottom: o.inset[1] } }) : 0, S('Emulation.setFocusEmulationEnabled', { enabled: true }), S('Emulation.setUserAgentOverride', { ...UA[o.phone || 'android'], acceptLanguage: 'ko-KR,ko' }), S('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Seoul' }),
+      S('Emulation.setTouchEmulationEnabled', pc ? { enabled: false } : { enabled: true, maxTouchPoints: 5 }), o.inset ? S('Emulation.setSafeAreaInsetsOverride', { insets: { top: o.inset[0], bottom: o.inset[1] } }) : 0, S('Emulation.setFocusEmulationEnabled', { enabled: true }), S('Emulation.setEmulatedMedia', { features: [['prefers-reduced-motion', o.less ? 'reduce' : 'no-preference'], ['prefers-color-scheme', o.dark ? 'dark' : 'light']].map(([name, value]) => ({ name, value })) }), S('Emulation.setUserAgentOverride', { ...UA[o.phone || 'android'], acceptLanguage: 'ko-KR,ko' }), S('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Seoul' }),
       S('Page.addScriptToEvaluateOnNewDocument', { source: INNER.replace('__OPT__', () => JSON.stringify({ off: net.clock.off, store: o.store || null, geo: o.geo || null, who: o.uid || 'x', noti: o.noti || 'granted', bars: o.bars || null })) })]);
     return p;
   }
@@ -154,7 +154,7 @@ export class Phone {
       if (this.errs.length) for (const x of [...new Set(this.errs.splice(0))]) say(x);
       if (o.shot && note) await o.shot(at + note);
       if (o.deep && d1 > d0) bad.push(...await this.walk({ ...o, in: null, deep: o.deep - 1, path: at + ' > ', open: null }));
-      if (d1 > d0) { const d2 = await this.depth(); if (d2 >= d1) { await this.back(); const d3 = await this.depth(); if (d3 !== d1 - 1) say('뒤로 한 번에 ' + d1 + '칸에서 ' + d3 + '칸'); } }
+      if (d1 > d0) { const d2 = await this.depth(); if (d2 >= d1) { await this.back(); const d3 = await this.depth(); if (d3 !== d2 - 1) say('뒤로 한 번에 ' + d2 + '칸에서 ' + d3 + '칸'); } }
       if (this.errs.length) for (const x of [...new Set(this.errs.splice(0))]) say('뒤로 간 뒤 ' + x);
       if (o.on) o.on(at, d0 + '>' + d1 + ' ' + t1 + note);
     }

@@ -1,5 +1,5 @@
 // 지도 위의 점, 이름, 내 위치. 사용자가 찾았던 버그를 한 줄씩
-import { ok, same, near, alone, see, openCafe, spotOf, inkOn, dots, stacks, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, alone, see, openCafe, spotOf, INK, inkOn, dots, stacks, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람;
 const mid = (p, css) => p.run((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, css);
 // 누르고 있는 동안 버튼 가운데가 움직였는지
@@ -29,7 +29,7 @@ export default function (add) {
     }],
     ['B580', '지역 경계를 꺼도 지도 배율이 그대로', async (p) => { const z = () => p.run('+cafeMap.getZoom().toFixed(2)'), a = await z(), r = await p.text('#chips .on, #chips button'); await p.tap('지역 경계', { in: '#chips' }); await wait(900); await p.calm(2000, 1); near(await z(), a, .02, '끈 뒤 배율'); await p.tap('지역 경계', { in: '#chips' }); await wait(900); await p.calm(2000, 1); near(await z(), a, .02, '다시 켠 뒤 배율'); same(await p.text('#chips .on, #chips button'), r, '지역 이름'); }],
   ]);
-  add('카페 이름 보이기', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.v6': { names: 'tap' } } }), seed: (db, now) => people(db, now, ME), 전체: true }, [
+  add('카페 이름 보이기', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.v6': { names: 'tap' } } }), seed: (db, now) => people(db, now, ME), start: async (p) => { await p.before(INK); await p.go(''); }, 전체: true }, [
     ['B845', '카페 이름이 누를 때만이면 누른 카페의 이름만 나옴', async (p) => {
       await inkOn(p); await p.run('cafeMap.panBy([3,0],{duration:0})'); await wait(500); const a = await p.run('window.__ink.names()'); same(a.length, 0, '누르기 전에 그린 카페 이름 ' + a.slice(0, 3).join(', ') + ' 수'); await inkOn(p);
       const nm = await openCafe(p); await wait(500); const b = await p.run('window.__ink.names()'); ok(b.length, '누른 카페의 이름이 지도에 없음'); ok(b.length === 1, '누른 카페 말고도 이름이 나옴: ' + b.join(', ')); ok(b[0] === '?' || nm.replace(/\s/g, '').startsWith(b[0].replace(/…$/, '').replace(/\s/g, '')), '누른 카페(' + nm + ')가 아닌 이름 ' + b[0]);
@@ -48,7 +48,7 @@ export default function (add) {
   add('위치 권한이 없는 앱', { phone: { ...phone(ME, SPOT.강남, { store: { 'cafemap.shell': 2, 'cafemap.locOk': 0 } }), geo: { mode: 'off', at: SPOT.강남 }, noPerm: true }, seed: (db, now) => people(db, now, ME), 전체: true }, [
     ['B271', '앱에서 위치를 못 받으면 위치 켜는 법 창이 뜨고 설정으로 갈 수 있음', async (p) => { await p.tap('#locate', { calm: 0 }); await p.sees({ css: '#xinfo' }, { ms: 5000, what: '위치 켜는 법 창이 뜨지 않음' }); await p.look(); ok(/설정/.test(await p.text('#xinfo')), '설정 버튼이 없음'); await p.back1(); same(await p.top(), 'map', '뒤로 가면'); }],
   ]);
-  add('인터넷이 잠깐 끊겼을 때', { 초안: true, phone: phone(ME), seed: (db, now, w) => { people(db, now, ME); w.roads = 1; }, 전체: true }, [
+  add('인터넷이 잠깐 끊겼을 때', { phone: phone(ME), seed: (db, now, w) => { people(db, now, ME); w.roads = 1; }, 전체: true }, [
     ['B894', '지도와 정류장을 받다가 잠깐 끊겨도 스스로 다시 받음', async (p) => {
       // 지도 모양, 조각 목록, 조각, 글자 모양, 정류장 칸을 저마다 처음 부른 때부터 0.3초 동안 끊는다
       const T = 'tiles.openfreemap.org', at = {}, cut = (k) => Date.now() - (at[k] = at[k] || Date.now()) < 300;

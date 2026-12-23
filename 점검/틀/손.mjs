@@ -31,8 +31,8 @@ export async function cheer(p) {
   await p.sees({ css: '#celeb' }, { ms: 15000, what: '축하 창이 뜨지 않음' });
   for (let k = 0, n = 0; k < 60 && n < 3; k++) { const q = await p.run('document.getElementById("celeb")?"#celeb":document.getElementById("lvup")?"#lvup":document.getElementById("toast").hidden?"":"-"'); if (q[0] === '#') await p.tap('확인', { in: q }); n = q ? 0 : n + 1; await wait(200); }
 }
-// 지도 위 카페 그림판에 무엇을 그리는지 적는다. dots(p)는 지금 그려진 동그라미들 [x, y, 반지름], __ink.names()는 inkOn을 부른 뒤 그려진 카페 이름표(적기 전에 만들어 둔 이름표는 '?')
-export const inkOn = (p) => p.run(() => {
+// 지도 위 카페 그림판에 무엇을 그리는지 적는다. dots(p)는 지금 그려진 동그라미들 [x, y, 반지름], __ink.names()는 inkOn을 부른 뒤 그려진 카페 이름표(적기 전에 만들어 둔 이름표는 '?'. start에서 p.before(INK)를 부르면 처음부터 적는다)
+export const INK = () => {
   if (window.__ink) { window.__ink.t = []; return; }
   const K = window.__ink = { l: [], n: [], t: [], names() { return [...new Set(K.t)]; } }, P = CanvasRenderingContext2D.prototype, main = (c) => c.canvas.id === 'dots';
   const at = (c, x, y) => { const m = c.getTransform(), r = c.canvas.getBoundingClientRect(), k = r.width / c.canvas.width; return [r.left + (m.a * x + m.e) * k, r.top + (m.d * y + m.f) * k, m.a * k]; };
@@ -41,7 +41,8 @@ export const inkOn = (p) => p.run(() => {
   P.drawImage = function (im, x, y, w, h) { if (main(this) && arguments.length === 5) { if (Math.abs(w - h) < .5) put(this, x + w / 2, y + h / 2, w / 2 - 2); else if (w > h * 1.3 && this.globalAlpha > .05) K.t.push(im.__t || '?'); } return di.apply(this, arguments); };
   P.arc = function (x, y, r) { if (main(this)) put(this, x, y, r); return ar.apply(this, arguments); };
   P.fillText = function (t) { if (!main(this)) this.canvas.__t = String(t); return ft.apply(this, arguments); };
-});
+};
+export const inkOn = (p) => p.run(INK);
 export async function dots(p) { await p.run('(cafeMap.panBy([1,0],{duration:0}),cafeMap.panBy([-1,0],{duration:0}),0)'); await wait(500); return p.run(() => { const s = {}, o = []; for (const d of (window.__ink.n.length ? window.__ink.n : window.__ink.l)) { if (d[2] < 7 || d[2] > 24) continue; const k = Math.round(d[0]) + ',' + Math.round(d[1]); if (!s[k]) { s[k] = 1; o.push(d.map((v) => Math.round(v * 10) / 10)); } } return o; }); }
 // 숫자가 적힌 검은 점(같은 자리에 겹친 카페) 가운데 화면 가운데에서 가까운 것부터 [x, y, 카페 수]. 작은 점으로 그려진 것은 뺀다
 export async function stacks(p) { await inkOn(p); const d = await dots(p); return p.run((d) => { const C = window.CAFES, m = {}, b = cafeMap.getBounds(), r0 = cafeMap.getContainer().getBoundingClientRect(); for (let i = 0; i < C.lng.length; i++) { const x = C.lng[i] / 1e5, y = C.lat[i] / 1e5; if (x < b.getWest() || x > b.getEast() || y < b.getSouth() || y > b.getNorth()) continue; const k = x + ',' + y; m[k] = (m[k] || 0) + 1; } const cx = r0.width / 2, cy = r0.height / 2; return Object.keys(m).filter((k) => m[k] > 1).map((k) => { const z = cafeMap.project(k.split(',').map(Number)); return [z.x, z.y, m[k]]; }).filter((z) => z[0] > 50 && z[0] < r0.width - 90 && z[1] > 170 && z[1] < r0.height - 190 && d.some((q) => q[2] >= 8 && Math.hypot(q[0] - z[0], q[1] - z[1]) < 2)).sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy)).map((z) => [z[0] + r0.left, z[1] + r0.top, z[2]]); }, d); }
@@ -60,7 +61,7 @@ export const spotOf = (p, name) => p.run((n) => { const C = window.CAFES, k = n.
 export const see = async (p, x, y, z) => { await p.run((x, y, z) => { cafeMap.jumpTo({ center: [x, y], zoom: z }); }, x, y, z); await wait(250); await p.calm(3000, 1); await wait(450); await p.calm(1500, 1); };
 // 지도에 그려진 아이콘들 [가로, 세로, 경도, 위도]. 버튼에 가리지 않는 자리만, 서로 떨어진 것부터
 export const icons = (p, layer) => p.run((id) => { const s = {}, o = []; for (const f of cafeMap.queryRenderedFeatures({ layers: [id] })) { const c = f.geometry.coordinates, k = c.join(); if (typeof c[0] !== 'number' || s[k]) continue; s[k] = 1; const q = cafeMap.project(c); if (q.x > 50 && q.x < innerWidth - 90 && q.y > 170 && q.y < innerHeight - 230) o.push([q.x, q.y, c[0], c[1]]); } return o.map((a) => [...a, Math.min(...o.filter((b) => b !== a).map((b) => Math.hypot(a[0] - b[0], a[1] - b[1])), 999)]).sort((a, b) => b[4] - a[4]).map((a) => a.slice(0, 4)); }, layer);
-export async function search(p, word, pick, inn = '#panel') { await p.tap('#q'); await p.type(word); await wait(170); await p.calm(1500); if (pick) { await p.tap(pick, { in: inn }); await p.calm(2000); } }
+export async function search(p, word, pick, inn = '#panel') { await p.tap('#q'); await p.type(word); await wait(170); await p.calm(1500); if (pick) { await p.tap(pick, { in: inn, ms: 8000 }); await p.calm(2000); } }
 // 길찾기: 지금 자리에서 to까지. mode 도보, 대중교통, 자동차
 export async function route(p, to, mode = '대중교통') { await p.tap('[data-tab=route]'); await p.tap('도착지 검색'); await p.type(to); await p.tap(new RegExp('^' + to), { in: '#panel' }); await p.calm(2500); if (await p.run((m) => { const e = [].find.call(document.querySelectorAll('.rtseg [role=tab]'), (x) => x.textContent === m); return !e || e.getAttribute('aria-selected') !== 'true'; }, mode)) await p.tap(mode, { in: '.rtseg' }); await p.calm(2500); }
 // 마이의 톱니바퀴

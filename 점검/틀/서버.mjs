@@ -102,10 +102,10 @@ export class Net {
       if (!f) { if (/^\/pic\/|^\/picg/.test(k)) return send(200, 'image/png', PNG.gray); this.odd.push(host + p); return J({ err: 1 }, 404); }
       let b = null; try { b = JSON.parse(body); } catch { /* 글이 아님 */ } rec.b = b;
       const v = await f(rec.q, this.clock.now(), b, w); const go = () => v && v.__code ? J(v.v, v.__code) : J(v);
-      return bad === 'slow' ? void setTimeout(go, 3000) : go();
+      return bad && bad.then ? void bad.then(go) : bad ? void setTimeout(go, bad === 'slow' ? 3000 : +bad || 0) : go();   // 늦게: 'slow'는 3초, 숫자는 그 밀리초, 약속이면 풀릴 때
     }
     if (host === 'tiles.openfreemap.org') {
-      if (w.slow.has(host)) await new Promise((f) => setTimeout(f, w.slow.get(host)));
+      let bad = w.slow.get(host); if (typeof bad === 'function') bad = bad(p); if (bad === 'cut') return q.socket.destroy(); if (bad) await new Promise((f) => setTimeout(f, bad));
       if (p === '/styles/liberty') return this.out(send, 'liberty.json'); if (p === '/planet') return this.out(send, 'planet.json');
       if (p.startsWith('/sprites/')) return this.out(send, 'sprite' + (p.includes('@2x') ? '@2x' : '') + (p.endsWith('.png') ? '.png' : '.json'));
       if (p.startsWith('/natural_earth/')) return send(200, 'image/png', PNG.clear);

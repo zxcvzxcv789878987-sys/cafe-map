@@ -66,6 +66,11 @@ function run(n, E) {
     }
   }
 }
+// 진짜 Firebase는 칸 이름이 0부터 이어지는 수이고 반 넘게 차 있으면 배열로 돌려준다
+const list = (v) => {
+  if (v === null || typeof v !== 'object') return v; const k = Object.keys(v), o = {}; for (const x of k) o[x] = list(v[x]);
+  if (!k.length || !k.every((x) => /^(0|[1-9]\d{0,8})$/.test(x))) return o; const n = Math.max(...k.map(Number)) + 1; return k.length * 2 > n ? Array.from({ length: n }, (_, i) => o[i] === undefined ? null : o[i]) : o;
+};
 const memo = new Map();
 const ev = (src, E) => { if (typeof src === 'boolean') return src; let p = memo.get(src); if (!p) memo.set(src, p = parse(src)); try { return run(p, E) === true; } catch (e) { if (e instanceof Bad) return false; throw e; } };
 const clean = (o) => { if (o === null || typeof o !== 'object') return o; const r = {}; for (const k in o) { const v = clean(o[k]); if (v !== null && v !== undefined) r[k] = v; } return Object.keys(r).length ? r : null; };
@@ -128,12 +133,12 @@ export class Store {
       if (rq.orderByChild && !this.indexed(path, q.on)) { this.log.push({ m: '색인 없음', path: path + ' ' + q.on, uid }); return out(400, { error: 'Index not defined, add ".indexOn": "' + q.on + '"' }); }
       if (/text\/event-stream/.test(req.headers.accept || '')) {
         res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-cache' });
-        const e = { p: split(path), tell: (r) => res.write('event: put\ndata: ' + JSON.stringify({ path: '/' + r.join('/'), data: at(this.data, e.p.concat(r)) }) + '\n\n') };
+        const e = { p: split(path), tell: (r) => res.write('event: put\ndata: ' + JSON.stringify({ path: '/' + r.join('/'), data: list(at(this.data, e.p.concat(r))) }) + '\n\n') };
         const ka = setInterval(() => res.write('event: keep-alive\ndata: null\n\n'), 30000); this.ears.add(e); e.tell([]);
         const bye = () => { clearInterval(ka); this.ears.delete(e); }; req.on('close', bye); res.on('close', bye); return;
       }
       let v = this.query(path, q); if (Q.get('shallow') === 'true' && v && typeof v === 'object') v = Object.fromEntries(Object.keys(v).map((k) => [k, true]));
-      return out(200, v);
+      return out(200, list(v));
     }
     const w = { PUT: 1, PATCH: 1, POST: 1, DELETE: 1 }[req.method]; if (!w) return out(405, { error: 'method' });
     let val = null; if (req.method !== 'DELETE') { try { val = JSON.parse(body); } catch { return out(400, { error: 'Invalid data; couldn\'t parse JSON object.' }); } }

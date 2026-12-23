@@ -134,7 +134,7 @@
   // 컴퓨터(1060px부터)는 왼쪽에 이 화면의 카페 목록이 늘 떠 있다. 그것만 있으면 지도 첫 화면이다
   J.dock = function () { if (innerWidth < 1060 || J.depth() > 1) return false; var p = document.getElementById('panel'), t = document.querySelector('#tabbar [aria-current=page]'), q = document.getElementById('q'); return !p.hidden && p.getBoundingClientRect().left < 100 && (!t || t.getAttribute('data-tab') === 'map') && !(q && q.value) && !p.querySelector('h1.hcopy,.rtseg'); };
   J.top = function () {
-    var ids = ['waitov', 'coach', 'lvup', 'celeb', 'egrev', 'fral', 'cmpick', 'cmsheet', 'ssheet', 'omenu', 'mcdd', 'bview', 'pview', 'rvbig', 'fdview', 'xinfo', 'dmap', 'osheet', 'vsheet', 'nsheet', 'panel'], best = null;
+    var ids = ['waitov', 'coach', 'lvup', 'celeb', 'nbpop', 'egrev', 'fral', 'cmpick', 'cmsheet', 'ssheet', 'omenu', 'mcdd', 'bview', 'pview', 'rvbig', 'fdview', 'xinfo', 'dmap', 'osheet', 'vsheet', 'nsheet', 'panel'], best = null;
     ids.forEach(function (id) { var e = document.getElementById(id), b = e && !e._gone && J.box(e); if (b && !b.out) { var h = document.elementFromPoint(b.x + b.w / 2, b.y + b.h / 2); if (h && e.contains(h) && !best) best = id; } }); return !best || best === 'panel' && J.dock() ? 'map' : best;
   };
   // 화면 전체 훑기. 문제를 글로 돌려준다
