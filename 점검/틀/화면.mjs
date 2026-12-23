@@ -52,13 +52,14 @@ export class Phone {
   // 될 때까지 기다린다. 안 되면 what이 적힌 실패
   async until(f, ms = 4000, what = '기다린 것', ...a) {
     const src = typeof f === 'function' ? '(' + f + ')(' + a.map((x) => JSON.stringify(x)).join(',') + ')' : f;
-    const v = await this.run('new Promise(function(ok){var t0=performance.now(),go=function(){var v;try{v=(' + src + ')}catch(e){v=null}if(v)return ok(typeof v==="object"?1:v);if(performance.now()-t0>' + ms + ')return ok(null);setTimeout(go,30)};go()})');
+    const t = Date.now(); let v = null;   // 기다리는 동안 앱이 스스로 다시 불러와도(켜다 막힌 때) 이어서 기다린다
+    for (let left = ms; left > 0; left = ms - (Date.now() - t)) try { v = await this.run('new Promise(function(ok){var t0=performance.now(),go=function(){var v;try{v=(' + src + ')}catch(e){v=null}if(v)return ok(typeof v==="object"?1:v);if(performance.now()-t0>' + left + ')return ok(null);setTimeout(go,30)};go()})'); break; } catch (e) { if (!/navigated or closed|context/.test(e.message)) throw e; await wait(60); }
     if (!v) throw new Fail(what + ' (' + ms / 1000 + '초 기다림)'); return v;
   }
   async go(search = '', o = {}) { const t = Date.now(); try { return await this.go0(search, o); } finally { this.tm.go += Date.now() - t; } }
   async go0(search, o) {
     const T = Date.now(), mark = (k) => { this.tm.why['켜기 ' + k] = (this.tm.why['켜기 ' + k] || 0) + Date.now() - T; };
-    this.reqs.clear(); await this.cdp('Page.navigate', { url: APP + search });
+    this.reqs.clear(); await this.cdp('Page.navigate', { url: (o.at || APP) + search });
     if (o.raw) return; await this.until('document.readyState!=="loading"', 25000, '앱이 켜지지 않음'); mark('글 읽음'); await this.until('window.cafeMap', 25000, '앱이 켜지지 않음'); mark('지도 만듦');
     await this.until('document.readyState==="complete"&&window.cafeMap&&!document.getElementById("splash")&&document.getElementById("loading").hidden', 25000, '앱이 켜지지 않음'); mark('시작 화면 걷힘');
     // 처음에는 내 위치로 날아간다. 그 자리에 닿을 때까지 본다

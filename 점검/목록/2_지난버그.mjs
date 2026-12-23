@@ -1,4 +1,5 @@
 // 사용자가 찾았던 버그. 고친 것이 다시 틀어지지 않는지 하나에 한 줄씩 본다. 새 버그를 고치면 여기에 한 줄 더한다(읽어 보기.md).
+import { APP, NEW } from '../틀/서버.mjs';
 import { ok, same, near, top, openCafe, search, route, settings, sharing, chat, G, wait, 사람 } from '../틀/손.mjs';
 import { RELAY, PANGYO } from '../예시/답.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람, 가족 = (db, now) => people(db, now, ME, PAL), 지금 = /지금 .*내리세요!/;
@@ -102,6 +103,17 @@ export default function (add) {
       await wait(1100); ok(p.asked('/push/inbox').length > n, '목록을 새로 받지 않아 볼 수 없음'); ok(await p.has('삭제', '#panel'), '새로 받은 목록이 오자 열린 삭제가 닫힘'); p.world.answers.delete('/push/inbox');
       await p.run(() => { document.querySelector('#panel .nbl').옛것 = 1; const d = Date.now; Date.now = () => d() + 864e5; document.dispatchEvent(new Event('visibilitychange')); Date.now = d; });   // 날이 바뀌면 누적 접속일을 세고 마이를 다시 그린다
       await wait(500); ok(await p.has('삭제', '#panel'), '마이를 다시 그리면서 열린 삭제가 닫힘'); await p.tapAt(150, y); await p.until(() => !document.querySelector('#panel .nbl').옛것, 2500, '삭제를 닫은 뒤에도 다시 그리지 않음');
+    }],
+  ]);
+  add('지난 버그: 주소를 cafemap.kr로 옮김', { phone: phone(ME), seed: (db, now) => people(db, now, ME), start: () => {} }, [
+    ['B892', '새 주소를 처음 열면 옛 주소의 로그인과 설정을 받아 오고 주소창에 남기지 않음', async (p) => {
+      await p.go('?ap=1', { at: NEW }); const r = await p.run(() => ({ h: location.href, a: JSON.parse(localStorage['cafemap.auth'] || '{}').u, c: localStorage['cafemap.coach'], mv: localStorage['cafemap.mv'] }));
+      ok(r.h.startsWith(NEW) && !/mv=/.test(r.h), '주소창이 ' + r.h.slice(0, 60)); same(r.a, ME.u, '로그인한 사람'); same(r.c, '1', '사용법을 본 기억'); same(r.mv, '1', '옮긴 표시');
+    }],
+    ['B892', '주소를 바꾼 뒤 옛 주소를 열면 새 주소로 넘어가고, 1.2.7 전의 앱은 그대로 있음', async (p) => {
+      const h = (p.world.over && p.world.over['index.html'] || await p.net.file('index.html')).toString('utf8'); p.world.over = { 'index.html': Buffer.from(h.replace('window.CAFE_MOVED = 0;', 'window.CAFE_MOVED = 1;')) };
+      await p.go(); same(await p.run('location.origin+"/"'), NEW, '열린 주소'); same(await p.run('JSON.parse(localStorage["cafemap.auth"]||"{}").u'), ME.u, '로그인한 사람');
+      await p.cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-S921N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/139.0.0.0 Mobile Safari/537.36 CafeMapApp/7' }); await p.go(); same(await p.run('location.hostname'), new URL(APP).hostname, '옛 앱이 연 주소');
     }],
   ]);
   add('지난 버그: 안드로이드 앱의 답장', { phone: phone(ME), seed: (db, now) => { 가족(db, now); sharing(db, now, ME, PAL); chat(db, now - 6e4, PAL, '어디야'); }, start: () => {} }, [

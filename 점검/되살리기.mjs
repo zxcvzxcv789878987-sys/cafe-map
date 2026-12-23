@@ -37,4 +37,6 @@ export default [
   ['B885 마이를 다시 그려 삭제를 닫음', 'B885', 'function renderLate() {', 'function renderLate() { renderPanel(); return;'],
   ['B888 답이 없으면 끝없이 기다림', 'B888', 'c.abort(); }, 25000), end', 'c.abort(); }, 1e9), end'],
   ['B889 못 받은 버스 번호를 없음으로 기억', 'B889', 'if (v.err) setTimeout(function () { delete routeQ[key]; }, 15000);', ''],
+  ['B892 옛 기록을 안 받음', '새 주소를 처음 열면 옛 주소의 로그인과 설정을 받아 오고 주소창에 남기지 않음', 'if (mine && m[2]) {', 'if (false) {'],
+  ['B892 옛 앱까지 새 주소로 보냄', '주소를 바꾼 뒤 옛 주소를 열면 새 주소로 넘어가고, 1.2.7 전의 앱은 그대로 있음', '(!app || app >= 8)', 'true'],
 ];
