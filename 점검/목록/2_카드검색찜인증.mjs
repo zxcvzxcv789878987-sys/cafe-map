@@ -164,7 +164,7 @@ export default function (add) {
   ]);
   add('공유로 찜하기', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
     ['B927', '공유로 찜하면 올린 글이 열린 카드의 SNS 후기에 바로 보임', async (p) => {
-      const U = 'https://blog.naver.com/example_z/100000777', T = '예시로 공유한 글', post = []; p.answer('/share', (q, now, b) => b && b.u ? (post.push(b.c), { ok: 1, first: 1, pay: 1, x: { t: T, u: U, b: '예시 블로그 하', d: '20261222' } }) : q.peek ? { ok: 1, t: T, d: '' } : { p: [] });
+      const U = 'https://blog.naver.com/example_z/100000777', T = '예시로 공유한 글', post = []; p.answer('/share', (q, now, b) => b && b.u && !b.chk ? (post.push(b.c), { ok: 1, first: 1, pay: 1, x: { t: T, u: U, b: '예시 블로그 하', d: '20261222' } }) : q.peek ? { ok: 1, t: T, d: '' } : { p: [] });
       await p.go('?sht=' + encodeURIComponent(T) + '&shu=' + encodeURIComponent(U)); await p.sees('어느 카페인가요?'); await p.type('스타벅스 강남', '#ssheet input'); await wait(500); await p.tap({ css: '#ssheet .ssr' }); await p.tap('1곳 찜하기', { in: '#ssheet' });
       await p.sees('SNS에 올렸어요', { ms: 6000 }); same(post.length, 1, '서버에 올린 글'); await wait(400); ok((await p.run('document.querySelector("#panel .oblog").textContent')).includes(T), '올렸다고 하는데 카드의 SNS 후기에 그 글이 없음'); same(await p.run('document.querySelector("#panel .ohw").getAttribute("aria-pressed")'), 'true', '찜'); await up(p); await p.run('(function(){var s=document.querySelector("#panel .oblog"),d=s.closest(".dours,.scroll");if(d)d.scrollTop+=s.getBoundingClientRect().top-160})()'); await wait(300); await p.look();
     }],
