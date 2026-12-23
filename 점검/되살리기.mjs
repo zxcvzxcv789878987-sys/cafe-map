@@ -210,4 +210,6 @@ export default [
   ['B961 도감 종이 아래에 흰 띠가 남음', 'B961', "#xinfo.xpage:has(> .xbox.dex.dxfull) { padding-bottom: 0; }", ""],
   ['B963 링크 숫자가 피드보다 늦게 나옴', 'B963', "(both && num(k) !== false ? ' ' + num(k) : '')", "(got[k] ? ' ' + got[k].length : '')"],
   ['B968 시트가 올라오면 풍선이 따라 올라감', 'B968', 'B = Math.min(B, frEgA.g.B);   // 시트가', "B = Math.min(B, $('panel').getBoundingClientRect().top - 33);   // 시트가"],
+  ['B1009 경기 버스가 늘 서 있음', 'B1009', "if (!gps && b[4] != null) { ggPlan(", "if (false) { ggPlan("],
+  ['B1009 도착해 있는 경기 버스도 감', 'B1009', "run = b[4] !== 1 && z > a", "run = z > a"],
 ];

@@ -35,6 +35,16 @@ export default function (add) {
       await 밀기(2e4); await 새로(); 빔 = 1; const k = 물음; await 밀기(14400); await wait(1500); same(물음, k, '앞 물음에서 16초가 되기 전까지 물은 수');   // 앱의 시계만 당겨서 기다리는 시간을 줄인다
       await 새로(); await wait(700); same(await p.run('document.querySelectorAll(".rbus").length'), 3, '빈 답이 온 뒤 지도의 버스 수'); p.world.answers.delete('/route');
     }, { 길이: 40000 }],
+    ['B1009', '경기 버스는 정류장을 떠났다는 표시가 있으면 다음 정류장 쪽으로 가고, 도착해 있으면 서 있고, 다음 정류장에 닿으면 그 자리로 감', async (p) => {
+      let v = [[2, 0, 0, '경기70바0001', 1], [5, 0, 0, '경기70바0002', 2], [8, 0, 0, '경기70바0003', 0], [11, 0, 0, '경기70바0004']], 물음 = 0;
+      p.answer('/route', (q, now) => { if (q.p === '1') 물음++; return { ...RELAY['/route'](q, now), b: [], v }; });
+      const 자리 = () => p.run(() => { const m = cafeMap.getContainer().getBoundingClientRect(); return [...document.querySelectorAll('.rbus.maplibregl-marker')].map((e) => { const r = (e.querySelector('.rbusmk') || e).getBoundingClientRect(); return cafeMap.unproject([r.left + r.width / 2 - m.left, r.top + r.height / 2 - m.top]).lat; }).sort((a, b) => a - b); });
+      const 순번 = (la) => (la - 37.4700) / .0045 + 1, 간 = (a, b) => b.map((x, i) => Math.round((x - a[i]) * 111000));
+      await 노선지도(p); await p.until('document.querySelectorAll(".rbus").length===4', 6000, '노선 지도에 경기 버스 네 대가 없음'); const a = await 자리(); await wait(5000); const b = await 자리(), d = 간(a, b);
+      ok(Math.abs(d[0]) < 4, '정류장에 도착해 있는 버스가 움직임 ' + d[0] + 'm'); ok(d[1] > 15 && d[2] > 15, '떠난 버스가 5초 동안 다음 정류장 쪽으로 가지 않음 ' + d); ok(d[1] < 200 && d[2] < 200, '떠난 버스가 5초에 너무 멀리 감 ' + d); ok(Math.abs(d[3]) < 4, '표시가 없는 버스가 움직임 ' + d[3] + 'm'); ok(순번(b[1]) < 5.95 && 순번(b[2]) < 8.95, '다음 정류장을 지나침 ' + b.map(순번)); await p.look();
+      v = [[2, 0, 0, '경기70바0001', 0], [6, 0, 0, '경기70바0002', 1], [8, 0, 0, '경기70바0003', 2], [11, 0, 0, '경기70바0004']]; const k = 물음; await p.run(() => { const f = Date.now; Date.now = () => f() + 2e4; }); for (let i = 0; i < 500 && 물음 === k; i++) await wait(40); ok(물음 > k, '버스 위치를 다시 묻지 않음');
+      const c = await 자리(); await wait(9000); const e = await 자리(), g = 간(c, e); ok(g[0] > 15, '정류장에서 떠난 버스가 가지 않음 ' + g); ok(순번(e[1]) > 5.6 && 순번(e[1]) < 6.1, '다음 정류장에 닿은 버스가 그 정류장으로 가지 않음 ' + 순번(e[1])); ok(g.every((x) => x > -4), '버스가 뒤로 감 ' + g); p.world.answers.delete('/route');
+    }, { 길이: 60000 }],
   ]);
   add('길찾기의 정류장', { 전체: true, phone: { ...phone(ME, SPOT.강남, { store: { 'cafemap.v6': { outline: false }, 'cafemap.rtLast': 'transit' } }), w: 375, h: 812 }, seed: (db, now, w) => { people(db, now, ME); w.roads = 1; } }, [
     ['B974', '많이 확대해도 누른 정류장의 커진 아이콘이 지도의 아이콘 위에 있음', async (p) => {

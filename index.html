@@ -17641,6 +17641,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  경기도와 지하철은 위치가 "몇 번째 정류장(역)에 있다"로만 와서, 그 정류장에 닿은 뒤 다음 정류장 쪽으로 80초에 걸쳐 일정한 속도로 기어가게 지어냈다. 이것을 뺐다.
   //  좌표가 오는 서울과 다른 지역도 새 자리까지 15초(다음 위치를 받을 때까지)에 걸쳐 가서, 버스가 서 있어도 지도에서는 늘 움직였다.
   //  이제는 받은 자리까지만 2~5초에 미끄러지고 그 자리에 선다(B463 작은 거리도 순간이동 없이).
+  // B1009(사용자 2026-12-24 "모든버스 멈춰있엇어 고장이야") 경기 버스는 좌표 없이 정류장 순번만 와서, 다음 정류장에 닿았다는 소식이 올 때까지 1분 넘게 서 있었다.
+  //  자료에 같이 오는 상태(1 도착해 있음, 2 떠남, 0 교차로 지남)를 서버가 b[4]로 넘긴다. 떠난 버스만 다음 정류장 쪽으로 움직이고 정류장에 서 있는 버스는 서 있다.
+  //  구간의 70%까지는 길이로 어림한 빠르기로, 그 뒤 90%까지는 느리게 가서 기다린다. 다음 정류장에 닿았다는 소식이 오면 남은 만큼 이어 간다. 칸이 없는 자료는 전처럼 받은 정류장에 둔다
+  function ggPlan(T, key, o, b, seq, a, now, jump) {
+    var nx = T.G.nextOf[seq], z = nx != null ? T.G.seqAt[nx] : null, run = b[4] !== 1 && z > a, L = z - a;
+    if (!o) o = T.B[key] = { plate: b[3] || '', pos: a, lag: 0, lt: 1, hold: -1e12, tu: now };
+    else if (seq !== o.seq && (jump || a < o.pos - 30 || a - o.pos > 1500)) { o.pos = a; o.run = 0; }
+    if (!run) o.w = [[now, o.pos], [now + Math.min(15000, Math.max(2000, (a - o.pos) * 20)), Math.max(o.pos, a)]];
+    else if (!o.run || seq !== o.seq) {
+      var v = L / (15000 + L * 60), m = Math.max(o.pos, a + L * .7), e = Math.max(m, a + L * .9), t1 = now + (m - o.pos) / v;
+      o.w = [[now, o.pos], [t1, m], [t1 + (e - m) / (v * .35), e]];
+    }
+    o.run = run;
+    o.seq = seq; o.base = a;
+  }
   function trackUpdate(T, v, at) {
     var G = T.G, now = performance.now(), seen = {}, jump = !!T.snap || (!!at && !!T.at && at - T.at > 36000);   // B971 20초에서 36초로. 답을 한 번 놓쳐도(33초) 그만큼 걸려 미끄러지므로(o.dur) 빨라지지 않는다
     // B971(사용자 2026-12-23 "버스 움직임이 고장남. 다 멈춰있음") 공공 자료가 잠깐 답을 못 주면 빈 목록이 와서, 달리던 버스가 한꺼번에 사라졌다가 다음 답에 다른 자리에서 다시 생겼다. 90초까지는 못 받은 것으로 보고 그대로 둔다
@@ -17660,6 +17675,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var key = b[3] || 'n' + k; seen[key] = 1;
       var o = T.B[key];
       if (!gps && b[6]) { subPlan(T, key, o, b, seq, now, jump); return; }   // B551 지하철(상태가 찍힌 시각이 있는 자료)
+      if (!gps && b[4] != null) { ggPlan(T, key, o, b, seq, tgt, now, jump); return; }   // B1009 경기 버스
       if (!o) { T.B[key] = { plate: b[3] || '', pos: tgt, from: tgt, to: tgt, t0: now, dur: 1, gps: gps, seq: seq, base: tgt, rx: now }; return; }
       if (jump || (seq !== o.seq && tgt < o.pos - 30 && !gps)) { o.pos = o.from = o.to = tgt; o.t0 = now; o.dur = 1; }   // 회차 등으로 뒤로 크게 바뀌면 그 자리로, 오래된 자리에서 오면(B352) 그 자리로
       o.gps = gps;
