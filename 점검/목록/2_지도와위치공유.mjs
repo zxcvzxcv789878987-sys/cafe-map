@@ -27,6 +27,31 @@ const 답바꾸기 = async (p, q = '') => { await p.before(답 + "window.__bad='
 const 다시읽기 = (p) => p.run(() => { navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'live' } })); });
 const 시작창 = async (p) => { await p.tap('[data-tab=route]'); await p.tap('위치 공유', { in: '#panel' }); await p.tap('보리', { in: '#xinfo' }); await p.sees('위치 공유 시작', { in: '#xinfo' }); };
 const 반쪽 = 'examplehalf00001', KEY = 'examplekey000001', 방들 = (p) => Object.keys(p.world.db.get('v2/lg') || {});
+// 친구 넷과 약속 장소가 거의 같은 쪽에 있을 때 지도를 한 바퀴 돌리며 잰다: [각도, 풍선 수, 풍선끼리 가장 가까운 거리, 안 눌리는 풍선 수, 버튼까지 가장 가까운 거리]
+const 몰림 = (db, t) => {
+  const M = ['하늘', '도토리묵'].map((n, k) => ({ u: 'u-q' + k, a: ('aq' + k + 'aaaaaaaaaaaa').slice(0, 12), n })), e = t + 9 * 36e5; people(db, t, ME, PAL, PAL2, ...M); sharing(db, t, ME, PAL, { at: 친구, d: { a: 37.4985, o: 127.0284, n: '강남역 11번 출구' } });
+  [PAL2, ...M].forEach((w, k) => { db.set('v2/lg/' + G + '/m/' + w.u, KEY); db.set('v2/lgc/' + w.u, G); db.set('v2/lgm/' + w.u + '/' + G, e); db.set('v2/lgl/' + G + '/' + w.u, { a: 친구[1] + [4, -6, 9][k] / 1e4, o: 친구[0] + [7, 3, -8][k] / 1e4, t: t - 3000 }); });
+};
+const 몰린바퀴 = (p, at, n) => p.run((at, n) => new Promise(async (done) => {
+  const next = () => new Promise((r) => requestAnimationFrame(r)), o = [], d = Math.hypot(innerWidth, innerHeight) * .85 * 62097 / 2 ** 15;
+  for (let k = 0; k < n; k++) {
+    const t = k / n * 2 * Math.PI; cafeMap.jumpTo({ center: [at[0] - Math.cos(t) * d / 88300, at[1] + Math.sin(t) * d / 111000], zoom: 15 }); for (let j = 0; j < (k ? 3 : 20); j++) await next();
+    for (let j = 0; j < 90 && [...document.querySelectorAll('.fredge')].some((e) => e._sj || e._d); j++) await next();   // 자리를 옮기는 동안은 기다린다
+    const l = [...document.querySelectorAll('.fredge')].map((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, e]; }); let a = 999, b = 999, c = 0;
+    l.forEach((u, i) => { l.slice(0, i).forEach((v) => { a = Math.min(a, Math.hypot(u[0] - v[0], u[1] - v[1])); }); const z = document.elementFromPoint(u[0], u[1]); if (!z || z.closest('.fredge') !== u[2]) c++;
+      for (const e of document.querySelectorAll('#ctrl .cbtn, .npair .nbtn, #north, #panel')) { const q = e.getBoundingClientRect(); if (!q.height || e.hidden || getComputedStyle(e).visibility === 'hidden' || q.right <= cafeMap.getContainer().getBoundingClientRect().left) continue; const m = Math.min(20, q.height / 2), dx = Math.max(q.left + m - u[0], u[0] - q.right + m, 0), dy = Math.max(q.top + m - u[1], u[1] - q.bottom + m, 0); b = Math.min(b, Math.hypot(dx, dy) - m); } });
+    o.push([Math.round(k * 360 / n), l.length, Math.round(a * 10) / 10, c, Math.round(b)]);
+  }
+  done(o);
+}), at, n);
+const 안겹침 = async (p) => {
+  await p.sees({ css: '.frmapbtn' }); await p.calm(3000, 1); const l = await 몰린바퀴(p, [127.0287, 37.4989], 48), 다섯 = l.filter((a) => a[1] === 5); ok(다섯.length > 40, '다섯 풍선이 다 나온 자리가 적어 재지 못함 ' + JSON.stringify(l.map((a) => a[1])));
+  const 겹침 = 다섯.filter((a) => a[2] < 42 || a[3]); ok(!겹침.length, '겹치거나 안 눌리는 풍선 [각도, 수, 사이, 안 눌림, 버튼까지] ' + 겹침.length + '곳 ' + JSON.stringify(겹침.slice(0, 5)));
+  const 붙음 = 다섯.filter((a) => a[4] < 31); ok(!붙음.length, '벌린 풍선이 버튼이나 판에 붙음 ' + JSON.stringify(붙음.slice(0, 5)));
+};
+// 창에 보이는 버튼의 [글자, 높이, 글자 크기, 글자 줄 수]
+const 버튼들 = (p, q) => p.run((q) => [...document.querySelectorAll(q)].filter((e) => e.offsetHeight).map((e) => { const g = document.createRange(); g.selectNodeContents(e); const c = getComputedStyle(e), y = [...new Set([...g.getClientRects()].map((r) => Math.round(r.top)))]; return [e.textContent, Math.round(e.getBoundingClientRect().height), c.fontSize, y.length]; }), q);
+const 버튼크기 = async (p, q, n) => { await p.calm(); const l = await 버튼들(p, q), 틀림 = l.filter((a) => a[1] !== 48 || a[2] !== '16px' || a[3] !== 1); ok(l.length === n, '버튼 수 ' + n + '이어야 하는데 ' + JSON.stringify(l)); ok(!틀림.length, '높이 48px, 글자 16px, 한 줄이 아닌 버튼 ' + JSON.stringify(틀림)); };
 // 숫자 점(같은 자리에 겹친 카페)을 화면의 (가로 가운데, 세로 y) 근처로 옮겨 놓고 누른 뒤, 뜬 목록에서 가려지거나 화면 밖으로 나간 줄을 센다
 const 숫자점 = async (p, y) => {
   await p.tap({ css: '#chips .bndsw' }); await wait(300);   // 지역 경계를 꺼서 고른 동 밖의 카페도 그리게
@@ -162,5 +187,24 @@ export default function (add) {
         await p.calm(); await wait(300); const r = await 끝줄(); ok(r.탭바, 창 + '에서 탭 바가 안 보임'); same(r.판 + r.줄, 0, 창 + '의 끝이 탭 바와 겹친 높이');
       }
     }],
+  ]);
+  for (const [이름, o] of [['폰', { w: 375, h: 812 }], ['태블릿', { w: 820, h: 1180 }], ['컴퓨터', { phone: 'pc', w: 1366, h: 768 }]]) add('위치 공유 모양: 몰린 풍선 ' + 이름, { phone: 넓은(o), seed: 몰림, 전체: true }, [
+    ['B989', 이름 + '에서 친구와 약속 장소의 풍선이 같은 쪽에 몰려도 겹치지 않고 모두 눌림', 안겹침, { 길이: 60000 }],
+  ]);
+  for (const [이름, w, h] of [['폰', 375, 812], ['폭이 320인 폰', 320, 568]]) add('위치 공유 모양: 버튼 ' + 이름, { phone: 넓은({ w, h }), seed: (db, t) => people(db, t, ME, PAL, PAL2), 전체: true }, [
+    ['B990', 이름 + '에서 위치 공유 창의 버튼이 모두 높이 48px, 글자 16px이고 한 줄', async (p) => {
+      await 시작창(p); await 버튼크기(p, '#xinfo .frpg .btn', 1); await p.tap('약속 장소 정하기', { in: '#xinfo' }); await p.type('판교역'); await wait(170); await p.tap(/^판교역/, { in: '#panel' }); await p.sees('약속 장소로 정하기', { ms: 9000 }); await 버튼크기(p, '#frdbar .btn', 1); await p.tap('약속 장소로 정하기');
+      await p.tap('1시간', { in: '#xinfo', ms: 6000 }); await p.tap('위치 공유 시작', { in: '#xinfo' }); await p.sees('위치 공유 중', { in: '#xinfo', ms: 8000 }); await p.tap('위치 공유 중', { in: '#xinfo' }); await p.sees('나가기', { in: '#xinfo' }); await 버튼크기(p, '#xinfo .frpg .btn', 2); await p.look();
+      await p.tap('연장', { in: '#xinfo' }); await p.sees('연장하기', { in: '#xinfo' }); await 버튼크기(p, '#xinfo .frpg .btn', 1); await p.back(); await p.sees('나가기', { in: '#xinfo' });
+      await p.tap(/판교역/, { in: '#xinfo' }); await p.sees('약속 장소 바꾸기', { in: '#xinfo' }); await 버튼크기(p, '#xinfo .frpg .btn', 1); await p.back(); await p.tap('친구 초대', { in: '#xinfo' }); await p.sees('초대 보내기', { in: '#xinfo' }); await 버튼크기(p, '#xinfo .frpg .btn', 1);
+      const g = 'exampleshare0003', t = p.net.clock.now(); p.world.db.set('v2/lg/' + g, { o: PAL2.u, e: t + 18e6, t, k: KEY, m: { [PAL2.u]: KEY } }); await p.go('?lj=' + g + '.' + KEY); await p.sees('수락하기', { in: '.frmapsh', ms: 9000 }); await 버튼크기(p, '.frmapsh .btn', 2); await p.look();
+    }, { 길이: 90000 }],
+  ]);
+  add('위치 공유 모양: 핀 색', { phone: phone(ME), seed: 몰림, 전체: true }, [
+    ['B991', '어두운 화면에서 약속 장소 핀과 풍선이 흰 바탕에 검은 별이고, 밝은 화면에서는 검은 바탕에 흰 별', async (p) => {
+      const 색 = () => p.run(() => { const c = (q, k) => { const e = document.querySelector(q); return e ? getComputedStyle(e)[k] : null; }; return [c('.frdmk .frdpin', 'backgroundColor'), c('.frdmk .frdpin svg', 'fill'), c('.fredge.frdedge', 'backgroundColor'), c('.fredge.frdedge > svg path', 'fill'), c('.fredge.frdedge > i svg', 'fill')].join(' '); }), 검정 = 'rgb(31, 35, 41)', 흰 = 'rgb(255, 255, 255)';
+      const 재기 = async (바탕, 별, 이름) => { await p.sees({ css: '.frmapbtn' }); await p.run(() => { cafeMap.jumpTo({ center: [127.045, 37.505], zoom: 15 }); }); await p.sees({ css: '.frdedge' }); await p.calm(3000, 1); await p.look(); same(await 색(), [바탕, 별, 바탕, 바탕, 별].join(' '), 이름 + ' 화면의 핀과 풍선 색'); await p.tap('.frmapbtn'); await p.sees('위치 공유 중', { in: '#xinfo' }); await p.calm(); same(await p.run(() => { const e = document.querySelector('#xinfo .frdpin'); return getComputedStyle(e).backgroundColor + getComputedStyle(e.firstChild).fill; }), 바탕 + 별, 이름 + ' 화면의 창에 있는 핀 색'); await p.look(); };
+      await 재기(검정, 흰, '밝은'); await p.run(() => { localStorage.setItem('cafemap.theme', JSON.stringify('dark')); }); await p.go(''); await 재기(흰, 검정, '어두운');
+    }, { 길이: 60000 }],
   ]);
 }

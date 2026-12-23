@@ -144,4 +144,7 @@ export default [
   ['B957 반만 연 카드에서 화면 맨 위의 지도가 빔', 'B957', 'touch-action: none; opacity: .999; }   /* B957', 'touch-action: none; }   /* B957'],
   ['B951 카드에서 목록으로 돌아와도 고른 동이 안 돌아옴', '고른 동 밖의 카페를 검색해서 열었다가 뒤로 가면 고른 동이 처음 그대로', 'zoom: v.z }); regSet(v.r); }', 'zoom: v.z }); }'],
   ['B951 공유로 여러 곳을 찜해도 고른 동이 그대로', '공유로 고른 동 밖의 카페 두 곳을 찜하면 두 곳 모두 지도에 나옴', 'regAll(ks);   // B951', '   // B951'],
+  ['B989 몰린 풍선을 벌리지 않음', 'B989', 'if (ps.length) frEdgeSpread(', 'if (0) frEdgeSpread('],
+  ['B990 위치 공유 창의 버튼이 작음', 'B990', '.frcta.btn, .frno.btn, .xbox .frbot .btn, #frdbar .btn { height: 48px; font-size: 16px; }', ''],
+  ['B991 어두운 화면의 약속 장소 핀이 검정', 'B991', ':root[data-theme=dark] .frdpin { background: #fff; }', ''],
 ];
