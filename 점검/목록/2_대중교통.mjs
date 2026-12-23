@@ -126,5 +126,11 @@ export default function (add) {
       p.answer('/park', () => ({ a: 42, tot: 120, t: '13:58', src: 'seoul' })); p.world.slow.set('/park', 'slow'); await search(p, '달서초등학교 인근', /달서초등학교 인근/); await p.sees('남은 자리', { in: '#nsheet', ms: 9000 }); await wait(900);
       const c = await cut(p); ok(!c.row.length, '반쯤 잘린 줄: ' + c.row.join(', ')); ok(!c.btn.length, '창에 반쯤 가린 단추: ' + c.btn.join(', '));
     }],
+    ['B995', '주차장 창에서 폭을 다 쓰는 버튼이 앱의 다른 큰 버튼과 같은 48px', async (p) => {
+      // 카카오가 알려 준 주차장 창에만 나오는 "카카오맵에서 요금과 정보 보기"와 같은 버튼을 열린 창에 잠깐 넣어 잰다
+      p.answer('/park', () => ({})); await p.home(); await search(p, '서귀서초등학교 인근', /서귀서초등학교 인근/); await p.sees('주차면', { in: '#nsheet', ms: 6000 });
+      const h = await p.run(() => { const r = document.querySelector('#nsheet .nshrow'), e = document.createElement('a'); e.className = 'nshmap'; e.textContent = '예시 버튼'; r.parentNode.parentNode.appendChild(e); const c = getComputedStyle(e), v = [Math.round(e.getBoundingClientRect().height), c.fontSize, c.borderRadius, Math.round(e.getBoundingClientRect().width) > 280].join(); e.remove(); return v; });
+      same(h, '48,16px,14px,true', '버튼의 높이, 글자, 모서리, 폭을 다 쓰는지');
+    }, { 전체: true }],
   ]);
 }

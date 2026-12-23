@@ -103,6 +103,7 @@ export default [
   ['B975 못 받으면 30초를 기다림', '도착 정보를 못 받으면 창을 둔 채로 몇 초 안에 스스로 다시 받음', "} missIn(list, 'busarr', again); });", '} });'],
   ['B993 옛 자리로 한 찜과 공유가 풀림', '자리가 바뀌기 전에 찜하고 공유한 역도 그대로 열리고 찜이 남아 있음', 'var SUB_MOVED = [[12683769, 3755865, 12682545, 3756018], ', 'var SUB_MOVED = ['],
   ['B993 역이 틀린 자리에 찍힘', '마곡, 이촌, 신촌, 동구릉, 부산 동래역이 제자리에 찍힘', '[12682545,3756018,"마곡"', '[12683769,3755865,"마곡"', 'subway.js'],
+  ['B995 큰 버튼 높이가 다름', '주차장 창에서 폭을 다 쓰는 버튼이 앱의 다른 큰 버튼과 같은 48px', 'width: 100%; height: 48px; border-radius: 14px; border: 1.5px solid var(--line-2); background: var(--surface); font-size: 16px;', 'width: 100%; height: 50px; border-radius: 14px; border: 1.5px solid var(--line-2); background: var(--surface); font-size: 16px;'],
   ['B911 넓은 화면에서 길이 한쪽으로 몰림', 'B911', 'left: dock() ? 70 : 456, right: right', 'left: 420, right: right'],
   ['B911 핀이 뒤로 버튼에 닿음', '컴퓨터에서 길이 지도 한쪽으로 몰리지 않음', 'top: 96, bottom: 96,', 'top: 96, bottom: 70,'],
   ['B992 누르는 동안 목록을 새로 그림', 'B992', 'if (pnBusy()) rtLT = setTimeout(rtRedraw, 100, q, f); else f();', 'f();'],
