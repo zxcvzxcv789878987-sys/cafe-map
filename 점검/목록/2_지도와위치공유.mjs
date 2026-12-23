@@ -77,6 +77,53 @@ const 자판장면 = (l, d, 이름) => { 그대로(l, 0, 이름 + ' 창의 윗�
 const 칸누르기 = async (p) => { await p.run(() => { const f = HTMLElement.prototype.focus; window.__fo = []; HTMLElement.prototype.focus = function (o) { window.__fo.push(o && o.preventScroll ? 1 : 0); return f.apply(this, arguments); }; document.addEventListener('focusin', () => { window.__fo.push(window.__fo.length ? 1 : 0); }, { once: true }); }); await p.tap('#xinfo .chin input'); ok(await p.run('document.activeElement===document.querySelector("#xinfo .chin input")'), '눌러도 입력칸이 잡히지 않음'); const l = await p.run('window.__fo'); ok(l.length > 1 && l.every(Boolean), '입력칸을 누르면 폰이 화면을 밀어 올림 ' + l.join()); };
 // 아이폰: 자판이 움직이기 시작할 때 보이는 칸의 끝 높이만 한 번 알려 준다. 화면을 밀면(y) innerHeight도 그만큼 준다(iOS 27 시뮬레이터에서 잰 것)
 const 폰자판 = (p, h, y = 0) => p.run((h, y) => { const v = window.visualViewport; if (!window.__fv) { window.__fv = { h: 0, y: 0 }; const H = innerHeight; Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => H - window.__fv.y }); Object.defineProperty(v, 'height', { configurable: true, get: () => H - window.__fv.h }); Object.defineProperty(v, 'offsetTop', { configurable: true, get: () => window.__fv.y }); } (window.__fs = (h, y) => { const y0 = window.__fv.y; window.__fv = { h, y }; v.dispatchEvent(new Event('resize')); if (y !== y0) v.dispatchEvent(new Event('scroll')); })(h, y); }, h, y);
+// B1020 입력칸이 있는 창을 장면마다: [창 위, 창 아래, 칸 위, 칸 아래](폰이 밀어 올린 만큼은 뺀다)
+const 창자리 = (칸) => '(()=>{const f=document.querySelector(' + JSON.stringify(칸) + '),b=f.closest(".xbox,.cmsheet,.oshbox");return [b,f].flatMap((e)=>{const r=e.getBoundingClientRect();return [r.top,r.bottom].map((v)=>Math.round((v-visualViewport.offsetTop)*10)/10)})})()';
+const 부드럽게 = (l, 이름) => ['창의 윗변', '창의 아랫변', '입력칸의 윗변', '입력칸의 아랫변'].forEach((k, i) => {
+  const a = l.map((x) => x[i]), d = a[a.length - 1] - a[0]; /* 자판의 마지막 한두 장면에 걸리는 짧은 거리는 되돌아오지 않는지만 본다 */ if (Math.abs(d) < 24) { ok(Math.max(...a) - Math.min(...a) < Math.abs(d) + 4, 이름 + ' ' + k + '이 갔다가 되돌아옴 ' + [...new Set(a)].slice(0, 9).join()); return; }
+  한쪽으로(l, i, Math.sign(d), 이름 + ' ' + k); const n = new Set(a).size, big = Math.max(...a.slice(1).map((v, j) => Math.abs(v - a[j]))); ok(n >= 5 && big < Math.abs(d) * .8, 이름 + ' ' + k + '이 한 번에 튐(' + n + '장면, 가장 큰 걸음 ' + Math.round(big) + ' / ' + Math.round(Math.abs(d)) + 'px)');
+});
+// 안드로이드 앱의 자판: 오르는 동안 높이(--kbs)를 알려 주고 다 오르면 웹뷰를 줄인다. 내릴 때는 웹뷰를 먼저 넓히고 높이를 알려 준다(cafe_bridge.js의 kbSet과 같다)
+const 앱자판 = async (p, h) => {
+  await p.run(() => { if (window.__ak) return; const R = innerHeight, D = document.documentElement; window.__ak = { h: 0 }; window.__ks = () => { const s = Math.max(0, window.__ak.h - Math.max(0, R - innerHeight)); D.style.setProperty('--kbs', (s < 2 ? 0 : s) + 'px'); }; addEventListener('resize', window.__ks, true); });
+  const 움직임 = p.run((h) => new Promise((done) => { const a = window.__ak.h, go0 = () => { const t0 = performance.now(); window.cafeKbT = h; (function go() { const k = Math.min(1, (performance.now() - t0) / 280); window.__ak.h = window.cafeKbH = Math.round(a + (h - a) * k); window.__ks(); dispatchEvent(new Event('cafekb')); if (k < 1) requestAnimationFrame(go); else done(1); })(); }; if (h) go0(); else addEventListener('resize', go0, { once: true }); }), h);
+  if (!h) await p.size(812); await 움직임;
+  if (h) await p.size(812 - h); await wait(700);
+};
+// 칸을 누르고 자판을 올렸다 내린다. 자판은 폰자판(아이폰)이나 앱자판. 끝에는 칸이 자판 위에 다 보이고, 내리면 처음 자리로
+const 자판창 = async (p, 이름, 칸, { 앱, 누름 = 1 } = {}) => {
+  await p.calm(); const H = await p.run('innerHeight'), K = 앱 ? 291 : 336, 자리 = 창자리(칸), 처음 = await p.run(자리), 장 = async (할일) => { const 끝 = await p.film(자리); await 할일(); return (await 끝()).map((x) => x[1]); };
+  if (누름) { await p.run(() => { const f = HTMLElement.prototype.focus; window.__fo = []; HTMLElement.prototype.focus = function (o) { window.__fo.push(o && o.preventScroll ? 1 : 0); return f.apply(this, arguments); }; document.addEventListener('focusin', () => { window.__fo.push(window.__fo.length ? 1 : 0); }, { once: true }); }); await p.tap(칸); const l = await p.run('window.__fo'); ok(l.length > 1 && l.every(Boolean), 이름 + ' 입력칸을 누르면 폰이 화면을 밀어 올림 ' + l.join()); }
+  ok(await p.run('document.activeElement===document.querySelector(' + JSON.stringify(칸) + ')'), 이름 + ' 입력칸이 잡히지 않음');
+  const 앞 = await p.run(자리), 오름 = await 장(() => (앱 ? 앱자판(p, K) : 폰자판(p, K).then(() => wait(800)))); await p.look(); 부드럽게(오름, 이름 + ' 자판이 올라올 때'); const 위 = await p.run(자리);
+  ok(위[0] >= 0 && 위[2] >= 0 && 위[3] <= H - K - 6, 이름 + ' 입력칸이 자판에 가림(칸 ' + 위[2] + '에서 ' + 위[3] + ', 자판 ' + (H - K) + ')');
+  if (/^#xinfo/.test(칸)) { const b = await p.run('Math.max(...[...document.querySelectorAll("#xinfo .btn.pri")].map((e)=>e.getBoundingClientRect().bottom))'); ok(b <= H - K, 이름 + ' 버튼이 자판에 가림(' + Math.round(b) + ', 자판 ' + (H - K) + ')'); }
+  부드럽게(await 장(() => (앱 ? 앱자판(p, 0) : 폰자판(p, 0).then(() => wait(800)))), 이름 + ' 자판이 내려갈 때'); const 뒤 = await p.run(자리); ok(뒤.every((v, i) => Math.abs(v - 앞[i]) <= 1.5), 이름 + ' 자판이 내려간 뒤 처음 자리가 아님 ' + 앞.join() + '에서 ' + 뒤.join()); return 위;
+};
+const 창씨앗 = (db, t) => { 가족(db, t); db.set('v2/xp/' + ME.u + '/egs', { qmark2: t - 9e5 }); };
+const 창줄 = (앱) => [
+    ['B1020', (앱 ? '앱' : '아이폰') + '에서 메모와 정보 수정 제안 창이 자판을 따라 부드럽게 올라가고 내려옴', async (p) => {
+      await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('메모, 공유', { in: '#panel' }); await p.tap('메모', { in: '#omenu' }); await p.sees('나만의 메모'); await wait(200); await 자판창(p, '메모', '#xinfo .memota', { 앱, 누름: 0 }); await p.sees('저장', { in: '#xinfo' }); await p.back(); await p.gone({ css: '#xinfo' });
+      await p.tap('매장 정보', { in: '.otseg' }); await p.tap({ css: '#panel .ofix' }); await p.tap('그 밖에 틀린 정보', { in: '#xinfo' }); await 자판창(p, '정보 수정 제안', '#xinfo textarea', { 앱, 누름: 0 });
+    }, { 길이: 60000 }],
+    ['B1020', (앱 ? '앱' : '아이폰') + '에서 문의하기와 없는 카페 제보가 자판을 따라 부드럽게 움직이고, 자판이 뜬 채 다른 칸을 골라도 그 칸이 보임', async (p) => {
+      for (const [줄, 칸] of [[/^문의하기/, '#xinfo textarea'], [/^없는 카페 제보/, '#xinfo textarea']]) {
+        await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(줄, { in: '#xinfo' }); await p.sees({ css: 칸 }); await 자판창(p, String(줄).replace(/[/^]/g, ''), 칸, { 앱 });
+      }
+      if (앱) return; await 폰자판(p, 336); await wait(700); const 칸들 = await p.run('document.querySelectorAll("#xinfo input.cafin").length'); same(칸들, 2, '한 줄 칸');
+      for (const n of [1, 0]) { await p.run((n) => { document.querySelectorAll('#xinfo input.cafin')[n].focus(); }, n); await wait(600); const r = await p.run((n) => { const r = document.querySelectorAll('#xinfo input.cafin')[n].getBoundingClientRect(); return [r.top - document.querySelector('#xinfo .xbox').getBoundingClientRect().top, r.bottom].map(Math.round); }, n); ok(r[0] >= 0 && r[1] <= 852 - 336, '다른 칸을 고르니 자판에 가림 ' + r.join()); } await 폰자판(p, 0); await wait(600);
+      const 누름 = await p.run(() => { const f = document.querySelector('#xinfo textarea'); f.value = '쓰던 글'; f.setSelectionRange(0, 0); document.activeElement.blur(); const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true }); f.dispatchEvent(e); const r = [e.defaultPrevented, document.activeElement === f, f.selectionStart].join(); f.value = ''; return r; }); same(누름, 'true,true,4', '글이 있는 칸을 눌러도 폰이 화면을 밀지 않고 커서가 글 끝에 감');
+    }, { 길이: 60000 }],
+    ['B1020', (앱 ? '앱' : '아이폰') + '에서 피드 쓰기, 댓글 시트, 댓글 신고 창이 자판을 따라 부드럽게 움직임', async (p) => {
+      await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); await p.tap('첫 피드 올리기', { in: '#panel' }); await p.sees({ css: '.cmta' }); await 자판창(p, '피드 쓰기', '.fdw .cmta', { 앱 });
+      await p.type('창가 자리가 넓고 조용해요', '.cmta'); await p.tap('올리기', { in: '.fdw' }); await p.sees('창가 자리가 넓고 조용해요', { in: '#panel' }); await p.calm(2500); const id = Object.keys(p.world.db.get('v2/comm'))[0], c = p.world.db.get('v2/comm/' + id); p.world.db.set('v2/cmt/exc1', { p: id, d: c.d, a: PAL.a, n: '보리', lv: 6, t: p.net.clock.now() - 6e4, x: '다음에 같이 가요' });
+      await p.tap(/창가 자리가 넓고/, { in: '#panel' }); await p.sees({ css: '#fdview' }); await p.tap(/^댓글/, { in: '#fdview' }); await p.sees('다음에 같이 가요', { in: '.cmtlist' }); await wait(400); const r = await 자판창(p, '댓글', '.cmtta', { 앱 }); near((앱 ? 812 - 291 : 852 - 336) - r[3], 12, 3, '댓글 칸과 자판 사이');
+      await p.tap('더 보기', { in: '.cmtlist' }); await p.tap('신고하기', { in: '.cmtlist' }); await p.sees('댓글 신고'); await wait(200); await 자판창(p, '댓글 신고', '#xinfo textarea', { 앱, 누름: 0 });
+    }, { 길이: 60000 }],
+    ['B1020', (앱 ? '앱' : '아이폰') + '에서 공유받은 글의 카페 찾기 칸이 자판을 따라 부드럽게 올라가 보임', async (p) => {
+      await p.go('?sht=' + encodeURIComponent('예시로 공유한 글')); await p.sees('어느 카페인가요?'); await wait(500); await 자판창(p, '공유받은 글', '#ssheet input', { 앱, 누름: 0 });
+    }, { 길이: 40000 }],
+];
 export default function (add) {
   add('버그 찾기: 지도 위 풍선', { phone: phone(ME), seed: 공유, 전체: true }, [['B938', '화면 밖 친구 풍선이 지도 위 버튼 뒤로 들어가지 않고, 지도를 옮겨도 튀지 않음', 풍선, { 길이: 40000 }]]);
   add('버그 찾기: 태블릿의 풍선', { phone: 넓은({ w: 820, h: 1180 }), seed: 공유, 전체: true }, [['B938', '태블릿에서 카드를 연 채로도 화면 밖 친구 풍선이 카드와 버튼 뒤로 들어가지 않음', async (p) => { await 풍선(p); await p.home(); await p.run((a) => { cafeMap.jumpTo({ center: a, zoom: 16.5 }); }, [127.0262, 37.4972]); await wait(600); await openCafe(p); await p.sees({ css: '#panel h1.hcopy' }); await 풍선(p); }, { 길이: 60000 }]]);
@@ -268,4 +315,6 @@ export default function (add) {
       same((await p.run(채팅자리)).slice(0, 3).join(), 처음.slice(0, 3).join(), '자판이 내려간 뒤의 창');
     }, { 길이: 60000 }],
   ]);
+  add('입력칸이 있는 창과 자판: 아이폰', { phone: { ...phone(ME), phone: 'iphone', w: 393, h: 852, inset: [59, 34] }, seed: 창씨앗, 전체: true }, 창줄(0));
+  add('입력칸이 있는 창과 자판: 안드로이드 앱', { phone: phone(ME), seed: 창씨앗, 전체: true }, 창줄(1));
 }

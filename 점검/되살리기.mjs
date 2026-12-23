@@ -243,4 +243,10 @@ export default [
   ['B965 입력칸을 누르면 폰이 화면을 밀어 올림', 'B965', 'HTMLElement.prototype.focus.call(inp, { preventScroll: true });', 'HTMLElement.prototype.focus.call(inp);'],
   ['B965 길게 눌러 연 메뉴가 자판 뒤에 열림', 'B965', "(o.offsetHeight || innerHeight) - 8 - (parseFloat(o.style.getPropertyValue('--chk')) || 0)", 'innerHeight - 8'],
   ['B965 아이폰이 화면을 밀면 입력창이 가다가 멈춤', '아이폰에서 자판이 뜨면 채팅 창의 윗변과 제목은 그대로이고 입력창만 부드럽게 자판 위로 올라감', 'if (app || to !== was) cancelAnimationFrame(kbRaf);', 'cancelAnimationFrame(kbRaf);'],
+  ['B1020 아이폰에서 창이 한 번에 튐', '아이폰에서 메모와 정보 수정 제안 창이 자판을 따라 부드럽게 올라가고 내려옴', 'if (e > .998) e = 1;', 'e = 1;'],
+  ['B1020 자판이 뜨면 칸이나 버튼이 창 안에서 가려짐', '아이폰에서 메모와 정보 수정 제안 창이 자판을 따라 부드럽게 올라가고 내려옴', "if (Math.abs(d) > .5) s.scrollBy(", "if (!s) s.scrollBy("],
+  ['B1020 댓글 시트가 자판 뒤에 남음', '아이폰에서 피드 쓰기, 댓글 시트, 댓글 신고 창이 자판을 따라 부드럽게 움직임', "    fitVisible(o);\n    var r = { o: o", "    var r = { o: o"],
+  ['B1020 앱에서 자판을 다 올린 뒤에야 창이 올라감', '앱에서 피드 쓰기, 댓글 시트, 댓글 신고 창이 자판을 따라 부드럽게 움직임', "if (isApp) put(Date.now() - at < 450 ?", "if (isApp) put(0 ?"],
+  ['B1020 공유받은 글의 찾기 칸이 자판에 가림', '아이폰에서 공유받은 글의 카페 찾기 칸이 자판을 따라 부드럽게 올라가 보임', "document.body.classList.add('osh-on'); fitVisible(o);", "document.body.classList.add('osh-on');"],
+  ['B1020 아이폰에서 글이 있는 칸을 누르면 화면이 밀림', '아이폰에서 문의하기와 없는 카페 제보가 자판을 따라 부드럽게 움직이고, 자판이 뜬 채 다른 칸을 골라도 그 칸이 보임', "if (NV_IOS) { e.preventDefault(); try", "if (NV_IOS) { if (!f.value) e.preventDefault(); try"],
 ];
