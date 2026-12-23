@@ -212,4 +212,9 @@ export default [
   ['B968 시트가 올라오면 풍선이 따라 올라감', 'B968', 'B = Math.min(B, frEgA.g.B);   // 시트가', "B = Math.min(B, $('panel').getBoundingClientRect().top - 33);   // 시트가"],
   ['B1009 경기 버스가 늘 서 있음', 'B1009', "if (!gps && b[4] != null) { ggPlan(", "if (false) { ggPlan("],
   ['B1009 도착해 있는 경기 버스도 감', 'B1009', "run = b[4] !== 1 && z > a", "run = z > a"],
+  ['B887 정류장 창이 컴퓨터에서도 지도를 덮음', '컴퓨터에서 정류장 창이 왼쪽 칸에 뜨고 지도는 어두워지지 않으며, 왼쪽 줄이나 빈 지도를 누르면 닫힘', "#nsheet { inset: 80px auto 0 var(--railW); width: var(--sideW); z-index: 20; }", ""],
+  ['B887 빈 지도를 눌러도 정류장 창이 남음', '컴퓨터에서 정류장 창이 왼쪽 칸에 뜨고 지도는 어두워지지 않으며, 왼쪽 줄이나 빈 지도를 누르면 닫힘', "(nl.classList.contains('nlite') || !mobile.matches)", "nl.classList.contains('nlite') && mobile.matches"],
+  ['B887 가운데 창에 X가 없음', '컴퓨터에서 고르는 창과 글 쓰는 창이 가운데에 뜨고 X로 닫힘', "b.appendChild(x);\n    }); });", "\n    }); });"],
+  ['B887 길찾기를 보는데 지도가 고른 칸', '컴퓨터에서 길찾기 결과를 보는 동안 왼쪽 줄은 길찾기가 고른 칸', "dock() && P.kind === 'route' ? 'route' : 'map'", "'map'"],
+  ['B887 넘치는 줄에 화살표가 없음', '컴퓨터에서 넘치는 줄에는 넘기는 화살표가 있고, 누르면 넘어가며 막대는 보이지 않음', "s.insertBefore(c[0], s.firstChild); s.appendChild(c[1]);", ""],
 ];

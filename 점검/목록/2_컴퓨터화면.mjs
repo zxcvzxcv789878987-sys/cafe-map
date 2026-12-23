@@ -1,0 +1,32 @@
+// B887 컴퓨터 화면 다듬기(사용자 2026-12-24 "시안대로"). 컴퓨터와 가로로 둔 태블릿에서 창이 왼쪽 칸이나 가운데에 뜬다
+import { ok, same, near, openCafe, search, wait, 사람 } from '../틀/손.mjs';
+const { ME, PAL, SPOT, phone, people } = 사람;
+const seed = (db, now) => people(db, now, ME, PAL);
+const pc = { ...phone(ME, SPOT.강남), phone: 'pc', w: 1366, h: 768 }, pad = { ...phone(ME, SPOT.강남), w: 1024, h: 768 };
+const on = (p) => p.run('(function(){var e=document.querySelector("#tabbar [aria-current=page]");return e&&e.getAttribute("data-tab")})()');
+const stop = async (p) => { await search(p, '강남역', /정류장 번호/); await p.sees({ css: '#nsheet .oshbox' }, { ms: 9000 }); await p.calm(2000); };
+const shut = (p) => p.until('!document.querySelector("#nsheet.on")', 3000, '정류장 창이 닫히지 않음');
+const mid = async (p, css, what) => { const r = await p.rect(css), w = await p.run('innerWidth'), h = await p.run('innerHeight'); near(r.x + r.w / 2, w / 2, 3, what + '의 가로 가운데'); near(r.y + r.h / 2, h / 2, 30, what + '의 세로 가운데'); };
+export default function (add) {
+  for (const [nm, o, L, W] of [['컴퓨터', pc, 76, 400], ['가로 태블릿', pad, 6, 416]]) add(nm + '의 창 자리', { 전체: true, phone: o, seed }, [
+    ['B887', nm + '에서 정류장 창이 왼쪽 칸에 뜨고 지도는 어두워지지 않으며, 왼쪽 줄이나 빈 지도를 누르면 닫힘', async (p) => {
+      await stop(p); const r = await p.rect('#nsheet .oshbox'); near(r.x, L, 2, '창의 왼쪽 끝'); near(r.w, W, 2, '창의 폭');
+      same(await p.run('getComputedStyle(document.getElementById("nsheet")).backgroundColor'), 'rgba(0, 0, 0, 0)', '창 뒤의 어두운 바탕'); await p.look();
+      await p.tap('[data-tab=me]'); await shut(p); same(await on(p), 'me', '고른 탭'); await p.look(); await p.home();
+      await stop(p); await p.run('(function(){var n=document.getElementById("nsheet");window.__ns=n})()'); const e = await p.run('(function(){for(var y=200;y<innerHeight-150;y+=30)for(var x=innerWidth-160;x>innerWidth*.55;x-=30){var t=document.elementFromPoint(x,y);if(t&&t.tagName==="CANVAS")return [x,y]}return null})()'); ok(e, '창이 떠 있는데 지도를 누를 자리가 없음'); await p.run('cafeMap.jumpTo({zoom:18.5})'); await wait(900); await p.tapAt(e[0], e[1]); await p.until('!window.__ns.classList.contains("on")||!window.__ns.isConnected', 3000, '지도를 눌러도 정류장 창이 그대로임');
+    }],
+    ['B887', nm + '에서 고르는 창과 글 쓰는 창이 가운데에 뜨고 X로 닫힘', async (p) => {
+      await openCafe(p); if (o === pad) { await p.tap('#panel .oact.omore'); await p.tap('공유', { in: '#omenu' }); } else { await p.tap('도착', { in: '#panel' }); await p.calm(2000); await p.tap('대중교통', { in: '#panel' }); await wait(1200); await p.tap(/지금 출발/, { in: '#panel' }); } await p.calm(1500);   // 컴퓨터는 공유가 링크를 바로 복사해서 시각 고르는 창으로 본다
+      const css = '.osh.on:not(#nsheet) .oshbox'; ok(await p.has({ css }), '창이 안 뜸'); await mid(p, css, '창'); await p.look(); await p.tap({ css: css + ' > .pcx' }); await p.until('!document.querySelector(".osh.on")', 2000, 'X를 눌러도 창이 남음'); await p.look();
+    }],
+  ]);
+  add('컴퓨터의 왼쪽 칸과 줄', { 전체: true, phone: pc, seed }, [
+    ['B887', '컴퓨터에서 길찾기 결과를 보는 동안 왼쪽 줄은 길찾기가 고른 칸', async (p) => { await openCafe(p); await p.tap('도착', { in: '#panel' }); await p.sees({ css: '#panel[data-kind=route]' }, { ms: 9000 }); await p.calm(1500); same(await on(p), 'route', '왼쪽 줄에서 고른 칸'); await p.look(); await p.home(); }],
+    ['B887', '컴퓨터에서 필터의 칩이 잘리지 않고 다 보임', async (p) => { await p.tap({ css: '#chips [data-act=filter]' }); await p.calm(); const r = await p.run('(function(){var e=document.querySelector("#panel .fchips");return e?[e.scrollWidth-e.clientWidth,e.children.length]:null})()'); ok(r && r[1] > 2, '칩 줄이 없음'); ok(r[0] <= 1, '칩 줄이 ' + r[0] + 'px 잘림'); await p.look(); await p.back(); }],
+    ['B887', '컴퓨터에서 넘치는 줄에는 넘기는 화살표가 있고, 누르면 넘어가며 막대는 보이지 않음', async (p) => {
+      await p.tap('[data-tab=route]'); await p.calm(1500); await p.run('(function(){var h=document.querySelector("#panel .scroll")||document.getElementById("panel"),s=document.createElement("div");s.className="osame";s.id="__row";for(var k=0;k<9;k++){var b=document.createElement("button");b.textContent="예시 카페 "+k;b.style.cssText="flex:none;width:120px";s.appendChild(b)}h.insertBefore(s,h.firstChild)})()'); await wait(300);
+      const c = () => p.run('(function(){var s=document.getElementById("__row"),a=s.querySelectorAll(".pcar");return {n:a.length,l:a[0]&&a[0].hidden,r:a[1]&&a[1].hidden,x:Math.round(s.scrollLeft),bar:s.offsetHeight-s.clientHeight}})()'), a = await c(); same(a.n, 2, '화살표 수'); ok(a.l && !a.r, '맨 앞에서 앞으로 화살표가 보이거나 뒤로 화살표가 없음'); same(a.bar, 0, '밑에 보이는 막대의 두께');
+      await p.tap({ css: '#__row .pcar.r' }); await wait(700); const b = await c(); ok(b.x > 150 && !b.l, '화살표를 눌러도 넘어가지 않음 ' + JSON.stringify(b)); await p.run('document.getElementById("__row").remove()');
+    }],
+  ]);
+}
