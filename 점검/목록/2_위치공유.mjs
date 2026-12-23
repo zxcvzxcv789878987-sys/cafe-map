@@ -48,6 +48,6 @@ export default function (add) {
     }],
   ]);
   add('아이폰 채팅', { phone: { ...phone(ME), phone: 'iphone', h: 844, w: 390, inset: [47, 34] }, seed: (db, now) => { people(db, now, ME, PAL); sharing(db, now, ME, PAL, { at: [127.0290, 37.4990] }); for (let k = 0; k < 24; k++) chat(db, now - 4e5, PAL, '앞 이야기 ' + k, k * 1000); }, 전체: true }, [
-    ['B562', '아이폰에서 자판이 올라오면 채팅이 보이는 칸에 딱 맞음', async (p) => { await open(p, 1); await p.run('document.querySelector("#xinfo .chin input").focus({preventScroll:true})'); await p.run((h) => { const v = window.visualViewport; Object.defineProperty(v, 'height', { configurable: true, get: () => h }); v.dispatchEvent(new Event('resize')); }, 508); await wait(500); const b = await p.rect('#xinfo .xbox'), c = await p.rect('#xinfo .chin'); near(b.b, 508, 2, '창의 아래 끝'); near(508 - c.b, 8, 4, '자판과 입력창 사이'); await p.sees('앞 이야기 23', { in: '#xinfo .chls' }); }],
+    ['B562', '아이폰에서 자판이 올라오면 채팅 입력창이 자판 바로 위', async (p) => { await open(p, 1); await p.run('document.querySelector("#xinfo .chin input").focus({preventScroll:true})'); await p.run((h) => { const v = window.visualViewport; Object.defineProperty(v, 'height', { configurable: true, get: () => h }); v.dispatchEvent(new Event('resize')); }, 508); await wait(500); const b = await p.rect('#xinfo .xbox'), c = await p.rect('#xinfo .chin'); ok(b.b > 507, '창과 자판 사이가 빔 ' + b.b); near(508 - c.b, 8, 4, '자판과 입력창 사이'); await p.sees('앞 이야기 23', { in: '#xinfo .chls' }); }],
   ]);
 }

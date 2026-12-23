@@ -1,5 +1,5 @@
 // B848 버그 찾기에서 지도와 위치 공유 화면을 처음부터 끝까지 써 보며 찾은 버그
-import { ok, same, near, top, search, openCafe, sharing, chat, inkOn, dots, G, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, top, search, openCafe, sharing, chat, inkOn, dots, appKb, G, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, PAL2, SPOT, phone, people } = 사람, 가족 = (db, now) => people(db, now, ME, PAL), 넓은 = (o) => ({ ...phone(ME, SPOT.강남), ...o });
 // 친구가 있는 쪽이 한 바퀴 돌도록 지도를 옮기며 화면 밖 풍선의 자리와 지도 위 버튼까지의 거리를 잰다: [각도, 가로, 세로, 버튼까지, 눌리는지]
 const 한바퀴 = (p, at, n) => p.run((at, n) => new Promise(async (done) => {
@@ -66,6 +66,17 @@ const 숫자점 = async (p, y) => {
 // 화면 밖 친구와 약속 장소가 남쪽에 있을 때 풍선의 세로 자리와, 그 자리에서 풍선이 맨 위에 보이는지
 const 남쪽 = (db, t) => { 가족(db, t); sharing(db, t, ME, PAL, { at: [127.0290, 37.4700], d: { a: 37.4720, o: 127.0150, n: '양재' } }); };
 const 풍선들 = (p) => p.run(() => [...document.querySelectorAll('.fredge')].map((e) => { const r = e.getBoundingClientRect(), y = r.top + r.height / 2, z = document.elementFromPoint(r.left + r.width / 2, y); return [Math.round(y), z && z.closest('.fredge') ? '보임' : '가림']; }));
+// 채팅 창을 장면마다: [창 윗변, 제목 윗변(숨겼으면 0), 입력창 아래, 마지막 말에서 입력창까지]
+const 채팅창 = async (p) => { await p.tap('.frmapbtn'); await p.sees('위치 공유 중', { in: '#xinfo' }); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' }); await p.calm(); };
+const 채팅자리 = () => { const q = (s) => { const e = document.querySelector('#xinfo ' + s); return e ? e.getBoundingClientRect() : { top: 0, height: 0 }; }, h = q('.chpg > h3'), c = q('.chin'), m = [...document.querySelectorAll('#xinfo .chls .chm')].pop(); return [q('.xbox').top, h.height ? h.top : 0, c.bottom, m ? c.bottom - m.getBoundingClientRect().bottom : 0].map(Math.round); };
+const 장면 = async (p, 할일) => { const 끝 = await p.film(채팅자리); await 할일(); return (await 끝()).map((x) => x[1]); };
+const 한쪽으로 = (l, k, d, 이름) => { for (let i = 1; i < l.length; i++) if ((l[i][k] - l[i - 1][k]) * d < -1) throw new Error(이름 + '이 가다가 되돌아옴 ' + l[i - 1][k] + '에서 ' + l[i][k]); };
+const 그대로 = (l, k, 이름) => { const s = [...new Set(l.map((x) => x[k]))]; ok(Math.max(...s) - Math.min(...s) <= 1, 이름 + '이 움직임 ' + s.slice(0, 8).join()); };
+const 자판장면 = (l, d, 이름) => { 그대로(l, 0, 이름 + ' 창의 윗변'); 그대로(l, 1, 이름 + ' 제목'); 그대로(l, 3, 이름 + ' 마지막 말과 입력창 사이'); 한쪽으로(l, 2, d, 이름 + ' 입력창'); const n = new Set(l.map((x) => x[2])).size; ok(n >= 5, 이름 + ' 입력창이 ' + n + '장면 만에 튐'); };
+// 입력칸을 진짜 손길로 누르고, 폰이 화면을 밀어 올리지 않게 골랐는지(preventScroll) 본다
+const 칸누르기 = async (p) => { await p.run(() => { const f = HTMLElement.prototype.focus; window.__fo = []; HTMLElement.prototype.focus = function (o) { window.__fo.push(o && o.preventScroll ? 1 : 0); return f.apply(this, arguments); }; document.addEventListener('focusin', () => { window.__fo.push(window.__fo.length ? 1 : 0); }, { once: true }); }); await p.tap('#xinfo .chin input'); ok(await p.run('document.activeElement===document.querySelector("#xinfo .chin input")'), '눌러도 입력칸이 잡히지 않음'); const l = await p.run('window.__fo'); ok(l.length > 1 && l.every(Boolean), '입력칸을 누르면 폰이 화면을 밀어 올림 ' + l.join()); };
+// 아이폰: 자판이 움직이기 시작할 때 보이는 칸의 끝 높이만 한 번 알려 준다. 화면을 밀면(y) innerHeight도 그만큼 준다(iOS 27 시뮬레이터에서 잰 것)
+const 폰자판 = (p, h, y = 0) => p.run((h, y) => { const v = window.visualViewport; if (!window.__fv) { window.__fv = { h: 0, y: 0 }; const H = innerHeight; Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => H - window.__fv.y }); Object.defineProperty(v, 'height', { configurable: true, get: () => H - window.__fv.h }); Object.defineProperty(v, 'offsetTop', { configurable: true, get: () => window.__fv.y }); } (window.__fs = (h, y) => { const y0 = window.__fv.y; window.__fv = { h, y }; v.dispatchEvent(new Event('resize')); if (y !== y0) v.dispatchEvent(new Event('scroll')); })(h, y); }, h, y);
 export default function (add) {
   add('버그 찾기: 지도 위 풍선', { phone: phone(ME), seed: 공유, 전체: true }, [['B938', '화면 밖 친구 풍선이 지도 위 버튼 뒤로 들어가지 않고, 지도를 옮겨도 튀지 않음', 풍선, { 길이: 40000 }]]);
   add('버그 찾기: 태블릿의 풍선', { phone: 넓은({ w: 820, h: 1180 }), seed: 공유, 전체: true }, [['B938', '태블릿에서 카드를 연 채로도 화면 밖 친구 풍선이 카드와 버튼 뒤로 들어가지 않음', async (p) => { await 풍선(p); await p.home(); await p.run((a) => { cafeMap.jumpTo({ center: a, zoom: 16.5 }); }, [127.0262, 37.4972]); await wait(600); await openCafe(p); await p.sees({ css: '#panel h1.hcopy' }); await 풍선(p); }, { 길이: 60000 }]]);
@@ -225,6 +236,36 @@ export default function (add) {
       const 끝 = await p.film(() => [...document.querySelectorAll('.fredge')].map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); })); await openCafe(p); await 가려짐('카페 카드'); await p.look(); const y = await top(p); await p.drag(188, y + 14, 188, 120, 300); await 가려짐('끌어올린 카페 카드');
       const m = Math.min(...(await 끝()).flatMap((x) => x[1])); ok(m > y0 - 60, '시트가 올라오는 동안 풍선이 ' + m + '까지 올라감(처음 ' + y0 + ')'); await p.home(); await 보임('카페 카드');
       await search(p, '강남역', /정류장 번호/); await p.sees('146', { in: '#nsheet' }); await p.calm(); await 가려짐('정류장 창'); await p.look(); await p.home(); await 보임('정류장 창');
+    }, { 길이: 60000 }],
+  ]);
+  add('채팅과 자판: 안드로이드 앱', { phone: phone(ME), seed: 공유, 전체: true }, [
+    ['B965', '앱에서 자판이 오르내려도 채팅 창의 윗변과 제목은 그대로이고 입력창과 메시지만 자판을 따라 움직임', async (p) => {
+      await p.tap('.frmapbtn'); await p.sees('위치 공유 중', { in: '#xinfo' }); await p.calm(); const 앞 = await p.rect('#xinfo .xbox'); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' }); await p.calm();
+      const 처음 = await p.run(채팅자리); await 칸누르기(p); 자판장면(await 장면(p, () => appKb(p, 291)), -1, '올라올 때'); near(812 - 291 - (await p.run(채팅자리))[2], 8, 3, '자판과 입력창 사이'); await p.look();
+      const 끝말 = await p.run(() => { const r = [...document.querySelectorAll('#xinfo .chm:not(.chmy) .chx')].pop().getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await p.hold(끝말[0], 끝말[1], 900); await p.sees('신고하기', { in: '#xinfo .frmenu' }); const 메뉴 = await p.rect('#xinfo .frmenu'); ok(메뉴.b < 812 - 291, '길게 눌러 연 메뉴가 자판 뒤에 있음 ' + Math.round(메뉴.b)); await p.look(); await p.tapAt(188, 90); await wait(500); await p.tap('#xinfo .chin input');
+      await p.type('곧 도착해요'); await p.tap('#xinfo .chin button'); await p.sees('곧 도착해요', { in: '#xinfo .chls' }); ok(await p.run('document.activeElement===document.querySelector("#xinfo .chin input")'), '보내면 입력칸을 놓음'); await wait(400);
+      자판장면(await 장면(p, () => appKb(p, 0)), 1, '내려갈 때'); same((await p.run(채팅자리)).slice(0, 3).join(), 처음.slice(0, 3).join(), '자판이 내려간 뒤의 창');
+      await p.run(() => { document.querySelector('#xinfo .chls').scrollTop -= 180; }); await wait(200); const 틈 = (await p.run(채팅자리))[3]; ok(틈 < -100, '앞 이야기로 올리지 못함 ' + 틈); 그대로(await 장면(p, () => appKb(p, 291)), 3, '앞 이야기를 볼 때 메시지와 입력창 사이');
+      const 막음 = async (css) => { const r = await p.rect(css), x = r.x + r.w / 2, y = r.y + r.h / 2; await p.run(() => { window.__tm = null; document.addEventListener('touchmove', (e) => { window.__tm = e.defaultPrevented; }, { once: true }); }); await p.touch('touchStart', [[x, y]]); await p.touch('touchMove', [[x, y - 30]]); await p.touch('touchEnd', []); await wait(80); return p.run('window.__tm'); };
+      same(await 막음('#xinfo .chpg > h3'), true, '자판이 떠 있을 때 제목을 끌면 화면이 밀리지 않게 막음'); same(await 막음('#xinfo .chls'), false, '메시지 목록 끌기를 막음');
+      await p.back(); await appKb(p, 0); await p.sees('나가기', { in: '#xinfo' }); await p.calm(); const 뒤 = await p.rect('#xinfo .xbox'); same([뒤.y, 뒤.b].map(Math.round).join(), [앞.y, 앞.b].map(Math.round).join(), '자판을 띄운 채 뒤로 간 화면의 자리');
+    }, { 길이: 60000 }],
+  ]);
+  add('채팅과 자판: 아이폰', { phone: { ...phone(ME), phone: 'iphone', w: 393, h: 852, inset: [59, 34] }, seed: 공유, 전체: true }, [
+    ['B965', '아이폰에서 자판이 뜨면 채팅 창의 윗변과 제목은 그대로이고 입력창만 부드럽게 자판 위로 올라감', async (p) => {
+      await 채팅창(p); const 처음 = await p.run(채팅자리); await 칸누르기(p); const 자판 = (h, y) => () => 폰자판(p, h, y).then(() => wait(800));
+      자판장면(await 장면(p, 자판(336)), -1, '올라올 때'); near(852 - 336 - (await p.run(채팅자리))[2], 8, 3, '자판과 입력창 사이'); await p.look();
+      await 폰자판(p, 336, 120); await wait(300); same((await p.run(채팅자리))[0] - 120, 처음[0], '폰이 화면을 밀어 올렸을 때 창의 윗변'); near(852 - 336 + 120 - (await p.run(채팅자리))[2], 8, 3, '밀어 올렸을 때 자판과 입력창 사이'); await 폰자판(p, 336, 0); await wait(300);
+      자판장면(await 장면(p, 자판(0, 0)), 1, '내려갈 때'); await 폰자판(p, 0, 24); await wait(200); same((await p.run(채팅자리)).slice(0, 3).join(), 처음.slice(0, 3).join(), '자판이 내려간 뒤의 창');
+      await 폰자판(p, 0, 0); await p.run(() => { window.__fs(336, 0); window.__fs(336, 336); }); await wait(800); const 밀림 = await p.run(채팅자리); same(밀림.slice(0, 2).map((x) => x - 336).join(), 처음.slice(0, 2).join(), '자판이 뜨는 중에 폰이 화면을 밀 때 창의 윗변과 제목'); near(852 - 밀림[2], 8, 3, '자판이 뜨는 중에 폰이 화면을 밀 때 자판과 입력창 사이');
+      await 폰자판(p, 0, 0); await wait(800); same((await p.run(채팅자리)).slice(0, 3).join(), 처음.slice(0, 3).join(), '밀린 화면에서 자판이 내려간 뒤의 창');
+    }, { 길이: 60000 }],
+  ]);
+  for (const [이름, w, h, k] of [['눕힌 폰', 812, 375, 200], ['태블릿', 820, 1180, 400], ['눕힌 태블릿', 1180, 820, 430]]) add('채팅과 자판: ' + 이름, { phone: 넓은({ w, h }), seed: 공유, 전체: true }, [
+    ['B965', 이름 + '에서 자판이 오르내려도 채팅 창의 모양이 바뀌지 않고 한쪽으로만 움직임', async (p) => {
+      await 채팅창(p); const 처음 = await p.run(채팅자리); await p.tap('#xinfo .chin input'); const 오름 = await 장면(p, () => appKb(p, k)); near(h - k - (await p.run(채팅자리))[2], h < 500 ? 8 : 34, h < 500 ? 3 : 20, '자판과 입력창 사이'); await p.look(); const 내림 = await 장면(p, () => appKb(p, 0));
+      for (const [l, d, 말] of [[오름, -1, '올라올 때'], [내림, 1, '내려갈 때']]) { 한쪽으로(l, 0, d, 말 + ' 창의 윗변'); 한쪽으로(l, 2, d, 말 + ' 입력창'); 그대로(l, 3, 말 + ' 마지막 말과 입력창 사이'); ok(l.every((x) => !x[1] === !처음[1]), 말 + ' 제목이 숨었다 나타남'); if (h < 500) 그대로(l, 0, 말 + ' 창의 윗변'); }
+      same((await p.run(채팅자리)).slice(0, 3).join(), 처음.slice(0, 3).join(), '자판이 내려간 뒤의 창');
     }, { 길이: 60000 }],
   ]);
 }

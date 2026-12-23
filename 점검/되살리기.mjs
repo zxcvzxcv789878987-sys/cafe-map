@@ -53,7 +53,7 @@ export default [
   ['B853 연장해도 창의 시각이 그대로', 'B853', '    frEndSync();   // B853', '    // B853'],
   ['B390 도착 정보를 못 받으면 역 창에 출발, 도착이 없음', 'B390', 'var endsNo = function () { if (!(ci != null && ci >= 0))', 'var endsNo = function () { if (false)'],
   ['B330 가만히 있어도 지도를 계속 다시 그림', 'B330', 'function isleGo() {', 'setInterval(function () { map.triggerRepaint(); }, 100); function isleGo() {'],
-  ['B796 앱에서 자판 높이를 두 번 뺌', 'B796', 'if (app) { var pan = on && vv.offsetTop > 1;', 'if (false) { var pan = on && vv.offsetTop > 1;'],
+  ['B796 앱에서 자판 높이를 두 번 뺌', 'B796', 'if (app) chPut(parseFloat(', 'if (app) chPut(window.cafeKbT + parseFloat('],
   ['B702 자료 날짜를 싣지 않음', 'B702', '<script src="dates.js"></script>', ''],
   ['B300 오는 차 줄이 안 보임', 'B300', 'sr.appendChild(seg); set.appendChild(sr); sc.appendChild(set);   // B309', '// B309'],
   ['B884 늦게 온 목록이 덮음', 'B884', 'if (!placeOn() || !navOk()) return; nearFit();', 'if (!placeOn()) return; nearFit();'],
@@ -239,4 +239,8 @@ export default [
   ['B1015 그림 없는 계정 삭제 창의 제목이 사라짐', 'B340', "'.xbox.done > h2:not(:first-child)'", "'.xbox.done > h2'"],
   ['B1017 작은 버튼이 34px', 'B1017', ".btn.sm { height: 36px; font-size: 14px; padding: 0 14px; border-radius: 8px; }", ".btn.sm { height: 34px; font-size: 13px; padding: 0 12px; }"],
   ['B1019 계정을 지워도 고른 길과 읽음 표시가 남음', 'B1019', "Promise.all(['lgl/', 'lgr/', 'lgs/', 'lgt/'].map(function (x) { return del(x + g); })); }) : true;   // 내가 만든 방은 방과 모두의 위치, 길, 읽음 표시, 채팅까지\n          }, function () { return false; }).then(function (v) { return Promise.all([del('lgr/' + g + '/' + u), del('lgs/' + g + '/' + u)]", "Promise.all(['lgl/'].map(function (x) { return del(x + g); })); }) : true;   // 내가 만든 방은 방과 모두의 위치, 길, 읽음 표시, 채팅까지\n          }, function () { return false; }).then(function (v) { return Promise.all([]"],
+  ['B965 자판이 뜨면 채팅 창의 윗변과 제목이 튐', 'B965', 'fullH < 500 || h - Math.max(kb, kbTo) < 300', 'fullH < 500 || kbTo > 0'],
+  ['B965 입력칸을 누르면 폰이 화면을 밀어 올림', 'B965', 'HTMLElement.prototype.focus.call(inp, { preventScroll: true });', 'HTMLElement.prototype.focus.call(inp);'],
+  ['B965 길게 눌러 연 메뉴가 자판 뒤에 열림', 'B965', "(o.offsetHeight || innerHeight) - 8 - (parseFloat(o.style.getPropertyValue('--chk')) || 0)", 'innerHeight - 8'],
+  ['B965 아이폰이 화면을 밀면 입력창이 가다가 멈춤', '아이폰에서 자판이 뜨면 채팅 창의 윗변과 제목은 그대로이고 입력창만 부드럽게 자판 위로 올라감', 'if (app || to !== was) cancelAnimationFrame(kbRaf);', 'cancelAnimationFrame(kbRaf);'],
 ];
