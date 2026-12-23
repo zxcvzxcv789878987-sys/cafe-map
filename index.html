@@ -2182,7 +2182,7 @@ body.egg-tiny-on #count, body.egg-tiny-on #nohere { display: none !important; }
 @keyframes xpOut { from { transform: translateX(-50%); opacity: 1; } to { transform: translateX(-50%) translateY(14px) scale(.9); opacity: 0; } }
 @keyframes xpPop { from { transform: translateX(-50%) translateY(14px) scale(.9); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
 /* 레벨 업 장면: 화면 전체를 덮고, 확인을 눌러 닫는다. */
-#lvup { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(30, 22, 80, .9); animation: lvFade .25s ease; }
+#lvup { position: fixed; inset: 0; z-index: 90; display: grid; grid-template-rows: minmax(0, 100%); place-items: center; overflow-y: auto; background: rgba(30, 22, 80, .9); animation: lvFade .25s ease; }
 #lvup .box { display: flex; flex-direction: column; align-items: center; gap: 6px; color: #fff; text-align: center; padding: 24px; }
 #lvup .cap { font-size: 16px; font-weight: 700; letter-spacing: .28em; opacity: .85; animation: lvRise .5s .1s both; }
 #lvup .num { font-size: 84px; font-weight: 900; line-height: 1; letter-spacing: -.03em; animation: lvPop .6s .18s cubic-bezier(.2, .9, .3, 1.4) both; }
@@ -2205,7 +2205,8 @@ body.egg-tiny-on #count, body.egg-tiny-on #nohere { display: none !important; }
 #celeb .cf, #lvup .cf { position: absolute; inset: 0; pointer-events: none; }
 #celeb .cc { z-index: 1; }
 #celeb .cc .btn { align-self: stretch; height: 46px; margin-top: 14px; border-radius: 14px; font-size: 16px; }
-#lvup .box { position: relative; z-index: 1; }
+#lvup .box { position: relative; z-index: 1; max-height: 100%; }   /* B979(2026-12-23) 받은 것이 많으면 그 목록만 줄어 밀어 보고 확인 단추는 늘 화면 안에. 작은 폰에서 단추가 화면 밖으로 밀려났다 */
+#lvup .box > * { flex: none; }
 #lvup .lart { width: 124px; margin: 0 auto -4px; }
 #lvup .lart .fx { width: 100%; }
 #celeb .ct { margin-top: 12px; font-size: 13px; font-weight: 700; color: var(--c1); }
@@ -2214,6 +2215,7 @@ body.egg-tiny-on #count, body.egg-tiny-on #nohere { display: none !important; }
 @keyframes ccPop { from { transform: scale(.6); opacity: 0; } }
 @keyframes mdPop { from { transform: scale(.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #celeb, #celeb *:not(.fx *) { animation: none !important; } }
+#lvup .box > .got { flex: 0 1 auto; min-height: 72px; overflow-y: auto; }
 #lvup .got { margin-top: 18px; width: min(280px, 80vw); display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .12); animation: lvRise .5s .6s both; }
 #lvup .got .gr { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
 #lvup .got .gr b { font-weight: 800; color: #ffe066; white-space: nowrap; }
@@ -7574,12 +7576,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 풍선은 받은 까닭마다 하나씩, 차례로 띄운다(예: "+500 XP 방문 인증" 다음에 "+1,000 XP 생애 첫 방문 인증").
   // 풍선이 다 지나간 뒤에 레벨이 올랐으면 화면 전체에 레벨 업 장면을 띄운다.
   var xpQueue = [], xpBusy = false, xpLvFrom = 0, xpLvItems = [];
+  // B978(2026-12-23) 저절로 뜨는 창은 하나씩: 이 창이 있거나 원두 알림이 이어지는 중(xpBusy)이면 닫히고 끝난 뒤에 띄운다. 새로 저절로 띄우는 창도 이것으로 기다린다.
+  //  전에는 창마다 기다릴 창을 따로 적어 서로 빠진 것이 있었다. 새 칭호는 원두 알림 중간에 떠서 보너스 달성 창 밑에 깔렸고, 친구 신청은 레벨 업 창 밑에 떴다
+  function popWin() { var x = $('xinfo'); return $('coach') || $('celeb') || $('lvup') || $('egrev') || $('nbpop') || $('fral') || document.querySelector('.frmapsh') || (x && x._pop ? x : null); }
+  // 축하와 레벨 업도 먼저 뜬 창이 닫힌 뒤에. 그사이 뜬 알림이 있으면 다 보인 뒤에
+  function xpHold() {
+    if (!popWin()) return false;
+    clearTimeout(xpHold.t);
+    xpHold.t = setTimeout(function again() { if (xpBusy) return; if (popWin() || !$('toast').hidden) xpHold.t = setTimeout(again, 500); else xpPump(); }, 500);
+    return true;
+  }
   function xpPump() {
     var x = $('toast');
     if (!xpQueue.length) {
       xpBusy = false; x.hidden = true;
       var now = lvOf(XP.xp);
-      if (xpLvFrom && now > xpLvFrom) xpLevelUp(xpLvFrom, now, xpLvItems);
+      if (xpLvFrom && now > xpLvFrom) { if (xpHold()) return; xpLevelUp(xpLvFrom, now, xpLvItems); }
       xpLvFrom = 0; xpLvItems = [];
       rateSoon();
       return;
@@ -7590,7 +7602,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // XP 풍선 사이에 끼어든 보통 알림
     if (it.plain) { x.textContent = it.plain; x.className = ''; x.hidden = false; toastTimer = setTimeout(xpPump, toastMs(it.plain)); return; }
     // 생애 첫 인증, 생애 첫 투표, 달성 보너스는 작은 풍선 대신 축하 장면을 띄운다.
-    if (/^생애 첫|달성$/.test(it[1])) { x.hidden = true; xpCelebrate(it, xpPump); return; }
+    if (/^생애 첫|달성$/.test(it[1])) { x.hidden = true; if (xpHold()) { xpQueue.unshift(it); xpBusy = false; return; } xpCelebrate(it, xpPump); return; }
     toastSeq++; x.hidden = true; x.textContent = ''; x.className = 'xp' + (it[0] < 0 ? ' minus' : '');
     x.appendChild(bean(el('b', null, (it[0] >= 0 ? '+' : '−') + fmt(Math.abs(it[0])) + ' 원두')));
     var bjx = xpName(it[1]) === '새 브랜드' && it[2] ? brandIx[it[2]] : undefined;
@@ -7611,7 +7623,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function rateTry() {
     if (load(RATE_KEY) || !fromPlay || !XP_ON || xpCount(XP.vote || {}) < 3) return '';
     if (document.body.classList.contains('osh-on') || routeOn || P.kind === 'route') return '';
-    if ($('xinfo') || $('celeb') || $('lvup') || $('egrev') || xpBusy) return 'wait';
+    if ($('xinfo') || popWin() || xpBusy) return 'wait';
     rateShow(); return 'ok';
   }
   function rateSoon() { var n = 0; (function tick() { if (rateTry() === 'wait' && ++n < 40) setTimeout(tick, 1500); })(); }
@@ -8212,7 +8224,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   if (TEST) window.testEggCard = function (id) { XP.egg = XP.egg || {}; XP.egg[id] = XP.egg[id] || Date.now(); eggReveal(id); };   // B249 시험: 연 카드 모양 보기
   if (TEST) { window.testEggReset = function (id) { if (XP.egg) delete XP.egg[id]; if (XP.ega) delete XP.ega[id]; if (XP.egs) delete XP.egs[id]; }; window.testEggHas = function (id) { return !!(XP.egg && XP.egg[id]); }; }
   function eggAnnounce() {
-    if (!XP_ON || !signedIn() || $('xinfo') || $('celeb') || $('lvup')) return;
+    if (!XP_ON || !signedIn() || $('xinfo') || popWin() || xpBusy) return;
     var now = Date.now(), ids = [], k;
     for (k in (XP.egg || {})) if (eggName(k) && !(XP.ega || {})[k] && now - XP.egg[k] >= EGG_WAIT) ids.push(k);   // B168 없앤 에그는 알리지 않는다
     if (!ids.length) return;
@@ -9634,7 +9646,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       m.s = m.s || {};
       var fresh = got.filter(function (k) { return !m.s[k]; });
       if (!fresh.length) return;
-      if ($('xinfo') || $('celeb') || $('lvup') || $('nbpop') || $('fral') || document.querySelector('.frmapsh')) { nbCheck(5000); return; }
+      if ($('xinfo') || popWin() || xpBusy) { nbCheck(1500); return; }
       m.s[fresh[0]] = 1; save(nbKey(), m);
       nbPop(fresh[0], true, fresh.length > 1 ? function () { nbCheck(600); } : null);
     }, wait === undefined ? 2500 : wait);
@@ -11264,7 +11276,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function askCheckMine(tries) {
     var aid = myA(); tries = tries || 0;
     if (!askLoaded || !aid || !signedIn() || !XP_ON) return;
-    if ($('xinfo') || $('celeb') || $('lvup')) { if (tries < 6) setTimeout(function () { askCheckMine(tries + 1); }, 4000); return; }
+    if ($('xinfo') || popWin() || xpBusy) { if (tries < 6) setTimeout(function () { askCheckMine(tries + 1); }, 4000); return; }
     var ix = cidIndex(), now = Date.now(), seen = seenOf('cafemap.askSeen'), k, open = {};
     // 쓴 원두 기록에서 아직 걸려 있어야 할 내 부탁(마지막이 '기록 부탁'인 것)
     (XP.spl || []).forEach(function (e) { if (!e.k) return; if (xpName(e.r) === '인증 부탁') open[e.k] = e; else if (/^(기록 부탁 돌려받음|부탁 취소|내가 기록|부탁 원두 회수)$/.test(e.r)) delete open[e.k]; });
@@ -11717,7 +11729,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     A.checkMine = function (tries) {
       var aid = myA(); tries = tries || 0;
       if (!A.loaded || !aid || !signedIn() || !XP_ON) return;
-      if ($('xinfo') || $('celeb') || $('lvup')) { if (tries < 8) setTimeout(function () { A.checkMine(tries + 1); }, 4000); return; }
+      if ($('xinfo') || popWin() || xpBusy) { if (tries < 8) setTimeout(function () { A.checkMine(tries + 1); }, 4000); return; }
       var ix = cidIndex(), now = Date.now(), seen = seenOf(K.seen), k, open = {};
       (XP.spl || []).forEach(function (e) { if (!e.k) return; if (e.r === R) open[e.k] = e; else if (e.r === R + ' 취소' || e.r === R + ' 원두 회수') delete open[e.k]; });
       for (k in open) {
@@ -18451,7 +18463,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   panel.addEventListener('mousedown', function (e) { if (!e.button) { pnMs = e.target; pnMsT = Date.now(); } }, true);
   window.addEventListener('click', function () { pnMs = null; }, true);
   ['mouseup', 'dragend'].forEach(function (n) { window.addEventListener(n, function () { setTimeout(function () { pnMs = null; }, 0); }, true); });
-  function pnBusy() { var m = $('mcdd') || $('omenu'); return pnTouch && panel.contains(pnTouch.target) && Date.now() - touchAt < 8000 || pnMs && panel.contains(pnMs) && Date.now() - pnMsT < 8000 || panel.querySelector('.sdz, .frsw.mv, .nbgo') || m && !m._gone && !m.classList.contains('alfd'); }   // B918 펼친 작은 메뉴도(승하차 알림 판은 빼고). 늦게 온 자료가 목록을 다시 그리며 찜 탭의 메뉴를 닫았다
+  function pnBusy() { var m = $('mcdd') || $('omenu'); return pnTouch && panel.contains(pnTouch.target) && Date.now() - touchAt < 8000 || pnMs && panel.contains(pnMs) && Date.now() - pnMsT < 8000 || panel.querySelector('.sdz, .frsw.mv, .nbgo') || popOn() || m && !m._gone && !m.classList.contains('alfd'); }   // B980 popOn: 프로필 사진과 ⋮의 작은 메뉴를 연 동안. 다시 그리면 메뉴가 저절로 사라져 밑의 줄이 눌렸다. B918 펼친 작은 메뉴도(승하차 알림 판은 빼고). 늦게 온 자료가 목록을 다시 그리며 찜 탭의 메뉴를 닫았다
   function renderLate() {
     clearTimeout(lateT); if (!pnTyping() && !pnBusy()) { pnLate = true; try { renderPanel(); } finally { pnLate = false; } return; }
     var k = P.kind; lateT = setTimeout(function () { if (P.kind === k) renderLate(); }, 200);
@@ -21413,7 +21425,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     if ($('fral')) return;   // B648 더(사용자 2026-12-18 "토스트 안 뜨는 게 다른 것도 있었는지") 묻는 창이 떠 있으면 전에는 토스트까지 그 창이 닫힐 때까지 밀렸다. 창만 기다린다(닫힐 때 frAlNext를 다시 부름)
     var x = $('xinfo');   // 다른 작은 창, 친구 페이지의 바텀 시트, 축하 창, 로그인 창이 떠 있거나 앱이 뒤에 있으면 닫힌 뒤에
-    if (document.hidden || $('celeb') || $('nbpop') || (x && x.querySelector('.done, .frsh, .frpg')) || document.querySelector('.frmapsh') || ($('login') && !$('login').hidden)) { frAlNext.t = setTimeout(frAlNext, 2000); return; }   // B571 초대장 바텀 시트가 떠 있어도 닫힌 뒤에
+    if (document.hidden || popWin() || xpBusy || (x && x.querySelector('.done, .frsh, .frpg')) || ($('login') && !$('login').hidden)) { frAlNext.t = setTimeout(frAlNext, 2000); return; }   // B571 초대장 바텀 시트가 떠 있어도 닫힌 뒤에
     if (FR_LJ && !FR_LJ.done && !frGone()) { frAlNext.t = setTimeout(frAlNext, 2000); return; }   // B649, B943 초대장 링크로 들어왔으면 그 시트를 다 볼 때까지 다른 초대, 친구 신청, 참여 요청 모달도 기다린다(시트를 받는 1~2초 사이에 떠서 시트 뒤에 깔렸다)
     var a = frAlQ.shift();
     if (a.k === 'inv') {
@@ -35766,7 +35778,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
   }
   function locAskMaybe(n) {
-    var busy = (!TEST && !load('cafemap.coach')) || $('coach') || P.kind || $('xinfo') || dmOpen || $('celeb') || $('lvup') || $('egrev') || (loginEl && !loginEl.hidden) || !$('loading').hidden;
+    var busy = (!TEST && !load('cafemap.coach')) || $('coach') || P.kind || $('xinfo') || dmOpen || popWin() || xpBusy || (loginEl && !loginEl.hidden) || !$('loading').hidden;
     if (busy) { if (n < 120) setTimeout(function () { locAskMaybe(n + 1); }, 1500); return; }
     locState(function (st) { if (st === 'prompt') openLocAsk(); else if (st === 'granted') locGo(); });
   }
@@ -35791,7 +35803,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 앱을 처음 켠 사람에게만. 다른 창(로그인, 축하, 카드 등)이 떠 있으면 비켜 있다가 다시 본다.
   function coachMaybe(n) {
     if (TEST || load('cafemap.coach')) return;
-    var busy = P.kind || $('xinfo') || dmOpen || $('celeb') || $('lvup') || $('egrev') || (loginEl && !loginEl.hidden) || !$('loading').hidden;
+    var busy = P.kind || $('xinfo') || dmOpen || popWin() || xpBusy || (loginEl && !loginEl.hidden) || !$('loading').hidden;
     if (busy) { if ((n || 0) < 20) setTimeout(function () { coachMaybe((n || 0) + 1); }, 3000); return; }
     openCoach();
   }
@@ -35902,7 +35914,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var fresh = L.filter(function (x) { return x.pop && (!seen || x.id > seen); }).slice(0, 3);
     if (!fresh.length) { save('cafemap.news', top); return; }
     // 처음 안내, 카드, 로그인 같은 다른 창이 떠 있으면 비켜 있다가 다시 본다(coachMaybe와 같다).
-    var busy = P.kind || $('xinfo') || $('coach') || dmOpen || $('celeb') || $('lvup') || $('egrev') || (loginEl && !loginEl.hidden) || !$('loading').hidden;
+    var busy = P.kind || $('xinfo') || $('coach') || dmOpen || popWin() || xpBusy || (loginEl && !loginEl.hidden) || !$('loading').hidden;
     if (busy) { if ((n || 0) < 20) setTimeout(function () { newsMaybe((n || 0) + 1); }, 3000); return; }
     save('cafemap.news', top);
     openNews(fresh, true);

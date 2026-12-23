@@ -1,0 +1,203 @@
+// 마이, 알림함, 문의, 부탁: 뒤로 가기는 맨 위 하나만 닫고, 끊겨서 못 받은 것은 없다고 하지 않고 이어지면 스스로 다시 받는다
+import { ok, same, openCafe, settings, sharing, cheer, G, wait, 사람 } from '../틀/손.mjs';
+import { RELAY } from '../예시/답.mjs';
+const { ME, PAL, PAL2, SPOT, phone, people } = 사람;
+const 끊 = (p) => p.world.slow.set('firebase', 'cut'), 잇 = (p) => p.world.slow.delete('firebase');
+// 그 글이 나올 때까지(다시 받기는 1, 2, 4, 8초 뒤에 온다)
+const 나옴 = async (p, q, inn, why, ms = 17000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await p.has(q, inn)) { p.errs.length = 0; return; } await wait(150); } ok(0, why); };
+const 없음 = async (p, css, why) => ok(!await p.has({ css }), why);
+const esc = async (p) => { for (const type of ['keyDown', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(500); };
+const 카드 = async (p, nm) => { const n = await openCafe(p, nm); await p.drag(188, 440, 188, 60, 160); return n; };
+const 피드 = async (p) => { await p.tap('피드', { in: '.otseg' }); await p.tap('첫 피드 올리기', { in: '#panel' }); await p.type('창가 자리가 넓고 조용해요', '.cmta'); };
+const 댓글 = (p) => { const id = Object.keys(p.world.db.get('v2/comm'))[0], c = p.world.db.get('v2/comm/' + id); p.world.db.set('v2/cmt/exc1', { p: id, d: c.d, a: PAL.a, n: '보리', lv: 6, t: p.net.clock.now() - 6e4, x: '다음에 같이 가요' }); };
+
+export default function (add) {
+  add('마이의 작은 메뉴와 뒤로', { phone: phone(ME), seed: (db, now) => people(db, now, ME, PAL) }, [
+    ['B903', '마이의 사진 메뉴와 칭호 창은 뒤로 한 번에 그것만 닫힘', async (p) => {
+      await p.tap('[data-tab=me]'); await p.tap({ css: '#panel .xtier' }); await p.sees({ css: '#panel .psmenu' }); await p.back1('원두 기록'); await 없음(p, '.psmenu', '사진 메뉴가 남음');
+      await p.tap(/^내 칭호/, { in: '#panel' }); await p.tap({ css: '#xinfo .nbcell' }); await p.sees({ css: '#nbpop' }); await p.back1({ css: '#xinfo .nbcell' }); await 없음(p, '#nbpop', '칭호 창이 남음');
+    }],
+    ['B903', '친구 관리, 랭킹 프로필, 브랜드 도감의 메뉴는 뒤로 한 번에 메뉴만 닫힘', async (p) => {
+      await p.tap('[data-tab=me]'); await p.tap(/^친구 관리/, { in: '#panel' }); await p.tap('친구 관리 메뉴', { in: '#xinfo' }); await p.sees({ css: '.frmenu' }); await p.back1('친구 관리'); await 없음(p, '.frmenu', '친구 관리의 메뉴가 남음'); await p.back1('원두 기록');
+      await p.tap('전체 랭킹', { in: '#panel' }); await p.tap('누적', { in: '#xinfo' }); await p.tap('보리', { in: '#xinfo' }); await p.tap('더 보기', { in: '#xinfo' }); await p.sees('신고하기', { in: '#xinfo' }); await p.back1('원두 기록'); ok(!await p.has('신고하기', '#xinfo'), '프로필의 메뉴가 남음'); same(await p.run('document.getElementById("xinfo").getAttribute("aria-label")'), '보리', '메뉴에서 뒤로 가면');
+      await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^브랜드 도감/, { in: '#panel' }); await p.tap({ css: '#xinfo [aria-haspopup=menu], #xinfo .dxdd, #xinfo .dxv' }); await p.sees({ css: '.dxmenu' }); await p.back1({ css: '#xinfo .dxc' }); await 없음(p, '.dxmenu', '도감의 고르기가 남음');
+    }, { 전체: true, 길이: 40000 }],
+  ]);
+  add('지도 위에 저절로 뜬 새 칭호', { phone: phone(ME, SPOT.강남, { store: { ['cafemap.nb.' + ME.u]: { s: {}, r: '' } } }), 전체: true, seed: (db, now) => { people(db, now, ME); db.set('v2/xp/' + ME.u, { ...db.get('v2/xp/' + ME.u), ml: 30, pp: null }); } }, [
+    ['B903', '새 칭호 창은 뒤로 한 번에 닫히고 종료 안내가 뜨지 않음', async (p) => {
+      await p.tapAt(188, 120); await p.home(); await p.until('!!document.getElementById("nbpop")', 9000, '새 칭호 창이 뜨지 않아 볼 수 없음'); await p.back(); await wait(400);
+      ok(!await p.has('한 번 더 누르면 종료돼요'), '창을 닫지 않고 종료 안내가 뜸'); await 없음(p, '#nbpop', '새 칭호 창이 남음');
+    }, { 길이: 25000 }],
+  ]);
+  add('컴퓨터의 Esc', { 전체: true, phone: { ...phone(ME), phone: 'pc', w: 1366, h: 768 }, seed: (db, now) => people(db, now, ME, PAL) }, [
+    ['B903', '댓글 시트 위 신고 창에서 Esc는 한 번에 하나씩 닫음', async (p) => {
+      await openCafe(p); await 피드(p); await p.tap('올리기', { in: '.fdw' }); await p.sees('창가 자리가 넓고 조용해요', { in: '#panel' }); 댓글(p);
+      await p.tap(/창가 자리가 넓고/, { in: '#panel' }); await p.sees({ css: '#fdview' }); await p.tap(/^댓글/, { in: '#fdview' }); await p.sees('다음에 같이 가요', { in: '.cmtlist' }); await p.tap('더 보기', { in: '.cmtlist' }); await p.tap('신고하기', { in: '.cmtlist' }); await p.sees('댓글 신고');
+      await esc(p); ok(!await p.has('댓글 신고'), '신고 창이 안 닫힘'); ok(await p.has({ css: '.cmtsheet' }), '밑의 댓글 시트까지 닫힘'); await esc(p); await 없음(p, '.cmtsheet', '댓글 시트가 안 닫힘'); ok(await p.has({ css: '#fdview' }), '피드까지 닫힘');
+    }, { 길이: 30000 }],
+  ]);
+  add('알림함과 문의를 못 받았을 때', { phone: phone(ME), seed: (db, now, w) => { people(db, now, ME, PAL); w.inbox = [{ t: now - 6e5, k: 'cmt', ti: '보리 님이 내 글에 댓글을 남겼어요', bo: '창가 자리가 좋아요', id: 'n1' }]; db.set('v2/feedback/fbx1', { k: 'idea', m: '지도 글씨를 크게 할 수 있으면 좋겠어요', t: now - 3 * 864e5, u: ME.u }); db.set('v2/fbreply/fbx1', { m: '다음 판에 넣을게요', ok: 0, t: now - 864e5 }); } }, [
+    ['B904', '알림함을 못 받았다가 이어지면 스스로 나옴', async (p) => {
+      let cut = 1; const f = RELAY['/push/inbox']; p.answer('/push/inbox', (q, now, b, w) => cut ? 'cut' : f(q, now, b, w)); await p.go(''); await p.tap('[data-tab=me]'); await p.tap('#nbBell'); await p.sees('알림을 불러오지 못했어요', { in: '#panel' }); await wait(2500); await p.calm(3000); cut = 0;
+      await 나옴(p, '창가 자리가 좋아요', '#panel', '이어진 뒤에도 알림을 다시 받지 않음'); p.world.answers.delete('/push/inbox');
+    }, { 길이: 30000 }],
+    ['B904', '문의를 못 받으면 보낸 문의가 없다고 하지 않고, 이어지면 답까지 나옴', async (p) => {
+      await p.go(''); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); 끊(p); try { await p.tap(/^내 문의/, { in: '#xinfo' }); await p.sees('문의를 불러오지 못했어요', { in: '#xinfo' }); } finally { 잇(p); }
+      await 나옴(p, '답변 왔어요', '#xinfo', '이어진 뒤에도 문의가 안 나옴');
+    }, { 전체: true, 길이: 30000 }],
+    ['B904', '폰 시계가 5분 늦어도 알림함을 보면 종의 빨간 점이 지워짐', async (p) => {
+      await p.before('var D0=Date,n0=D0.now;D0.now=function(){return n0.call(D0)-3e5};'); p.world.inbox[0].t = p.net.clock.now() - 6e4; p.world.inboxSeen = p.net.clock.now() - 36e5; await p.go(''); await p.tap('[data-tab=me]'); await p.until('!!document.querySelector("#nbBell .nbdot")', 5000, '빨간 점이 없어 볼 수 없음');
+      await p.tap('#nbBell'); await p.sees('창가 자리가 좋아요', { in: '#panel' }); await wait(500); await p.back(); await p.sees({ css: '#nbBell' }); await 없음(p, '#nbBell .nbdot', '알림을 봤는데 빨간 점이 남음');
+    }, { 전체: true, 길이: 30000 }],
+  ]);
+  add('열어 둔 창이 못 받았을 때', { 전체: true, phone: phone(ME, SPOT.강남), seed: (db, now, w) => { people(db, now, ME, PAL); sharing(db, now, ME, PAL, { at: [127.03, 37.5] }); w.inbox = [{ t: now - 6e5, k: 'join', ti: '보리 님이 위치 공유에 참여했어요', bo: '', go: 'share', id: G }, { t: now - 7e5, k: 'cmt', ti: '보리 님이 내 글에 댓글을 남겼어요', bo: '', go: 'post', id: 'excomm0001' }]; db.set('v2/pub/' + PAL.u, { a: PAL.a, log: [{ t: now - 864e5, a: 1000, r: '콘센트 인증', c: '예시 카페', d: '2026-12-22' }] }); } }, [
+    ['B904', '전체 랭킹과 프로필의 원두 기록', async (p) => {
+      await p.tap('[data-tab=me]'); 끊(p); try { await p.tap('전체 랭킹', { in: '#panel' }); await p.tap('누적', { in: '#xinfo' }); await p.sees('랭킹을 불러오지 못했어요', { in: '#xinfo' }); } finally { 잇(p); } await 나옴(p, '보리', '#xinfo', '이어진 뒤에도 랭킹이 안 나옴'); await wait(600);
+      const no = '원두 기록을 불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요'; 끊(p); try { await p.tap('보리', { in: '#xinfo' }); await p.sees(no, { in: '#xinfo' }); } finally { 잇(p); } await p.gone(no, { in: '#xinfo', ms: 17000, what: '이어진 뒤에도 원두 기록을 다시 받지 않음' }); p.errs.length = 0;
+    }, { 길이: 50000 }],
+    ['B904', '내 피드와 링크, 댓글', async (p) => {
+      await 카드(p); await 피드(p); await p.tap('올리기', { in: '.fdw' }); await p.sees('창가 자리가 넓고 조용해요', { in: '#panel' }); 댓글(p); await p.home(); await p.tap('[data-tab=me]');
+      끊(p); try { await p.tap(/^내 피드와 링크/, { in: '#panel' }); await p.sees(/불러오지 못했어요/, { in: '#xinfo' }); } finally { 잇(p); } await 나옴(p, /창가 자리가 넓고/, '#xinfo', '이어진 뒤에도 내 피드가 안 나옴');
+      await p.tap(/창가 자리가 넓고/, { in: '#xinfo' }); await p.sees({ css: '#fdview' }); 끊(p); try { await p.tap(/^댓글/, { in: '#fdview' }); await p.sees('댓글을 불러오지 못했어요', { in: '.cmtsheet' }); } finally { 잇(p); } await 나옴(p, '다음에 같이 가요', '.cmtsheet', '이어진 뒤에도 댓글이 안 나옴');
+    }, { 길이: 60000 }],
+    ['B904', '친구 관리와, 알림을 눌러 연 위치 공유 창', async (p) => {
+      const no = '불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요'; 끊(p); try { await p.go(''); await p.tap('[data-tab=me]'); await p.tap('친구 관리', { in: '#panel', calm: 0 }); await p.sees(no, { in: '#xinfo', ms: 14000 }); } finally { 잇(p); } await 나옴(p, '보리', '#xinfo', '이어진 뒤에도 친구가 안 나옴');
+      끊(p); try { await p.go(''); await p.tap('[data-tab=me]'); await p.tap('#nbBell'); await p.tap(/위치 공유에 참여했어요/, { in: '#panel', calm: 0 }); await p.sees(no, { in: '#xinfo', ms: 14000 }); } finally { 잇(p); } await 나옴(p, '보리', '#xinfo', '이어진 뒤에도 위치 공유 화면이 안 나옴');
+    }, { 길이: 70000 }],
+    ['B904', '끊겼을 때 댓글 알림을 누르면 못 받았다고 알림', async (p) => { await p.go(''); await p.tap('[data-tab=me]'); await p.tap('#nbBell'); await p.sees(/내 글에 댓글을/, { in: '#panel' }); 끊(p); try { await p.tap(/내 글에 댓글을/, { in: '#panel', calm: 0 }); await p.sees('댓글을 불러오지 못했어요', { ms: 3000 }); } finally { 잇(p); } p.errs.length = 0; }],
+  ]);
+  add('사진을 붙이는 중에 올리기', { 전체: true, phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
+    ['B905', '사진을 줄이는 동안 올리기를 눌러도 사진 없이 올라가지 않음', async (p) => {
+      await 카드(p); await 피드(p);
+      await p.run(async () => { window.__f = []; for (let n = 0; n < 4; n++) { const c = document.createElement('canvas'); c.width = 4000; c.height = 3000; const x = c.getContext('2d'); for (let k = 0; k < 900; k++) { x.fillStyle = 'hsl(' + (k * 37 + n * 50) % 360 + ',60%,60%)'; x.fillRect((k * 131) % 4000, (k * 97) % 3000, 300, 220); } window.__f.push(new File([await new Promise((r) => c.toBlob(r, 'image/jpeg', .9))], 'p' + n + '.jpg', { type: 'image/jpeg' })); } });
+      await p.run(() => { const i = document.querySelector('.fdw input[type=file]'), d = new DataTransfer(); window.__f.forEach((f) => d.items.add(f)); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); [].find.call(document.querySelectorAll('.fdw button'), (x) => x.textContent === '올리기').click(); });
+      const l = () => Object.values(p.world.db.get('v2/comm') || {}); await p.until('document.querySelectorAll(".fdw .cmth").length>=4||!document.querySelector(".fdw")', 20000, '사진 네 장이 붙지 않음'); same(l().length, 0, '줄이는 동안 누른 것으로 올라간 글');
+      await wait(300); await p.tap('올리기', { in: '.fdw' }); for (let k = 0; k < 60 && !l().length; k++) await wait(200); same(l().length, 1, '올라간 글'); same(Object.keys(l()[0].p || {}).length, 4, '올라간 사진');
+    }, { 길이: 50000 }],
+  ]);
+  add('들어온 순간 끊겼다가 이어지면', { 전체: true, phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME, PAL) }, [
+    ['B912', '콘센트 인증이 보던 카드에, 부탁과 찜이 제자리에 나옴', async (p) => {
+      const nm = await openCafe(p), now = p.net.clock.now(); await p.tap('공유', { in: '#panel' }); await p.tap('공유', { in: '#omenu' }); await p.tap('링크 복사', { in: '#vsheet' }); await p.until('window.__did.copy.length', 3000, '링크가 복사되지 않음'); const id = (await p.run('window.__did.copy[0]')).split('/c/')[1], db = p.world.db;
+      db.set('v2/seats/' + id + '/astranger0001', { o: 1, c: 'n', t: now - 864e5 }); db.set('v2/pasks/' + id + '/' + ME.a, { a: 2000, t: now - 864e5 });
+      끊(p); try { await p.go(''); await 카드(p, nm); await p.sees('아직 인증이 없어요', { in: '#panel' }); } finally { 잇(p); } await 나옴(p, '1명 인증', '#panel', '이어진 뒤에도 콘센트 인증이 안 나옴');
+      끊(p); try { await p.go(''); await p.tap('[data-tab=me]'); await p.tap(/^부탁 내역/, { in: '#panel' }); await p.sees('부탁을 불러오지 못했어요', { in: '#xinfo' }); } finally { 잇(p); } await 나옴(p, nm, '#xinfo', '이어진 뒤에도 건 부탁이 안 나옴');
+      db.set('v2/want/' + ME.u + '/' + id, true); 끊(p); try { await p.go(''); await p.tap('[data-tab=want]'); } finally { 잇(p); } await 나옴(p, nm.slice(0, 12), '#panel', '이어진 뒤에도 다른 기기에서 한 찜이 안 나옴');
+    }, { 길이: 80000 }],
+    ['B912', '찜 목록을 받는 사이에 누른 찜이 늦게 온 옛 목록에 지워지지 않음', async (p) => {
+      p.world.db.set('v2/want/' + ME.u, null); await p.before('var F0=window.fetch;window.fetch=function(u,o){var s=String(u&&u.url||u);if(!(o&&o.method)&&/\\/v2\\/want\\/u-me\\.json/.test(s))return F0.apply(this,arguments).then(function(r){return r.text().then(function(t){return new Promise(function(f){setTimeout(function(){window.__came=1;f(new Response(t,{status:200}));},6000);});});});return F0.apply(this,arguments);};');
+      await p.run(() => { for (const k of Object.keys(localStorage)) if (/cafemap\.want$/.test(k)) localStorage.removeItem(k); }); await p.go(''); await openCafe(p); await p.tap({ css: '#panel .cbar .ohw' }); await wait(600); ok(!await p.run('window.__came'), '찜하기 전에 목록이 와서 볼 수 없음'); ok(p.world.db.get('v2/want/' + ME.u), '찜이 서버에 안 올라가 볼 수 없음');
+      await p.until('window.__came', 9000, '늦은 목록이 오지 않음'); await wait(900); same(await p.run(() => Object.keys(JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /cafemap\.want$/.test(k))) || '{}')).length), 1, '늦은 목록이 온 뒤 이 기기에 남은 찜');
+    }, { 길이: 40000 }],
+  ]);
+  add('받을 동네', { phone: phone(ME, SPOT.강남, { noti: 'granted', store: { 'cafemap.push': { newc: 1 }, 'cafemap.pushNd': ['서울특별시 강남구 역삼동'] } }), seed: (db, now) => people(db, now, ME) }, [
+    ['B930', '받을 동네를 다시 열면 앞에 찾던 글자가 남지 않음', async (p) => { await settings(p); await p.tap(/^알림/, { in: '#panel' }); await p.tap(/^받을 동네/, { in: '#panel' }); await p.tap('동 이름으로 찾기', { in: '#panel' }); await p.type('서초'); await p.sees('서초동', { in: '#panel' }); await p.back1('동네 새 카페'); await p.tap(/^받을 동네/, { in: '#panel' }); same(await p.run('document.querySelector("#panel .ndpage input").value'), '', '다시 연 찾는 칸'); }],
+  ]);
+  add('마이의 긴 이름과 한 건 보기', { phone: phone(ME, SPOT.강남), seed: (db, now) => { people(db, now, ME); db.set('v2/feedback/fbcafe1', { k: 'cafe', m: '예시 커피집\n서울 강남구 역삼동 1', t: now - 864e5, u: ME.u }); } }, [
+    ['B931', '내 없는 카페 제보에서 한 건을 열면 맨 위에 카페 이름이 나옴', async (p) => { await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^내 없는 카페 제보/, { in: '#xinfo' }); await p.tap(/^예시 커피집/, { in: '#xinfo' }); await p.sees('서울 강남구 역삼동 1', { in: '#xinfo' }); await p.sees('예시 커피집', { in: '#xinfo', what: '한 건을 열었는데 카페 이름이' }); }],
+    ['B932', '닉네임과 레벨 이름이 길어도 인증한 카페 수와 화살표가 칸 안에 있음', async (p) => {
+      const at = 'v2/xp/' + ME.u; p.world.db.set(at, { ...(p.world.db.get(at) || {}), xp: 1300000, nick: '열두글자닉네임으로꽉채움', nickOk: 1 }); p.world.db.set('v2/rank/' + ME.u, { n: '열두글자닉네임으로꽉채움', x: 1300000, t: p.net.clock.now() - 36e5 });
+      for (const w of [360, 375]) {
+        await p.size(780, w); await p.go(''); await p.tap('[data-tab=me]'); await p.sees('라떼 아티스트', { in: '#panel' });
+        same(await p.run(() => { const R = (q) => document.querySelector('#panel .xlvcard ' + q).getBoundingClientRect(), c = document.querySelector('#panel .mprof').getBoundingClientRect(), t = R('.xlvtxt'), out = []; for (const q of ['.xtier', '.xnick', '.lvb b', '.lvb em', '.xvc b', '.xvc small', '.xvcgo']) { const r = R(q); if (r.left < c.left + 12 || r.right > c.right - 12) out.push(q + '가 칸 밖 ' + Math.round(c.right - r.right)); } for (const q of ['.xnick', '.lvb b', '.lvb em']) if (R(q).right > R('.xvc').left + 1) out.push(q + '가 인증 수와 겹침'); return out.join(', '); }), '', w + ' 폭에서');
+      }
+    }, { 길이: 40000 }],
+  ]);
+  add('작은 폰의 친구 신청 목록', { 전체: true, phone: { ...phone(ME), w: 360, h: 640 }, seed: (db, now) => { people(db, now, ME); for (let k = 0; k < 6; k++) { const u = 'u-ex' + k; db.set('v2/rank/' + u, { n: '사람' + k, x: 5000 * k, t: now }); db.set('v2/fan/' + ME.u + '/' + u, now - 864e5); db.set('v2/fol/' + u + '/' + ME.u, now - 864e5); } } }, [
+    ['B933', '친구 신청이 많아도 목록이 화면 중간에서 잘리지 않음', async (p) => {
+      for (let k = 0, q = 0; k < 24 && q < 4; k++) { await wait(500); q = await p.run('(function(){var f=document.getElementById("fral");if(f)f._shut();return !f})()') ? q + 1 : 0; }
+      await p.tap('[data-tab=me]'); await p.tap(/^친구 관리/, { in: '#panel' }); await p.tap(/^친구 신청/, { in: '#xinfo' }); await p.sees('받은 신청 6', { in: '#xinfo' }); same(await p.run('(function(){var c=document.querySelector("#xinfo .frscr");return c.scrollHeight-c.clientHeight})()'), 0, '목록이 저만 따로 밀리는 칸에 갇힘'); p.errs.length = 0;
+    }, { 길이: 40000 }],
+  ]);
+  add('마이에서 저절로 뜨는 작은 창', { 전체: true, phone: phone(ME), seed: (db, now) => { people(db, now, ME); db.set('v2/xp/' + ME.u, { ...db.get('v2/xp/' + ME.u), egg: { metap: now - 35e3 } }); } }, [
+    ['B934', '마이에서 무엇을 누른 직후에 저절로 뜬 이스터 에그 창이 페이지로 바뀌지 않음', async (p) => {
+      await p.tap('[data-tab=me]'); await wait(27000); ok(!await p.has('이스터 에그를 찾았어요'), '이스터 에그 창이 벌써 떠서 볼 수 없음');
+      await p.run(() => new Promise((f) => { [].find.call(document.querySelectorAll('#panel .mpage button'), (b) => /전체 랭킹/.test(b.textContent)).click(); setTimeout(() => { history.back(); setTimeout(() => { document.querySelector('[data-tab=map]').click(); document.querySelector('[data-tab=me]').click(); f(); }, 260); }, 120); }));
+      await p.sees('이스터 에그를 찾았어요', { in: '#xinfo' }); same(await p.run('document.getElementById("xinfo").className'), '', '작은 창이 페이지로 바뀜');
+    }, { 길이: 50000 }],
+  ]);
+  add('어두운 화면의 브랜드 도감', { 전체: true, phone: phone(ME, SPOT.강남, { store: { 'cafemap.theme': '"dark"' } }), seed: (db, now) => { people(db, now, ME); db.set('v2/xp/' + ME.u, { ...db.get('v2/xp/' + ME.u), br: { 스타벅스: now - 864e5 }, mb: 3 }); } }, [
+    ['B936', '어두운 화면에서도 도감의 이름과 찾기 칸 글자가 밝은 종이 위에 어둡게 보임', async (p) => {
+      await p.tap('[data-tab=me]'); await p.tap(/^브랜드 도감/, { in: '#panel' }); await p.sees({ css: '#xinfo .dxc:not(.off) .nm' }); same(await p.run('document.documentElement.getAttribute("data-theme")'), 'dark', '화면 모드');
+      const 밝기 = (q) => p.run((q) => { const m = getComputedStyle(document.querySelector(q)).color.match(/[\d.]+/g).map(Number); return Math.round((m[0] * 2 + m[1] * 5 + m[2]) / 8); }, q);
+      for (const [q, what] of [['#xinfo .dxc:not(.off) .nm', '모은 브랜드 이름'], ['#xinfo .dxc.off .nm', '못 모은 브랜드 이름'], ['#xinfo .dxq input', '찾기 칸 글자']]) { const v = await 밝기(q); ok(v < 130, what + '이 너무 밝음(밝기 ' + v + ')'); }
+    }],
+  ]);
+  add('태블릿의 마이 페이지', { 전체: true, phone: { ...phone(ME), w: 820, h: 1180 }, seed: (db, now) => people(db, now, ME, PAL) }, [
+    ['B937', '페이지가 떠 있는 동안 탐색 바가 반쯤 가려진 채 남지 않고, 닫으면 다시 나옴', async (p) => {
+      const 바 = (on, why) => p.until('(function(){var b=document.getElementById("tabbar"),r=b.getBoundingClientRect();return (getComputedStyle(b).opacity>.9&&r.bottom<=innerHeight&&r.height>40)===' + on + '})()', 3000, why);
+      await p.tap('[data-tab=me]'); await 바(true, '마이에 탐색 바가 없음');
+      for (const t of ['전체 랭킹', '새 동네 지도']) { await p.tap(t, { in: '#panel' }); await p.calm(); await 바(false, t + ' 페이지에서 탐색 바가 반쯤 가려진 채 남음'); await p.back(); await 바(true, t + ' 페이지를 닫은 뒤 탐색 바가 나오지 않음'); }
+      await p.tap('설정', { in: '#panel' }); await 바(true, '설정에서 탐색 바가 사라짐');
+    }, { 길이: 30000 }],
+  ]);
+  add('로그인하지 않은 사람의 마이', { phone: phone(null, SPOT.강남) }, [
+    ['B954', '로그인하지 않은 사람에게 받은 적 없는 원두 기록이 안 보이고, 로그인 안내 글이 잘리지 않음', async (p) => {
+      await p.tap('[data-tab=me]'); await p.sees('원두 모으는 법', { in: '#panel' }); ok(!await p.has('원두 기록', '#panel'), '로그인하지 않았는데 원두 기록 줄이 있음');
+      same(await p.run('(function(){var e=document.querySelector("#panel .macc .who small");return e.scrollWidth>e.clientWidth})()'), false, '로그인 안내 글이 잘렸는지');
+    }],
+  ]);
+  // 오늘 처음 들어오면 누적 접속 100일이 되어 보너스 달성, 레벨 업, 새 칭호가 이어지고, 받은 친구 신청도 하나 있다. 창이 뜨면 창마다(붙들[창] 또는 2.8초) 두었다가 닫는다
+  const 창들 = ['celeb', 'lvup', 'nbpop', 'fral'], 하나씩 = async (p, 붙들 = {}, 뜰때 = {}) => {
+    await p.before('window.__겹침=[];new MutationObserver(function(){var l=["celeb","lvup","nbpop","fral"].filter(function(i){var e=document.getElementById(i);return e&&!e.classList.contains("out")});if(l.length>1)window.__겹침.push(l.join("+"))}).observe(document,{childList:true,subtree:true});'); await p.go(''); const 본 = []; let 지금 = '', 때 = 0;
+    for (let k = 0; k < 200 && !창들.every((x) => 본.includes(x)); k++) { await wait(250);
+      const id = await p.run((l) => l.find((i) => { const e = document.getElementById(i); return e && !e.classList.contains('out'); }) || '', 창들); if (id !== 지금) { 지금 = id; 때 = Date.now(); if (id && 뜰때[id]) 뜰때[id](); }
+      if (id && Date.now() - 때 >= (붙들[id] || 2800)) { 본.push(id); await p.run((i) => { const e = document.getElementById(i), b = [...e.querySelectorAll('button')].find((x) => /^(확인|거절|닫기|나중에)$/.test(x.innerText.trim())); if (b) b.click(); else e.click(); }, id); } }
+    const 겹 = await p.run('window.__겹침'); ok(!겹.length, '두 창이 겹쳐 뜸 ' + [...new Set(겹)].join(', ')); for (const x of 창들) ok(본.includes(x), x + ' 창이 안 뜸. 뜬 차례 ' + 본.join(', ')); return 본.join();
+  };
+  for (const 늦게 of [0, 1]) add(늦게 ? '저절로 뜨는 창, 친구 신청이 늦게 옴' : '저절로 뜨는 창', { phone: phone(ME, SPOT.강남, { store: { ['cafemap.nb.' + ME.u]: { s: { att1: 1, att2: 1 }, r: '' }, ['cafemap.frAl.' + ME.u]: { inv: {}, grp: {}, fan: [] } } }), seed: (db, now) => {
+    people(db, now, ME); people(db, now, PAL2); db.set('v2/xp/' + ME.u, { xp: 12000, nick: ME.n, nickOk: 1, rv: 5, ad: 99, adf: 1, adk: Math.floor((now + 324e5) / 864e5) - 1, mad: 30 }); db.set('v2/fan/' + ME.u + '/' + PAL2.u, now - 6e4); db.set('v2/fol/' + PAL2.u + '/' + ME.u, now - 6e4);
+  }, start: () => {} }, [
+    늦게 ? ['B978', '보너스 달성 창이 뜬 뒤에 온 친구 신청 창은 레벨 업과 겹치지 않고 닫힌 뒤에 뜸', async (p) => {
+      let 놓기; p.world.slow.set('/v2/fan/' + ME.u, new Promise((f) => { 놓기 = f; })); await 하나씩(p, { lvup: 5000 }, { celeb: () => 놓기() });
+    }, { 길이: 90000 }] : ['B978', '친구 신청 창이 떠 있는 동안에는 보너스 달성, 레벨 업, 새 칭호 창이 기다렸다가 하나씩 뜸', async (p) => {
+      const l = await 하나씩(p, { fral: 11000 }); ok(/^fral,/.test(l), '친구 신청 창이 먼저 뜨지 않아 볼 수 없음. 뜬 차례 ' + l);
+    }, { 길이: 90000 }],
+  ]);
+  add('작은 폰의 레벨 업', { phone: { ...phone(ME, SPOT.강남), w: 360, h: 640 }, seed: (db, now) => { people(db, now, ME); for (let k = 0; k < 16; k++) { db.set('v2/feedback/exfb00' + k.toString(36), { k: 'etc', m: '예시 문의 ' + k, t: now - 864e5, u: ME.u, a: ME.a }); db.set('v2/fbreply/exfb00' + k.toString(36), { m: '고쳤어요', ok: 1, t: now - 36e5 }); } } }, [
+    ['B979', '한 번에 받은 것이 많아도 레벨 업 창의 그림과 확인 단추가 모두 화면 안에 있음', async (p) => {
+      await p.until('!!document.querySelector("#lvup .got")', 60000, '레벨 업 창이 안 뜸'); await p.calm(2500);
+      const r = await p.run(() => { const b = document.querySelector('#lvup .box > button').getBoundingClientRect(), g = document.querySelector('#lvup .got'); return { 줄: g.children.length, 단추아래: Math.round(innerHeight - b.bottom), 단추위: Math.round(b.top), 그림위: Math.round(document.querySelector('#lvup .lart').getBoundingClientRect().top) }; }); ok(r.줄 >= 14, '받은 것이 적어 볼 수 없음 ' + JSON.stringify(r)); ok(r.단추아래 >= 0 && r.단추위 >= 0 && r.그림위 >= 0, '그림이나 확인 단추가 화면 밖 ' + JSON.stringify(r)); await p.tap('확인', { in: '#lvup' }); await p.gone('LEVEL UP');
+    }, { 길이: 90000 }],
+  ]);
+  // 움직임 줄이기는 앱이 뜰 때 한 번 본다. 그래서 앱이 뜨기 전에 켜 둔다
+  add('움직임을 줄인 폰의 마이', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME), start: async (p) => { await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await p.go(''); } }, [
+    ['B999', '움직임을 줄인 폰에서 보너스 그림이 빈칸으로 있지 않고 바로 보임', async (p) => {
+      ok(await p.run(() => matchMedia('(prefers-reduced-motion: reduce)').matches), '움직임 줄이기가 켜지지 않아 볼 수 없음'); await p.tap('[data-tab=me]'); await p.tap('보너스', { in: '#panel', calm: 0 }); await p.until('document.querySelectorAll(".fxg > .g3").length > 3', 4000, '보너스 페이지가 안 뜸'); await wait(200);
+      const r = await p.run(() => { const n = document.querySelector('.fxg'), at = performance.now(); return { 그림: [...document.querySelectorAll('.fxg')].filter((g) => ![...g.children].some((c) => +getComputedStyle(c).opacity > .9)).length, 모두: document.querySelectorAll('.fxg').length }; }); same(r.그림, 0, '비어 보이는 보너스 그림(모두 ' + r.모두 + '개)'); await p.back();
+    }],
+  ]);
+  add('마이의 사진 메뉴', { phone: phone(ME, SPOT.강남), seed: (db, now) => { people(db, now, ME); db.set('v2/xp/' + ME.u, { xp: 12000, nick: ME.n, nickOk: 1, rv: 5, ad: 5, adf: 1, adk: Math.floor((now + 324e5) / 864e5) - 1, mad: 5 }); } }, [
+    ['B980', '사진 메뉴를 연 동안 뒤늦은 자료가 와도 메뉴가 사라지지 않음', async (p) => {
+      await p.tap('[data-tab=me]'); await p.tap({ css: '#panel .xtier' }); await p.sees('사진 올리기', { in: '#panel' }); ok(p.world.db.get('v2/xp/' + ME.u + '/ad') === 5, '메뉴를 열기 전에 오늘 접속이 이미 세어져 볼 수 없음');
+      for (let k = 0; k < 40 && p.world.db.get('v2/xp/' + ME.u + '/ad') !== 6; k++) await wait(250); same(p.world.db.get('v2/xp/' + ME.u + '/ad'), 6, '오늘 접속'); await wait(600); ok(await p.has('사진 올리기', '#panel'), '사진 메뉴가 저절로 사라짐');
+      await p.tap('사진 올리기', { in: '#panel' }); await wait(400); ok(!(await p.has('사진 올리기', '#panel')), '고른 뒤에도 메뉴가 남음');
+    }],
+  ]);
+  add('사람이 많은 랭킹', { phone: phone(ME, SPOT.강남), seed: (db, now) => { people(db, now, ME); for (let k = 0; k < 60; k++) db.set('v2/rank/u-ex' + k, { n: '사람' + k, x: 3000 * (60 - k), t: now }); } }, [
+    ['B959', '랭킹에 사람이 많아도 맨 아래 내 순위 줄이 잘리지 않음', async (p) => {
+      await p.tap('[data-tab=me]'); await p.tap('전체 랭킹', { in: '#panel' }); await p.tap('누적', { in: '#xinfo' }); await p.sees('사람5', { in: '#xinfo' });
+      const r = await p.run(() => { const e = document.querySelector('#xinfo .rkmine'), b = e.getBoundingClientRect(); return { 잘린: e.scrollHeight - e.clientHeight, 아래: Math.round(innerHeight - b.bottom), 높이: Math.round(b.height) }; }); ok(r.잘린 <= 1 && r.아래 >= 0 && r.높이 > 40, '내 순위 줄이 잘림 ' + JSON.stringify(r));
+    }],
+  ]);
+  add('앱 정보의 약관', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B960', '약관을 받는 동안 회색 줄이 나오고, 못 받으면 알린 뒤 이어지면 스스로 나옴', async (p) => {
+      const 열기 = async (t) => { await p.home(); await settings(p); await p.tap('앱 정보', { in: '#panel' }); await p.tap(t, { in: '#xinfo' }); }, 나옴 = (ms, 말) => p.until('(function(){var f=document.querySelector("#xinfo iframe");return f&&!f.hidden&&f.contentDocument&&/시행일/.test(f.contentDocument.body.innerText)&&!document.querySelector("#xinfo .skl")})()', ms, 말), F = p.world.files;
+      let 놓기 = null; F.set('terms.html', (b) => new Promise((f) => { 놓기 = () => f(b); })); await 열기('이용약관'); for (let k = 0; k < 30 && !놓기; k++) await wait(100); ok(놓기, '약관을 받으러 가지 않음'); ok(await p.has({ css: '#xinfo .skl .skb' }), '받는 동안 회색 줄이 없음'); F.delete('terms.html'); 놓기(); await 나옴(6000, '이용약관이 안 나옴');
+      F.set('privacy.html', () => ({ __code: 503 })); await 열기('개인정보처리방침'); await p.sees('개인정보처리방침을 불러오지 못했어요', { in: '#xinfo' }); F.delete('privacy.html'); await 나옴(20000, '이어진 뒤에도 개인정보처리방침이 안 나옴'); p.errs.length = 0;
+    }, { 길이: 60000 }],
+  ]);
+  add('늦게 올라간 프로필 사진', { 전체: true, phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B956', '프로필 사진이 늦게 올라가도 그사이 길찾기 칸에 치던 글자가 남음', async (p) => {
+      await p.tap('[data-tab=me]'); p.world.slow.set('/pic', 4000); await wait(1500); await p.tap({ css: '#panel .xtier' }); await p.tap('사진 올리기', { in: '#panel' });
+      await p.run(async () => { const c = document.createElement('canvas'); c.width = c.height = 400; const b = await new Promise((r) => c.toBlob(r, 'image/jpeg')), i = [...document.querySelectorAll('body > input[type=file]')].pop(), d = new DataTransfer(); d.items.add(new File([b], 'a.jpg', { type: 'image/jpeg' })); i.files = d.files; i.dispatchEvent(new Event('change')); });
+      await p.tap('[data-tab=route]'); await p.tap('도착지 검색'); await p.type('강남'); ok(!await p.has('프로필 사진을 바꿨어요'), '글자를 치기 전에 사진이 올라가서 볼 수 없음'); await p.sees('프로필 사진을 바꿨어요', { ms: 9000 }); await wait(500);
+      same(await p.run('(document.getElementById("rtq")||{}).value'), '강남', '사진이 올라간 뒤 길찾기 칸');
+    }, { 길이: 40000 }],
+  ]);
+  add('앱이 알려 준 위젯 목록', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.shell': 2 } }), seed: (db, now) => people(db, now, ME) }, [
+    ['B898', '이 기기의 기록이 없어도 위젯에 저장된 줄이 설정에 그대로 보임', async (p) => {
+      await p.before('window.CafeApp={widget:function(){return JSON.stringify({n:3,d:[{k:"b",n:"예시 정류장",no:"146",col:"#3182f6",dir:"강남역 방면",u:"c=1&n=2",r:"146",ri:"100100146",go:JSON.stringify({b:[37.5,127.03,"예시 정류장","22009","서울","122000009"]})},{k:"s",n:"강남역",no:"2",col:"#00a84d",dir:"역삼 방면",u:"n=1",dk:"1",go:JSON.stringify({s:[127.0276,37.4979,"강남"]})}]})}};');
+      await p.go(''); await settings(p); await p.tap(/^홈 화면 위젯/, { in: '#panel' }); await p.sees(/예시 정류장/, { in: '#panel' }); await p.sees(/강남역/, { in: '#panel' }); await p.look();
+    }],
+  ]);
+}
