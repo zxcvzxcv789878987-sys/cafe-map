@@ -398,6 +398,7 @@ body.rtrest #panel, body.rtrest #rttop, body.rtrest #rtgo { visibility: hidden !
 .empty b { font-size: 16px; color: var(--ink); }
 /* 이 화면에 없을 때의 두 단추(2026-11-28): 가장 가까운 곳 보기, 전국 지도로 보기 */
 .emptygo { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+.emptygo .btn.rton { height: 36px; padding: 0 14px; border-radius: 8px; font-size: 14px; }   /* B872 SEED 작은 단추 */
 .emptygo .btn small { margin-left: 6px; font-weight: 600; opacity: .75; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 16px; border-radius: 12px; font-weight: 650; font-size: 14px; background: var(--surface-2); text-decoration: none; color: var(--ink); }
 .btn:hover { background: var(--line); }
@@ -14141,6 +14142,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     vcIn = 0;
     for (k = 0; k < vc; k++) { i = viewIdx[k]; if (mx[i] >= sx0 && mx[i] < sx1 && my[i] >= sy0 && my[i] < sy1) viewIdx[vcIn++] = i; else viewTmp[nOut++] = i; }
     for (k = 0; k < nOut; k++) viewIdx[vcIn + k] = viewTmp[k];
+    rtHidD = hid; rtHidB = hid && !chK && !(routeBar && z < POINT_ZOOM) ? [sx0, sx1, sy0, sy1] : null;   // B872
     // 카페 점은 동까지 골랐거나, 동네가 보일 만큼 확대했을 때만 찍는다.
     // 조건을 좁혀서 화면 안에 150곳 이하로 남았을 때는 멀리서도 하나씩 보여 준다.
     // 150곳 이하일 때 멀리서도 점으로 보여 주는 것은 필터, 찜, 보너스로 좁혔을 때만이다. 아무 조건 없이 구를 확대하다 화면 안이 150곳 아래가 되면
@@ -26259,8 +26261,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     //  문을 닫은 카페(지운 곳, 자료에서 빠진 곳)는 빼지 않고 아래에 "문을 닫았어요"로 따로 모은다(2026-12-03 A33).
     var wl = null, shut = [];
     if (wantOnly) { wantInfoSync(); wl = []; for (var w0 = 0; w0 < N; w0++) if (want[w0] === 1 && removed[w0] !== 1) wl.push(w0); shut = wantClosed(); }
-    var cnt = wl ? wl.length : vcIn;
-    var h = head(wantOnly ? '찜한 곳' : S.reg >= 0 ? rName[S.reg] : '이 화면', (S.bonus && !wantOnly ? (bonusOpt() ? bonusOpt()[2] : '보너스 카페') + ' ' : '') + fmt(cnt + (wantOnly ? shut.length + busFavs.length + subFavs.length + parkFavs.length + taxiFavs.length : 0)) + '곳'), sc = el('div', 'scroll'), k;
+    if (!wl) { if (rtHidD !== rtHid()) draw(); rtHidL = rtHid(); }   // B872
+    var hidN = wl ? 0 : rtHidN(), cnt = wl ? wl.length : hidN ? 0 : vcIn;
+    var h = head(wantOnly ? '찜한 곳' : S.reg >= 0 ? rName[S.reg] : '이 화면', (S.bonus && !wantOnly ? (bonusOpt() ? bonusOpt()[2] : '보너스 카페') + ' ' : '') + fmt((hidN || cnt) + (wantOnly ? shut.length + busFavs.length + subFavs.length + parkFavs.length + taxiFavs.length : 0)) + '곳'), sc = el('div', 'scroll'), k;
     if (cnt) {
       var sort = el('div', 'sort');
       // 가까운 순은 내 위치를 알아야 쓸 수 있다. 위치를 모르면 넓은 순으로 보여 주고, 가까운 순을 누르면 위치를 허용해 달라고 알린다.
@@ -26318,6 +26321,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var e0 = el('div', 'empty'); e0.appendChild(el('b', null, '아직 찜한 곳이 없어요')); e0.appendChild(el('span', null, '하트를 누른 곳이 여기에 모여요.'));
       sc.appendChild(e0); return;
     }
+    if (hidN) { rtHidRow(sc); return; }   // B872
     if (!cnt) {
       var e = el('div', 'empty');
       e.appendChild(el('b', null, '이 화면에는 조건에 맞는 카페가 없어요'));   // 찜만 볼 때 빈 목록은 위에서 따로 그리고 돌아간다
@@ -26836,8 +26840,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function renderHere() {
     if (hereKind !== 'cafe') { renderHereOther(); return; }
-    var cafes = [], k;
-    for (k = 0; k < vcIn; k++) cafes.push(viewIdx[k]);
+    if (rtHidD !== rtHid()) draw();   // B872 방금 켜거나 껐으면(길이 없어져도) 지금 상태로 센다
+    rtHidL = rtHid();
+    var cafes = [], k, hidN = rtHidN();
+    if (!hidN) for (k = 0; k < vcIn; k++) cafes.push(viewIdx[k]);
     var sortNow = HSORT.some(function (o) { return o[0] === S.hsort; }) ? S.hsort : 'near', ct = map.getCenter();
     // 가까운 순: 내 위치를 알면 내 위치에서, 모르면 화면 가운데에서
     var cx = myLoc ? myLoc.x : (ct.lng + 180) / 360, cy = myLoc ? myLoc.y : mercY(ct.lat);
@@ -26846,8 +26852,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (sortNow === 'size') cafes.sort(function (p, q) { return D.area[q] - D.area[p] || d2(p) - d2(q); });
     else if (sortNow === 'outlet') cafes.sort(function (p, q) { return outletYes(q) - outletYes(p) || d2(p) - d2(q); });
     else cafes.sort(function (p, q) { return d2(p) - d2(q); });
-    var h = NEWC ? head(newcName + '에 새로 생긴 카페 ' + fmt(cafes.length) + '곳') : hereHead(cafes.length);   // B321 알림에서 연 동네 새 카페
-    if (!NEWC) h.appendChild(hereMenuBtn(sortNow));
+    var h = NEWC ? head(newcName + '에 새로 생긴 카페 ' + fmt(hidN || cafes.length) + '곳') : hereHead(hidN || cafes.length);   // B321 알림에서 연 동네 새 카페
+    if (!NEWC && !hidN) h.appendChild(hereMenuBtn(sortNow));
     h.appendChild(closeBtn());
     panel.appendChild(h);
     var sc = el('div', 'scroll'); panel.appendChild(sc);
@@ -26863,7 +26869,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (cafes.length) {
       cafes.slice(0, 60).forEach(function (i) { var rw = hereRow(i); rw._ci = i; sc.appendChild(rw); });
       if (cafes.length > 60) sc.appendChild(el('p', 'note', '60곳까지 보여요. 지도를 확대하면 더 좁혀져요.'));
-    } else {
+    } else if (hidN) rtHidRow(sc);   // B872
+    else {
       var e1 = el('div', 'empty'); e1.appendChild(el('b', null, '이 화면에는 조건에 맞는 카페가 없어요')); sc.appendChild(e1);
       if (fTotal) {
         var nr = nearestPass(), two = el('div', 'emptygo');
@@ -31040,9 +31047,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function routing() { return P.kind === 'route' && !!routeInfo; }
   // B786(사용자 2026-12-22) 길찾기 중(길 판을 보거나 길을 지도에 남긴 동안)에는 카페 점, 지역 경계, 지역 이름표를 숨기고 "카페 보기" 스위치로 켠다.
   //  숨긴 동안에도 도착 카페와 고른 카페는 보인다. 길을 지우면 스위치는 꺼진 것으로 돌아간다. 찜한 곳을 지도에서 보면 저절로 켜진다.
-  var rtCafe = false, rtCafeK = '';
+  var rtCafe = false, rtCafeK = '', rtHidB = null, rtHidD = false, rtHidL = false;   // B872 마지막으로 그릴 때 본 화면 네 끝(숨긴 동안만), 그때 숨겼는지, 이 화면 목록이 그려질 때 숨겼는지
   function rtLive() { return routing() || rtKept && routeOn && !!routeInfo; }
   function rtHid() { return !rtCafe && rtLive(); }
+  // B872(사용자 2026-12-23) 카페 보기를 꺼서 비어 보이는 목록에는 카페가 없다고 하지 않고 꺼져 있다고 알린다. rtHidN: 켜면 이 화면에 나올 카페 수(숨긴 것이 없으면 0)
+  function rtHidN() {
+    if (!rtHid()) return 0;
+    if (!rtHidD) draw();
+    var b = rtHidB, n = 0, i, ps = routeBar ? fpass : pass; if (!b) return 0;
+    for (i = 0; i < N; i++) if (ps[i] && mx[i] >= b[0] && mx[i] < b[1] && my[i] >= b[2] && my[i] < b[3]) n++;
+    return n > vcIn ? n : 0;
+  }
+  function rtHidFit() { if (twoStage() && panel.hasAttribute('data-snap')) setSnap(snap, true); }   // 줄 수가 달라졌으니 반만 연 시트의 높이를 다시 맞춘다
+  function rtHidRow(sc) {
+    var e = el('div', 'empty'), g = el('div', 'emptygo'); e.appendChild(el('b', null, '카페 보기가 꺼져 있어요'));
+    g.appendChild(btn('btn pri rton', '카페 보기 켜기', function () { if (rtHid()) rtCafeFlip(); draw(); renderPanel(); rtHidFit(); }));
+    e.appendChild(g); sc.appendChild(e);
+  }
   // B862(사용자 2026-12-23) 폰에서는 길을 고르는 동안 스위치를 두지 않고, 이 길로 가기를 누른 뒤(rtKept)에만 둔다. 그 단추가 없는 넓은 화면은 길을 보는 동안에도 둔다
   function rtCafeOn() { return rtLive() && (rtKept || !mobile.matches); }
   function rtCafeChip() {
@@ -31059,7 +31080,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var on = rtLive(); if (!on) rtCafe = false; else if (S.seen === 'want') rtCafe = true; else if (!rtCafeOn()) rtCafe = false;
     var k = (on ? 1 : 0) + '' + (rtCafe ? 1 : 0) + (rtCafeOn() ? 1 : 0) + (P.kind === 'route' ? 'r' : '');
     if (k === rtCafeK) return; rtCafeK = k;
-    setTimeout(function () { renderChips(); rtCafeTop(); }, 0);
+    setTimeout(function () {
+      renderChips(); rtCafeTop();
+      if (rtHidL !== rtHid() && !mypSet && (P.kind === 'search' && srchView === 'here' && hereKind === 'cafe' || P.kind === 'list' && S.seen !== 'want')) { renderPanel(); rtHidFit(); }   // B872 목록을 보는 동안 켜거나 끄면(길을 지워도) 목록도 같이
+    }, 0);
   }
   function rtCafeTop() {   // 폰의 길찾기 화면은 칩 줄이 없어 위 칸 바로 아래에 같은 칩을 단다
     var t = $('rttop'); if (!t) return; var o = t.querySelector(':scope > .rtcfw'); if (o) o.remove();
