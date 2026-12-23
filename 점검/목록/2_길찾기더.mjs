@@ -12,6 +12,15 @@ const keep = async (p) => { await p.tapAt(188, 250); await p.tap('이 길로 가
 const skip = (p, sec) => p.run((s) => { const n = Date.now; Date.now = () => n() + s * 1000; }, sec);   // 화면 안의 시계만 앞으로 돌린다
 const station = async (p, name) => { await search(p, name, new RegExp('^' + name)); await p.sees({ css: '#nsheet .nshends' }, { ms: 6000 }); await p.calm(1500); };
 const bell = async (p) => { await search(p, '강남역', /정류장 번호/); await p.sees('146', { in: '#nsheet' }); await p.tap('승차 알림 받기', { in: '#nsheet', nth: 1 }); await p.sees(/도착 \d+분 전에 알려 드릴게요/, { in: '#nsheet' }); await p.home(); await p.sees({ css: '#alfab' }); };
+// 정류장 자료를 늦게 주면 찾은 목록이 0.3초마다 새로 그려진다. 그동안 찾은 줄을 0.4초 누른다
+const slowPick = async (p) => {
+  p.world.files.set('busidx/*', async (b) => { await wait(6000); return b; }); await p.tap('[data-tab=route]'); await p.tap('도착지 검색'); await p.type('강남역'); await p.sees('신분당', { in: '#panel' }); await wait(250);
+  const a = await p.aim(/^강남역/, { in: '#panel' }), ms = async (type) => p.cdp('Input.dispatchMouseEvent', { type, x: a.x, y: a.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
+  await p.run(() => { for (const n of ['mousedown', 'touchstart']) addEventListener(n, (e) => { window.__row = e.target.closest('.row'); }, { capture: true, once: true }); }); if (p.pc) { await ms('mouseMoved'); await ms('mousePressed'); } else await p.touch('touchStart', [[a.x, a.y]]);
+  await wait(400); const on = await p.run('!!window.__row&&__row.isConnected'); if (p.pc) await ms('mouseReleased'); else await p.touch('touchEnd', []); ok(on, '누르는 동안 눌린 줄이 새것으로 바뀜'); await p.sees({ css: '.rtseg' }); await p.calm(2500); p.world.files.delete('busidx/*'); await p.look();
+};
+// 핀의 끝에서 12px 안에 버튼이나 탭 바가 있으면 그 이름
+const under = (p) => p.run(() => { const c = new Set(); for (const e of document.querySelectorAll('.rtpin')) { const r = e.getBoundingClientRect(), x = (r.left + r.right) / 2; for (const [a, b] of [[0, 0], [12, 0], [-12, 0], [0, 12], [9, 9], [-9, 9]]) { const q = document.elementFromPoint(x + a, r.bottom + b); if (q && !q.closest('.maplibregl-map, .rtpin')) c.add((q.closest('[aria-label]') || q).getAttribute('aria-label') || q.textContent.slice(0, 12)); } } return [...c].join(', '); });
 export default function (add) {
   add('길을 찾는 중에 다른 것 누르기', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'walk' } }), seed, 전체: true }, [
     ['B921', '대중교통을 찾는 중에 뒤로 나가면 늦게 온 답이 화면을 바꾸지 않음', async (p) => {
@@ -34,6 +43,9 @@ export default function (add) {
     ['B926', '치자마자 엔터를 누르면 지금 친 글자로 고름', async (p) => {
       await p.tap('[data-tab=route]'); await p.tap('도착지 검색'); await p.type('강남역'); await wait(900); await p.sees(/강남역/, { in: '#panel .rtlist' }); await p.run('(document.getElementById("rtq").select(),0)'); await p.cdp('Input.insertText', { text: '양재역' }); await p.key('Enter'); await p.calm(3000); const t = await p.text('#rttop .end.to'); ok(/양재역/.test(t), '양재역을 치고 눌렀는데 도착이 ' + t);
     }],
+  ]);
+  add('찾은 곳 천천히 누르기', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'walk' } }), seed, 전체: true }, [
+    ['B992', '찾은 곳을 누르는 동안 목록이 새로 그려지지 않음', slowPick],
   ]);
   add('남긴 길로 다시 들어오기', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.rtLast': 'walk' } }), seed, 전체: true, keep: true }, [
     ['B922', '길을 남긴 채 카페 링크로 들어오면 찾는 화면 없이 카드가 그대로 있고 기록도 늘지 않음', async (p) => {
@@ -80,10 +92,11 @@ export default function (add) {
   const span = (p) => p.run(() => { const d = cafeMap.getSource('walk').serialize().data, l = (d.geometry || d.features[0].geometry).coordinates.map((c) => cafeMap.project(c)), m = cafeMap.getContainer().getBoundingClientRect(), x = l.map((q) => q.x); return [Math.round(Math.min(...x)), Math.round(m.width - Math.max(...x)), Math.round(m.left)]; });
   const card = async (p, what) => { await bell(p); await p.look(); const b = await p.rect('#alfab'); ok(b.b < p.o.h - 8, what + ' 버튼이 화면 밖 ' + b.b); await p.tap('#alfab'); await p.calm(900); await p.look(); const m = await p.rect('#omenu'); ok(m.w <= 400, what + ' 펼친 알림의 폭 ' + m.w); near(m.r, b.r, 3, what + ' 펼친 알림의 오른쪽 끝이 버튼과'); await p.tap('접기', { in: '#omenu' }); await p.calm(900); await p.tap('#alfab'); await p.tap('끄기', { in: '#omenu' }); await p.gone({ css: '#alfab' }); };
   add('컴퓨터의 길과 알림', { phone: wide({ phone: 'pc', w: 1280, h: 800 }), seed, 전체: true }, [
-    ['B911', '컴퓨터에서 길이 지도 한쪽으로 몰리지 않음', async (p) => { for (const m of ['도보', '대중교통', '자동차']) { if (m === '도보') await route(p, '강남역', m); else await p.tap(m, { in: '.rtseg' }); await p.calm(3000, 1); await wait(700); const s = await span(p); near(s[0], s[1], 90, m + ' 길의 왼쪽 빈칸이 오른쪽 빈칸과'); } await p.look(); await p.home(); }],
+    ['B911', '컴퓨터에서 길이 지도 한쪽으로 몰리지 않음', async (p) => { for (const m of ['도보', '대중교통', '자동차']) { if (m === '도보') await route(p, '강남역', m); else await p.tap(m, { in: '.rtseg' }); await p.calm(3000, 1); await wait(700); const s = await span(p); near(s[0], s[1], 90, m + ' 길의 왼쪽 빈칸이 오른쪽 빈칸과'); const c = await under(p); ok(!c, m + ' 길의 핀에 버튼이 닿음: ' + c); } await p.look(); await p.home(); }],
     ['B929', '컴퓨터에서 길찾기 칸에 치다가 Esc를 누르면 그 칸만 그만두고, 한 번 더 누르면 길찾기가 닫힘', async (p) => {
       await p.tap('[data-tab=route]'); await p.tap('도착지 검색'); await p.type('강남역'); await wait(700); await p.key('Escape'); await wait(400); ok(await p.has({ css: '#panel .rtbox' }), 'Esc 한 번에 길찾기까지 닫힘'); ok(await p.has('도착지 검색', '#panel'), '치던 글자가 남음 ' + await p.text('#panel .rtbox')); await p.look(); await p.key('Escape'); await wait(600); ok(!await p.has({ css: '#panel .rtbox' }), '한 번 더 눌러도 길찾기가 안 닫힘');
     }],
+    ['B992', '컴퓨터에서 마우스로 누르는 동안에도 목록이 그대로이고 골라짐', slowPick],
     ['B920', '컴퓨터에서 펼친 알림이 폰 크기이고 버튼 옆에 있음', async (p) => { await card(p, '컴퓨터의'); }],
   ]);
   add('태블릿의 길과 알림', { phone: wide({ w: 820, h: 1180 }), seed, 전체: true }, [

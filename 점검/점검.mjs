@@ -130,7 +130,7 @@ async function runGroup(g) {
       ready = false; if (g.o.keep) cut = c.name;   // 실패한 뒤에는 새로 켜고 다음 줄을 본다. 앞 줄에서 이어지는 묶음은 거기서 멈춘다
     }
     const tm = cast.phones.map((p) => ({ ...p.tm })); for (const p of cast.phones) p.tm = Phone.tm();
-    const was = g.first && g.first.get(c.name); res.push({ g: g.name, id: c.id, name: c.name, ms: Date.now() - t, why, shot, tm, last, ...(was ? { first: was } : {}) });
+    const was = g.first && g.first.get(c.name); res.push({ g: g.name, id: c.id, name: c.name, ms: Date.now() - t, why, shot, tm, last, ...(c.o.전체 || g.o.전체 ? { full: 1 } : {}), ...(was ? { first: was } : {}) });
     if (g.rev) { say((why ? '잡음 ' : '못 잡음 ') + g.rev + ' (' + sec(t) + '초)' + (why ? '\n     ' + why.slice(0, 200) : '')); continue; }
     if (g.first && !was && !why) continue; say((g.first ? why ? '다시 해도 실패 ' : '다시 하니 통과 ' : why ? '실패 ' : '통과 ') + [c.id, c.name].filter(Boolean).join(' ') + ' (' + sec(t) + '초)' + (why ? '\n     ' + why + (shot ? '\n     캡처 ' + shot : '') + (last && last.length ? '\n     마지막 움직임 ' + last.slice(-9).join(' > ') : '') : ''));
   }
@@ -162,6 +162,8 @@ try {
   }
   bad = no.length ? 1 : 0;
   say((bad ? '실패' : '통과') + '. ' + res.length + '가지 가운데 통과 ' + (res.length - no.length - sk) + ', 실패 ' + no.length + (sk ? ', 못 봄 ' + sk : '') + (some.length ? ', 가끔 실패 ' + some.length : '') + ', 걸린 시간 ' + sec(T1) + '초' + waited + (bad ? '\n실패한 것: ' + no.map((r) => r.id || r.name).join(', ') + '\n캡처 폴더 ' + outDir : '') + (some.length ? '\n가끔 실패한 것(처음에 실패하고 다시 하니 통과. 앱에 가끔 나는 버그일 수 있으니 캡처를 봐 주십시오): ' + some.map((r) => (r.id || r.name) + ' ' + r.first.slice(0, 90)).join(' | ') + '\n캡처 폴더 ' + outDir : ''));
+  const slow = pick ? res.filter((r) => !r.why && !r.full && r.ms > 8000) : [];   // 빠른 점검은 방마다 올릴 때마다 돌리니, 줄을 더한 방에 그때 알린다
+  if (slow.length) say('8초 넘게 걸려 빠른 점검이 느려지는 줄: ' + slow.map((r) => (r.id || r.name) + ' ' + (r.ms / 1000).toFixed(0) + '초').join(', ') + '. 자주 망가지지 않는 줄이면 끝에 { 전체: true }를 붙여 전체 점검에서만 보게 해 주십시오');
   mkdirSync(outDir, { recursive: true }); writeFileSync(join(outDir, '결과.json'), JSON.stringify({ given, ref, full, pick, sec: +sec(T1), res }, null, 1));
 } catch (e) { if (e) { bad = 2; say('점검을 하지 못했습니다: ' + (e.stack || e)); } } finally { if (chrome) await chrome.close(); net.close(); letGo(); }
 process.exit(bad);
