@@ -6300,6 +6300,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function missNow() { if (missT) { missN = 0; missGo(); } }
   window.addEventListener('online', missNow);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) missNow(); });
+  // B904(2026-12-23) 열어 둔 창이 못 받은 목록을 스스로 다시 받는다. 그사이 창을 닫았거나(box가 화면에서 빠짐) 다시 그렸으면 그만둔다
+  function missIn(box, key, again) { netMiss(key, function () { if (box.isConnected) again(); }); }
   // 칸 파일 하나를 받아 box[k]에 담는다. 없는 칸(404)은 빈 칸이다. 못 받은 칸은 빈 칸으로 두고 뒤에서 다시 받다가, 받아지면 show로 화면을 고친다
   function cellGet(dir, k, box, show) {
     return fetch(dir + '/' + k + '.json').then(function (r) { if (r.status === 404) return []; if (!r.ok) throw r.status; return r.json(); }).then(function (v) { box[k] = v || []; return true; }, function () {
@@ -11315,7 +11317,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     bd.appendChild(fxStill('rv')); hd.appendChild(bd); hd.appendChild(el('h2', null, '내 피드와 링크')); box.appendChild(hd);
     var seg = el('div', 'otseg askseg'), list = el('div', 'xll askpgl mypl'), tb = {}, got = { rv: null, ln: null };
     seg.setAttribute('role', 'tablist');
-    [['rv', '피드'], ['ln', '링크']].forEach(function (q) { var b = btn(null, q[1], function () { tab = q[0]; draw(); }); b.setAttribute('role', 'tab'); tb[q[0]] = b; seg.appendChild(b); });
+    [['rv', '피드'], ['ln', '링크']].forEach(function (q) { var b = btn(null, q[1], function () { tab = q[0]; draw(); list.scrollTop = 0; }); b.setAttribute('role', 'tab'); tb[q[0]] = b; seg.appendChild(b); });
     box.appendChild(seg); box.appendChild(list); box.appendChild(btn('btn pri', '닫기', shut));
     o.appendChild(box); document.body.appendChild(o);
     // 카페 카드로 간다. 피드는 카드의 피드 탭을 연다.
@@ -11324,10 +11326,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       shut(); selectCafe(j, true);
       if (rv) { var tb2 = document.querySelectorAll('#panel .otseg button')[1]; if (tb2) tb2.click(); }
     };
+    var tabs = function () { ['rv', 'ln'].forEach(function (k) { tb[k].classList.toggle('on', tab === k); tb[k].setAttribute('aria-selected', String(tab === k)); tb[k].textContent = (k === 'rv' ? '피드' : '링크') + (got[k] ? ' ' + got[k].length : ''); }); };
+    var put = function (k, v) {   // B904 다시 받은 것이 같으면 그대로 둔다(보던 자리와 틀던 영상이 끊기지 않게)
+      var same = got[k] !== null && JSON.stringify(got[k]) === JSON.stringify(v); got[k] = v; if (!o.isConnected || same) return;
+      if (tab === k) draw(); else tabs();
+    };
     function draw() {
       if (ytEl && list.contains(ytEl)) ytShut(true);
-      ['rv', 'ln'].forEach(function (k) { tb[k].classList.toggle('on', tab === k); tb[k].setAttribute('aria-selected', String(tab === k)); tb[k].textContent = (k === 'rv' ? '피드' : '링크') + (got[k] ? ' ' + got[k].length : ''); });
-      list.textContent = '';
+      tabs(); list.textContent = '';
       var l = got[tab];
       if (l === null) { list.appendChild(skelRows(3, { k: 'rv' })); return; }   // B650
       if (l === false) { list.appendChild(el('p', 'askpe', '목록을 불러오지 못했어요.')); return; }
@@ -11355,21 +11361,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     draw();
     if (TEST) { var ex = myPostEx(); setTimeout(function () { got.rv = ex.rv; got.ln = ex.ln; if (o.isConnected) draw(); }, 400); return; }
-    var aid = myA();
-    (aid ? commQuery('a', aid) : Promise.resolve({})).then(function (ob) {
-      got.rv = commFromSrv(ob, true).filter(function (p) { return p.c; }).sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
-    }, function () { got.rv = false; }).then(function () { if (o.isConnected) draw(); });
+    var aid = myA(), getRv = function () {
+      (aid ? commQuery('a', aid) : Promise.resolve({})).then(function (ob) {
+        put('rv', commFromSrv(ob, true).filter(function (p) { return p.c; }).sort(function (a, b) { return (b.t || 0) - (a.t || 0); }));
+      }, function () { put('rv', false); missIn(o, 'myrv', getRv); });
+    };
+    getRv();
     // 링크: 서버의 내 목록(2026-12-17부터)에 그 전에 원두를 받은 링크(원두 기록)를 더한다. 같은 주소는 한 번.
+    (function getLn() {
     var mine = (signedIn() ? token() : Promise.reject()).then(function (t) {
       return fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ mine: 1, t: t }) }).then(function (r) { if (!r.ok) throw new Error('srv'); return r.json(); });
     }).then(function (d) { return (d && d.p) || []; }, function () { return null; });
     Promise.all([mine, myOldLinks()]).then(function (v) {
-      if (v[0] === null && !v[1].length) { got.ln = signedIn() ? false : []; return; }
+      if (v[0] === null && signedIn()) missIn(o, 'myln', getLn);
+      if (v[0] === null && !v[1].length) { put('ln', signedIn() ? false : []); return; }
       var l = v[0] || [], seen = {};
       l.forEach(function (x) { seen[x.u] = 1; });
       v[1].forEach(function (x) { if (!seen[x.u]) { seen[x.u] = 1; l.push(x); } });
-      got.ln = l.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
-    }).then(function () { if (o.isConnected) draw(); });
+      put('ln', l.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; }));
+    });
+    })();
   }
   // 원두 기록에 남은 링크(e.k 카페 이름표, e.u 주소). 제목, 블로그 이름, 사진은 그 카페의 올라온 글 목록에서 찾는다.
   function myOldLinks() {
@@ -11415,7 +11426,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     setTimeout(aibPut, 0);
     var seg = el('div', 'otseg askseg'), list = el('div', 'xll askpgl'), tb = {};
     seg.setAttribute('role', 'tablist');
-    [['mine', '건 부탁'], ['did', '들어준 부탁']].forEach(function (q) { var b = btn(null, q[1], function () { askTab = q[0]; askSel = null; draw(); }); b.setAttribute('role', 'tab'); tb[q[0]] = b; seg.appendChild(b); });
+    [['mine', '건 부탁'], ['did', '들어준 부탁']].forEach(function (q) { var b = btn(null, q[1], function () { askTab = q[0]; askSel = null; draw(); list.scrollTop = 0; }); b.setAttribute('role', 'tab'); tb[q[0]] = b; seg.appendChild(b); });
     box.appendChild(seg); box.appendChild(list); box.appendChild(btn('btn pri', '닫기', shut));
     o.appendChild(box); document.body.appendChild(o);
     list._draw = draw; list._reopen = function (k) { askPage(askTab, k); }; list._shut = function () { o.remove(); askSel = null; };
@@ -18672,13 +18683,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     NB.at = Date.now();
     var u = who.u;
     return token().then(function (t) { return pushPost('inbox', { t: t }); }).then(function (r) {
+      NB.bad = !(r && r.ok); if (NB.bad) NB.at = 0;   // B904 못 받았으면 30초를 기다리지 않는다
       if (r && r.ok && NB.u === u) { NB.l = (Array.isArray(r.l) ? r.l : []).filter(function (x) { return x && x.k !== 'ride' && x.k !== 'board' && !NB.rm[x.t + x.k]; }); NB.s = +r.s || 0; }   // B671 승하차는 알림함에 두지 않는다
       nbDotSync();
-    }).catch(function () { nbDotSync(); });
+    }).catch(function () { NB.bad = true; NB.at = 0; nbDotSync(); });
   }
   function nbSeen() {   // 목록을 봤다. 이번에 보는 동안은 새 알림 표시를 그대로 두고, 종의 점만 지운다
     if (!nbNew()) return;
-    NB.s = Date.now(); nbDotSync();
+    NB.s = NB.l.reduce(function (m, x) { return Math.max(m, x.t); }, Date.now()); nbDotSync();   // B904 폰 시계가 늦으면 방금 온 알림이 앞날의 것이 되어, 봐도 빨간 점이 남았다
     if (!TEST && signedIn()) token().then(function (t) { return pushPost('inbox', { t: t, seen: 1 }); }).catch(function () {});
   }
   function nbAgo(t) {
@@ -18825,7 +18837,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
      
     };
     if (NB.l) draw(); else sc.appendChild(skelRows(5, { k: 'nb' }));   // B650
-    nbLoad(!TEST).then(function () { if (menuSet !== 'nb' || !sc.isConnected) return; if (NB.l) { fresh(); nbSeen(); pnInbox(); } else { sc.textContent = ''; sc.appendChild(el('p', 'xnone', '알림을 불러오지 못했어요')); } });
+    var get = function () {
+      nbLoad(!TEST).then(function () {
+        if (menuSet !== 'nb' || !sc.isConnected) return;
+        if (NB.bad) missIn(sc, 'nb', get);   // B904
+        if (NB.l) { fresh(); nbSeen(); pnInbox(); } else { sc.textContent = ''; sc.appendChild(el('p', 'xnone', '알림을 불러오지 못했어요')); }
+      });
+    };
+    get();
   }
   // B483 위치 공유 색: 내 위치와 친구 1~6(위치 공유에 들어온 차례)의 색. 누르면 바로 지도에 바뀐다
   var FR_PAL = [['#e5484d', '빨강'], ['#F97316', '주황'], ['#F5B400', '노랑'], ['#16A34A', '초록'], ['#0EA5A4', '청록'], ['#38BDF8', '하늘'], ['#3182F6', '파랑'], ['#8B5CF6', '보라'], ['#EC4899', '분홍'], ['#A0522D', '갈색']];
@@ -19629,8 +19648,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var lg = el('div', 'xll pslog'); lg.appendChild(skelRows(4, { k: 'xli' }));   /* B151 */ bn.appendChild(lg);
     // 못 받은 것(인터넷, 서버)과 공개하지 않은 것(null)을 나눈다(B10 점검 20: 인터넷이 끊겨도 "비공개예요"였다)
     var NOPE = {};
-    fetch(SHARE.db + '/v2/pub/' + x.u + '.json').then(function (r) { return r.ok ? r.json() : NOPE; }, function () { return NOPE; }).then(function (pb) {
-      var failed = pb === NOPE; if (failed) pb = null;
+    (function get() { fetch(SHARE.db + '/v2/pub/' + x.u + '.json').then(function (r) { return r.ok ? r.json() : NOPE; }, function () { return NOPE; }).then(function (pb) {
+      var failed = pb === NOPE; if (failed) { pb = null; missIn(lg, 'pub', get); }   // B904
+      see.textContent = '';
       if (mine) {
         tile('mi_map', '새 동네 지도', xpCount(XP.dong), '동', function () { openDongMap(null, again); });
         tile('mi_dex', '브랜드 도감', dexHave(), '개', function () { openDex(-1, again); });
@@ -19652,7 +19672,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (e.d) { var p = e.d.split('-'); rt.appendChild(el('small', null, (+p[1]) + '월 ' + (+p[2]) + '일')); }
         r.appendChild(l); r.appendChild(rt); lg.appendChild(r);
       });
-    });
+    }); })();
     o.appendChild(box); document.body.appendChild(o);
   }
   // ----- 신고와 숨기기 -----
@@ -21045,6 +21065,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var n = 0, go = function () { return frLoad().then(function (ok) { return ok || ++n > 3 || !signedIn() || !alive() ? ok : new Promise(function (r) { setTimeout(r, 1500); }).then(go); }); };
     return go();
   }
+  // B904 친구 창이 못 받은 채 열려 있으면 뒤에서 다시 받고, 받아지면 그린다
+  function frMiss(o, done) { missIn(o, 'fr', function () { frLoad().then(function (ok) { if (!o.isConnected) return; if (ok || FR.ok) done(); else frMiss(o, done); }); }); }
   // B841 알림의 그룹이 정말 끝났는지. 끝나는 시각은 그룹에서 나간 사람도 읽을 수 있다
   function frNtEnded(g) { return frGet('lg/' + g + '/e').then(function (e) { return !(e > Date.now()); }); }
   function frNtOpen(k, id) {   // k: chat 채팅방, ext 연장 창, share 그룹 화면
@@ -21824,7 +21846,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var draw = function () {
       body.textContent = ''; lsSg = FR.ok && XP.nick ? lsOf() : null;
       if (!XP.nick) { body.appendChild(el('p', 'xnone', '닉네임을 정하면 친구를 맺을 수 있어요')); return; }
-      if (!FR.ok || focus.fresh) { body.appendChild(skelRows(6, { k: 'fr' })); if (ld) return; ld = 1; frLoadTry(function () { return $('xinfo') === o; }).then(function (ok) { ld = 0; focus.fresh = false; if ($('xinfo') !== o) return; if (ok || FR.ok) draw(); else { body.textContent = ''; body.appendChild(el('p', 'xnone', '불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요')); } }); return; }
+      if (!FR.ok || focus.fresh) { body.appendChild(skelRows(6, { k: 'fr' })); if (ld) return; ld = 1; frLoadTry(function () { return $('xinfo') === o; }).then(function (ok) { ld = 0; focus.fresh = false; if ($('xinfo') !== o) return; if (ok || FR.ok) draw(); else { body.textContent = ''; body.appendChild(el('p', 'xnone', '불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요')); frMiss(o, draw); } }); return; }
       var invs = Object.keys(FR.inv), fans = frFans(), mu = frMutual(), only = frOnlyMine();
       var lists = el('div', 'frlists'), wrap = mode === 'share' ? lists : el('div');
       // 맨 위 닉네임 찾기(위치 공유와 친구 관리 둘 다. B493)
@@ -21967,7 +21989,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var nAl = function () { return $('xinfo') === o; }, nGo = function () {
         frLoadTry(nAl).then(function (ok) {
           if (!nAl()) return;
-          if (!ok && !FR.ok) { var nf = el('div', nk === 'chat' ? 'chls' : null); nf.appendChild(el('p', nk === 'chat' ? 'chnone' : 'xnone', '불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요')); nsk.replaceWith(nf); if (nin) nin.remove(); return; }
+          if (!ok && !FR.ok) { var nf = el('div', nk === 'chat' ? 'chls' : null); nf.appendChild(el('p', nk === 'chat' ? 'chnone' : 'xnone', '불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요')); nsk.replaceWith(nf); if (nin) nin.remove(); frMiss(o, nGo); return; }
           var gs = frActive(), g = gs.indexOf(nid) >= 0 ? nid : null, inv = Object.keys(FR.inv || {}).length;
           if (!g && (nk === 'share' || !nid) && gs.length === 1 && !inv) g = gs[0];
           // 참여 요청 알림이면 그룹 화면이 아니라 수락 창. 그룹 화면이 떠 있으면 수락 창은 닫을 때까지 기다린다
@@ -22491,14 +22513,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       }
       if (p !== 'a') { info.appendChild(pzb); if (!prz.hidden) fillPrz(); }
     };
-    var draw = function () {
+    var draw = function (again) {   // again: 못 받아서 다시 받는 중(B904). 받을 때까지 알림을 그대로 둔다
       var my = ++seq, t = RK.t, p = RK.p, cur = wkNo(Date.now()), wk = p === 'w' ? cur : p === 'l' ? cur - 1 : undefined;
       if (p === 'l') pnDone(/^rank-/);   // B877
       var k2;
       for (k2 in tb) { tb[k2].className = k2 === t ? 'on' : ''; tb[k2].setAttribute('aria-selected', k2 === t ? 'true' : 'false'); }
       for (k2 in pb) { pb[k2].className = k2 === p ? 'on' : ''; pb[k2].setAttribute('aria-selected', k2 === p ? 'true' : 'false'); }
       showInfo(p);
-      ll.textContent = ''; ll.scrollTop = 0; ll.appendChild(skelRows(3, { k: 'rk', pod: true }));   /* B151, B650 시상대와 줄 */ mineBox.textContent = ''; mineBox.hidden = !me;   // B70 탭을 바꾸면 맨 위(시상대)부터
+      if (!again) { ll.textContent = ''; ll.scrollTop = 0; ll.appendChild(skelRows(3, { k: 'rk', pod: true })); }   /* B151, B650 시상대와 줄 */ mineBox.textContent = ''; mineBox.hidden = !me;   // B70 탭을 바꾸면 맨 위(시상대)부터
       if (!SHARE.db) { ll.textContent = ''; ll.appendChild(el('p', 'xnone', '랭킹을 불러오지 못했어요')); return; }
       var base = SHARE.db + (wk === undefined ? '/v2/rank' : '/v2/week/' + wk);
       Promise.all([
@@ -22548,7 +22570,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         };
         if (mine) pin(mine.no);
         else { pin(0); rkCountAbove(base, t, val, wk).then(pin).catch(function () { /* 등수만 못 붙인다 */ }); }   // B724 0점도 등수(0점끼리는 같은 등수)
-      }).catch(function () { if (my !== seq) return; ll.textContent = ''; ll.appendChild(el('p', 'xnone', '랭킹을 불러오지 못했어요')); });
+      }).catch(function () { if (my !== seq) return; ll.textContent = ''; ll.appendChild(el('p', 'xnone', '랭킹을 불러오지 못했어요')); missIn(ll, 'rank', function () { if (my === seq) draw(true); }); });
     };
     draw();
   }
@@ -22665,7 +22687,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function seenReset(key) { save(key, {}); if (XP.seen) { XP.seen[SEEN_N[key]] = {}; if (TEST) save('cafemap.testSrvSeen', XP.seen); } }   // 시험 메뉴에서 빨간 점을 다시 볼 때
   // 내 문의 목록: 이 기기 것과, 로그인했으면 계정에 연결된 것을 합친다. 답변도 같이 받아 온다.
   function fbLoad() {
-    var list = fbMine().slice(), ids = {};
+    var list = fbMine().slice(), ids = {}, bad = 0;   // bad: 못 받은 것이 있다. x.nor: 그 줄의 답을 못 받았다(B904)
     list.forEach(function (x) { ids[x.id] = 1; });
     var acc = !signedIn() || !SHARE.db ? Promise.resolve() : token().then(function (t) {
       return fetch(SHARE.db + '/v2/feedback.json?orderBy=%22u%22&equalTo=%22' + encodeURIComponent(who.u) + '%22&auth=' + encodeURIComponent(t));
@@ -22676,19 +22698,34 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       // 이 계정으로 보냈는데 서버에 없는 것(운영자가 지운 것)은 목록과 이 기기 기록에서 뺀다. 로그인 없이 보낸 것은 확인할 수 없어 둔다.
       var gone = list.filter(function (x) { return (x.acc === undefined || x.acc === who.u) && !all[x.id]; }).map(function (x) { return x.id; });
       if (gone.length) { list = list.filter(function (x) { return gone.indexOf(x.id) < 0; }); save('cafemap.myfb', fbMine().filter(function (x) { return gone.indexOf(x.id) < 0; })); }
-    }).catch(function () {});
+    }).catch(function () { bad = 1; });
     return acc.then(function () {
       list.sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
       return Promise.all(list.map(function (x) {
-        return fetch(SHARE.db + '/v2/fbreply/' + x.id + '.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (rp) { x.r = rp; }, function () {});
-      })).then(function () { return list; });
+        return fetch(SHARE.db + '/v2/fbreply/' + x.id + '.json').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (rp) { x.r = rp; }, function () { x.nor = bad = 1; });
+      })).then(function () { list.bad = bad; return list; });
     });
   }
   // 앱을 열 때 새 답변이 있는지 본다. 있으면 마이 탭에 빨간 점.
+  // B904 내 문의와 내 없는 카페 제보의 목록 칸을 채운다. 못 받은 것이 있으면 그렇게 알리고, 목록을 보는 동안 다시 받아 바뀐 때만 새로 그린다(한 건을 보는 중이면 그대로)
+  function fbList(ll, none, miss, pick, put) {
+    var was = '', get = function () {
+      fbLoad().then(function (all) {
+        if (!ll.isConnected || ll.className !== 'xll') return;
+        if (all.bad) missIn(ll, 'fbl', get);
+        var list = all.filter(pick), now = JSON.stringify([all.bad, list]); if (now === was) return; was = now;
+        ll.textContent = '';
+        if (list.length) put(list, all); else ll.appendChild(el('p', 'xnone', all.bad ? miss : none));
+      });
+    };
+    get();
+  }
   function fbCheck() {
     if (!SHARE.db || (!fbMine().length && !signedIn())) return;
     fbLoad().then(function (list) {
-      fbLast = list; fbCount(list); cafeReward(list);
+      if (list.bad) netMiss('fb', fbCheck);   // B904 못 받았으면 앞에 받은 것으로 세고 다시 받는다
+      if (!list.bad || !fbLast) fbLast = list;
+      fbCount(fbLast); cafeReward(fbLast);
       if (P.kind === 'menu') renderLate();
     });
   }
@@ -22712,10 +22749,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (fromFb) { var two0 = el('div', 'two'); two0.appendChild(btn('btn', '뒤로', function () { o.remove(); openAsk(); })); two0.appendChild(btn('btn pri', '닫기', function () { o.remove(); })); foot.appendChild(two0); }
     else foot.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
     o.appendChild(box); document.body.appendChild(o);
-    fbLoad().then(function (list) {
-      list = list.filter(function (x) { return !isCafeFb(x); });   // 없는 카페 제보는 내 제보 창에서 본다
-      ll.textContent = '';
-      if (!list.length) { ll.appendChild(el('p', 'xnone', '아직 보낸 문의가 없어요')); return; }
+    fbList(ll, '아직 보낸 문의가 없어요', '문의를 불러오지 못했어요', function (x) { return !isCafeFb(x); }, function (list) {   // 없는 카페 제보는 내 제보 창에서 본다
       var seen = fbSeen();
       var show = function (x) {
         // 한 건 보기: 내 글, 답변
@@ -22731,7 +22765,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           a.appendChild(el('div', 'fbt', fbWhen(x.r.t)));
           ll.appendChild(a);
           seen[x.id] = x.r.t; seenPut('cafemap.fbseen', seen); pnDone('rep-' + x.id);
-        } else ll.appendChild(el('p', 'fbwait', '아직 답변이 없어요. 답변이 오면 마이 탭에 빨간 점이 떠요.'));
+        } else ll.appendChild(el('p', 'fbwait', x.nor ? '답변을 불러오지 못했어요' : '아직 답변이 없어요. 답변이 오면 마이 탭에 빨간 점이 떠요.'));
         foot.textContent = '';
         var two = el('div', 'two');
         two.appendChild(btn('btn', '뒤로', function () { o.remove(); openMyFb(null, fromFb); }));
@@ -22743,7 +22777,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var r = btn('xli fbi', null, function () { show(x); }), l = el('span'), rt = el('span', 'rt');
         l.appendChild(el('span', 'rs', (x.m || '').split('\n')[0]));
         l.appendChild(el('small', null, (FB_KIND_NAME[x.k] || '문의') + ', ' + fbWhen(x.t)));
-        var st = el('span', 'fbst' + (x.r && x.r.m ? ' on' : ''), x.r && x.r.m ? '답변 왔어요' : '답변 기다리는 중');
+        var st = el('span', 'fbst' + (x.r && x.r.m ? ' on' : ''), x.r && x.r.m ? '답변 왔어요' : x.nor ? '' : '답변 기다리는 중');
         if (x.r && x.r.t && seen[x.id] !== x.r.t) st.appendChild(el('i', 'fbdot'));
         rt.appendChild(st); r.appendChild(l); r.appendChild(rt); ll.appendChild(r);
       });
@@ -22774,14 +22808,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     paint(0, 0);
     box.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
     o.appendChild(box); document.body.appendChild(o);
-    token().then(function (t) {
+    (function get() { token().then(function (t) {
       var tk = encodeURIComponent(t);
       return Promise.all([fetch(SHARE.db + '/v2/feedback.json?auth=' + tk), fetch(SHARE.db + '/v2/fbreply.json?auth=' + tk)]);
-    }).then(function (rs) { return Promise.all([rs[0].ok ? rs[0].json() : {}, rs[1].ok ? rs[1].json() : {}]); }).then(function (d) {
+    }).then(function (rs) { if (!rs[0].ok || !rs[1].ok) throw new Error('db'); return Promise.all([rs[0].json(), rs[1].json()]); }).then(function (d) {
       var all = d[0] || {}, reps = d[1] || {}, nFb = 0, nCafe = 0;
       for (var id in all) if (!reps[id]) { if (isCafeFb(all[id])) nCafe++; else nFb++; }
       if (o.isConnected) paint(nFb, nCafe);
-    }).catch(function () {});
+    }).catch(function () { missIn(list, 'adin', get); }); })();   // B904
   }
   // 운영자: 받은 문의 창. kind: 'fb' 문의(앱 오류, 제안, 기타, 닉네임 신고), 'cafe' 없는 카페 제보. 최근 것부터, 한 건을 눌러 답한다.
   function openAdminFb(kind) {
@@ -22796,12 +22830,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var foot = el('div'), ft2 = el('div', 'two'); ft2.appendChild(btn('btn', '뒤로', function () { o.remove(); openAdminInbox(); })); ft2.appendChild(btn('btn pri', '닫기', function () { o.remove(); })); foot.appendChild(ft2); box.appendChild(foot);
     o.appendChild(box); document.body.appendChild(o);
     var tk = '';
-    token().then(function (t) {
+    (function get() { token().then(function (t) {
       tk = encodeURIComponent(t);
       return Promise.all([fetch(SHARE.db + '/v2/feedback.json?auth=' + tk), fetch(SHARE.db + '/v2/fbreply.json?auth=' + tk)]);
     }).then(function (rs) {
-      if (!rs[0].ok) throw new Error('db');
-      return Promise.all([rs[0].json(), rs[1].ok ? rs[1].json() : null]);
+      if (!rs[0].ok || !rs[1].ok) throw new Error('db');
+      return Promise.all([rs[0].json(), rs[1].json()]);
     }).then(function (d) {
       var all = d[0] || {}, reps = d[1] || {}, list = [];
       for (var id in all) if (isCafeFb(all[id]) === (kind === 'cafe')) list.push({ id: id, k: all[id].k, m: all[id].m, t: all[id].t || 0, d: all[id].d, u: all[id].u, to: all[id].to, p: all[id].p, r: reps[id] });
@@ -22815,7 +22849,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         rt.appendChild(isCafeFb(x) ? el('span', 'fbst' + (x.r ? cafeState(x)[1] : ' todo'), x.r ? cafeState(x)[0] : '검토 전') : el('span', 'fbst' + (x.r ? ' on' : ' todo'), x.r ? (x.r.ok === 1 ? '반영함' : '답변함') : '답변 전'));
         r.appendChild(l); r.appendChild(rt); ll.appendChild(r);
       });
-    }).catch(function () { ll.textContent = ''; ll.appendChild(el('p', 'xnone', '문의를 불러오지 못했어요')); });
+    }).catch(function () { ll.textContent = ''; ll.appendChild(el('p', 'xnone', '문의를 불러오지 못했어요')); missIn(ll, 'adfb', get); }); })();   // B904
     var answer = function (x) {
       hd.querySelector('h2').textContent = FB_KIND_NAME[x.k] || '문의';
       ll.textContent = ''; ll.className = 'fbd';
@@ -22836,7 +22870,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (!v) { toast('답변을 적어 주세요'); return; }
         if (sending) return; sending = true; busyText(send, '보내는 중');   /* B151 */
         fetch(SHARE.db + '/v2/fbreply/' + x.id + '.json?auth=' + tk, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ m: v, t: { '.sv': 'timestamp' } }) })
-          .then(function (r) { if (!r.ok) throw new Error('db'); pushSend('rep', { id: x.id }); toast('답변을 보냈어요'); o.remove(); openAdminFb(); })
+          .then(function (r) { if (!r.ok) throw new Error('db'); pushSend('rep', { id: x.id }); toast('답변을 보냈어요'); if (o.isConnected) { o.remove(); openAdminFb(); } })
           .catch(function () { sending = false; send.textContent = '답변 보내기'; toast('보내지 못했어요'); });
       });
       two.appendChild(btn('btn', '뒤로', function () { o.remove(); openAdminFb(); }));
@@ -22853,13 +22887,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
               if (!r.ok) throw new Error('db'); pushSend('rep', { id: x.id });
               if (TEST) { testFb().replies[x.id] = { m: v, ok: 1, t: Date.now() }; setTimeout(fbCheck, 300); }
               toast(x.u ? '반영했어요. 보낸 사람이 앱에 들어오면 ' + fmt(FB_XP) + ' 원두를 받아요' : '반영했어요. 로그인 안 하고 보낸 문의라 원두는 없어요');
-              o.remove(); openAdminFb();
+              if (o.isConnected) { o.remove(); openAdminFb(); }
             })
             .catch(function () { okSending = false; toast('보내지 못했어요'); });
         }));
         send.className = 'btn';
       }
-      if (isCafeFb(x) || isFixFb(x)) cafeDecide(x, ta, foot, tk, function () { o.remove(); openAdminFb(); });
+      if (isCafeFb(x) || isFixFb(x)) cafeDecide(x, ta, foot, tk, function () { if (o.isConnected) { o.remove(); openAdminFb(); } });
       fitVisible(o);
     };
   }
@@ -22982,7 +23016,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           var was = myGone[x.j] || 0;
           setGone(x.j, 0).then(function (ok) {
             if (!ok) { setGoneLocal(x.j, was); toast('인터넷을 확인하고 다시 취소해 주세요'); return; }
-            refilter(); requestDraw(); toast('제안을 취소해 지도에 다시 보여요'); o.remove(); openMyGone(fromFb);
+            refilter(); requestDraw(); toast('제안을 취소해 지도에 다시 보여요'); if (o.isConnected) { o.remove(); openMyGone(fromFb); }
           });
         }));
       }
@@ -23031,12 +23065,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var foot = el('div'); foot.appendChild(btn('btn pri', '닫기', function () { o.remove(); })); box.appendChild(foot);
     o.appendChild(box); document.body.appendChild(o);
     var tk = '';
-    token().then(function (t) {
+    (function get() { token().then(function (t) {
       tk = encodeURIComponent(t);
       return Promise.all([fetch(SHARE.db + '/v2/gone.json'), fetch(SHARE.db + '/v2/gonedec.json')]);
     }).then(function (rs) {
-      if (!rs[0].ok) throw new Error('db');
-      return Promise.all([rs[0].json(), rs[1].ok ? rs[1].json() : null]);
+      if (!rs[0].ok || !rs[1].ok) throw new Error('db');
+      return Promise.all([rs[0].json(), rs[1].json()]);
     }).then(function (d) {
       goneAll = d[0] || {}; goneDec = d[1] || {}; recountGone(); refilter(); requestDraw();
       var g = adminGone();
@@ -23052,7 +23086,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       };
       if (g.todo.length) { ll.appendChild(el('div', 'gsub', '확인 전 ' + g.todo.length + '곳')); g.todo.forEach(row); }
       if (g.done.length) { ll.appendChild(el('div', 'gsub', '정한 것 ' + g.done.length + '곳')); g.done.forEach(row); }
-    }).catch(function () { ll.textContent = ''; ll.appendChild(el('p', 'xnone', '제안을 불러오지 못했어요')); });
+    }).catch(function () { ll.textContent = ''; ll.appendChild(el('p', 'xnone', '제안을 불러오지 못했어요')); missIn(ll, 'adgone', get); }); })();   // B904
     var decide = function (x) {
       hd.querySelector('h2').textContent = D.name[x.j];
       ll.textContent = ''; ll.className = 'fbd';
@@ -23079,7 +23113,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             if (TEST) { if (rec) testGone().dec[x.k] = goneDec[x.k]; else delete testGone().dec[x.k]; setTimeout(goneReward, 300); }
             recountGone(); refilter(); requestDraw();
             toast(rec ? goneSay(x.w, d)[0] : '결정을 되돌렸어요');
-            o.remove(); openAdminGone();
+            if (o.isConnected) { o.remove(); openAdminGone(); }
           })
           .catch(function () { sending = false; toast('저장하지 못했어요'); });
       };
@@ -23134,11 +23168,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function fbPicsShow(id, n, tk) {
     var w = el('div', 'fbimgs');
     w.appendChild(el('div', 'fbt', '사진 ' + n + '장 받는 중'));
-    fetch(SHARE.db + '/v2/fbimg/' + id + '.json?auth=' + tk).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (v) {
+    (function get() { fetch(SHARE.db + '/v2/fbimg/' + id + '.json?auth=' + tk).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (v) {
       w.textContent = '';
       for (var q = 0; q < FB_PIC_MAX; q++) if (v && v[q]) { var im = document.createElement('img'); im.src = v[q]; im.alt = '붙인 사진 ' + (q + 1); w.appendChild(im); }
       if (!w.children.length) w.appendChild(el('div', 'fbt', '사진이 없어요'));
-    }).catch(function () { w.textContent = ''; w.appendChild(el('div', 'fbt', '사진을 받지 못했어요')); });
+    }).catch(function () { w.textContent = ''; w.appendChild(el('div', 'fbt', '사진을 받지 못했어요')); missIn(w, 'fbimg', get); }); })();   // B904
     return w;
   }
   function openFeedback() {
@@ -23432,14 +23466,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       for (var q = 0; q < 48; q++) { var hh = ('0' + Math.floor(q / 2)).slice(-2), mm = q % 2 ? '30' : '00'; add(hh + mm, hh + ':' + mm); }
       e.value = v; e.addEventListener('change', function () { fn(e.value); }); return e;
     };
-    var fi = document.createElement('input'), pic = null, picBox = el('div', 'hpic');
+    var fi = document.createElement('input'), pic = null, picBusy = false, picBox = el('div', 'hpic');
     fi.type = 'file'; fi.accept = 'image/*'; fi.hidden = true;
     picBox.setAttribute('role', 'button'); picBox.tabIndex = 0;
-    picBox.addEventListener('click', function () { if (!pic) fi.click(); });
-    picBox.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !pic) fi.click(); });
+    picBox.addEventListener('click', function () { if (!pic && !picBusy) fi.click(); });
+    picBox.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !pic && !picBusy) fi.click(); });
     fi.addEventListener('change', function () {
       var file = fi.files && fi.files[0]; fi.value = '';
-      if (file) commShrink(file).then(function (dd) { pic = dd; drawPic(); }, function (e) { toast(COMM_WHY[e.message] || '사진을 붙이지 못했어요'); });
+      if (!file) return;
+      picBusy = true;   // B905
+      commShrink(file).then(function (dd) { pic = dd; drawPic(); }, function (e) { toast(COMM_WHY[e.message] || '사진을 붙이지 못했어요'); }).then(function () { picBusy = false; });
     });
     var drawPic = function () {
       picBox.textContent = '';
@@ -23489,6 +23525,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var h = out.join(',');
       if (sh && sh.h === h) { toast('지금 보이는 시간과 같아요'); return; }
       if (sending) return;
+      if (picBusy) { toast('사진을 붙이는 중이에요'); return; }
       if (!SHARE.db) { toast('지금은 보낼 수 없어요'); return; }
       sending = true; busyText(send, '보내는 중');
       hrsSend(k, h, pic).then(function () {
@@ -23568,7 +23605,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             hrsRecount(); if (hrsRepaint) hrsRepaint();
             toast(d === 1 ? '반영했어요' : '반영하지 않았어요');
             if (d === 1) pushSend('hrs', { c: x.k });   // B565 제보한 사람에게 알림
-            o.remove(); openAdminHrs();
+            if (o.isConnected) { o.remove(); openAdminHrs(); }
           })
           .catch(function () { sending = false; toast('저장하지 못했어요'); });
       };
@@ -23764,11 +23801,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     ends(fromAdd ? function () { o.remove(); openCafeReport(); } : null);
     o.appendChild(box); document.body.appendChild(o);
-    fbLoad().then(function (all) {
-      fbLast = all; cafeReward(all);
-      var list = all.filter(isCafeFb), seen = fbSeen();
-      ll.textContent = '';
-      if (!list.length) { ll.appendChild(el('p', 'xnone', '아직 보낸 제보가 없어요')); return; }
+    fbList(ll, '아직 보낸 제보가 없어요', '제보를 불러오지 못했어요', isCafeFb, function (list, all) {
+      if (!all.bad) fbLast = all; cafeReward(all);
+      var seen = fbSeen();
       var show = function (x) {
         hd.querySelector('h2').textContent = cafeFbName(x) || '제보';
         ll.textContent = ''; ll.className = 'fbd';
@@ -23782,11 +23817,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           ll.appendChild(a);
           seen[x.id] = x.r.t; seenPut('cafemap.fbseen', seen); pnDone('rep-' + x.id); fbCount(all);
           if (P.kind === 'menu') renderPanel();
-        } else ll.appendChild(el('p', 'fbwait', '운영자가 확인하고 있어요. 결과가 나오면 마이 탭에 빨간 점이 떠요.'));
+        } else ll.appendChild(el('p', 'fbwait', x.nor ? '답변을 불러오지 못했어요' : '운영자가 확인하고 있어요. 결과가 나오면 마이 탭에 빨간 점이 떠요.'));
         ends(function () { o.remove(); openMyCafeAdd(fromAdd); });
       };
       list.forEach(function (x) {
-        var r = btn('xli fbi', null, function () { show(x); }), l = el('span'), rt = el('span', 'rt'), cs = cafeState(x);
+        var r = btn('xli fbi', null, function () { show(x); }), l = el('span'), rt = el('span', 'rt'), cs = x.nor ? ['', ''] : cafeState(x);
         l.appendChild(el('span', 'rs', cafeFbName(x)));
         l.appendChild(el('small', null, fbWhen(x.t) + ' 제보'));
         var st = el('span', 'fbst' + cs[1], cs[0]);
@@ -24608,8 +24643,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function commFetch(dk) {
     if (commSrv[dk] && commSrv[dk].wait) return;
     commSrv[dk] = { wait: 1, list: commSrv[dk] && commSrv[dk].list };
-    commQuery('d', dk).then(function (o) { commSrv[dk] = { list: commFromSrv(o), at: Date.now() }; }, function () { commSrv[dk] = { list: null, err: 1 }; })
-      .then(function () { if (P.kind === 'menu' && menuTab === 'comm') renderLate(); });
+    var had = (commSrv[dk].list || []).slice();
+    commQuery('d', dk).then(function (o) {
+      var l = commFromSrv(o); (commSrv[dk] && commSrv[dk].list || []).forEach(function (p) { if (had.indexOf(p) < 0 && !l.some(function (q) { return q.id === p.id; })) l.push(p); });   // B904 받는 사이 내가 올린 글
+      commSrv[dk] = { list: l, at: Date.now() };
+    }, function () {   // B904 못 받으면 보이던 이야기는 두고, 탭을 보는 동안 다시 받는다
+      var l = commSrv[dk] && commSrv[dk].list || null; commSrv[dk] = { list: l, err: l ? 0 : 1, at: Date.now() };
+      netMiss('comm', function () { if (P.kind === 'menu' && menuTab === 'comm') commFetch(dk); });
+      return !!l;
+    }).then(function (same) { if (!same && P.kind === 'menu' && menuTab === 'comm') renderLate(); });
   }
   // 예시 글: 잠금 화면 뒤에 흐리게 까는 이야기, 시험 모드의 처음 글. 붙인 카페는 내 동네의 가까운 카페.
   var COMM_EX = [
@@ -24933,7 +24975,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   LOGIN_TEXT.review = ['로그인하고 피드 올리기', '피드에 내 닉네임과 레벨이 같이 보이고, 원두도 받아요.'];
   // 후기 쓰기 시트: 글(2~500자)과 사진 4장까지. 그 카페 동네의 이야기 글로 적는다(d, dn은 그 카페의 동).
   function commReview(i, box, redrawPics) {
-    var s = commSheet('피드 올리기'), pics = [], busy = false, c = cidOf(i), first = false;
+    var s = commSheet('피드 올리기'), pics = [], busy = false, picBusy = false, c = cidOf(i), first = false;
     commCafePosts(i).then(function (l) { first = commRvNone(l); var pn = preNote('r', i, l); if (pn && bn && bn.parentNode) bn.parentNode.insertBefore(pn, bn); });   // B810
     s.box.classList.add('fdw'); s.box.appendChild(el('b', 'fdwn', D.name[i]));   // B752
     var ta = el('textarea', 'cmta'); ta.maxLength = COMM_MAX; ta.placeholder = '다녀온 이야기를 남겨 주세요';
@@ -24941,12 +24983,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     fi.type = 'file'; fi.accept = 'image/*'; fi.multiple = true; fi.hidden = true;
     fi.addEventListener('change', function () {
       var files = Array.prototype.slice.call(fi.files || [], 0, COMM_PICS - pics.length); fi.value = '';
-      files.reduce(function (pr, f) { return pr.then(function () { return commShrink(f, 1080, .6).then(function (d) { pics.push(d); }, function (e) { toast(e && e.message === 'big' ? COMM_WHY.big : '붙일 수 없는 사진이에요'); }); }); }, Promise.resolve()).then(showPics);
+      if (!files.length) return;
+      picBusy = true;   // B905
+      files.reduce(function (pr, f) { return pr.then(function () { return commShrink(f, 1080, .6).then(function (d) { pics.push(d); }, function (e) { toast(e && e.message === 'big' ? COMM_WHY.big : '붙일 수 없는 사진이에요'); }); }); }, Promise.resolve()).then(function () { picBusy = false; showPics(); });
     });
     var rok = rvOk(c), bn = !XP_ON ? null : rvHeld(c) > 0 ? el('div', 'cmrvbn', '이 카페 피드 원두는 이미 받았어요')   // B667 인증한 카페만, 카페마다 한 번
       : bean(el('div', 'cmrvbn', (rok ? '올리면 ' : '이 카페를 인증하면 ') + fmt(RV_XP) + (isAdmin() ? '' : (rok ? ', 이 카페 첫 피드면 ' : ', 첫 피드면 ') + fmt(RV_XP1)) + ' 원두'));   // 운영자는 첫 후기 원두가 없다(B125)
     var go = btn('cmgo', '올리기', function () {
       var x = ta.value.trim(); if (x.length < 2 || busy) return;
+      if (picBusy) { toast('사진을 붙이는 중이에요'); return; }
       var p = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), a: commMe(), n: (XP_ON && XP.nick) || (who && who.n) || '나', lv: lvOf(XP.xp), t: Date.now(), x: x, d: commDk(i), dn: D.dong[D.dongOf[i]][0], c: c, cn: D.name[i] };
       commPpSet(p);
       var done = function () {
@@ -24983,7 +25028,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         t.style.backgroundImage = 'url("' + u + '")'; x.setAttribute('aria-label', '사진 빼기'); x.appendChild(icon('x')); t.appendChild(x); thumbs.appendChild(t);
         t._u = u; picDrag(t);
       });
-      if (pics.length < COMM_PICS) { var pl = btn('fdwadd', null, function () { if (!busy) fi.click(); }); pl.appendChild(icon('plus')); pl.appendChild(el('span', null, pics.length ? pics.length + '/' + COMM_PICS : '사진')); pl.setAttribute('aria-label', '사진 붙이기'); thumbs.appendChild(pl); }
+      if (pics.length < COMM_PICS) { var pl = btn('fdwadd', null, function () { if (!busy && !picBusy) fi.click(); }); pl.appendChild(icon('plus')); pl.appendChild(el('span', null, pics.length ? pics.length + '/' + COMM_PICS : '사진')); pl.setAttribute('aria-label', '사진 붙이기'); thumbs.appendChild(pl); }
     }
     // 사진을 끌어서 순서를 바꾼다. 놓을 자리는 보라 테두리로 보이고 나머지는 옆으로 비킨다
     function picDrag(t) {
@@ -25019,7 +25064,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       .then(function (o) {
         var l = Object.keys(o || {}).map(function (id) { var m = o[id] || {}; m.id = id; return m; }).filter(function (m) { return m.x; });
         commCmt[dk] = { list: l, at: Date.now() }; return l;
-      }, function () { delete commCmt[dk]; return null; });
+      }, function () { if (c && c.list) commCmt[dk] = { list: c.list, at: 0 }; else delete commCmt[dk]; return null; });
     commCmt[dk] = { wait: w, list: c && c.list, at: c && c.at };
     return w;
   }
@@ -25142,7 +25187,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!ms.length) { list.appendChild(el('p', 'cmtnone', '아직 댓글이 없어요. 첫 댓글을 남겨 보세요')); return; }
       ms.forEach(function (m) { list.appendChild(cmtRow(m, p, refresh)); });
     };
-    var refresh = function (again) { return cmtGet(dk, again).then(function (l) { if (s.o.isConnected) draw(l); }); };
+    var shown = false, refresh = function (again) {   // B904 못 받으면 보이던 댓글은 두고 다시 받는다
+      return cmtGet(dk, again).then(function (l) { if (!s.o.isConnected) return; if (l || !shown) draw(l); if (l) shown = true; else missIn(list, 'cmt', function () { refresh(true); }); });
+    };
     list.appendChild(skelRows(3, { k: 'cm' }));   // B151, B650
     refresh(true);
     if (!TEST && loginOn && !signedIn()) {
@@ -25160,7 +25207,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       };
       if (TEST) { var a = cmtLoad(); a.push(m); if (!cmtSave(a)) { toast('이 기기에 자리가 모자라요'); return; } done(); return; }
       busy = true; sync();
-      cmtSend(m).then(function () { busy = false; var c = commCmt[dk]; if (c && c.list) c.list.push(m); else commCmt[dk] = { list: [m], at: Date.now() }; done(); },
+      cmtSend(m).then(function () {
+        busy = false; var w = commCmt[dk] && commCmt[dk].wait, put = function () {   // B904 목록을 다시 받는 중이면 받은 뒤에 넣는다(먼저 넣으면 내 댓글이 없는 옛 목록으로 덮인다)
+          var c = commCmt[dk]; if (!c || !c.list) commCmt[dk] = { list: [m], at: Date.now() }; else if (!c.list.some(function (y) { return y.id === m.id; })) c.list.push(m);
+          done();
+        };
+        if (w) w.then(put); else put();
+      },
         function (e) { busy = false; sync(); muteOr(function () { toast(e && e.why === 'nick' ? COMM_WHY.nick : '못 올렸어요. 잠시 뒤 다시 해 주세요'); }); });
     });
     // 쓰는 칸은 한 줄로 시작해 글이 길어지면 네 줄까지 늘어난다
@@ -25413,20 +25466,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return r;
   }
   function commWrite(dong, dk, near) {
-    var s = commSheet('글쓰기'), pics = [], cafe = -1, busy = false, first = false;   // first: 붙인 카페에 아직 후기가 없음(D20 원두)
+    var s = commSheet('글쓰기'), pics = [], cafe = -1, busy = false, picBusy = false, first = false;   // first: 붙인 카페에 아직 후기가 없음(D20 원두)
     var ta = el('textarea', 'cmta'); ta.maxLength = COMM_MAX; ta.placeholder = (dong || '우리 동네') + ' 카페 이야기를 남겨 주세요'; s.box.appendChild(ta);
     var cRow = btn('cmopt', null, function () { pick(); }), cVal = el('span', 'v', '고르기');
     cRow.appendChild(icon('cup')); cRow.appendChild(el('b', null, '카페 붙이기')); cRow.appendChild(cVal);
-    var pRow = btn('cmopt', null, function () { if (pics.length >= COMM_PICS) { toast('사진은 4장까지예요'); return; } fi.click(); }), pVal = el('span', 'v');
+    var pRow = btn('cmopt', null, function () { if (picBusy) { toast('사진을 붙이는 중이에요'); return; } if (pics.length >= COMM_PICS) { toast('사진은 4장까지예요'); return; } fi.click(); }), pVal = el('span', 'v');
     pRow.appendChild(icon('photo')); pRow.appendChild(el('b', null, '사진')); pRow.appendChild(pVal);
     var thumbs = el('div', 'cmthumbs'), fi = el('input');
     fi.type = 'file'; fi.accept = 'image/*'; fi.multiple = true; fi.hidden = true;
     fi.addEventListener('change', function () {
       var files = Array.prototype.slice.call(fi.files || [], 0, COMM_PICS - pics.length); fi.value = '';
-      files.reduce(function (pr, f) { return pr.then(function () { return commShrink(f, 1080, .6).then(function (d) { pics.push(d); }, function (e) { toast(e && e.message === 'big' ? COMM_WHY.big : '붙일 수 없는 사진이에요'); }); }); }, Promise.resolve()).then(showPics);
+      if (!files.length) return;
+      picBusy = true;   // B905
+      files.reduce(function (pr, f) { return pr.then(function () { return commShrink(f, 1080, .6).then(function (d) { pics.push(d); }, function (e) { toast(e && e.message === 'big' ? COMM_WHY.big : '붙일 수 없는 사진이에요'); }); }); }, Promise.resolve()).then(function () { picBusy = false; showPics(); });
     });
     var go = btn('cmgo', '올리기', function () {
       var x = ta.value.trim(); if (x.length < 2 || busy) return;
+      if (picBusy) { toast('사진을 붙이는 중이에요'); return; }
       var p = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), a: commMe(), n: (XP_ON && XP.nick) || (who && who.n) || '나', lv: lvOf(XP.xp), t: Date.now(), x: x, d: dk, dn: dong };
       if (cafe >= 0) { p.c = cidOf(cafe); p.cn = D.name[cafe]; }
       commPpSet(p);
@@ -35858,7 +35914,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  지도를 그 동으로 옮기고 그 카페들만 보이며 목록을 연다. 판을 닫으면 보통 지도로 돌아간다.
   var NEWC = null, newcName = '';
   function newcOpen(k) {
-    fetch('newc.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (o) {
+    fetch('newc.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (o) {
       var ix = cidIndex(), set = new Uint8Array(N), n = 0;
       ((o && o.d && o.d[k]) || []).forEach(function (c) { var i = ix[c]; if (i !== undefined && removed[i] !== 1 && !set[i]) { set[i] = 1; n++; } });
       var li = D.ldk ? D.ldk.indexOf(k) : -1;
@@ -36282,7 +36338,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     else if (go === 'newc' && id) newcOpen(id);   // B321 동네 새 카페
     else if (go === 'board' && /^s?\d+_\d+(_1)?$/.test(id || '')) { var bp = /^(s?)(\d+)_(\d+)(_1)?$/.exec(id); if (bp[4]) { if (bdLive()) { BD.m = 's1'; save('cafemap.board', BD); } } else { var bb = bdLive(); BD = bdOk = null; save('cafemap.board', null); if (bb) bdAsk(bb); } if (!bp[4] && NT.board) { delete NT.board; save('cafemap.push', NT); pushBye(); } alDraw(); placeOpen(bp[1] ? 's' : 'b', +bp[2], +bp[3]); }   // B325 승차 알림을 누르면 그 정류장 창
     else if (go === 'want') { var wt = document.querySelector('#tabbar [data-tab="want"]'); if (wt) wt.click(); }   // B319 찜한 카페 폐업
-    else if (go === 'post' && /^[0-9a-z]{8,16}$/.test(id || '')) fetch(SHARE.db + '/v2/comm/' + id + '.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (p) { if (p) { p.id = id; cmtOpen(p, null); } else toast('지워진 글입니다'); }, function () {});
+    else if (go === 'post' && /^[0-9a-z]{8,16}$/.test(id || '')) fetch(SHARE.db + '/v2/comm/' + id + '.json').then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (p) { if (p) { p.id = id; cmtOpen(p, null); } else toast('지워진 글입니다'); }, function () { toast('댓글을 불러오지 못했어요'); });
   }
   (function () {   // 앱이 닫혀 있을 때 누르면 ?nt=로 열리고, 열려 있을 때 누르면 sw.js가 메시지를 보낸다
     var q = new URLSearchParams(location.search), go = q.get('nt'), id = q.get('nid');
