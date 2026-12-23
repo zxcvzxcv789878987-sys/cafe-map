@@ -32,4 +32,7 @@ export default [
   ['B886 이 길로 가기가 깔림', 'B886', '#rtgo { position: fixed; z-index: 40; left: 50%; bottom: calc(22px + var(--sab, env(safe-area-inset-bottom, 0px)));', '#rtgo { position: fixed; z-index: 40; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px));'],
   ['B886 탭 바가 깔림', 'B737', 'calc((var(--sab, env(safe-area-inset-bottom, 0px)) - 40px) * 100))); --tabOff', '0px)); --tabOff'],
   ['B878 답장이 가지 않음', 'B878', "return put('lgt/' + g + '/' + k, a.t, v).catch(", "return put('lgx/' + g + '/' + k, a.t, v).catch(", 'reply.html'],
+  ['B880 밀 때 목록도 끌림', 'B880', 'if (e.cancelable) e.preventDefault();   // 막을 수 없으면', '// 막을 수 없으면'],
+  ['B885 새로 받은 목록이 삭제를 닫음', 'B885', 'if (NB.l) { fresh(); nbSeen();', 'if (NB.l) { draw(); nbSeen();'],
+  ['B885 마이를 다시 그려 삭제를 닫음', 'B885', 'function renderLate() {', 'function renderLate() { renderPanel(); return;'],
 ];

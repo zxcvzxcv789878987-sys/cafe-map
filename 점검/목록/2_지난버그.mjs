@@ -87,6 +87,22 @@ export default function (add) {
     ['B871', '바라보는 방향은 내 위치 아이콘 안에 있고 뒤로 가면 보던 자리', async (p) => { await settings(p); ok(!await p.run(() => document.getElementById('panel').textContent.includes('바라보는 방향')), '설정 첫 화면에 바라보는 방향이 있음'); await p.tap('내 위치 아이콘', { in: '#panel' }); const y = await p.run('window.__y0'); await p.until(() => document.getElementById('panel').textContent.includes('바라보는 방향'), 2000, '내 위치 아이콘에 바라보는 방향이 없음'); await p.back1('내 위치 아이콘'); }],
     ['B874', '알약이 안 되는 폰에는 승하차 알림이 보이는 곳이 없음', async (p) => { await settings(p); await p.tap(/^알림/, { in: '#panel' }); await p.calm(); ok(!await p.has('승하차 알림이 보이는 곳'), '고를 수 없는 폰인데 보임'); }],
     ['B849', '알림 줄을 옆으로 밀어 지움', async (p) => { await p.tap('[data-tab=me]'); await p.tap('#nbBell'); await p.sees('창가 자리가 좋아요'); const r = await p.run(() => { const e = [].find.call(document.querySelectorAll('#panel *'), (x) => x.children.length === 0 && /창가 자리가 좋아요/.test(x.textContent)), b = e.getBoundingClientRect(); return b.top + b.height / 2; }); await p.drag(300, r, 120, r, 140); await p.tap('삭제', { in: '#panel' }); await p.gone('창가 자리가 좋아요'); ok(p.asked('/push/inbox').some((x) => x.b && x.b.rm), '서버에서 지우지 않음'); }],
+    ['B880', '알림을 비스듬히 밀면 삭제만 나오고, 위아래로 밀면 스크롤만 됨', async (p) => {
+      for (let k = 0; k < 20; k++) p.world.inbox.push({ t: Date.now() - 9e7 - k * 6e4, k: 'fol', ti: '들깨 님이 친구 신청을 보냈어요', id: 'm' + k });
+      await p.run(() => { document.head.appendChild(document.createElement('style')).textContent = '.frsw, .frsw * { touch-action: auto !important }'; });   // 아이폰은 touch-action을 적은 줄도 밀다가 스크롤한다. 폰이 막아 주지 않아도 앱이 막는지 본다
+      await p.tap('[data-tab=me]'); await p.tap('#nbBell'); await p.until(() => document.querySelectorAll('#panel .frsw').length > 15, 3000, '알림이 다 나오지 않음'); await p.calm(1500);
+      const 줄 = () => p.run(() => { const r = document.querySelectorAll('#panel .frsw')[5], b = r.getBoundingClientRect(); return { y: b.top + b.height / 2, 옆: Math.round(new DOMMatrix(getComputedStyle(r.querySelector('.nbr')).transform).m41), 스크롤: Math.round(document.querySelector('#panel .nbl').scrollTop) }; });
+      let a = await 줄(); await p.drag(300, a.y, 205, a.y - 66, 260); let b = await 줄(); ok(b.옆 < -40, '35도로 밀었는데 삭제가 나오지 않음 ' + JSON.stringify(b)); near(b.스크롤, a.스크롤, 0, '옆으로 미는 동안 목록 스크롤');
+      await p.tapAt(150, b.y); await p.until(() => !document.querySelector('#panel .frsw.mv'), 1500, '열린 줄을 눌러도 닫히지 않음'); a = await 줄(); await p.drag(250, a.y, 195, a.y - 110, 260); b = await 줄(); same(b.옆, 0, '위로 밀 때 줄이 밀린 거리'); ok(b.스크롤 > a.스크롤 + 60, '위로 밀어도 스크롤되지 않음 ' + JSON.stringify([a, b]));
+    }],
+    ['B885', '알림을 밀어 둔 동안 새 자료가 와도 삭제가 그대로 있고, 닫으면 다시 그림', async (p) => {
+      const f = RELAY['/push/inbox']; p.answer('/push/inbox', async (q, now, b, w) => { if (!b || !b.rm && !b.seen) await wait(700); return f(q, now, b, w); });
+      await p.tap('[data-tab=me]'); await p.sees({ css: '#nbBell' }); await p.calm(2500); const n = p.asked('/push/inbox').length; await p.tap('#nbBell', { calm: 0 }); await p.sees({ css: '#panel .nbr' }, { ms: 500, what: '받아 둔 목록이 바로 나오지 않음' });
+      const y = await p.run(() => { const b = document.querySelector('#panel .frsw').getBoundingClientRect(); return b.top + b.height / 2; }); await p.touch('touchStart', [[300, y]]); for (let k = 1; k < 13; k++) { await p.touch('touchMove', [[300 - 9 * k, y]]); await wait(8); } await p.touch('touchEnd', []);
+      await wait(1100); ok(p.asked('/push/inbox').length > n, '목록을 새로 받지 않아 볼 수 없음'); ok(await p.has('삭제', '#panel'), '새로 받은 목록이 오자 열린 삭제가 닫힘'); p.world.answers.delete('/push/inbox');
+      await p.run(() => { document.querySelector('#panel .nbl').옛것 = 1; const d = Date.now; Date.now = () => d() + 864e5; document.dispatchEvent(new Event('visibilitychange')); Date.now = d; });   // 날이 바뀌면 누적 접속일을 세고 마이를 다시 그린다
+      await wait(500); ok(await p.has('삭제', '#panel'), '마이를 다시 그리면서 열린 삭제가 닫힘'); await p.tapAt(150, y); await p.until(() => !document.querySelector('#panel .nbl').옛것, 2500, '삭제를 닫은 뒤에도 다시 그리지 않음');
+    }],
   ]);
   add('지난 버그: 안드로이드 앱의 답장', { phone: phone(ME), seed: (db, now) => { 가족(db, now); sharing(db, now, ME, PAL); chat(db, now - 6e4, PAL, '어디야'); }, start: () => {} }, [
     ['B878', '알림에서 답장하면 채팅에 올라가고 읽음도 적힘', async (p) => {
