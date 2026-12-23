@@ -28560,6 +28560,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (mode === 'transit') transitTo(nd); else meRouteTo(nd, mode); return; }
     if (r.i >= 0) startCafeRoute(r.i);
   }
+  // B975(사용자 2026-12-23 "맨날 버스카드 로딩 맨날 늦는데 좀 미리 받아둘 방법이 정녕없는지?") 남긴 길에서 다음에 탈 버스의 정류장은 누르기 전에 받아 둔다. 창을 열면 받아 둔 시간부터 보인다(busKept, 3분 안의 것).
+  //  모든 정류장을 미리 받으면 버스 회사의 하루 한도(10,000번)가 금방 차서, 앱을 보고 있고 길에서 벗어나지 않은 동안 이 정류장 하나만 2분에 한 번쯤 받는다. 이미 타고 지나온 정류장은 받지 않는다
+  //  같은 정류장이 서울 자료와 경기 자료에 따로 있으면 지도에 찍힌 것(busFeatures와 같은 차례)을 받는다. 길찾기는 타는 곳에서 가까운 것을 골라 서로 다를 수 있다
+  function busShown(s) {
+    var r = function (o) { return (o[4] === '11' ? 0 : 2) + (/^SEB/.test(o[3]) ? 0 : 1); }, x = s[1] / 1e5, y = s[0] / 1e5, best = s;
+    busKeys(x, y, x, y).forEach(function (k) { (busTiles[k] || []).forEach(function (o) { if (o[2] === s[2] && Math.abs(o[0] - s[0]) < 11 && Math.abs(o[1] - s[1]) < 14 && !isleDiff(o, s) && r(o) < r(best)) best = o; }); });
+    return best;
+  }
+  function rtKeepBus() {
+    var T = rtKept && !rtKeepOut && !document.hidden && routeLine && routeInfo && routeInfo.transit, x = T && T.r[T.sel]; if (!x) return;
+    var at = rtKeepAt(), g = x.s.filter(function (q) { var a = q.m === 'B' && !q.via && q.p && q.p[0]; return a && (!at || rtNearK(routeLine, a) >= rtKeepK || distM(a[1], a[0], at[1], at[0]) < 150); })[0];
+    if (!g || Date.now() - (g._pre || 0) < 110000) return;
+    g._pre = Date.now();
+    trStop(g, function (o) {
+      var y = o && busTuple(busShown(o)), L = y && busLast[busKeyOf(y)];
+      if (y && busCanArr(y) && !(L && !L.err && Date.now() - L.t0 < 60000)) busFetch(y).then(function (d) { if (d && d.a && !d.err) busMerge(y, d); }, function () {});
+    });
+  }
+  setInterval(rtKeepBus, 5000); document.addEventListener('visibilitychange', rtKeepBus);
   function rtKeepTick(p) {
     if (!rtKept || !routeLine) return;
     var c = p.coords; if (!c || c.accuracy > 50) return;

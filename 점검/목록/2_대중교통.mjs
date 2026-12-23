@@ -1,5 +1,5 @@
 // 지하철 노선 창과 시간표, 정류장 창에서 찾은 버그(B848). 열차와 시각은 모두 지어낸 것이다.
-import { ok, same, search, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, route, search, wait, 사람 } from '../틀/손.mjs';
 const { ME, phone, people } = 사람;
 // 도착 예정 열차 하나: 남은 초, 종착역, 열차 번호, 지금 있는 역
 const tr = (sec, end, no, at) => [sec, end + '행', '', 0, 0, 0, no, '', 0, at, '', '', '', 0, 0, ''];
@@ -101,6 +101,17 @@ export default function (add) {
     }],
     ['B975', '도착 정보를 못 받으면 창을 둔 채로 몇 초 안에 스스로 다시 받음', async (p) => {
       p.world.slow.set('/bus', 'cut'); await search(p, '선릉역', /정류장 번호/); await p.sees('도착 정보를 불러오지 못했어요', { in: '#nsheet', ms: 9000 }); p.world.slow.delete('/bus'); bus(p, 95); await p.sees('146', { in: '#nsheet', ms: 12000 });
+    }],
+  ]);
+  add('남긴 길의 다음 정류장', { phone: phone(ME, 사람.SPOT.판교, { store: { 'cafemap.rtLast': 'transit' } }), seed: (db, now) => people(db, now, ME) }, [
+    ['B975', '남긴 길에서 다음에 탈 정류장은 누르기 전에 받아 두어, 답이 늦어도 창에 시간이 바로 나옴', async (p) => {
+      // 신분당선을 타고 양재에서 146번으로 갈아타는 길을 남기고 앱에서 3분 넘게 나갔다 들어온다
+      const later = (sec) => p.run('(function () { var f = Date.now; Date.now = function () { return f() + ' + sec * 1000 + '; }; })()'), asked = () => p.asked('/bus').map((x) => x.q.a || x.q.n);
+      bus(p, 900); await route(p, '강남역'); const k = await p.run(() => [].findIndex.call(document.querySelectorAll('.trrow'), (r) => /양재역/.test(r.innerText) && /146/.test(r.innerText))); ok(k >= 0, '예시 길이 없음');
+      await p.tap('.trrow', { nth: k }); await p.calm(1500); await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.sees({ css: '#alfab' });
+      await p.leave(); await later(200); let n = asked().length; await wait(6000); same(asked().length, n, '앱에서 나가 있는 동안 물은 수');
+      await p.enter(); for (let i = 0; i < 40 && asked().length === n; i++) await wait(100); const l = [...new Set(asked().slice(n))]; same(l.length, 1, '들어온 뒤 미리 받은 정류장 수');
+      bus(p, 95, () => 9000); await later(40); await search(p, l[0], /정류장 번호/); await p.sees({ css: '#nsheet .alist' }, { ms: 5000 }); await wait(300); const t = await p.run(() => { const b = document.querySelector('#nsheet .alist b[data-s]'); return b ? b.textContent : '빈 줄'; }); ok(/^1[34]분/.test(t), '받아 둔 시간 대신 "' + t + '"'); await p.look();
     }],
   ]);
   // 자리가 틀렸던 역. 서울시 역사마스터와 국가철도공단 표준데이터의 주소가 가리키는 자리 [이름, 노선, 위도, 경도]
