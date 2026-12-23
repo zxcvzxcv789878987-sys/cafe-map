@@ -77,7 +77,7 @@ self.addEventListener('message', e => {
   if (d.type !== 'ride') return;
   e.waitUntil(rideGet().then(p => {
     if (p && p.t > d.t0 && (p.one || !(d.two && d.one))) return;   // 이번에 건 뒤로 이미 왔다(둘 다 골랐으면 1정거장 전은 따로 센다)
-    return ridePut({ t: Date.now(), one: !!d.one, app: 1 }).then(() => self.registration.showNotification(d.title, { tag: 'ride', renotify: true, vibrate: VB, icon: 'icon-192.png', data: { go: 'ride', id: '' } }));
+    return ridePut({ t: Date.now(), one: !!d.one, app: 1 }).then(() => self.registration.showNotification(d.title, { tag: 'ride', renotify: true, vibrate: VB, icon: 'icon-192.png', data: { go: 'ride', id: '', t: Date.now() } }));
   }));
 });
 self.addEventListener('push', e => {
@@ -93,10 +93,11 @@ self.addEventListener('push', e => {
     if (inApp && vis.length) {
       const ua = self.navigator.userAgent;
       if (!/AppleWebKit/.test(ua) || /Chrom(e|ium)\//.test(ua)) return;
-      return self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: tg, silent: true, icon: 'icon-192.png', data: { go: d.go || '', id: d.id || '' } })
+      return self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: tg, silent: true, icon: 'icon-192.png', data: { go: d.go || '', id: d.id || '', t: Date.now(), q: 1 } })
         .then(() => self.registration.getNotifications({ tag: tg })).then(ns => ns.forEach(n => n.close()));
+      // B877 웹킷은 뜬 지 30초가 안 된 알림은 닫지 못하게 막는다. 그래서 남은 것은 표시(q)를 보고 앱이 30초 뒤에 닫는다(index.html pnCheck)
     }
-    const show = () => self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, vibrate: tg === 'ride' || tg === 'board' ? VB : undefined, icon: 'icon-192.png', actions: d.act === 'ext' ? [{ action: 'ext', title: '연장' }] : [], data: { go: d.go || '', id: d.id || '' } });   // B545 끝나기 10분 전 알림의 연장 단추
+    const show = () => self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, vibrate: tg === 'ride' || tg === 'board' ? VB : undefined, icon: 'icon-192.png', actions: d.act === 'ext' ? [{ action: 'ext', title: '연장' }] : [], data: { go: d.go || '', id: d.id || '', t: Date.now() } });   // B545 끝나기 10분 전 알림의 연장 단추
     if (tg !== 'ride') return show();
     const one = /까지 1(역|정거장) |^곧 /.test(d.title || '');
     return rideGet().then(p => {
