@@ -147,4 +147,5 @@ export default [
   ['B989 몰린 풍선을 벌리지 않음', 'B989', 'if (ps.length) frEdgeSpread(', 'if (0) frEdgeSpread('],
   ['B990 위치 공유 창의 버튼이 작음', 'B990', '.frcta.btn, .frno.btn, .xbox .frbot .btn, #frdbar .btn { height: 48px; font-size: 16px; }', ''],
   ['B991 어두운 화면의 약속 장소 핀이 검정', 'B991', ':root[data-theme=dark] .frdpin { background: #fff; }', ''],
+  ['B983 화면 밖 친구에게 가도 고른 동이 그대로', 'B983', 'setFollow(false); regTo(ll, z); map.flyTo({ center: ll,', 'setFollow(false); map.flyTo({ center: ll,'],
 ];

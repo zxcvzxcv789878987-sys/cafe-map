@@ -207,4 +207,12 @@ export default function (add) {
       await 재기(검정, 흰, '밝은'); await p.run(() => { localStorage.setItem('cafemap.theme', JSON.stringify('dark')); }); await p.go(''); await 재기(흰, 검정, '어두운');
     }, { 길이: 60000 }],
   ]);
+  add('버그 찾기: 다른 동에 있는 친구', { phone: phone(ME, SPOT.강남), seed: (db, t) => { 가족(db, t); sharing(db, t, ME, PAL, { at: [127.0305, 37.2655], d: { a: 37.3948, o: 127.1112, n: '판교역' } }); } }, [
+    ['B983', '한 동만 보는 중에 화면 밖 친구나 약속 장소의 풍선을 누르면 그 동으로 바뀌어 둘레의 카페가 보임', async (p) => {
+      await inkOn(p); const 동 = () => p.run(() => document.querySelector('#chips .chip').textContent.trim()), 처음 = await 동(); ok(/동/.test(처음), '한 동만 보는 중이 아님 ' + 처음);
+      for (const [q, 이름] of [['.fredge:not(.frdedge)', '친구'], ['.fredge.frdedge', '약속 장소']]) {
+        const 앞 = await 동(); await p.tap({ css: q }); await wait(600); await p.calm(8000, 1); await wait(400); const 뒤 = await 동(), n = (await dots(p)).length; ok(뒤 !== 앞, 이름 + '에게 갔는데 고른 동이 그대로 ' + 앞); ok(n > 5, 이름 + ' 둘레에 그려진 카페가 ' + n + '곳'); await p.look(); await p.home();
+      }
+    }, { 길이: 40000 }],
+  ]);
 }
