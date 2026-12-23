@@ -1,5 +1,5 @@
 // B848 버그 찾기에서 지도와 위치 공유 화면을 처음부터 끝까지 써 보며 찾은 버그
-import { ok, same, near, openCafe, sharing, chat, inkOn, dots, G, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, top, search, openCafe, sharing, chat, inkOn, dots, G, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, PAL2, SPOT, phone, people } = 사람, 가족 = (db, now) => people(db, now, ME, PAL), 넓은 = (o) => ({ ...phone(ME, SPOT.강남), ...o });
 // 친구가 있는 쪽이 한 바퀴 돌도록 지도를 옮기며 화면 밖 풍선의 자리와 지도 위 버튼까지의 거리를 잰다: [각도, 가로, 세로, 버튼까지, 눌리는지]
 const 한바퀴 = (p, at, n) => p.run((at, n) => new Promise(async (done) => {
@@ -63,6 +63,9 @@ const 숫자점 = async (p, y) => {
   }
   throw new Error('누를 숫자 점을 찾지 못해 재지 못함');
 };
+// 화면 밖 친구와 약속 장소가 남쪽에 있을 때 풍선의 세로 자리와, 그 자리에서 풍선이 맨 위에 보이는지
+const 남쪽 = (db, t) => { 가족(db, t); sharing(db, t, ME, PAL, { at: [127.0290, 37.4700], d: { a: 37.4720, o: 127.0150, n: '양재' } }); };
+const 풍선들 = (p) => p.run(() => [...document.querySelectorAll('.fredge')].map((e) => { const r = e.getBoundingClientRect(), y = r.top + r.height / 2, z = document.elementFromPoint(r.left + r.width / 2, y); return [Math.round(y), z && z.closest('.fredge') ? '보임' : '가림']; }));
 export default function (add) {
   add('버그 찾기: 지도 위 풍선', { phone: phone(ME), seed: 공유, 전체: true }, [['B938', '화면 밖 친구 풍선이 지도 위 버튼 뒤로 들어가지 않고, 지도를 옮겨도 튀지 않음', 풍선, { 길이: 40000 }]]);
   add('버그 찾기: 태블릿의 풍선', { phone: 넓은({ w: 820, h: 1180 }), seed: 공유, 전체: true }, [['B938', '태블릿에서 카드를 연 채로도 화면 밖 친구 풍선이 카드와 버튼 뒤로 들어가지 않음', async (p) => { await 풍선(p); await p.home(); await p.run((a) => { cafeMap.jumpTo({ center: a, zoom: 16.5 }); }, [127.0262, 37.4972]); await wait(600); await openCafe(p); await p.sees({ css: '#panel h1.hcopy' }); await 풍선(p); }, { 길이: 60000 }]]);
@@ -214,5 +217,14 @@ export default function (add) {
         const 앞 = await 동(); await p.tap({ css: q }); await wait(600); await p.calm(8000, 1); await wait(400); const 뒤 = await 동(), n = (await dots(p)).length; ok(뒤 !== 앞, 이름 + '에게 갔는데 고른 동이 그대로 ' + 앞); ok(n > 5, 이름 + ' 둘레에 그려진 카페가 ' + n + '곳'); await p.look(); await p.home();
       }
     }, { 길이: 40000 }],
+  ]);
+  add('위치 공유 모양: 시트와 풍선', { phone: phone(ME), seed: 남쪽, 전체: true }, [
+    ['B968', '아래에서 시트가 올라와도 화면 밖 친구와 약속 장소의 풍선이 따라 올라오지 않고 시트에 가려짐', async (p) => {
+      await p.sees({ css: '.frdedge' }); await p.sees({ css: '.fredge:not(.frdedge)' }); await p.calm(3000, 1); const 처음 = await 풍선들(p), y0 = Math.min(...처음.map((a) => a[0])); same(처음.length, 2, '풍선 수'); ok(처음.every((a) => a[1] === '보임') && y0 > 560, '화면 아래쪽에 보이지 않음 ' + JSON.stringify(처음));
+      const 가려짐 = async (이름) => { await wait(400); const l = await 풍선들(p); ok(l.length === 2 && l.every((a) => a[1] === '가림' && a[0] > 560), 이름 + '에 가려지지 않은 풍선 [세로, 보임] ' + JSON.stringify(l)); }, 보임 = async (이름) => { await wait(400); await p.calm(2000, 1); const l = await 풍선들(p); ok(l.length === 2 && l.every((a) => a[1] === '보임' && a[0] > 560), 이름 + '을 닫은 뒤의 풍선 ' + JSON.stringify(l)); };
+      const 끝 = await p.film(() => [...document.querySelectorAll('.fredge')].map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); })); await openCafe(p); await 가려짐('카페 카드'); await p.look(); const y = await top(p); await p.drag(188, y + 14, 188, 120, 300); await 가려짐('끌어올린 카페 카드');
+      const m = Math.min(...(await 끝()).flatMap((x) => x[1])); ok(m > y0 - 60, '시트가 올라오는 동안 풍선이 ' + m + '까지 올라감(처음 ' + y0 + ')'); await p.home(); await 보임('카페 카드');
+      await search(p, '강남역', /정류장 번호/); await p.sees('146', { in: '#nsheet' }); await p.calm(); await 가려짐('정류장 창'); await p.look(); await p.home(); await 보임('정류장 창');
+    }, { 길이: 60000 }],
   ]);
 }
