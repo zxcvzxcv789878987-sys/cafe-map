@@ -13,7 +13,7 @@ import vm from 'node:vm';
 import { Net } from './틀/서버.mjs';
 import { openChrome, sweep, TMP } from './틀/크롬.mjs';
 import { Phone, Fail, wait } from './틀/화면.mjs';
-import { undone } from './틀/옛사본.mjs';
+import { undone, catchUp } from './틀/옛사본.mjs';
 import { textCheck } from './틀/글검사.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url)), REPO = join(HERE, '..'), T0 = Date.now(), sec = (t) => ((Date.now() - t) / 1000).toFixed(1);
 const args = process.argv.slice(2), room = args.find((a) => /^\d번$/.test(a)) || '', full = args.includes('전체'), rev = args.includes('되살리기'), drafts = args.includes('초안'), opt = Object.fromEntries(args.filter((a) => /^(고르기|몇|시각|그대로|되돌림)=/.test(a)).map((a) => [a.split('=')[0], a.slice(a.indexOf('=') + 1)]));
@@ -31,6 +31,7 @@ if (!existsSync(join(HERE, '밖', 'maplibre-gl.js'))) die('점검/밖 폴더에 
 const git = (...a) => spawnSync('git', ['-C', REPO, ...a], { encoding: 'utf8', windowsHide: true, maxBuffer: 5e8 });
 if (!opt.그대로) git('fetch', '-q', 'origin', 'main');
 const ref = git('rev-parse', opt.그대로 || 'origin/main').stdout.trim(); if (!ref) die('origin/main을 읽지 못했습니다');
+if (!opt.그대로) catchUp(git, ref, HERE);
 
 // 글자가 틀려 스크립트가 아예 안 도는 것은 크롬 없이 바로 안다
 if (over['index.html']) { let n = 0; for (const m of over['index.html'].toString('utf8').matchAll(/<script(?![^>]*\bsrc=)(?![^>]*json)[^>]*>([\s\S]*?)<\/script>/g)) { n++; try { new vm.Script(m[1]); } catch (e) { say('실패 문법: ' + n + '째 스크립트에 틀린 글자. ' + e.message + ' ' + String(e.stack).split('\n')[0]); process.exit(1); } } }

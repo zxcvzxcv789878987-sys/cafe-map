@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname, basename, resolve, relative } from 'node:path';
 import { tmpdir, userInfo } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { undone } from './틀/옛사본.mjs';
+import { undone, catchUp } from './틀/옛사본.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url)), REPO = join(HERE, '..'), T0 = Date.now(), sec = () => Math.round((Date.now() - T0) / 1000);
 const copy = (a, b) => { mkdirSync(b, { recursive: true }); for (const x of readdirSync(a)) statSync(join(a, x)).isDirectory() ? copy(join(a, x), join(b, x)) : writeFileSync(join(b, x), readFileSync(join(a, x))); };   // cpSync는 윈도우에서 한글 길을 만나면 말없이 꺼질 수 있다
 const say = (...a) => console.log(...a), wait = (ms) => new Promise((r) => setTimeout(r, ms)), OPT = /^(고르기|몇|시각|그대로|되돌림|나눔)=/, WORD = ['전체', '되살리기', '초안'];
@@ -32,7 +32,7 @@ for (const a of args) {
   files.push({ as: m ? m[1] : /\.html?$/i.test(f) ? 'index.html' : basename(f), buf: readFileSync(f) });
 }
 const KEY = /AIza[0-9A-Za-z_-]{35}|serviceKey=[0-9A-Za-z%+/]{30}|-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[0-9A-Za-z]{30}|sk-[0-9A-Za-z_-]{30}/g;
-must(git('fetch', '-q', 'origin', 'main'), 'origin/main을 받지 못함'); const ref = must(git('rev-parse', opt.그대로 || 'origin/main'), '바탕을 읽지 못함');
+must(git('fetch', '-q', 'origin', 'main'), 'origin/main을 받지 못함'); const ref = must(git('rev-parse', opt.그대로 || 'origin/main'), '바탕을 읽지 못함'); if (!opt.그대로) catchUp(git, ref, HERE);
 for (const f of files) { const old = new Set(git('show', ref + ':' + f.as).stdout.match(KEY) || []), k = (f.buf.toString('utf8').match(KEY) || []).filter((x) => !old.has(x)); if (k.length) die(f.as + '에 저장소에 없던 열쇠처럼 보이는 글자가 ' + k.length + '개 있어 올리지 않았습니다'); }
 
 // 옛 사본인지는 커밋 기록이 있는 이 컴퓨터에서 먼저 본다. 글자 틀림과 묻힌 코드는 서버에서 점검.mjs가 본다
