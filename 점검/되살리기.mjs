@@ -179,4 +179,10 @@ export default [
   ['B979 레벨 업 창의 확인 단추가 화면 밖', 'B979', '#lvup .box > .got { flex: 0 1 auto; min-height: 72px; overflow-y: auto; }', ''],
   ['B980 뒤늦은 자료가 연 메뉴를 지움', 'B980', "'.sdz, .frsw.mv, .nbgo') || popOn() || m", "'.sdz, .frsw.mv, .nbgo') || m"],
   ['B999 움직임을 줄인 폰의 보너스 그림이 1초 비어 있음', 'B999', "if (REDUCE) g.classList.add('go');", "if (false) g.classList.add('go');"],
+  ['B970 노선 지도에 검색창과 탭 바가 남음', '폰에서 노선을 지도로 보는 동안 검색창과 탭 바가 비키고, X나 뒤로 한 번이면 노선이 지워지고 돌아옴', "body.broute-on:has(#panel[hidden]) :is(#bar, #tabbar) { opacity: 0; visibility: hidden;", "body.broute-on:has(#panel[hidden]) :is(#bar, #tabbar) {"],
+  ['B970 뒤로가 노선 지도를 모름', '폰에서 노선을 지도로 보는 동안 검색창과 탭 바가 비키고, X나 뒤로 한 번이면 노선이 지워지고 돌아옴', "if (routeBar) { routeClear(); return true; }", ''],
+  ['B971 빈 답에 버스가 사라짐', 'B971', "if (!(v || []).length && Object.keys(T.B).length) {", 'if (false) {'],
+  ['B971 서버가 기억하는 동안 물음', 'B971', 'var BUS_TICK = 16500;', 'var BUS_TICK = 15000;'],
+  ['B974 길찾기의 정류장이 자료의 자리에 있음', '길찾기에서 타고 내리는 정류장이 지도의 정류장 아이콘과 같은 자리에 있음', 'return best && best.at;', 'return null;'],
+  ['B974 커진 아이콘이 자료의 자리에 있음', '많이 확대해도 누른 정류장의 커진 아이콘이 지도의 아이콘 위에 있음', 'return best && best.at;', 'return null;'],
 ];

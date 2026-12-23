@@ -1,0 +1,55 @@
+// 지도에 그린 버스 노선, 길찾기와 지도의 정류장 자리(B848). 버스와 길은 모두 지어낸 것이고 정류장 이름과 자리만 공개 자료다.
+import { ok, same, near, see, route, search, wait, 사람 } from '../틀/손.mjs';
+import { RELAY } from '../예시/답.mjs';
+const { ME, SPOT, phone, people } = 사람;
+const 노선지도 = async (p) => { await search(p, '강남역', /정류장 번호/); await p.tap(/^146/, { in: '#nsheet' }); await p.tap('지도로 노선보기', { ms: 6000 }); await p.sees({ css: '#rbar' }, { ms: 6000 }); await p.calm(2500, 1); };
+// 검색창, 탭 바, 노선 이름 띠의 위쪽 자리. 안 보이면 null
+const 자리 = (p) => p.run(() => Object.fromEntries(['bar', 'tabbar', 'rbar'].map((i) => { const e = document.getElementById(i), c = e && getComputedStyle(e), r = e && e.getBoundingClientRect(); return [i, e && c.display !== 'none' && c.visibility !== 'hidden' && +c.opacity > .05 && r.bottom > 0 && r.top < innerHeight ? Math.round(r.top) : null]; })));
+const 비킴 = async (p) => { let a; for (let i = 0; i < 25; i++) { a = await 자리(p); if (a.bar === null && a.tabbar === null && a.rbar !== null) break; await wait(100); } ok(a.bar === null && a.tabbar === null, '노선을 지도로 보는데 검색창이나 탭 바가 그대로 있음 ' + JSON.stringify(a)); ok(a.rbar !== null && a.rbar <= 20, '노선 이름 띠가 맨 위에 있지 않음 ' + a.rbar); };
+const 돌아옴 = async (p, 말) => { await p.gone({ css: '#rbar' }); await wait(500); const a = await 자리(p); ok(a.bar !== null && a.tabbar !== null, 말 + ' 검색창이나 탭 바가 돌아오지 않음 ' + JSON.stringify(a)); };
+const M = (a, b) => Math.hypot((a[0] - b[0]) * 88300, (a[1] - b[1]) * 111000);
+// 화면에 그려진 정류장들: 이름, 자료의 자리, 지도에 그린 자리, 둘 사이 거리(m)
+const 정류장들 = (p) => p.run(async () => {
+  const o = {}, T = {}; for (const f of cafeMap.queryRenderedFeatures({ layers: ['lm-bus'] })) { const q = f.properties, k = q.k + ':' + q.j; if (o[k]) continue; T[q.k] = T[q.k] || await (await fetch('bus/' + q.k + '.json')).json(); const s = T[q.k][q.j], c = f.geometry.coordinates; o[k] = { 이름: s[2], 자료: [s[1] / 1e5, s[0] / 1e5], 그린: c, m: Math.hypot((c[0] - s[1] / 1e5) * 88300, (c[1] - s[0] / 1e5) * 111000) }; }
+  return Object.values(o);
+});
+export default function (add) {
+  for (const [기기, w, h] of [['폰', 375, 812], ['태블릿', 820, 1180]]) add('지도로 노선보기, ' + 기기, { phone: { ...phone(ME), w, h }, seed: (db, now) => people(db, now, ME), 전체: 기기 !== '폰' }, [
+    ['B970', 기기 + '에서 노선을 지도로 보는 동안 검색창과 탭 바가 비키고, X나 뒤로 한 번이면 노선이 지워지고 돌아옴', async (p) => {
+      await 노선지도(p); await 비킴(p); await p.look(); await p.tap({ css: '#rbar .rbx' }); await 돌아옴(p, 'X를 누른 뒤');
+      await 노선지도(p); await 비킴(p); await p.back1(); await 돌아옴(p, '뒤로 간 뒤');
+    }, { 길이: 40000 }],
+  ]);
+  add('길찾기에서 연 노선 지도', { phone: { ...phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'transit' } }), w: 375, h: 812 }, seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B970', '길찾기에서 버스 번호를 눌러 본 노선도 이름 띠가 맨 위에 있고, 뒤로 한 번이면 보던 길찾기로', async (p) => {
+      await route(p, '강남역'); await p.tap(/9404/, { in: '.trlist' }); await p.calm(2000); await p.tap('9404번 노선 지도로 보기', { in: '#panel' }); await p.sees({ css: '#rbar' }, { ms: 9000 }); await p.calm(2500, 1); await 비킴(p); await p.look();
+      await p.back(); await p.gone({ css: '#rbar' }); await p.sees('9404', { in: '#panel' });
+    }, { 길이: 40000 }],
+  ]);
+  add('지도로 노선보기의 버스', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
+    ['B971', '버스 위치가 한 번 비어서 와도 버스가 사라지지 않고, 서버가 답을 기억하는 15초보다 길게 두고 물음', async (p) => {
+      const at = (i, f) => { const a = (k) => [37.4700 + (k - 1) * .0045, 127.0276 + Math.sin(k - 1) * .001], x = a(i), y = a(i + 1); return [i, Math.round((x[0] + (y[0] - x[0]) * f) * 1e5), Math.round((x[1] + (y[1] - x[1]) * f) * 1e5)]; };
+      let 빔 = 0, 물음 = 0; const v = [2, 5, 8].map((i, k) => [...at(i, .3), '서울74사120' + k]); p.answer('/route', (q, now) => { if (q.p === '1') 물음++; return { ...RELAY['/route'](q, now), b: [], v: q.p === '1' && 빔 ? [] : v }; });
+      await 노선지도(p); await p.until('document.querySelectorAll(".rbus").length===3', 6000, '노선 지도에 버스 세 대가 없음');
+      const 밀기 = (ms) => p.run((ms) => { const f = Date.now; Date.now = () => f() + ms; }, ms), 새로 = async () => { const k = 물음; for (let i = 0; i < 200 && 물음 === k; i++) await wait(40); ok(물음 > k, '버스 위치를 다시 묻지 않음'); };
+      await 밀기(2e4); await 새로(); 빔 = 1; const k = 물음; await 밀기(14400); await wait(1500); same(물음, k, '앞 물음에서 16초가 되기 전까지 물은 수');   // 앱의 시계만 당겨서 기다리는 시간을 줄인다
+      await 새로(); await wait(700); same(await p.run('document.querySelectorAll(".rbus").length'), 3, '빈 답이 온 뒤 지도의 버스 수'); p.world.answers.delete('/route');
+    }, { 길이: 40000 }],
+  ]);
+  add('길찾기의 정류장', { 전체: true, phone: { ...phone(ME, SPOT.강남, { store: { 'cafemap.v6': { outline: false }, 'cafemap.rtLast': 'transit' } }), w: 375, h: 812 }, seed: (db, now, w) => { people(db, now, ME); w.roads = 1; } }, [
+    ['B974', '많이 확대해도 누른 정류장의 커진 아이콘이 지도의 아이콘 위에 있음', async (p) => {
+      await see(p, SPOT.강남[0], SPOT.강남[1], 16.5); const x = (await 정류장들(p)).sort((a, b) => b.m - a.m)[0]; ok(x && x.m > 9, '자료와 9m 넘게 떨어뜨려 그린 정류장이 없어 볼 수 없음 ' + JSON.stringify(x));
+      await see(p, x.그린[0], x.그린[1], 19); const q = await p.run((c) => { const a = cafeMap.project(c), m = cafeMap.getContainer().getBoundingClientRect(); return [a.x + m.left, a.y + m.top]; }, x.그린); await p.tapAt(q[0], q[1]); await p.sees({ css: '#nsheet .oshbox' }, { ms: 4000 }); await wait(1300); await p.calm(2000, 1);
+      const d = await p.run((c) => { const a = cafeMap.project(c), m = cafeMap.getContainer().getBoundingClientRect(), r = document.querySelector('.nearpin.morph .ic canvas').getBoundingClientRect(); return Math.hypot(r.left + r.width / 2 - a.x - m.left, r.top + r.height / 2 - a.y - m.top); }, x.그린); ok(d < 4, x.이름 + '의 커진 아이콘이 지도 아이콘에서 ' + Math.round(d) + 'px 떨어짐'); await p.look(); await p.home();
+    }, { 길이: 40000 }],
+    ['B974', '길찾기에서 타고 내리는 정류장이 지도의 정류장 아이콘과 같은 자리에 있음', async (p) => {
+      await see(p, SPOT.강남[0], SPOT.강남[1], 16.5); const l = (await 정류장들(p)).filter((x) => x.m > 6); ok(l.length > 1, '자료와 6m 넘게 떨어뜨려 그린 정류장이 둘이 안 됨'); const A = l[0], B = l.slice(1).sort((a, b) => M(b.자료, A.자료) - M(a.자료, A.자료))[0];
+      p.answer('/transit', (q) => { const f = q.f.split(',').map(Number), t = q.t.split(',').map(Number); return { r: [{ t: 900, d: 1500, x: 0, f: 1500, k: 'BUS', o: 0, s: [{ m: 'W', sec: 120, d: 100, p: [f, A.자료] }, { m: 'B', sec: 400, d: 900, p: [A.자료, [(A.자료[0] + B.자료[0]) / 2, (A.자료[1] + B.자료[1]) / 2], B.자료], n: ['146'], v: ['간선'], a: A.이름, b: B.이름, c: 3, ns: [A.이름, '예시 정류장 1', '예시 정류장 2', B.이름] }, { m: 'W', sec: 120, d: 100, p: [B.자료, t] }] }], st: 'OK', src: 'kakao' }; });
+      await route(p, '예시빌딩'); await p.tap('.trrow'); await p.calm(2000);
+      for (const [x, 말] of [[A, '타는'], [B, '내리는']]) {
+        await see(p, x.그린[0], x.그린[1], 17.5); await wait(600); const d = await p.run((g) => { const M = (a, b) => Math.hypot((a[0] - b[0]) * 88300, (a[1] - b[1]) * 111000), s = cafeMap.getSource('rts')._data; return Math.min(...(s.geojson || s).features.filter((f) => f.properties.k === 1).map((f) => M(f.geometry.coordinates, g))); }, x.그린);
+        ok(d < 1.5, 말 + ' 정류장 ' + x.이름 + '이 지도의 아이콘에서 ' + d.toFixed(1) + 'm 떨어져 둘로 보임'); }
+      await p.look(); p.world.answers.delete('/transit');
+    }, { 길이: 40000 }],
+  ]);
+}
