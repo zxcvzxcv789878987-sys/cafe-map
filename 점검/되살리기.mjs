@@ -207,4 +207,6 @@ export default [
   ['B1007 응암 둘레를 반대로 돌며 역을 셈', 'B1007', "var A = R.adj[u]; if (!R.one) return A;", "var A = R.adj[u]; return A;"],
   ['B1007 반대로 가는 열차를 탈 열차로 봄', 'B1007', "return !loop(b) || loop(a) || rim(n); }", "return true; }"],
   ['B993 최근 길찾기의 역이 옛 자리', '틀린 자리로 남은 최근 길찾기의 역도 지금 자리로 찾음', "return q[0] === x && q[1] === y ? e : Object", "return true ? e : Object"],
+  ['B961 도감 종이 아래에 흰 띠가 남음', 'B961', "#xinfo.xpage:has(> .xbox.dex.dxfull) { padding-bottom: 0; }", ""],
+  ['B963 링크 숫자가 피드보다 늦게 나옴', 'B963', "(both && num(k) !== false ? ' ' + num(k) : '')", "(got[k] ? ' ' + got[k].length : '')"],
 ];

@@ -2476,6 +2476,7 @@ button.xlink.xrow b { margin-right: 6px; }
 .dxfull .dxpaper { margin-top: 10px; }
 #xinfo.xpage .dxfull .dxpaper { margin: 0; border-radius: 0; box-shadow: none; }   /* B182(사용자 2026-12-11: 새 동네 지도처럼 바탕을 다 채우게): 페이지에서는 종이가 머리 줄 아래 화면 끝까지 */
 #xinfo.xpage .dxfull .dxpaper::before { display: none; }
+#xinfo.xpage:has(> .xbox.dex.dxfull) { padding-bottom: 0; }   /* B961(사용자 2026-12-23 "브랜드도감 아래여백없애기") 폰 아래 바 자리를 페이지(B725)와 목록이 두 번 비워 종이 아래에 흰 띠가 남았다. 종이는 화면 끝까지 가고 목록만 바 위에서 끝난다 */
 .dxfull .dxsheet { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 16px 0 20px; }
 /* B183 장 없는 한 목록: 보너스 알약, 모은 수와 전체 단추, 찾기 칸, 고르기 목록 */
 .dxbon2 { position: relative; z-index: 2; align-self: flex-start; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; margin: 0; padding: 0 8px 0 10px; border-radius: 999px; background: var(--surface); color: var(--ink); box-shadow: 0 2px 8px rgba(120, 80, 20, .16); font-size: 13px; font-weight: 700; }   /* B191: 새 동네 지도 보너스 알약(.dmbonus)과 같은 크기 */
@@ -11393,7 +11394,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var shut = function () { o.remove(); };
     o.addEventListener('click', function (e) { if (e.target === o) shut(); });
     bd.appendChild(fxStill('rv')); hd.appendChild(bd); hd.appendChild(el('h2', null, '내 피드와 링크')); box.appendChild(hd);
-    var seg = el('div', 'otseg askseg'), list = el('div', 'xll askpgl mypl'), tb = {}, got = { rv: null, ln: null };
+    var seg = el('div', 'otseg askseg'), list = el('div', 'xll askpgl mypl'), tb = {}, got = { rv: null, ln: null }, lnN = null;
     seg.setAttribute('role', 'tablist');
     [['rv', '피드'], ['ln', '링크']].forEach(function (q) { var b = btn(null, q[1], function () { tab = q[0]; draw(); list.scrollTop = 0; }); b.setAttribute('role', 'tab'); tb[q[0]] = b; seg.appendChild(b); });
     box.appendChild(seg); box.appendChild(list); box.appendChild(btn('btn pri', '닫기', shut));
@@ -11404,7 +11405,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       shut(); selectCafe(j, true);
       if (rv) { var tb2 = document.querySelectorAll('#panel .otseg button')[1]; if (tb2) tb2.click(); }
     };
-    var tabs = function () { ['rv', 'ln'].forEach(function (k) { tb[k].classList.toggle('on', tab === k); tb[k].setAttribute('aria-selected', String(tab === k)); tb[k].textContent = (k === 'rv' ? '피드' : '링크') + (got[k] ? ' ' + got[k].length : ''); }); };
+    // B963(사용자 2026-12-23 "링크만숫자가 늦게뜸") 두 숫자는 둘 다 알게 된 때 같이 적는다. 못 받은 쪽은 숫자 없이 둔다
+    var num = function (k) { return got[k] ? got[k].length : k === 'ln' && got.ln === null ? lnN : got[k]; };
+    var tabs = function () { var both = num('rv') !== null && num('ln') !== null; ['rv', 'ln'].forEach(function (k) { tb[k].classList.toggle('on', tab === k); tb[k].setAttribute('aria-selected', String(tab === k)); tb[k].textContent = (k === 'rv' ? '피드' : '링크') + (both && num(k) !== false ? ' ' + num(k) : ''); }); };
     var put = function (k, v) {   // B904 다시 받은 것이 같으면 그대로 둔다(보던 자리와 틀던 영상이 끊기지 않게)
       var same = got[k] !== null && JSON.stringify(got[k]) === JSON.stringify(v); got[k] = v; if (!o.isConnected || same) return;
       if (tab === k) draw(); else tabs();
@@ -11450,7 +11453,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var mine = (signedIn() ? token() : Promise.reject()).then(function (t) {
       return fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ mine: 1, t: t }) }).then(function (r) { if (!r.ok) throw new Error('srv'); return r.json(); });
     }).then(function (d) { return (d && d.p) || []; }, function () { return null; });
-    Promise.all([mine, myOldLinks()]).then(function (v) {
+    var old0 = myOldRaw();
+    mine.then(function (m) { if (m === null && !old0.length) return; var u = {}; (m || []).concat(old0).forEach(function (x) { u[x.u] = 1; }); lnN = Object.keys(u).length; if (o.isConnected) tabs(); });
+    Promise.all([mine, myOldLinks(old0)]).then(function (v) {
       if (v[0] === null && signedIn()) missIn(o, 'myln', getLn);
       if (v[0] === null && !v[1].length) { put('ln', signedIn() ? false : []); return; }
       var l = v[0] || [], seen = {};
@@ -11461,9 +11466,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     })();
   }
   // 원두 기록에 남은 링크(e.k 카페 이름표, e.u 주소). 제목, 블로그 이름, 사진은 그 카페의 올라온 글 목록에서 찾는다.
-  function myOldLinks() {
-    var l = [], byC = {};
-    SHARE_WHY.forEach(function (w) { shareGotList(w).forEach(function (e) { if (!e.u || !e.k) return; var x = { c: e.k, u: e.u, t: e.u, b: '', d: new Date(e.t + 9 * 3600000).toISOString().slice(0, 10) }; l.push(x); (byC[e.k] = byC[e.k] || []).push(x); }); });
+  function myOldRaw() {
+    var l = []; SHARE_WHY.forEach(function (w) { shareGotList(w).forEach(function (e) { if (e.u && e.k) l.push({ c: e.k, u: e.u, t: e.u, b: '', d: new Date(e.t + 9 * 3600000).toISOString().slice(0, 10) }); }); }); return l;
+  }
+  function myOldLinks(l) {
+    var byC = {}; l.forEach(function (x) { (byC[x.c] = byC[x.c] || []).push(x); });
     return Promise.all(Object.keys(byC).slice(0, 40).map(function (c) {
       return fetch(SHARE_API + '?c=' + c).then(function (r) { return r.ok ? r.json() : { p: [] }; }).then(function (d) {
         (d.p || []).forEach(function (y) { byC[c].forEach(function (x) { if (x.u === y.u) { x.t = y.t || x.t; x.b = y.b || ''; x.p = y.p || ''; } }); });
