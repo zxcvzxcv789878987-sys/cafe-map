@@ -1765,6 +1765,8 @@ body.chainmap #count, body.chainmap #tabbar { visibility: hidden; }
 .rtpin, .nearpin .ic.rtpin { width: 38px; height: 42px; flex: none; display: flex; justify-content: center; align-items: flex-start; padding-top: 10px; box-sizing: border-box; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: -.4px; white-space: nowrap; pointer-events: none; background: none !important; box-shadow: none; border-radius: 0; }
 .rtpin::before { content: ""; position: absolute; left: 3px; top: 1px; width: 32px; height: 32px; box-sizing: border-box; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--c); border: 2.5px solid #fff; box-shadow: -2px 2px 6px rgba(0, 0, 0, .3); }
 .rtpin span { position: relative; }
+.rtpin { rotate: var(--tl, 0deg); transform-origin: 50% 41px; transition: rotate .15s; }   /* B868 약속 장소 핀과 겹치면 끝을 두고 기운다. 글자는 똑바로 */
+.rtpin span { rotate: calc(0deg - var(--tl, 0deg)); }
 .rtpin.st { --c: #1fa463; }
 .rtpin.vi { --c: #f08c00; }
 .rtpin.en { --c: #e5484d; }
@@ -3429,7 +3431,8 @@ body:has(#fral) #toast, body:has(.frmapsh) #toast { z-index: 97; }   /* B648 더
 .frdtop { display: flex; align-items: center; gap: 12px; margin: 6px 0 16px; }
 .frdmk { width: 26px; height: 26px; cursor: pointer; }   /* B560(사용자 2026-12-17) 40px에서 26px로, 친구 아이콘(24px)과 어울리게 */   /* 자리는 지도 표시 틀(absolute)이 정한다. 이름표는 그 안에서 absolute */
 .frdmk .frdpin { width: 26px; height: 26px; margin: 0; border: 2.5px solid #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .3); }
-.frdmk .frdpin svg { width: 13px; height: 13px; }
+.frdmk .frdpin svg { width: 13px; height: 13px; rotate: calc(0deg - var(--tl, 0deg)); }
+.frdmk .frdt { display: block; width: 26px; height: 26px; rotate: var(--tl, 0deg); transform-origin: 13px 32px; transition: rotate .15s; }   /* B868 */
 /* B566(사용자 2026-12-17 시안) 누르면 핀이 26px에서 32px로 커지고(끝은 제자리) 이름표가 나타나며, 다시 누르면 줄어들며 이름표가 사라진다 */
 .frdmk .frdpin { transition: scale .25s cubic-bezier(.4, 0, 1, 1), translate .25s cubic-bezier(.4, 0, 1, 1); }
 .frdmk.tag .frdpin { scale: 1.2308; translate: 0 -4.2px; transition: scale .3s cubic-bezier(.03, .4, .1, 1), translate .3s cubic-bezier(.03, .4, .1, 1); }
@@ -11976,7 +11979,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function logout() {
     setOff();
     pushLogout();   // B316 이 기기 알림 구독을 서버에서 지운다
-    who = null; save('cafemap.auth', null); idToken = ''; idUntil = 0;
+    save(frCacheKey(), null);   // B866 기억해 둔 친구 위치, 이름, 색도 계정의 것
+    who = null; save('cafemap.auth', null); idToken = ''; idUntil = 0; frTick.full = 0; frTick();
     if (typeof frSvc === 'function') frSvc();   // B339 앱의 위치 보내기 서비스도 끈다
     mine = {}; goneMine = {}; save('cafemap.seat2', mine); save('cafemap.gone', goneMine);
     // 찜도 계정에 있는 것이므로 이 기기에서는 비운다.
@@ -19752,7 +19756,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!signedIn() || !SHARE.db) return Promise.resolve(false);
     if (TEST) { if (!FR.want && !/[?&]friends/.test(location.search)) return Promise.resolve(false); if (!FR.ok) frTest(); return Promise.resolve(true); }   // 시험 모드는 친구 창을 열었거나 주소에 &friends가 있을 때만 예시
     return Promise.all([frGet('fol/' + who.u), frGet('fan/' + who.u), frGet('blk/' + who.u), frGet('lgm/' + who.u), frGet('lgi/' + who.u), rkAllRows()]).then(function (v) {
-      FR.fol = v[0] || {}; FR.fan = v[1] || {}; FR.blk = v[2] || {}; FR.rows = v[5] || {};
+      FR.fol = v[0] || {}; FR.fan = v[1] || {}; FR.blk = v[2] || {}; if (v[5] && Object.keys(v[5]).length) FR.rows = v[5]; else { var cr = (load(frCacheKey()) || {}).r || {}; Object.keys(cr).forEach(function (u) { if (!frIn(FR.rows, u)) FR.rows[u] = cr[u]; }); } Object.keys(frRowX).forEach(function (u) { if (!frIn(FR.rows, u)) FR.rows[u] = frRowX[u]; });   // B866 랭킹을 못 받은 때(빈 답)는 알던 이름과 색을 그대로 둔다
       var now = Date.now(), mine = v[3] || {}, inv = v[4] || {}, gone = {};
       FR.inv = {};
       Object.keys(inv).forEach(function (g) { var q = inv[g]; if (q && q.e > now && !frIn(mine, g)) FR.inv[g] = q; else gone['lgi/' + who.u + '/' + g] = null; });
@@ -19771,7 +19775,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (Object.keys(gone).length) frSend('PATCH', '', gone).catch(function () {});
       return Promise.all(live.map(function (g) { return frGet('lg/' + g).catch(function () { return null; }); })).then(function (gs) {
         FR.grp = {}; live.forEach(function (g, k) { if (gs[k] && gs[k].e) FR.grp[g] = gs[k]; });
-        FR.ok = true; frPill(); frRtLoad(); return true;
+        FR.ok = true; if (Object.keys(FR.loc).length) frMapDraw(); frPill(); frRtLoad(); return true;   // B866 새로 받은 친구 색과 아이콘을 위치를 기다리지 않고 바로
       });
       });
     }).catch(function () { return false; });
@@ -19853,7 +19857,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (TEST) { frMapDraw(); frPill(); return Promise.resolve(); }
     frEndCheck();   // B545
     var gs = signedIn() && FR.ok ? frActive() : [];
-    if (!gs.length) { FR.loc = {}; frMapDraw(); frPill(); return Promise.resolve(); }
+    if (!gs.length) { FR.loc = {}; frMapDraw(); frPill(); if (signedIn() && FR.ok) frCacheSave(); return Promise.resolve(); }
     var was = FR.loc, bad = 0;
     return Promise.all(gs.map(function (g) { return frGet('lgl/' + g).catch(function () { bad++; return false; }); })).then(function (v) {
       FR.loc = {};
@@ -19885,7 +19889,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     frPull().then(function (ok) { if (!ok && n < 4) setTimeout(function () { frWake(n + 1); }, 1500 * (n + 1)); }, function () { if (n < 4) setTimeout(function () { frWake(n + 1); }, 1500 * (n + 1)); });
   }
   function frTick() {
-    if (!signedIn()) { if (FR.ok) { FR.ok = false; FR.grp = {}; FR.loc = {}; frMapDraw(); frPill(); } return; }
+    if (!signedIn()) { if (FR.ok || Object.keys(FR.loc).length) { FR.ok = false; FR.grp = {}; FR.loc = {}; frMapDraw(); frPill(); } return; }
     if (document.hidden) return;
     var full = !FR.ok || Date.now() - (frTick.full || 0) > 30000;   // 그룹과 초대 목록은 30초에 한 번(B289 알림창이 늦지 않게), 위치는 20초에 한 번
     (full ? frLoad() : Promise.resolve(true)).then(function (ok) {
@@ -19972,7 +19976,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var b = {}, me = who.u;
     b['blk/' + me + '/' + u] = FR_TS;
     b['fol/' + me + '/' + u] = null; b['fan/' + u + '/' + me] = null; b['fol/' + u + '/' + me] = null; b['fan/' + me + '/' + u] = null;
-    return frSend('PATCH', '', b).then(function () { FR.blk[u] = Date.now(); delete FR.fol[u]; delete FR.fan[u]; delete FR.loc[u]; frMapDraw(); });
+    return frSend('PATCH', '', b).then(function () { FR.blk[u] = Date.now(); delete FR.fol[u]; delete FR.fan[u]; delete FR.loc[u]; frMapDraw(); frCacheSave(); });
   }
   function frUnblock(u) { return frSend('DELETE', 'blk/' + who.u + '/' + u).then(function () { delete FR.blk[u]; }); }
   // ----- 그룹 만들기, 참여, 나가기, 초대장 -----
@@ -20049,6 +20053,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if ((load('cafemap.miS') || null) === v) return;
     token().then(function (t) { return fetch(SHARE.db + '/v2/rank/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mi: v }) }); })
       .then(function (r) { if (r.ok) save('cafemap.miS', v); }).catch(function () { /* 다음에 다시 */ });
+  }
+  // B866(사용자 2026-12-23 "앱을 다시 키면 상대 아이콘이 빨간색으로 잠시 보이다 상대가 설정한 색으로 바뀌는데 안 보이게") 친구의 이름, 색, 아이콘을 아직 모르면
+  //  빨강 컵으로 먼저 그리지 않고 안 뒤에 그린다. 전체 랭킹(5분에 한 번)에 아직 없는 사람은 그 사람 칸만 따로 받는다. 그래도 없으면 고른 적 없는 것으로 본다
+  var frRowX = {}, frRowNo = {}, frRowQ = {};
+  function frRowOk(u) {
+    if (TEST || frIn(FR.rows, u) || frRowNo[u]) return true;
+    if (FR.ok && !frRowQ[u]) {
+      frRowQ[u] = 1;
+      frGet('rank/' + u).then(function (v) { if (v) FR.rows[u] = frRowX[u] = v; else frRowNo[u] = 1; }, function () { frRowNo[u] = 1; }).then(function () { delete frRowQ[u]; frMapDraw(); if (signedIn() && FR.ok) frCacheSave(); });
+    }
+    return false;
   }
   function frColor(g, u) {   // B681(사용자 2026-12-19) 친구는 친구가 고른 색(랭킹 칸 fc), 고른 적 없으면 처음 색 빨강. 전에는 이 기기에서 들어온 차례로 색을 정했다(B483)
     if (who && u === who.u) return S.frc[0];
@@ -20399,7 +20414,40 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     q.fillStyle = '#1f2329'; q.font = '700 10px ' + getComputedStyle(document.body).fontFamily; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(t, m, y + .5);
     map.addImage(id, q.getImageData(0, 0, w * k, h * k), { pixelRatio: k }); return id;
   }
+  // B868(사용자 2026-12-23 "도착과 약속장소 풍선이 겹침") 목적지가 약속 장소면(25m 안) 별 핀 하나만 두고 "도착"은 숨긴다.
+  //  조금 떨어진 다른 곳이면 둘 다 두되, 화면에서 겹치는 동안 두 핀을 끝은 제자리에 둔 채 서로 반대쪽으로 겹치지 않을 만큼만 기울인다. "하차", "출발", "경유" 핀도 같다
+  function rtPinFit() {
+    var st = Object.keys(frDstMk).map(function (k) { var m = frDstMk[k], l = m.getLngLat(); return { m: m, l: l, p: map.project(l), e: m.getElement().firstChild, t: 0 }; });
+    var hide = function (m, l, r) { var on = st.some(function (s) { return distM(l[1], l[0], s.l.lat, s.l.lng) < r; }); if (on || m._dh) m.getElement().style.visibility = on ? 'hidden' : ''; m._dh = on; return on; };
+    if (placeMk && place) hide(placeMk, [place.lng, place.lat], 5);
+    [nearMk, rideMk, rtStartMk].concat(viaMk).forEach(function (m) {
+      var e = m && m.getElement(), h = e && (e.classList.contains('rtpin') ? e.firstChild.parentNode : e.querySelector('.rtpin')); if (!h) return;
+      if (m === nearMk && m._to && hide(m, m._to, 25)) return;
+      var p = map.project(m.getLngLat()), t = 0;
+      st.forEach(function (s) {
+        if (t || s.t) return;
+        var dx = s.p.x - p.x, dy = s.p.y - p.y, g = Math.abs(dx) < 1 ? 1 : Math.sign(dx), a = 0;
+        for (; a < 60; a += 3) { var q = a * Math.PI / 180, x = dx + g * 43 * Math.sin(q), y = dy + 5 * Math.cos(q); if (x * x + y * y >= 1024) break; }   // 머리 가운데까지 도착 24px, 별 19px. 머리 사이가 32px이면 안 겹친다
+        t = -g * a; s.t = g * a;
+      });
+      h.style.setProperty('--tl', t + 'deg');
+    });
+    st.forEach(function (s) { s.e.style.setProperty('--tl', s.t + 'deg'); });
+    if (frEndDraw.last) frEndDraw(frEndDraw.last);
+  }
+  // 친구 길 끝의 작은 "출발", "도착"이 별 핀이나 내 길의 핀에 덮이면 반대쪽에 두고, 거기도 덮이면 확대할 때까지 뺀다
+  function frEndHit(at, up, n) {
+    var p = map.project(at), y = p.y - (up < 0 ? -1 : 1) * ((Math.abs(up) === 2 ? 27 : 14) + n * 17);
+    return Object.keys(frDstMk).map(function (k) { return [frDstMk[k], 14, 33]; }).concat([nearMk, rideMk, rtStartMk].concat(viaMk).filter(function (m) { return m && !m._dh && (m.getElement().classList.contains('rtpin') || m.getElement().querySelector('.rtpin')); }).map(function (m) { return [m, 17, 41]; })).some(function (o) {
+      var q = map.project(o[0].getLngLat()); return Math.abs(q.x - p.x) < o[1] + 15 && y + 8.5 > q.y - o[2] && y - 8.5 < q.y;
+    });
+  }
   function frEndDraw(ends) {
+    frEndDraw.last = ends;
+    ends = ends.map(function (e, i) {
+      var n = Math.min(1, ends.slice(0, i).filter(function (o) { return o.t === e.t && distM(o.at[1], o.at[0], e.at[1], e.at[0]) < 40; }).length), u = [e.up, -e.up].filter(function (v) { return !frEndHit(e.at, v, n); })[0];
+      return u ? { at: e.at, t: e.t, c: e.c, up: u } : null;
+    }).filter(Boolean);
     var fs = ends.map(function (e, i) {
       var n = ends.slice(0, i).filter(function (o) { return o.t === e.t && distM(o.at[1], o.at[0], e.at[1], e.at[0]) < 40; }).length;   // 같은 곳으로 가는 친구가 여럿이면 글자표를 한 칸씩 비킨다
       return { type: 'Feature', properties: { im: frEndImg(e.t, e.c, e.up, Math.min(n, 1)) }, geometry: { type: 'Point', coordinates: e.at } };
@@ -20416,13 +20464,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 지도: 약속 장소 핀(검정, 별, 이름표)과 그룹 사람이 고른 길
   function frDstDraw() {
     if (!FR.rt) FR.rt = {};
-    var keep = {}, feats = [], xfs = [], ends = [], mine = false, act = FR.ok ? frActive() : [];
+    var keep = {}, feats = [], xfs = [], ends = [], mine = false, act = frActive();   // B866 다시 들어왔을 때 기억한 약속 장소도 바로
     act.forEach(function (g) {
       var d = FR.grp[g].d;
       if (d && typeof d.a === 'number') {   // B590 약속 장소가 없어도 길은 그린다
       var k = d.a + ',' + d.o, m = frDstMk[k]; keep[k] = 1;
       if (!m) {
-        var w = el('div', 'frdmk'); w.appendChild(frDstPin());
+        var w = el('div', 'frdmk'), wt = el('i', 'frdt'); wt.appendChild(frDstPin()); w.appendChild(wt);
         w.setAttribute('role', 'button');
         // B560 B802(사용자 2026-12-22) 누르면 이름표 없이 핀만 커지고, 다시 누르면 줄어든다(tag: 커진 상태)
         w.addEventListener('click', function (e) { e.stopPropagation(); var on = !w.classList.contains('tag'); frTagSet(null); w.classList.toggle('tag', on); });
@@ -20437,6 +20485,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var c = r.c || (r.c = polyDec(r.p)); if (c.length < 2) return;
         var rest = lineRest(c, frNowAt(u)); if (rest.c.length < 2) return;   // B540
         if (u === who.u) { mine = true; return; }   // B577(사용자 2026-12-17) 내 길은 내 색 실선으로 따로 그리지 않는다. 길찾기 선(B541로 판을 닫아도 남음)이 이미 있어 밑에 깔리거나, 판 X 뒤나 대중교통에서 차로 바꾸는 사이에 혼자 남았다. 친구에게 올리는 내 길은 그대로
+        if (!frRowOk(u)) return;   // B866
         feats.push({ type: 'Feature', properties: { c: frColor(g, u) }, geometry: { type: 'LineString', coordinates: rest.c } });
         // B759 길 끝에 아주 작은 출발, 도착. 떠난 뒤(지나온 길을 뗀 뒤)에는 그 사람 아이콘이 길 앞이라 출발은 빼고, 약속 장소로 가는 길은 도착에 이미 핀이 있어 뺀다
         var c0 = c[0], c9 = c[c.length - 1], at0 = frNowAt(u), far0 = at0 ? distM(at0[1], at0[0], c0[1], c0[0]) : 1e9;
@@ -20451,6 +20500,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
     Object.keys(frDstMk).forEach(function (k) { if (!keep[k]) { frDstMk[k].remove(); delete frDstMk[k]; } });
     frEdgeSoon();   // B536
+    rtPinFit();   // B868
     var xsrc = map.getSource('frrt-xf'), xkey = JSON.stringify(xfs.map(function (f) { return [f.properties.im, f.geometry.coordinates]; }));   // B540
     if (xsrc) { if (xkey !== frXfKey) { frXfKey = xkey; xsrc.setData({ type: 'FeatureCollection', features: xfs }); } }
     else if (xfs.length) {
@@ -20645,7 +20695,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     frSend('DELETE', 'lgs/' + g + '/' + who.u).catch(function () {});   // B682 내 읽음 표시도
     frSend('DELETE', 'lgr/' + g + '/' + who.u).catch(function () {});   // B495 내가 고른 길도 지운다
     if (!frActive().filter(function (x) { return x !== g; }).length) b['lgc/' + who.u] = null;   // B374 다른 방이 남아 있으면(예전에 여럿 든 경우) 그대로 둔다
-    return frSend('PATCH', '', b).catch(function (er) { if (!('lgc/' + who.u in b)) throw er; delete b['lgc/' + who.u]; return frSend('PATCH', '', b); }).then(function () { frHereSet(g, false); delete FR.grp[g]; frAlForget(g); Object.keys(FR.loc).forEach(function (u) { if (FR.loc[u].g === g) delete FR.loc[u]; }); frMapDraw(); frPill(); });
+    return frSend('PATCH', '', b).catch(function (er) { if (!('lgc/' + who.u in b)) throw er; delete b['lgc/' + who.u]; return frSend('PATCH', '', b); }).then(function () { frHereSet(g, false); delete FR.grp[g]; frAlForget(g); Object.keys(FR.loc).forEach(function (u) { if (FR.loc[u].g === g) delete FR.loc[u]; }); frMapDraw(); frPill(); frCacheSave(); });
   }
   // B273 초대장(사용자 2026-12-13, 카카오 친구위치 흐름): 폰에서는 카톡에 카드 하나(그림, 누가 초대했는지, 몇 시까지, 참여 단추)로 보낸다.
   //  카드 틀은 카톡이 그리고 우리는 그림과 글, 단추 이름만 정한다. 키는 지도에 쓰는 카카오 JavaScript 키(공개용). 카카오를 못 쓰면 예전처럼 링크로.
@@ -20826,8 +20876,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function frCacheKey() { return 'cafemap.frCache.' + (who && who.u || ''); }
   function frCacheSave() {
     if (TEST || !who) return;
-    var g = {}; Object.keys(FR.grp).forEach(function (x) { var q = FR.grp[x]; g[x] = { o: q.o, e: q.e, m: q.m, i: {} }; });
-    save(frCacheKey(), { at: Date.now(), grp: g, loc: FR.loc });
+    var g = {}, rw = {}, gs = frActive(); if (!gs.length) { save(frCacheKey(), null); return; }   // B866 공유가 끝났거나 나갔으면 기억도 지운다
+    // B866 같이 있는 사람의 이름, 색, 아이콘과 약속 장소도 적어 두어 처음부터 그대로 그린다
+    gs.forEach(function (x) { var q = FR.grp[x]; g[x] = { o: q.o, e: q.e, m: q.m, i: {} }; if (q.d) g[x].d = q.d; Object.keys(q.m || {}).forEach(function (u) { var w = FR.rows[u]; if (u === who.u || !w || frIn(FR.blk, u)) return; rw[u] = {}; ['n', 'p', 'x', 'fc', 'mi'].forEach(function (f) { if (w[f] !== undefined) rw[u][f] = w[f]; }); }); });
+    save(frCacheKey(), { at: Date.now(), grp: g, loc: FR.loc, r: rw });
   }
   function frRestore() {
     if (TEST || !signedIn() || FR.ok) return;
@@ -20835,6 +20887,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var any = false;
     Object.keys(c.grp || {}).forEach(function (g) { if (c.grp[g].e > now && who && frIn(c.grp[g].m, who.u)) { FR.grp[g] = c.grp[g]; any = true; } });
     if (!any) return;
+    Object.keys(c.r || {}).forEach(function (u) { if (!frIn(FR.rows, u)) FR.rows[u] = c.r[u]; });   // B866
     Object.keys(c.loc || {}).forEach(function (u) { if (FR.grp[c.loc[u].g]) FR.loc[u] = c.loc[u]; });
     frBackAt = now; frMapDraw();
   }
@@ -20843,9 +20896,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function frTagSet(u) { frTagU = u; Object.keys(frMk).forEach(function (x) { frMk[x].mk.getElement().classList.toggle('tag', x === u); }); }
   function frMapDraw() {
     try { frDstDraw(); } catch (e) { /* 지도 준비 전 */ }   // B495
-    if (!frMapDraw.rot) { frMapDraw.rot = 1; map.on('click', function () { frTagSet(null); frDstTagOff(); }); map.on('rotate', function () { Object.keys(frMk).forEach(function (u) { frHead(frMk[u]); }); frArrows(); }); map.on('zoomend', frArrows); map.on('pitchend', frArrows); map.on('move', frEdgeSoon); }
+    if (!frMapDraw.rot) { frMapDraw.rot = 1; map.on('click', function () { frTagSet(null); frDstTagOff(); }); map.on('rotate', function () { Object.keys(frMk).forEach(function (u) { frHead(frMk[u]); }); frArrows(); rtPinFit(); }); map.on('zoom', rtPinFit); map.on('pitch', rtPinFit); map.on('zoomend', frArrows); map.on('pitchend', frArrows); map.on('move', frEdgeSoon); }
     var keep = {};
     Object.keys(FR.loc).forEach(function (u) {
+      if (!frRowOk(u)) return;   // B866
       var q = FR.loc[u], m = frMk[u]; keep[u] = 1;
       if (!m) {
         // B488 B560 B802(사용자 2026-12-22) 친구를 누르면 이름표 없이 아이콘만 커지고, 다시 누르면 줄어든다
@@ -21285,10 +21339,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             // B337 더(사용자 2026-12-15): 내 위치를 못 보내고 있으면 나를, 2분 넘게 위치가 안 바뀐 친구는 그 친구를 회색으로
             var old = inn && (me1 ? !!((frHere(g) || TEST) && frBad()) : !!(l && frStale(l.t)));
             var tx = inn ? (frEtaTxt(g, u) || (!me1 && l ? frAgo(l.t) : '참여')) : '초대함';   // B495 약속 장소로 가는 길을 골랐으면 남은 시간
-            var sg = [inn, old, tx, frName(u), inn ? frColor(g, u) : '', w.p || '', lvOf(w.x)].join('|');
+            var kn = inn && (me1 || frRowOk(u)), sg = [inn, old, tx, frName(u), kn ? frColor(g, u) : '', w.p || '', lvOf(w.x)].join('|');
             if (b._sg === sg) return;
             b._sg = sg; b.textContent = '';
-            var pa = frPic(el('span', 'frav'), u); if (inn) { pa.classList.add('fc'); pa.style.setProperty('--fc', frColor(g, u)); }
+            var pa = frPic(el('span', 'frav'), u); if (kn) { pa.classList.add('fc'); pa.style.setProperty('--fc', frColor(g, u)); }   // B866
             if (old) pa.classList.add('old');
             b.appendChild(pa); b.appendChild(el('span', 'nm', frName(u))); b.appendChild(el('small', inn ? (old ? 'old' : null) : 'w', tx));
             b.setAttribute('aria-label', frName(u) + (inn ? ', 참여' : ', 초대함'));
@@ -27259,7 +27313,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (x.my) { pin.textContent = ''; pin.className = 'plpin plmy'; var mb = el('span', 'mypmk'); mb.appendChild(icon(x.ic || 'pin')); pin.appendChild(mb); }   // B802 내 장소는 이름표 핀 대신 지도의 그 동그라미가 커진다(길찾기는 아래 목록의 출발, 도착)
     pin.classList.add('plgrow'); pin.addEventListener('animationend', function () { pin.classList.remove('plgrow'); });   // B566
     placeMk = new maplibregl.Marker(x.my ? { element: pin } : { element: pin, anchor: 'bottom', offset: [0, 7] }).setLngLat([x.lng, x.lat]).addTo(map);
-    placeMk.w = pin.offsetWidth; placeMk.h = pin.offsetHeight;
+    placeMk.w = pin.offsetWidth; placeMk.h = pin.offsetHeight; rtPinFit();   // B868
     mypHide();   // 같은 자리의 내 장소 아이콘은 이름표 핀이 떠 있는 동안 숨긴다
     setFollow(false);
     var ll = [x.lng, x.lat], z = Math.max(map.getZoom(), 16), dur = flyMsTo(ll, z), H = map.getContainer().clientHeight;
@@ -28032,6 +28086,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (mapSrc('drive')) map.removeSource('drive');
     ['rts-dot', 'rts-bus', 'rts-sub'].forEach(function (id) { if (map.getLayer && map.getLayer(id)) map.removeLayer(id); }); if (mapSrc('rts')) map.removeSource('rts');
     if (rtStartMk) { rtStartMk.remove(); rtStartMk = null; }   // B183
+    rtPinFit();   // B868 기울였던 약속 장소 핀을 바로
     if (map.getLayer && map.getLayer('walk-start')) map.removeLayer('walk-start');
     if (mapSrc('walk-start')) map.removeSource('walk-start');
     if (map.getLayer && map.getLayer('walk-arrow')) map.removeLayer('walk-arrow');
@@ -28313,7 +28368,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     map.addLayer({ id: 'walk-arrow', type: 'symbol', source: 'walk', layout: { 'symbol-placement': 'line', 'symbol-spacing': 34, 'icon-image': 'walk-arrow', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map' } }, rtBf());
     if (start) {
-      rtStartMk = new maplibregl.Marker({ element: rtPin('st', '출발'), anchor: 'bottom' }).setLngLat(start).addTo(map);   // B183
+      rtStartMk = new maplibregl.Marker({ element: rtPin('st', '출발'), anchor: 'bottom' }).setLngLat(start).addTo(map); rtPinFit();   // B183
     }
     if (false) {
       map.addSource('walk-start', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Point', coordinates: start } } });
@@ -28505,6 +28560,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     pin.setAttribute('aria-label', dest.name + (dest.ic === 'subway' ? ' 곧 도착하는 열차 보기' : dest.ic === 'park' ? ' 주차장 정보 보기' : dest.ic === 'taxi' ? ' 택시 승강장 정보 보기' : dest.ic === 'pin' ? ' 근처 카페 보기' : ' 곧 도착하는 버스 보기'));
     pin.addEventListener('click', function (e) { e.stopPropagation(); (dest.open || dest.back)(); });
     nearMk = new maplibregl.Marker({ element: pin, anchor: 'left', offset: [-19, -21] }).setLngLat(dest.to).addTo(map);
+    nearMk._to = dest.to; rtPinFit();   // B868
   }
   // ----- 대중교통 길(2026-11-28 사용자: 길찾기 통일, 대중교통 탭) -----
   //  중계 서버 /transit(카카오 대중교통, 안 되면 서울시 환승경로)에서 경로 몇 가지를 받아, 걸리는 시간 순으로 판에 보이고
@@ -28854,7 +28910,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   });
   // B771 내 위치에서 내릴 곳까지. 길찾기 길이 지도에 없으면 타고 가는 구간의 선을 그 노선 색으로 그리고, 내릴 곳에 핀을 세운다. 하차 알림이 꺼지거나 새 길을 그리면 지운다
   var rideMk = null;
-  function rideUnshow() { if (rideMk) { rideMk.remove(); rideMk = null; } ['ride-ln', 'ride-ln-e'].forEach(function (k) { if (map.getLayer(k)) map.removeLayer(k); }); if (mapSrc('ride-ln')) map.removeSource('ride-ln'); }
+  function rideUnshow() { if (rideMk) { rideMk.remove(); rideMk = null; rtPinFit(); } ['ride-ln', 'ride-ln-e'].forEach(function (k) { if (map.getLayer(k)) map.removeLayer(k); }); if (mapSrc('ride-ln')) map.removeSource('ride-ln'); }
   function rideShow() {
     if (!ride) return;
     var P = ride.g.p, e = P[P.length - 1], fx = lastFix && Date.now() - lastFix.t < 300000 ? [lastFix.p.coords.longitude, lastFix.p.coords.latitude] : P[0];
@@ -28864,7 +28920,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       map.addLayer({ id: 'ride-ln-e', type: 'line', source: 'ride-ln', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 10 } }, rtBf());
       map.addLayer({ id: 'ride-ln', type: 'line', source: 'ride-ln', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': trSegColor(ride.g), 'line-width': 6 } }, rtBf());
     }
-    rideMk = new maplibregl.Marker({ element: rtPin('en', '하차'), anchor: 'bottom' }).setLngLat(e).addTo(map);
+    rideMk = new maplibregl.Marker({ element: rtPin('en', '하차'), anchor: 'bottom' }).setLngLat(e).addTo(map); rtPinFit();
     setFollow(false);
     var ch = $('chips'), top = (ch && ch.offsetParent ? ch.getBoundingClientRect().bottom : 60) + 60, cam = map.cameraForBounds([[Math.min(fx[0], e[0]), Math.min(fx[1], e[1])], [Math.max(fx[0], e[0]), Math.max(fx[1], e[1])]], { padding: { top: top, bottom: 185, left: 60, right: 60 }, maxZoom: 16 });
     if (cam) map.flyTo({ center: cam.center, zoom: cam.zoom, duration: flyMsTo(cam.center, cam.zoom), essential: true });
@@ -29616,7 +29672,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     drawRoute(transitCoords(k), x.ps || T.me);   // B640 더(사용자 2026-12-18 "핀도 딱 역이면") 역 안 걷기를 뺐으면 출발 핀도 탄 노선 점에
     ['walk', 'walk-edge', 'walk-arrow'].forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none'); });   // B389(사용자 2026-12-15) 대중교통 길의 걷는 구간은 점선으로(버스, 지하철 구간은 아래 노선 색 선이 덮는다)
     mePin(routeInfo.to.dest);
-    if (nearMk) nearMk.setLngLat(x.pe || routeInfo.to.dest.to);
+    if (nearMk) { nearMk.setLngLat(x.pe || routeInfo.to.dest.to); rtPinFit(); }
     var F = trFeats(x);
     rideUnshow();
     map.addSource('transit', { type: 'geojson', data: F[0] });
@@ -34219,7 +34275,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var off = function (p) { return !(p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H); };
     if (B - T > 60) Object.keys(FR.loc).forEach(function (u) {
       var q = FR.loc[u], p = map.project(frShown(u));
-      if (!off(p)) return;
+      if (!off(p) || !frRowOk(u)) return;
       var e = frEdgeEl[u];
       if (!e) {
         e = frEdgeEl[u] = btn('fredge', null, function () { var l = FR.loc[u]; if (!l) return; var ll = [l.o, l.a], z = Math.max(map.getZoom(), 15); setFollow(false); map.flyTo({ center: ll, zoom: z, duration: flyMsTo(ll, z) }); });
@@ -34249,6 +34305,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var d = frDstMk[k].getElement()._d; e.setAttribute('aria-label', '약속 장소 ' + (d ? d.n : '') + ' 쪽으로 가기');
     });
     Object.keys(frEdgeEl).forEach(function (u) { if (!keep[u]) { frEdgeEl[u].remove(); delete frEdgeEl[u]; } });
+    // B868 화면 끝에 걸려 반쯤 보이는 핀과 그 풍선이 같이 겹쳐 보이지 않게, 풍선이 있는 동안 핀은 숨긴다
+    Object.keys(frDstMk).forEach(function (k) { frDstMk[k].getElement().style.visibility = keep['d:' + k] ? 'hidden' : ''; });
+    Object.keys(frMk).forEach(function (u) { frMk[u].mk.getElement().style.visibility = keep[u] ? 'hidden' : ''; });
   }
   // 따라가는 중인지는 단추에 표시하지 않는다(사용자: 보라로 남으면 안 끝난 느낌. 카카오, 네이버도 표시하지 않는다).
   function setFollow(on) { follow = on; }
