@@ -58,6 +58,11 @@ export default function (add) {
       const next = async (to) => { await open(p, '낙성대역', /^낙성대역/, to); const l = await stops(p), i = l.indexOf('낙성대'); return l.slice(i - 1, i + 3).join(); };
       same(await next(0), '사당,낙성대,서울대입구,봉천', '내선 순환의 역 차례'); await p.look(); same(await next(1), '서울대입구,낙성대,사당,방배', '외선 순환의 역 차례');
     }],
+    ['B1045', '앱에 처음 온 사람이 역 링크로 들어오면 사용법 안내가 역 창을 덮지 않고, 창을 닫은 뒤에 나옴', async (p) => {
+      const st = await p.run(() => window.SUBWAY.find((x) => x[2] === '낙성대')); await p.run('localStorage.removeItem("cafemap.coach")'); await p.go('?pl=s' + st[1] + '_' + st[0], { fly: false }); await p.sees({ css: '#nsheet .oshbox' }, { ms: 9000, what: '역 창이 없음' }); await wait(5500);
+      ok(!await p.has({ css: '#coach' }), '역 창 위에 사용법 안내가 뜸'); const c = await p.run('[cafeMap.getCenter().lng,cafeMap.getCenter().lat,cafeMap.getZoom()]'); ok(Math.hypot((c[0] - st[0] / 1e5) * 88, (c[1] - st[1] / 1e5) * 111) < 1.5 && c[2] > 13, '지도가 그 역에 없음: ' + c); await p.look();
+      await p.home(); await p.sees({ css: '#coach' }, { ms: 8000, what: '창을 닫은 뒤에도 사용법 안내가 없음' }); await p.run('localStorage.setItem("cafemap.coach","1")'); await p.go('');
+    }, { 길이: 60000 }],
     ['B896', '용산역에 경의중앙선이 있고, 6호선 응암 둘레의 역이 열차가 도는 차례대로', async (p) => {
       await search(p, '용산역', /^용산역.*경의중앙선/); await p.sees('경의중앙선', { in: '#nsheet .subseg' });
       sub(p, '6호선', way('U', '역촌', '응암'), way('D', '새절', '신내')); await open(p, '응암역', /^응암역/, 1); const l = await stops(p), i = l.indexOf('새절');
