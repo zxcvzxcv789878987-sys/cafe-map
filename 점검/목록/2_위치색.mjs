@@ -1,0 +1,22 @@
+// 내 위치 아이콘 색: 밝은 색과 진한 색, 전에 고른 색을 새 색으로 옮기기(B1024)
+import { ok, same, settings, sharing, wait, 사람 } from '../틀/손.mjs';
+const { ME, PAL, SPOT, phone, people } = 사람;
+const 옛 = ['#16A34A', '#3182F6', '#16A34A', '#F5B400', '#8B5CF6', '#EC4899', '#0EA5A4'];
+const 칠 = (p) => p.run(() => document.body.style.getPropertyValue('--mec').trim().toUpperCase()), 이름 = (p) => p.run(() => document.querySelector('.fcsw').getAttribute('aria-valuetext'));
+export default function (add) {
+  add('위치 색 고르기', { 전체: true, phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
+    ['B1024', '진한 색 탭을 누르면 진한 색 열 가지가 나오고, 고른 색은 다시 들어와도 그대로임', async (p) => {
+      const 들어가기 = async () => { await settings(p); await p.tap('내 위치 아이콘', { in: '#panel' }); await p.calm(); }; await 들어가기(); same(await 이름(p), '다홍', '처음 색'); await p.look();
+      const 돌기 = async () => { const l = [await 이름(p)]; for (let k = 0; k < 9; k++) { await p.tap('내 위치 다음 색'); await wait(650); l.push(await 이름(p)); } return new Set(l); }; const a = await 돌기(); same(a.size, 10, '밝은 색에서 지나간 색 ' + [...a] + '의 수');
+      await p.tap('진한 색', { in: '#panel' }); await wait(700); const b = await 돌기(); same(b.size, 10, '진한 색에서 지나간 색 ' + [...b] + '의 수'); ok(![...b].some((x) => a.has(x)), '두 탭에 같은 색이 있음'); await p.look(); const 색 = await 칠(p), 말 = await 이름(p); ok(b.has(말), '고른 색이 진한 색이 아님 ' + 말);
+      await p.home(); await wait(800); await p.go(''); await 들어가기(); same(await 칠(p), 색, '다시 들어온 뒤의 색'); same(await 이름(p), 말, '다시 들어온 뒤의 색 이름'); ok(await p.run(() => document.querySelector('.fctn [aria-pressed="true"]').textContent === '진한 색'), '다시 들어오니 밝은 색 탭이 열림');
+      await p.tap('초기화', { in: '#panel' }); await wait(900); same(await 이름(p), '다홍', '초기화한 뒤의 색'); await p.look();
+    }],
+  ]);
+  add('전에 고른 위치 색', { 전체: true, phone: phone(ME, SPOT.강남, { store: { 'cafemap.v6': { frc: 옛 }, 'cafemap.fcS': '"#16A34A"' } }), seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/xp/' + ME.u + '/seen', { me: { c: '#16A34A', ct: now - 9e6 } }); db.set('v2/rank/' + ME.u + '/fc', '#16A34A'); db.set('v2/rank/' + PAL.u + '/fc', '#0ea5a4'); sharing(db, now, ME, PAL, { at: [127.0290, 37.5000] }); } }, [
+    ['B1024', '전에 고른 내 색과 친구 색이 새 색으로 보이고, 친구가 볼 내 색도 새 색으로 올라감', async (p) => {
+      same(await 칠(p), '#36611A', '초록을 골랐던 내 색'); await p.sees({ css: '.frmk .frme' }, { ms: 8000 }); same(await p.run(() => getComputedStyle(document.querySelector('.frmk .frme')).getPropertyValue('--fc').trim().toUpperCase()), '#08707A', '청록을 골랐던 친구의 색');
+      await p.until(() => { try { return JSON.parse(localStorage.getItem('cafemap.fcS')) === '#36611A'; } catch (e) { return false; } }, 6000, '새 색을 서버에 올리지 않음'); await settings(p); await p.tap('내 위치 아이콘', { in: '#panel' }); await p.calm(); same(await 이름(p), '숲색', '색 고르는 화면의 이름'); await p.look();
+    }],
+  ]);
+}
