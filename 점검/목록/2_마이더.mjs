@@ -1,0 +1,124 @@
+// 마이, 도감, 동네 지도, 피드, 운영자 창에서 찾은 버그(B1046): 늦게 온 자료, 날짜와 수를 적는 법, 올리다 실패했을 때
+import { ok, same, openCafe, settings, wait, 사람 } from '../틀/손.mjs';
+const { ME, PAL, SPOT, phone, people } = 사람;
+const 원두 = (db, more) => db.set('v2/xp/' + ME.u, { xp: 12000, nick: ME.n, nickOk: 1, rv: 5, dv: 2, vote: {}, dong: {}, log: [], ad: 4, mad: 5, adf: 1, adk: Math.floor((Date.parse('2026-12-23T14:00:00+09:00') + 324e5) / 864e5), ...more });
+const 마이 = async (p) => { await p.tap('[data-tab=me]'); await p.run(() => { const s = document.querySelector('#panel .scroll'); if (s) s.scrollTop = 0; }); await p.sees('원두 모으는 법', { in: '#panel' }); };   // 마이는 보던 자리를 지키니 맨 위로
+const 올 = Date.parse('2026-12-23T14:00:00+09:00'), 전 = (글) => Date.parse(글 + '+09:00');
+const 운영자 = async (p) => { p.world.files.set('share.js', (b) => b.toString('utf8').replace(/( admin: ')[^']*/, '$1' + ME.u)); const R = JSON.stringify(p.world.db.rules), 운 = /auth\.uid === '(\w{28})'/.exec(R)[1]; p.world.db.rules = JSON.parse(R.split(운).join(ME.u)); await p.go(''); };   // 자료 규칙의 운영자도 점검의 사람으로
+
+export default function (add) {
+  // 새 동네 지도: 자료를 쥐고 있다가 놓는다. 앱이 켤 때 미리 받는 것(첫)은 못 받은 것으로 한다. 지도마다 창에 이름을 남겨 안을 본다
+  const 쥐기 = (p, f, 첫) => { let 놓 = [], on = 1; p.world.files.set(f, (b) => 첫 ? (첫 = 0, { __code: 503 }) : on ? new Promise((r) => 놓.push(() => r(b))) : b); return () => { on = 0; 놓.splice(0).forEach((g) => g()); }; };
+  const 지도엿보기 = (p) => p.run(() => { const M = maplibregl.Map; window.__ms = []; maplibregl.Map = class extends M { constructor(o) { super(o); window.__ms.push(this); } }; });
+  const 칠한동 = (p) => p.run(() => { const m = window.__ms[window.__ms.length - 1], s = m && m.getSource && m.getSource('dm-dong'), d = s && (s._data.geojson || s._data); return d && d.features ? d.features.filter((f) => f.properties.v === 1).length : -1; });
+  const 동 = { '서울 강남구 역삼동': 올 - 9e8, '서울 강남구 논현동': 올 - 8e8 };
+  add('늦게 온 새 동네 지도', { phone: phone(ME), seed: (db, now) => { people(db, now, ME); 원두(db, { dong: 동 }); } }, [
+    ['B1075', '새 동네 지도의 자료가 늦으면 다른 탭으로 옮긴 뒤에는 뜨지 않음', async (p) => {
+      const 놓기 = 쥐기(p, 'legal.js', 1); await p.go(''); await 마이(p); p.errs.length = 0; await p.tap('새 동네 지도', { in: '#panel', calm: 0 }); await p.sees('새 동네 지도를 준비하고 있어요'); await p.tap('[data-tab=map]'); 놓기(); await wait(1800);
+      ok(!await p.has({ css: '#dmap' }), '지도 탭으로 옮겼는데 새 동네 지도가 뜸');
+    }],
+    ['B1075', '새 동네 지도의 자료가 늦어도 마이에서 연 다른 화면처럼 페이지로 뜸', async (p) => {
+      const 놓기 = 쥐기(p, 'legal.js', 1); await p.go(''); await 마이(p); p.errs.length = 0; await p.tap('새 동네 지도', { in: '#panel', calm: 0 }); await wait(2000); 놓기(); await p.sees({ css: '#dmap' }, { ms: 8000 });
+      ok(await p.has({ css: '#dmap.xpage' }), '작은 창으로 뜸'); await p.back1('원두 모으는 법');
+    }],
+    ['B1075', '새 동네 지도를 닫고 바로 다시 열어도 다녀온 동의 색이 칠해짐', async (p) => {
+      원두(p.world.db, { dong: { '부산 해운대구 우동': 올 - 9e8, '부산 해운대구 중동': 올 - 8e8 } }); const 놓기 = 쥐기(p, 'legal/*'); await p.go(''); await 지도엿보기(p); await 마이(p); await p.tap('새 동네 지도', { in: '#panel' }); await p.sees({ css: '#dmap.xpage' }); await p.back1('원두 모으는 법'); await p.tap('새 동네 지도', { in: '#panel' }); await p.sees({ css: '#dmap.xpage' }); await wait(1500);
+      same(await 칠한동(p), 0, '경계를 받기 전에 칠한 동'); 놓기(); await wait(1500); same(await 칠한동(p), 2, '경계를 받은 뒤 칠한 동');
+    }, { 전체: true, 길이: 30000 }],
+    ['B1075', '새 동네 지도에서 구까지 들어가면 다녀온 동의 도장이 한 개씩 뜨고, 누르면 그 동의 카드가 열림', async (p) => {
+      원두(p.world.db, { dong: 동 }); await p.go(''); await 마이(p); await p.tap('새 동네 지도', { in: '#panel' }); await p.sees({ css: '#dmap.xpage' }); const 도장 = () => p.run(() => [...document.querySelectorAll('#dmap .dmstamp.hit .nm')].map((e) => e.textContent).sort().join('|'));
+      same(await 도장(), '', '전국에서 뜬 도장'); await p.tap(/^서울/, { in: '#dmap' }); await wait(900); await p.tap(/^강남구/, { in: '#dmap' }); await p.until('document.querySelectorAll("#dmap .dmstamp.hit .nm").length>1', 8000, '강남구에 들어가도 도장이 안 뜸'); await wait(400); same(await 도장(), '논현동|역삼동', '강남구에서 뜬 도장');
+      await p.tap('역삼동', { in: '#dmap .dmstamp' }); await p.sees(/다녀왔어요/, { in: '#dmap .dmcard' });
+    }, { 전체: true, 길이: 30000 }],
+  ]);
+  add('다녀온 시군구가 많은 새 동네 지도', { 전체: true, phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
+    ['B1075', '새 동네 지도를 여는 동안 받은 경계를 하나하나 다시 올리지 않음', async (p) => {
+      const n = await p.run(() => { const s = {}, o = []; for (const k of window.CAFES.ldk) { const g = k.split(' ').slice(0, -1).join(' '); if (!s[g]) { s[g] = 1; o.push(k.replace(/[.$#[\]/]/g, '_')); } } return o.slice(0, 80); });
+      원두(p.world.db, { dong: Object.fromEntries(n.map((k, i) => [k, 올 - i * 1e7])) }); await p.go(''); await 지도엿보기(p);
+      await p.run(() => { window.__put = 0; const 원 = window.maplibregl.Map; window.maplibregl.Map = class extends 원 { constructor(o) { super(o); const g = this.getSource; this.getSource = function (id) { const s = g.call(this, id); if (s && id === 'dm-dong' && !s.__w) { s.__w = 1; const f = s.setData; s.setData = function (d) { window.__put++; return f.call(this, d); }; } return s; }; } }; });
+      await 마이(p); await p.tap('새 동네 지도', { in: '#panel', calm: 0 }); await p.sees({ css: '#dmap .ready' }, { ms: 15000 }); for (let k = 0; k < 40 && await 칠한동(p) < 80; k++) await wait(300);
+      same(await 칠한동(p), 80, '칠한 동'); const c = await p.run('window.__put'); ok(c > 0 && c <= 25, '시군구 80곳의 경계를 ' + c + '번에 나누어 올림');
+    }, { 길이: 60000 }],
+  ]);
+  // 카드의 피드를 열 때 서버에 묻는 카페 이름표
+  const 카페번호 = async (p) => { await p.run(() => { performance.setResourceTimingBufferSize(5000); }); await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); return p.until('(function(){for(const e of performance.getEntriesByType("resource")){const m=/v2\\/comm\\.json.*equalTo=%22([0-9a-z]+)%22/.exec(e.name)||/v2\\/comm\\.json.*equalTo="([0-9a-z]+)"/.exec(decodeURIComponent(e.name));if(m)return m[1]}})()', 15000, '피드를 받지 않아 볼 수 없음'); };
+  const 긴 = '바움 제주커피박물관 서초점(BAUM Jeju Coffee Museum Seocho Branch)';
+  add('이름이 아주 긴 카페', { phone: phone(ME), seed: (db, now) => { people(db, now, ME); 원두(db, { log: [1, 2].map((k) => ({ t: now - k * 864e5, a: 5000, r: '링크 올리기', u: 'https://blog.naver.com/example_z/20000000' + k, k: 'exlong' + k, c: 긴 })) }); } }, [
+    ['B1093', '이름이 긴 카페가 부탁 내역에서 원두 수를 덮지 않음', async (p) => {
+      const c = await 카페번호(p), 이름 = await p.run(() => document.querySelector('#panel .otl h1').textContent); p.world.db.set('v2/asks/' + c + '/' + ME.a, { a: 3000, t: 올 - 9e8 }); await p.home(); await p.go('');
+      ok(await p.run((a, b) => { const D = window.CAFES, i = D.name.indexOf(a); if (i < 0) return false; D.cname = D.cname || {}; D.cname[i] = D.cname[i] || a; D.name[i] = b; return true; }, 이름, 긴), '카페를 찾지 못해 볼 수 없음');
+      await 마이(p); await p.tap('부탁 내역', { in: '#panel' }); await p.sees(/바움 제주커피박물관/, { in: '#xinfo' }); const r = await p.run(() => [...document.querySelectorAll('#xinfo .askrow')].map((e) => [Math.round(e.querySelector('.asknm b').getBoundingClientRect().right), Math.round(e.querySelector('em').getBoundingClientRect().left)]));
+      ok(r.length && r.every((x) => x[0] <= x[1]), '이름의 끝과 원두 수의 시작 ' + JSON.stringify(r)); await p.look();
+    }, { 길이: 30000 }],
+    ['B1093', '내 링크에서 긴 카페 이름과 날짜가 왼쪽부터 이어짐', async (p) => {
+      await 마이(p); await p.tap('내 피드와 링크', { in: '#panel' }); await p.tap(/^링크/, { in: '.askseg' }); await p.sees(/바움 제주커피박물관/, { in: '#xinfo' });
+      const r = await p.run(() => { const e = document.querySelector('.mypwh'), g = document.createRange(), t = e.lastChild, a = e.querySelector('.mypcn').getClientRects(); g.setStart(t, 0); g.setEnd(t, 1); const c = g.getBoundingClientRect(), z = a[a.length - 1]; return { 왼: e.getBoundingClientRect().left, 줄: [...a].map((x) => Math.round(x.left)), 끝줄: Math.round(z.top), 쉼표줄: Math.round(c.top) }; });
+      ok(/, 12월 22일$/.test(await p.run(() => document.querySelector('.mypwh').textContent)), '날짜 글이 틀림 ' + await p.run(() => document.querySelector('.mypwh').textContent));
+      ok(r.줄.every((x) => Math.abs(x - r.왼) < 2), '이름이 왼쪽에서 시작하지 않음 ' + JSON.stringify(r)); ok(Math.abs(r.끝줄 - r.쉼표줄) < 6, '쉼표가 다음 줄에서 시작 ' + JSON.stringify(r)); await p.look();
+    }],
+  ]);
+  add('날짜를 적는 법', { phone: phone(ME), seed: (db, now) => { people(db, now, ME, PAL); 원두(db, { log: [{ t: 전('2025-12-30T21:00:00'), a: 1000, r: '콘센트 인증', c: '작년에 간 카페', k: 'exold1' }, { t: 전('2026-12-20T09:05:00'), a: 1000, r: '콘센트 인증', c: '올해 간 카페', k: 'exnew1' }] }); } }, [
+    ['B1076', '원두 기록에서 작년 것에는 연도가 있고 올해 것에는 없음', async (p) => {
+      await 마이(p); await p.tap('원두 기록', { in: '#panel' }); await p.sees('2025년 12월 30일 오후 9:00', { in: '#xinfo' }); await p.sees('12월 20일 오전 9:05', { in: '#xinfo' }); ok(!await p.has(/2026년/, '#xinfo'), '올해 것에도 연도가 붙음'); await p.look();
+    }],
+    ['B1076', '어젯밤에 건 부탁은 오늘 2일째', async (p) => {
+      const c = await 카페번호(p); p.world.db.set('v2/asks/' + c + '/' + ME.a, { a: 3000, t: 전('2026-12-22T23:30:00') }); await p.home(); await p.go(''); await 마이(p); await p.tap('부탁 내역', { in: '#panel' }); await p.sees(/인증 부탁, \d+일째/, { in: '#xinfo' });
+      ok(await p.has('인증 부탁, 2일째', '#xinfo'), '부탁 줄 ' + await p.run(() => document.querySelector('#xinfo .askrow').innerText.replace(/\s+/g, ' '))); p.world.db.set('v2/asks/' + c, null);
+    }, { 길이: 30000 }],
+    ['B1076', '카페 피드에서 그저께 밤에 올라온 글은 어제가 아님', async (p) => {
+      const c = await 카페번호(p);
+      [['exp1', '2026-12-21T23:00:00', '그저께 밤에 쓴 글'], ['exp2', '2026-12-22T10:00:00', '어제 아침에 쓴 글'], ['exp3', '2025-12-24T10:00:00', '작년에 쓴 글']].forEach(([id, t, x]) => p.world.db.set('v2/comm/' + id, { a: PAL.a, n: PAL.n, lv: 3, t: 전(t), x, d: 'exdong', dn: '역삼동', c, cn: '카페' }));
+      await p.home(); await p.go(''); await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); await p.tap(/그저께 밤에 쓴 글/, { in: '#panel' }); await p.sees({ css: '#fdview' });
+      const 때 = await p.run(() => [...document.querySelectorAll('#fdview time')].map((e) => e.textContent).sort().join('|')); same(때, ['2025년 12월 24일', '12월 21일', '어제'].sort().join('|'), '글마다의 때');
+    }, { 길이: 40000 }],
+  ]);
+  add('1000이 넘는 수', { phone: { ...phone(ME), w: 360, h: 740 }, seed: (db, now) => { people(db, now, ME); 원두(db, { mv: 1230, vote: Object.fromEntries(Array.from({ length: 1234 }, (_, k) => ['exv' + k, [1, 1, 1000, now - k * 36e5]])) }); } }, [
+    ['B1077', '인증한 카페가 1,234곳이면 마이와 원두 모으는 법에 쉼표가 있음', async (p) => {
+      await 마이(p); await p.sees(/1,234\s*곳/, { in: '#panel' }); await p.tap('원두 모으는 법', { in: '#panel' }); await p.tap(/^콘센트 인증/, { in: '#xinfo' }); await p.sees('1,234/1,240곳', { in: '#xinfo' }); ok(!await p.has(/(^|[^,\d])1\d{3}곳/, '#xinfo'), '쉼표 없는 수가 남음'); await p.look();
+    }],
+  ]);
+  add('피드를 올리다 실패할 때', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
+    ['B1078', '둘째 사진이 안 올라가면 먼저 올라간 사진을 서버에서 지움', async (p) => {
+      let n = 0; p.answer('/pic', () => ++n === 2 ? { ok: 0, why: 'net' } : { ok: 1, id: String(n).repeat(18) }); await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); await p.tap('첫 피드 올리기', { in: '#panel' }); await p.type('창가 자리가 넓고 조용해요', '.cmta');
+      await p.run(async () => { const c = document.createElement('canvas'), d = new DataTransfer(); c.width = 400; c.height = 500; for (let k = 0; k < 2; k++) { const x = c.getContext('2d'); x.fillStyle = ['#c86', '#68c'][k]; x.fillRect(0, 0, 400, 500); d.items.add(new File([await new Promise((f) => c.toBlob(f))], k + '.png', { type: 'image/png' })); } const i = document.querySelector('.fdw input[type=file]'); i.files = d.files; i.dispatchEvent(new Event('change')); }); await wait(900);
+      await p.tap('올리기', { in: '.fdw' }); await p.sees(/올리지 못했어요/, { ms: 8000 }); await wait(600); const 지움 = p.world.asked.filter((x) => x.p === '/pic/del').length; p.world.answers.delete('/pic'); same(지움, 1, '지운 사진'); ok(!p.world.db.get('v2/comm') || !Object.keys(p.world.db.get('v2/comm')).length, '글이 올라감');
+    }, { 길이: 30000 }],
+  ]);
+  const 밀린 = Object.fromEntries(Array.from({ length: 5 }, (_, k) => ['exw' + k, { id: 'expw' + k, cn: '밀린 카페 ' + k, f: 0 }]));
+  add('밀린 피드 원두', { 전체: true, phone: phone(ME, SPOT.강남, { store: { ['cafemap.rvWait.' + ME.u]: 밀린 } }), seed: (db, now) => { people(db, now, ME); 원두(db, { vote: Object.fromEntries(Object.keys(밀린).map((k) => [k, [1, 1, 1000, now - 9e8]])) }); Object.keys(밀린).forEach((c, k) => db.set('v2/comm/expw' + k, { a: ME.a, n: ME.n, lv: 6, t: now - 9e8, x: '자리가 넓어요', d: 'exdong', dn: '역삼동', c, cn: '밀린 카페 ' + k })); } }, [
+    ['B1078', '밀린 피드 원두도 하루 3건까지만 들어옴', async (p) => {
+      const 센 = () => Object.values((p.world.db.get('v2/xp/' + ME.u) || {}).log || []).filter((e) => /피드 올리기$/.test(e.r)).length; for (let k = 0; k < 60 && !센(); k++) await wait(500); await wait(4000); same(센(), 3, '들어온 피드 원두');
+    }, { 길이: 60000 }],
+  ]);
+  add('운영자 창의 뒤로', { phone: phone(ME), start: 운영자, seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/feedback/exf1', { k: 'cafe', m: '카페 이름: 숨은 카페\n주소: 서울 강남구 역삼동 1', t: now - 9e6 }); db.set('v2/feedback/exf2', { k: 'idea', m: '글씨를 크게 해 주세요', t: now - 8e6 }); } }, [
+    ['B1079', '받은 없는 카페 제보를 보다 뒤로 가면 그 목록으로, 받은 정보 수정 제안과 영업시간 제보에서 뒤로 가면 받은 문의와 제보로', async (p) => {
+      const 제목 = () => p.run(() => { const e = document.querySelector('#xinfo .xpghd h2, #xinfo h2'); return e ? e.textContent : ''; });
+      await 마이(p); await p.tap(/^받은 문의와 제보/, { in: '#panel' }); await p.tap(/^받은 없는 카페 제보/, { in: '#xinfo' }); await p.tap(/숨은 카페/, { in: '#xinfo' }); await p.sees('답변', { in: '#xinfo' }); await p.back1('카페 이름: 숨은 카페'); same(await 제목(), '받은 없는 카페 제보', '제목'); await p.back1('받은 없는 카페 제보');
+      for (const t of ['받은 정보 수정 제안', '받은 영업시간 제보']) { await p.tap(new RegExp('^' + t), { in: '#xinfo' }); await wait(500); same(await 제목(), t, '제목'); await p.back(); same(await 제목(), '받은 문의와 제보', t + '에서 뒤로 간 화면'); }
+    }, { 길이: 30000 }],
+  ]);
+  add('마이를 가만히 볼 때', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
+    ['B1052', '마이를 보고 있는 동안 안 보이는 로딩 움직임이 돌지 않음', async (p) => {
+      await 마이(p); await p.calm(2500); await wait(1500); const l = await p.run(() => document.getAnimations().filter((a) => a.animationName === 'shimmer').map((a) => a.effect.target.getAttribute('class')).join('|')); same(l, '', '도는 로딩 움직임');
+    }],
+  ]);
+  add('마이에 온 뒤 끊긴 전체 랭킹', { phone: phone(ME), seed: (db, now) => people(db, now, ME, PAL) }, [
+    ['B1097', '마이에 온 뒤 인터넷이 끊기면 전체 랭킹에 나 혼자 1등으로 나오지 않음', async (p) => {
+      await 마이(p); await wait(1500); p.world.slow.set('firebase', 'cut'); try { await p.tap('전체 랭킹', { in: '#panel' }); await p.sees('랭킹을 불러오지 못했어요', { in: '#xinfo' }); ok(!await p.has('누군가', '#xinfo'), '못 받았는데 빈자리를 그림'); } finally { p.world.slow.delete('firebase'); }
+      await p.sees('보리', { in: '#xinfo', ms: 17000 }); p.errs.length = 0;
+    }, { 길이: 30000 }],
+    ['B1097', '지난주 순위를 본 뒤 인터넷이 끊겨도 지난주 순위에서 내가 0으로 나오지 않음', async (p) => {
+      const w = Math.floor((올 - 3132e5) / 6048e5); for (const [x, v] of [[PAL, 3000], [ME, 5000]]) p.world.db.set('v2/week/' + (w - 1) + '/' + x.u, { n: x.n, k: w - 1, x: v, b: 1, d: 1, t: 올 - 5 * 864e5 });
+      await p.go(''); await 마이(p); await p.tap('전체 랭킹', { in: '#panel' }); await p.sees('보리', { in: '#xinfo' }); await p.tap('지난주', { in: '.rkper' }); await p.sees('5,000', { in: '.rkmine' }); await p.tap('누적', { in: '.rkper' }); await wait(600);
+      p.world.slow.set('firebase', 'cut'); try { await p.tap('지난주', { in: '.rkper' }); await p.sees('랭킹을 불러오지 못했어요', { in: '#xinfo' }); } finally { p.world.slow.delete('firebase'); }
+      await p.sees('5,000', { in: '.rkmine', ms: 17000 }); p.errs.length = 0;
+    }, { 길이: 40000 }],
+  ]);
+  add('가로로 돌린 작은 폰', { 전체: true, phone: { ...phone(ME), w: 667, h: 375 }, seed: (db, now) => people(db, now, ME) }, [
+    ['B1098', '가로로 돌린 작은 폰에서 내비 앱 시트의 제목이 보이고 맨 아래 줄까지 밀어 볼 수 있음', async (p) => {
+      await settings(p); await p.tap('내비 앱', { in: '#panel' }); await p.sees({ css: '#vsheet .nvr' }); await p.calm(1200);
+      const 자리 = () => p.run(() => { const b = (e) => e.getBoundingClientRect(), s = document.querySelector('#vsheet .oshbox'), r = s.querySelectorAll('.nvr'); return { 제목: Math.round(b(s.querySelector('h2')).top), 끝: Math.round(b(r[r.length - 1]).bottom), H: innerHeight }; });
+      const a = await 자리(); ok(a.제목 >= 0, '제목이 위로 잘림 ' + JSON.stringify(a)); for (let k = 0; k < 3; k++) await p.drag(333, 300, 333, 90, 300); await p.calm(1200); const z = await 자리(); ok(z.끝 <= z.H, '맨 아래 줄이 안 보임 ' + JSON.stringify(z)); await p.look();
+    }],
+  ]);
+}
