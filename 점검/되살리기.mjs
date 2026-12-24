@@ -170,7 +170,7 @@ export default [
   ['B932 긴 닉네임이 인증 수를 밀어냄', 'B932', '-webkit-line-clamp: 2; font-size: 18px; font-weight: 800; letter-spacing: -.3px; color: var(--ink); word-break: break-all;', '-webkit-line-clamp: 2; font-size: 18px; font-weight: 800; letter-spacing: -.3px; color: var(--ink); white-space: nowrap; min-width: max-content;'],
   ['B933 친구 신청 목록이 잘림', 'B933', '#xinfo.xpage .frpg .frpick.frscr { max-height: none; }', ''],
   ['B934 저절로 뜬 창이 페이지로', 'B934', "P.kind === 'menu' && !n._pop && ", "P.kind === 'menu' && "],
-  ['B936 어두운 화면의 도감 이름이 안 보임', 'B936', ':root[data-theme=dark] .dxpaper :is(.dxc, .dxq) { --ink: #14171c; --ink-3: #697180; color: var(--ink); color-scheme: light; }', ''],
+  ['B936 어두운 화면의 도감 이름이 안 보임', 'B936', ':root[data-theme=dark] .dxpaper :is(.dxc, .dxq) { --ink: #14171c; --ink-3: #6a717e; color: var(--ink); color-scheme: light; }', ''],
   ['B937 태블릿의 페이지가 탐색 바를 가림', 'B937', 'body:has(> :is(#xinfo.xpage:not(.xpout), #dmap.xpage:not(.out))) #tabbar { transform: translate(-50%, calc(100% + 24px)); opacity: 0; pointer-events: none; }', ''],
   ['B954 로그인 전인데 원두 기록이 보임', 'B954', 'bnr, signedIn() && lgr]', 'bnr, lgr]'],
   ['B956 늦게 올라간 사진이 치던 글자를 지움', 'B956', "if (P.kind === 'menu') renderLate(); miApply(); }", "if (P.kind === 'menu') renderPanel(); miApply(); }"],
@@ -257,4 +257,7 @@ export default [
   ['B982 큰길, 지하차도, 고가가 한 덩어리로 보임', 'B982', "realRoads(st); roadTidy(st);", "realRoads(st);"],
   ['B982 옆길을 큰길 폭으로 한 번 더 그림', 'B982', "l.filter = ['all', l.filter, ['!=', ['get', 'ramp'], 1]]; });", "});"],
   ['B982 가까이 보면 건물이 사라짐', 'B982', "if (by.building) delete by.building.maxzoom;", ""],
+  ['B981 친구 길이 점선', '친구 길이 실선이고, 화살표가 선 가장자리에 닿지 않음', "paint: { 'line-color': ['get', 'c'], 'line-width': 6.5 }", "paint: { 'line-color': ['get', 'c'], 'line-width': 6.5, 'line-dasharray': [1.6, 1.3] }"],
+  ['B981 길 화살표가 선 가장자리에 닿음', '친구 길이 실선이고, 화살표가 선 가장자리에 닿지 않음', "arrPath(g, 6, 6, 1);", "arrPath(g, 6, 6, 1.6);"],
+  ['B981 버스 노선 화살표가 선 가장자리에 닿음', '버스 노선의 화살표가 선 가장자리에 닿지 않음', "arrPath(g2, 5, 5, .74);", "arrPath(g2, 5, 5, 1.4);"],
 ];

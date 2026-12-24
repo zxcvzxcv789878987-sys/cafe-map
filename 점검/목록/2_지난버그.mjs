@@ -3,6 +3,7 @@ import { APP, NEW } from '../틀/서버.mjs';
 import { ok, same, near, top, openCafe, search, route, settings, sharing, chat, G, wait, 사람 } from '../틀/손.mjs';
 import { RELAY, PANGYO } from '../예시/답.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람, 가족 = (db, now) => people(db, now, ME, PAL), 지금 = /지금 .*내리세요!/;
+const 화살 = (p, id, 층, 선, zs) => p.run((id, 층, 선, zs) => { const m = cafeMap, im = m.style.getImage(id), W = im.data.width, H = im.data.height, D = im.data.data; let a = H, b = -1; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (D[(y * W + x) * 4 + 3] > 40) { a = Math.min(a, y); b = Math.max(b, y); } const at = (e, z) => { if (typeof e === 'number') return e; const s = e.slice(3); for (let i = 2; i < s.length; i += 2) if (z <= s[i]) return s[i - 1] + (s[i + 1] - s[i - 1]) * (z - s[i - 2]) / (s[i] - s[i - 2]); return s[s.length - 1]; }; return zs.map((z) => [+((b - a + 1) / im.pixelRatio * at(m.getLayoutProperty(층, 'icon-size') || 1, z)).toFixed(2), at(m.getPaintProperty(선, 'line-width'), z)]); }, id, 층, 선, zs);   // [화살표 폭, 선 굵기]
 export default function (add) {
   add('지난 버그: 검색과 창 높이', { phone: phone(ME), seed: 가족 }, [
     ['B881', '글자를 친 직후 결과를 눌러도 고른 정류장 창이 뜸', async (p) => {
@@ -73,6 +74,7 @@ export default function (add) {
   ]);
   add('지난 버그: 약속 장소와 친구 길', { phone: phone(ME), seed: (db, now) => { 가족(db, now); sharing(db, now, ME, PAL, { at: 길[0], d: 판교역, way: 길 }); } }, [
     ['B867', '친구 길에 가는 방향 화살표가 있음', async (p) => { await p.until('cafeMap.getLayer("frrt-arr")', 6000, '친구 길이 그려지지 않음'); await p.run((c) => { cafeMap.jumpTo({ center: c, zoom: 13 }); }, 길[1]); await p.calm(1500, 1); await p.until('cafeMap.queryRenderedFeatures({layers:["frrt-arr"]}).length>0', 4000, '화살표가 보이지 않음'); }],
+    ['B981', '친구 길이 실선이고, 화살표가 선 가장자리에 닿지 않음', async (p) => { await p.until('cafeMap.getLayer("frrt-arr")', 6000, '친구 길이 그려지지 않음'); ok(!await p.run('cafeMap.getPaintProperty("frrt-fr","line-dasharray")'), '친구 길이 점선임'); for (const [a, w] of await 화살(p, 'walk-arrow', 'frrt-arr', 'frrt-fr', [15])) ok(a > 2 && a < w * .7, '화살표 폭 ' + a + ', 선 굵기 ' + w); }],
     ['B869', '도착까지 남은 시간이 친구 자리에서 셈해짐', async (p) => { await p.tap('.frmapbtn'); await p.sees('도착까지 21분', { in: '#xinfo' }); await p.look(); p.world.db.set('v2/lgl/' + G + '/u-pal', { a: 37.4580, o: 127.0478, t: p.net.clock.now() }); await p.leave(); await p.enter(); await p.sees(/도착까지 1[789]분/, { in: '#xinfo', ms: 6000, what: '친구가 1.5km 왔는데 남은 시간이 그대로임' }); }],
     ['B868', '약속 장소로 길을 찾으면 별 핀 하나만 보임', async (p) => { await p.tap('.frmapbtn'); await p.tap(/약속 장소/, { in: '#xinfo' }); await p.look(); await p.tap('길찾기', { in: '#xinfo' }); await p.calm(3000); await p.tap('자동차', { in: '.rtseg' }); await p.calm(2500); const v = await p.run(() => ({ 별: [].filter.call(document.querySelectorAll('.frdmk'), (e) => getComputedStyle(e).visibility !== 'hidden').length, 도착: [].filter.call(document.querySelectorAll('.rtpin'), (e) => getComputedStyle(e).visibility !== 'hidden' && /도착/.test(e.textContent)).length })); same(v.도착, 0, '별 핀 옆의 도착 핀'); }],
   ]);

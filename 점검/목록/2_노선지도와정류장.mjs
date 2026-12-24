@@ -13,6 +13,7 @@ const 정류장들 = (p) => p.run(async () => {
   const o = {}, T = {}; for (const f of cafeMap.queryRenderedFeatures({ layers: ['lm-bus'] })) { const q = f.properties, k = q.k + ':' + q.j; if (o[k]) continue; T[q.k] = T[q.k] || await (await fetch('bus/' + q.k + '.json')).json(); const s = T[q.k][q.j], c = f.geometry.coordinates; o[k] = { 이름: s[2], 자료: [s[1] / 1e5, s[0] / 1e5], 그린: c, m: Math.hypot((c[0] - s[1] / 1e5) * 88300, (c[1] - s[0] / 1e5) * 111000) }; }
   return Object.values(o);
 });
+const 화살 = (p, id, 층, 선, zs) => p.run((id, 층, 선, zs) => { const m = cafeMap, im = m.style.getImage(id), W = im.data.width, H = im.data.height, D = im.data.data; let a = H, b = -1; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (D[(y * W + x) * 4 + 3] > 40) { a = Math.min(a, y); b = Math.max(b, y); } const at = (e, z) => { if (typeof e === 'number') return e; const s = e.slice(3); for (let i = 2; i < s.length; i += 2) if (z <= s[i]) return s[i - 1] + (s[i + 1] - s[i - 1]) * (z - s[i - 2]) / (s[i] - s[i - 2]); return s[s.length - 1]; }; return zs.map((z) => [+((b - a + 1) / im.pixelRatio * at(m.getLayoutProperty(층, 'icon-size') || 1, z)).toFixed(2), at(m.getPaintProperty(선, 'line-width'), z)]); }, id, 층, 선, zs);   // [화살표 폭, 선 굵기]
 export default function (add) {
   for (const [기기, w, h] of [['폰', 375, 812], ['태블릿', 820, 1180]]) add('지도로 노선보기, ' + 기기, { phone: { ...phone(ME), w, h }, seed: (db, now) => people(db, now, ME), 전체: 기기 !== '폰' }, [
     ['B970', 기기 + '에서 노선을 지도로 보는 동안 검색창과 탭 바가 비키고, X나 뒤로 한 번이면 노선이 지워지고 돌아옴', async (p) => {
@@ -27,6 +28,7 @@ export default function (add) {
     }, { 길이: 40000 }],
   ]);
   add('지도로 노선보기의 버스', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
+    ['B981', '버스 노선의 화살표가 선 가장자리에 닿지 않음', async (p) => { await 노선지도(p); for (const [a, w] of await 화살(p, 'br-arrow', 'br-arrow', 'br-line', [14.5, 15.5, 17])) ok(a > 1.8 && a < w * .7, '화살표 폭 ' + a + ', 선 굵기 ' + w); await p.home(); }],
     ['B971', '버스 위치가 한 번 비어서 와도 버스가 사라지지 않고, 서버가 답을 기억하는 15초보다 길게 두고 물음', async (p) => {
       const at = (i, f) => { const a = (k) => [37.4700 + (k - 1) * .0045, 127.0276 + Math.sin(k - 1) * .001], x = a(i), y = a(i + 1); return [i, Math.round((x[0] + (y[0] - x[0]) * f) * 1e5), Math.round((x[1] + (y[1] - x[1]) * f) * 1e5)]; };
       let 빔 = 0, 물음 = 0; const v = [2, 5, 8].map((i, k) => [...at(i, .3), '서울74사120' + k]); p.answer('/route', (q, now) => { if (q.p === '1') 물음++; return { ...RELAY['/route'](q, now), b: [], v: q.p === '1' && 빔 ? [] : v }; });
