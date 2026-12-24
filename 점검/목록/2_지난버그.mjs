@@ -132,6 +132,13 @@ export default function (add) {
       l.length = 0; await p.go(''); same(l.length, 1, '두 번째로 열 때 지나간 주소');
     }, { 길이: 60000 }],
   ]);
+  add('주소 옮김: 정식 출시 뒤 새 주소를 처음 엶', 옛사람(), [
+    ['B1052', '정식 출시일이 지나면 새 주소를 처음 열 때 옛 주소에 들르지 않음', async (p) => {
+      const h = await 화면글(p), a = 'window.CAFE_LAUNCH_T = 0;'; same(h.split(a).length, 2, '출시일 줄의 수'); ok(h.indexOf(a) < h.indexOf('window.CAFE_MOVED'), '출시일이 주소 옮기기보다 뒤에 있음');
+      const n = Buffer.from(h.replace(a, "window.CAFE_LAUNCH_T = Date.parse('2026-12-20T00:00:00+09:00');")); p.world.files.set('index.html', () => n);
+      const l = 지나감(p); p.world.moved = 1; await p.go('', { at: APP }); same(l.length, 1, '지나간 주소 ' + l.map((x) => x.slice(0, 50)).join(' ')); await p.look();
+    }, { 길이: 60000 }],
+  ]);
   add('주소 옮김: 옛 주소를 쓰던 폰', 옛사람(), [
     ['B892 쓰던 폰', '서비스 워커가 있는 폰으로 옛 주소를 열면 새 주소로 한 번만 넘어가고 기록과 물음표 뒤가 남음', async (p) => {
       await 쓰던폰(p); const l = 지나감(p); await 바꿈(p); await p.go('?ap=1#c=zzzz', { at: OLD, fly: false }); const r = await 기억(p); ok(r.h.startsWith(APP), '주소창이 ' + r.h.slice(0, 80)); same(r.u, ME.u, '로그인한 사람'); ok(l.length <= 4, '주소를 오간 수 ' + l.length + ' ' + l.join(' ')); ok(l.some((x) => x.startsWith(APP + '?ap=1')), '물음표 뒤가 사라짐 ' + l.join(' '));

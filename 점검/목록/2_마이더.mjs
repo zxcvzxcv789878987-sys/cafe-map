@@ -196,4 +196,20 @@ export default function (add) {
       const 나 = await p.run(() => document.querySelectorAll('#xinfo .rkme, #xinfo .rktag').length); same(나, 0, '나로 칠한 줄과 이름표'); await p.look();
     }],
   ]);
+  add('새 동네 지도의 뒤로', { 전체: true, phone: phone(ME, SPOT.강남), seed: (db, now) => { people(db, now, ME); 원두(db, { dong: { '서울 강남구 역삼동': 올 - 9e8, '서울 강남구 논현동': 올 - 9e8 } }); } }, [
+    ['B1047', '새 동네 지도에서 강남구를 보다가 뒤로 가면 서울, 전국, 마이 차례로 감', async (p) => {
+      const 구 = "window.__J.btns('#dmap').some(function(b){return /^강남구/.test(b.k)})", 시 = "window.__J.btns('#dmap').some(function(b){return /^(경기|인천)/.test(b.k)})";   // 서울을 볼 때만 강남구가, 전국을 볼 때만 경기와 인천이 버튼으로 있다
+      await 마이(p); await p.tap('새 동네 지도', { in: '#panel' }); await p.sees({ css: '#dmap.xpage' }); await p.until(시, 6000, '전국에 경기와 인천 버튼이 없음'); await p.tap(/^서울/, { in: '#dmap' }); await p.until(구, 6000, '서울에 강남구 버튼이 없음'); await wait(1200); await p.tap(/^강남구/, { in: '#dmap' }); await p.until('document.querySelectorAll("#dmap .dmstamp.hit .nm").length>1', 8000, '강남구에 들어가지 못함'); await wait(900); ok(!await p.run(구), '강남구를 볼 때도 강남구 버튼이 있음');
+      await p.back(); await p.until(구, 5000, '강남구에서 뒤로 가니 서울이 아님'); await wait(900); await p.look();
+      await p.back(); await p.until(시, 5000, '서울에서 뒤로 가니 전국이 아님'); await wait(900);
+      await p.back1('원두 모으는 법'); await p.gone({ css: '#dmap' });
+    }, { 길이: 50000 }],
+  ]);
+  add('어두운 화면의 고른 칸과 마이의 시계 줄', { 전체: true, phone: phone(ME, SPOT.강남, { store: { 'cafemap.theme': '"dark"' } }), seed: (db, now) => { people(db, now, ME); 원두(db); } }, [
+    ['B1047', '어두운 화면에서 부탁 내역의 고른 칸이 칸 바탕보다 밝고, 마이의 맨 위는 머리 줄과 같은 색', async (p) => {
+      await 마이(p); const 색 = await p.run(() => [getComputedStyle(document.querySelector('#panel')).backgroundColor, getComputedStyle(document.querySelector('#panel .ph')).backgroundColor]); same(색[0], 색[1], '마이의 맨 위와 머리 줄의 색');
+      await p.tap('부탁 내역', { in: '#panel .scroll' }); await p.sees({ css: '#xinfo .cmseg button.on, #xinfo .otseg button.on' }); await wait(500);
+      const 밝기 = await p.run(() => { const b = document.querySelector('#xinfo .cmseg button.on, #xinfo .otseg button.on'), f = (e) => getComputedStyle(e).backgroundColor.match(/[0-9.]+/g).slice(0, 3).reduce((a, c) => a + +c, 0); return [f(b), f(b.parentNode)]; }); ok(밝기[0] > 밝기[1] + 20, '고른 칸과 바탕의 밝기 ' + 밝기.join(', ')); await p.look();
+    }],
+  ]);
 }

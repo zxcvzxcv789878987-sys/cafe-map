@@ -458,4 +458,9 @@ export default [
   ["B1049 길찾기 칸에서 화살표로 고르지 못함", "길찾기 도착 칸에서도 화살표로 고르고 Enter로 넣음", "if (kKey(e, inp)) return; ", ""],
   ["B1049 컴퓨터의 버튼이 카톡으로 보낸다고 함", "컴퓨터에서 초대 버튼의 이름이 초대장 링크 복사하기이고 누르면 링크가 복사됨", "function invTx(a, b) { return shareSheetOk() ? a : b; }", "function invTx(a, b) { return a; }"],
   ["B1049 태블릿을 폰이라고 함", "태블릿 설정의 화면 모드에 기기 설정 따라라고 나옴", "'폰 설정 따라' : '기기 설정 따라'", "'폰 설정 따라' : '폰 설정 따라'"],
+  ['B1047 새 동네 지도에서 뒤로 가면 바로 닫힘', '새 동네 지도에서 강남구를 보다가 뒤로 가면 서울, 전국, 마이 차례로 감', "else if (cur >= 0) go(rParent[cur]); else close(); } };", "else close(); } };"],
+  ['B1047 어두운 화면의 고른 칸이 꺼져 보임', '어두운 화면에서 부탁 내역의 고른 칸이 칸 바탕보다 밝고, 마이의 맨 위는 머리 줄과 같은 색', ", :root[data-theme=dark] .otseg button.on, :root[data-theme=dark] .cmseg button.on { background: #3a3f48; }", " { background: #3a3f48; }"],
+  ['B1047 마이의 시계 줄이 다른 색', '어두운 화면에서 부탁 내역의 고른 칸이 칸 바탕보다 밝고, 마이의 맨 위는 머리 줄과 같은 색', "#panel:has(> .ph.mph) { background: var(--surface-2); }", ""],
+  ['B1052 카카오맵을 미리 받음', '카페 카드를 보기만 하면 카카오맵 화면을 받지 않고, 카카오맵 보기를 누르면 받음', "      showTab(P.ktab !== i);\n", "      showTab(P.ktab !== i); setTimeout(function () { if (fr.isConnected && !fr.getAttribute('src')) fr.src = kurl; }, 2000);\n"],
+  ['B1052 출시 뒤에도 옛 주소에 들름', '정식 출시일이 지나면 새 주소를 처음 열 때 옛 주소에 들르지 않음', "if (window.CAFE_LAUNCH_T && Date.now() >= CAFE_LAUNCH_T) return;   // B1052", "// B1052"],
 ];
