@@ -295,6 +295,13 @@ export default function (add) {
       same(await p.run(() => [...document.querySelectorAll('#xinfo h2')].filter((e) => e.textContent.trim() === '문의를 보냈어요' && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').length), 1, '문의를 보냈어요 제목이 보이는 수');
     }, { 길이: 40000 }],
   ]);
+  add('로그인하지 않은 문의', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B826', '로그인하지 않고 보낸 문의는 서버가 받고, 문의함에 바로 쓰지 않음', async (p) => {
+      const l = []; await settings(p); await p.tap('로그아웃', { in: '#panel' }); await p.calm(1500); p.answer('/ask', (q, now, b) => { l.push(b); return { ok: 1, name: '-Oexampleexample0001' }; });
+      await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^문의하기/, { in: '#xinfo' }); await p.type('글씨가 겹쳐 보여요', '#xinfo textarea'); await p.tap('보내기', { in: '#xinfo' }); await p.sees('문의를 보냈어요');
+      same(l.length, 1, '서버가 받은 문의'); ok(!p.world.db.get('v2/feedback'), '문의함에 바로 씀'); p.world.answers.delete('/ask');
+    }],
+  ]);
   add('검색은 한 번에', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
     ['B1013', '장소 답이 오기 전에는 회색 줄만 있다가 한 번에 나오고, 답이 늦으면 1초쯤 뒤 있는 것부터 나옴', async (p) => {
       await p.run(() => {
