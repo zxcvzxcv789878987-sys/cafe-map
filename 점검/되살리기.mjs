@@ -265,4 +265,9 @@ export default [
   ['B1026 다른 함수가 색 저장을 덮음', 'B1026', "function meRtPut(dest, car, d) {", "function mePut(dest, car, d) {"],
   ['B1027 다른 함수가 출구 번호 받기를 덮음', 'B1027', "function fexLoad() {", "function exitLoad() {"],
   ['B1025 미리 보기의 부채꼴이 멈춰 있음', 'B1025', "if (mipvHead) mipvHead();", ""],
+  ['B1030 어두운 화면의 역 이름이 흰 바탕에 흰 글씨', 'B1030', "box-sizing: border-box; color: #14171c; font-size: 16px; font-weight: 800; white-space: nowrap; }   /* B1030", "box-sizing: border-box; color: var(--ink); font-size: 16px; font-weight: 800; white-space: nowrap; }   /* B1030"],
+  ['B1031 어두운 화면의 보너스 숫자가 짙은 보라', 'B1031', ":root[data-theme=dark] .dmbonus b, ", ""],
+  ['B1032 신고 창에서 쓰던 글이 묻지 않고 사라짐', 'B1032', "if (!o._dirty || !o._dirty()) {", "if (!o._dirty || !o._dirty() || /신고|제안|메모/.test(o.getAttribute('aria-label') || '')) {"],
+  ['B1033 사용법의 점 색이 옛 색', 'B1033', 'r="7.5" style="fill:var(--c-fr)"', 'r="7.5" fill="#2463eb"'],
+  ['B1034 노선 지도를 보는 동안 목록이 카페가 없다고 함', 'B1034', 'if (routeBar && brBox) {', 'if (false) {'],
 ];

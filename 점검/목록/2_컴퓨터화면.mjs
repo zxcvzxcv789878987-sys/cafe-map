@@ -20,6 +20,15 @@ export default function (add) {
       const css = '.osh.on:not(#nsheet) .oshbox'; ok(await p.has({ css }), '창이 안 뜸'); await mid(p, css, '창'); await p.look(); await p.tap({ css: css + ' > .pcx' }); await p.until('!document.querySelector(".osh.on")', 2000, 'X를 눌러도 창이 남음'); await p.look();
     }],
   ]);
+  add('컴퓨터에서 노선 지도의 목록', { phone: pc, seed }, [
+    ['B1034', '버스 노선을 지도로 볼 때 왼쪽 목록이 그 화면의 카페를 그대로 보여 줌', async (p) => {
+      await search(p, '강남역', /정류장 번호/); await p.tap(/^146/, { in: '#nsheet' }); await p.tap('지도로 노선보기', { ms: 6000 }); await p.sees({ css: '#rbar' }, { ms: 6000 }); await p.calm(2500, 1);
+      await p.run(() => { cafeMap.panBy([8, 0], { duration: 0 }); }); await wait(900); ok(await p.run('cafeMap.getZoom()') < 14, '멀리서 보는 노선 지도가 아님');
+      const t = await p.run('document.getElementById("panel").innerText'); ok(!/카페가 없어요/.test(t) && !/(^|\s)0곳/.test(t), '카페가 있는 화면인데 없다고 나옴: ' + t.slice(0, 80).replace(/\n/g, ' '));
+      const c = +((/([\d,]+)곳/.exec(t) || [])[1] || '0').replace(/,/g, ''); ok(c > 100, '목록의 카페 수가 ' + c);
+      await p.tap({ css: '#rbar button:last-child' }); await p.gone({ css: '#rbar' }); await wait(700); ok(!/카페가 없어요/.test(await p.run('document.getElementById("panel").innerText')), '노선을 닫은 뒤 목록이 빔');
+    }],
+  ]);
   add('컴퓨터의 왼쪽 칸과 줄', { 전체: true, phone: pc, seed }, [
     ['B887', '컴퓨터에서 길찾기 결과를 보는 동안 왼쪽 줄은 길찾기가 고른 칸', async (p) => { await openCafe(p); await p.tap('도착', { in: '#panel' }); await p.sees({ css: '#panel[data-kind=route]' }, { ms: 9000 }); await p.calm(1500); same(await on(p), 'route', '왼쪽 줄에서 고른 칸'); await p.look(); await p.home(); }],
     ['B887', '컴퓨터에서 필터의 칩이 잘리지 않고 다 보임', async (p) => { await p.tap({ css: '#chips [data-act=filter]' }); await p.calm(); const r = await p.run('(function(){var e=document.querySelector("#panel .fchips");return e?[e.scrollWidth-e.clientWidth,e.children.length]:null})()'); ok(r && r[1] > 2, '칩 줄이 없음'); ok(r[0] <= 1, '칩 줄이 ' + r[0] + 'px 잘림'); await p.look(); await p.back(); }],

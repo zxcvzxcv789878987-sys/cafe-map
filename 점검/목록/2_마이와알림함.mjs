@@ -202,6 +202,25 @@ export default function (add) {
       ok(await 될때까지(() => p.world.asked.some((x) => /\/v2\/(lgm|lgi)\/u-new/.test(x.p))), '친구 자료를 받지 않아 볼 수 없음'); await wait(1500); ok(!await p.has({ css: '#fral' }), '받은 적 없는 답이 뜸: ' + await p.run('(document.getElementById("fral")||{}).innerText')); ok(await p.run((g) => !!JSON.parse(localStorage.getItem('cafemap.frReq') || '{}')[g], G), '앞 계정의 요청이 지워짐');
     }],
   ]);
+  // 켜진 글씨와 바로 뒤 바탕의 밝기 차이(대비). 어두운 화면에서 바탕이나 글씨 하나만 바뀌면 여기서 잡힌다
+  const 대비 = (p, css) => p.run((css) => {
+    const v = (c) => (c.match(/[\d.]+/g) || [0, 0, 0, 0]).map(Number), l = (c) => { const f = (x) => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+    const e = document.querySelector(css); if (!e) return null; let q = e; while (q) { const b = v(getComputedStyle(q).backgroundColor); if (b.length < 4 || b[3] > .98) break; q = q.parentElement; }
+    const a = l(v(getComputedStyle(e).color)), b = l(v(getComputedStyle(q).backgroundColor)); return Math.round((Math.max(a, b) + .05) / (Math.min(a, b) + .05) * 100) / 100;
+  }, css);
+  add('사용법의 점 색', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
+    ['B1033', '사용법의 지도의 점 색이 지도에 그리는 점과 같음', async (p) => {
+      await p.tap('[data-tab=me]'); await p.tap('사용법', { in: '#panel' }); await p.tap('지도의 점', { in: '#xinfo' }); await p.sees({ css: '#xinfo .clegend' });
+      const r = await p.run(() => { const v = (n) => { const e = document.createElement('i'); e.style.color = 'var(' + n + ')'; document.body.appendChild(e); const c = getComputedStyle(e).color; e.remove(); return c; }; return [[...document.querySelectorAll('#xinfo .clegend .clrow')].slice(0, 3).map((e) => getComputedStyle(e.querySelector('circle')).fill), ['--c-fr', '--c-low', '--c-ind'].map(v)]; });
+      same(r[0].join(' '), r[1].join(' '), '프랜차이즈, 저가커피, 개인카페의 색');
+    }],
+  ]);
+  add('어두운 화면의 글씨', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.theme': '"dark"' } }), seed: (db, now) => people(db, now, ME) }, [
+    ['B1030', '어두운 화면의 역 창에서 노선 띠 가운데의 역 이름이 읽힘', async (p) => { await search(p, '강남역', /^강남역.*신분당/); await p.sees('성수행', { in: '#nsheet' }); const k = await 대비(p, '#nsheet .substrip .stn span'); ok(k >= 4.5, '역 이름과 바탕의 밝기 차이가 ' + k + '배'); await p.look(); await p.home(); }],
+    ['B1031', '어두운 화면에서 새 동네와 새 브랜드 보너스의 숫자가 흐리지 않음', async (p) => {
+      for (const [줄, css] of [['새 동네 지도', '.dmbonus b'], ['브랜드 도감', '.dxbon2 b']]) { await p.home(); await p.tap('[data-tab=me]'); await p.tap(줄, { in: '#panel' }); await p.sees({ css }, { ms: 8000 }); const k = await 대비(p, css); ok(k >= 4.5, 줄 + '의 숫자와 바탕의 밝기 차이가 ' + k + '배'); await p.back(); }
+    }],
+  ]);
   add('어두운 화면의 약관', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.theme': '"dark"' } }), seed: (db, now) => people(db, now, ME) }, [
     ['B1004', '어두운 화면에서 약관의 링크가 앱의 보라 글씨색으로 보임', async (p) => {
       await settings(p); await p.tap('앱 정보', { in: '#panel' }); await p.tap('이용약관', { in: '#xinfo' }); await p.until('(function(){var f=document.querySelector(".xdoc iframe");return f&&!f.hidden&&f.contentDocument.querySelector("main a[href*=privacy]")})()', 6000, '이용약관이 안 나옴'); await p.look();
@@ -278,7 +297,7 @@ export default function (add) {
     }, { 길이: 50000 }],
   ]);
   const 묻기 = async (p, 말) => { await p.sees('쓰던 글을 지우고 나갈까요?', { ms: 3000 }); await p.calm(1200); };
-  add('쓰던 글 묻기', { phone: phone(ME), seed: (db, now) => people(db, now, ME, PAL) }, [
+  add('쓰던 글 묻기', { phone: phone(ME), seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/xp/' + ME.u + '/egs', { qmark2: now - 9e5 }); } }, [
     ['B1012', '피드를 쓰다가 뒤로 가거나 X를 누르면 묻고, 계속 쓰면 글이 그대로고, 나가면 닫히고, 쓴 것이 없으면 바로 닫힘', async (p) => {
       const 열 = async () => { await p.home(); await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); await p.tap('첫 피드 올리기', { in: '#panel' }); await p.sees({ css: '.cmta' }); };
       await 열(); await p.back(); await p.gone({ css: '#cmsheet' }); await p.gone({ css: '#lvask' });
@@ -292,6 +311,17 @@ export default function (add) {
         await p.back(); await 묻기(p); await p.tap('나가기'); await p.gone({ css: '#lvask' }); await p.sees('내 없는 카페 제보', { in: '#xinfo' }); await p.back(); await p.gone({ css: '#xinfo' }); await p.sees('문의와 제보', { in: '#panel' });
       }
     }, { 길이: 60000 }],
+    ['B1032', '신고, 정보 수정 제안, 메모도 쓰던 글이 있으면 묻고, 계속 쓰면 글이 그대로고, 나가면 그 창만 닫힘', async (p) => {
+      const 본 = async (칸, 창, 닫기) => {
+        await p.type('글씨가 겹쳐 보여요', 칸); await p.back(); await 묻기(p); await p.tap('계속 쓰기'); await p.gone({ css: '#lvask' }); same(await p.run((c) => document.querySelector(c).value, 칸), '글씨가 겹쳐 보여요', 창 + ' 계속 쓰기를 누른 뒤의 글');
+        if (닫기) { await p.tap(닫기, { in: '#xinfo' }); await 묻기(p); await p.back(); await p.gone({ css: '#lvask' }); }
+        await p.back(); await 묻기(p); await p.tap('나가기'); await p.gone({ css: '#lvask' }); await p.gone({ css: 칸 });
+      };
+      await p.home(); await p.tap('[data-tab=me]'); await p.tap('전체 랭킹', { in: '#panel' }); await p.tap('누적', { in: '#xinfo' }); await p.tap('보리', { in: '#xinfo' }); await p.tap('더 보기', { in: '#xinfo' }); await p.tap('신고하기', { in: '#xinfo' }); await 본('#xinfo .rpta', '신고', '취소');
+      await p.home(); await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('메모, 공유', { in: '#panel' }); await p.tap('메모', { in: '#omenu' }); await 본('#xinfo .memota', '메모', '닫기'); await p.sees({ css: '#panel h1.hcopy' });
+      await p.tap('매장 정보', { in: '.otseg' }); await p.tap({ css: '#panel .ofix' }); await p.tap('그 밖에 틀린 정보', { in: '#xinfo' }); await 본('#xinfo .rpta', '정보 수정 제안', '닫기'); await p.sees({ css: '#panel .ofix' });
+      await p.tap({ css: '#panel .ofix' }); await p.tap('그 밖에 틀린 정보', { in: '#xinfo' }); await p.back(); await p.gone({ css: '#xinfo' }); ok(!await p.has({ css: '#lvask' }), '쓴 것이 없는데 물음');
+    }, { 길이: 70000 }],
     ['B1015', '문의를 보낸 뒤 화면에 제목이 한 번만 나옴', async (p) => {
       await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^문의하기/, { in: '#xinfo' }); await p.type('글씨가 겹쳐 보여요', '#xinfo textarea'); await p.tap('보내기', { in: '#xinfo' }); await p.sees('문의를 보냈어요'); await p.calm(1500);
       same(await p.run(() => [...document.querySelectorAll('#xinfo h2')].filter((e) => e.textContent.trim() === '문의를 보냈어요' && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').length), 1, '문의를 보냈어요 제목이 보이는 수');
