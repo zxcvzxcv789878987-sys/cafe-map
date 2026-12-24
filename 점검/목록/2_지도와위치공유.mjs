@@ -116,7 +116,7 @@ const 창줄 = (앱) => [
     }, { 길이: 60000 }],
     ['B1020', (앱 ? '앱' : '아이폰') + '에서 피드 쓰기, 댓글 시트, 댓글 신고 창이 자판을 따라 부드럽게 움직임', async (p) => {
       await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); await p.tap('첫 피드 올리기', { in: '#panel' }); await p.sees({ css: '.cmta' }); await 자판창(p, '피드 쓰기', '.fdw .cmta', { 앱 });
-      await p.type('창가 자리가 넓고 조용해요', '.cmta'); await p.tap('올리기', { in: '.fdw' }); await p.sees('창가 자리가 넓고 조용해요', { in: '#panel' }); await p.calm(2500); const id = Object.keys(p.world.db.get('v2/comm'))[0], c = p.world.db.get('v2/comm/' + id); p.world.db.set('v2/cmt/exc1', { p: id, d: c.d, a: PAL.a, n: '보리', lv: 6, t: p.net.clock.now() - 6e4, x: '다음에 같이 가요' });
+      await p.type('창가 자리가 넓고 조용해요', '.cmta'); await p.tap('올리기', { in: '.fdw' }); await p.sees('창가 자리가 넓고 조용해요', { in: '#panel' }); await p.calm(2500); const id = Object.keys(p.world.db.get('v2/comm'))[0], c = p.world.db.get('v2/comm/' + id); p.world.db.set('v2/cmt/exc1', { p: id, d: c.d, a: PAL.u, n: '보리', lv: 6, t: p.net.clock.now() - 6e4, x: '다음에 같이 가요' });
       await p.tap(/창가 자리가 넓고/, { in: '#panel' }); await p.sees({ css: '#fdview' }); await p.tap(/^댓글/, { in: '#fdview' }); await p.sees('다음에 같이 가요', { in: '.cmtlist' }); await wait(400); const r = await 자판창(p, '댓글', '.cmtta', { 앱 }); near((앱 ? 812 - 291 : 852 - 336) - r[3], 12, 3, '댓글 칸과 자판 사이');
       await p.tap('더 보기', { in: '.cmtlist' }); await p.tap('신고하기', { in: '.cmtlist' }); await p.sees('댓글 신고'); await wait(200); await 자판창(p, '댓글 신고', '#xinfo textarea', { 앱, 누름: 0 });
     }, { 길이: 60000 }],

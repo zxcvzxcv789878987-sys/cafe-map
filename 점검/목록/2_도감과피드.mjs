@@ -10,7 +10,7 @@ export default function (add) {
       near(r.종이, r.H, 1, '종이의 아래 끝'); ok(r.칸 <= r.H - bar && r.칸 > r.H - bar - 40, '끝까지 내렸을 때 맨 아래 칸이 바에 깔리거나 너무 위에 있음 ' + JSON.stringify(r)); await p.look();
     }],
   ]);
-  const 링크 = (db, now) => { people(db, now, ME); const log = []; for (let k = 0; k < 6; k++) log.push({ t: now - (k + 1) * 864e5, a: 5000, r: '링크 올리기', u: 'https://blog.naver.com/example_z/10000000' + k, k: 'examplecafe' + (k % 3) }); db.set(X, { ...db.get(X), log }); for (let k = 0; k < 2; k++) db.set('v2/comm/examplepost0' + k, { a: ME.a, n: ME.n, c: 'examplecafe0', cn: '예시 카페', d: '1165010100', x: '예시로 쓴 피드 ' + k, t: now - (k + 1) * 864e5, k: 'rv' }); };
+  const 링크 = (db, now) => { people(db, now, ME); const log = []; for (let k = 0; k < 6; k++) log.push({ t: now - (k + 1) * 864e5, a: 5000, r: '링크 올리기', u: 'https://blog.naver.com/example_z/10000000' + k, k: 'examplecafe' + (k % 3) }); db.set(X, { ...db.get(X), log }); for (let k = 0; k < 2; k++) db.set('v2/comm/examplepost0' + k, { a: ME.u, n: ME.n, c: 'examplecafe0', cn: '예시 카페', d: '1165010100', x: '예시로 쓴 피드 ' + k, t: now - (k + 1) * 864e5, k: 'rv' }); };
   add('마이의 내 피드와 링크', { phone: phone(ME, SPOT.강남), seed: 링크, 전체: true }, [
     ['B963', '피드와 링크의 숫자가 같이 나오고, 옛 링크의 제목이 늦어도 숫자는 기다리지 않음', async (p) => {
       let old = 0; p.answer('/share', async (q, now, b) => { if (b && b.mine) return { p: [{ c: 'examplecafe0', u: 'https://blog.naver.com/example_z/100000099', t: '서버에 있는 글', b: '예시 블로그', d: '20261222' }] }; if (q.c) { old++; await wait(4000); } return { p: [] }; });

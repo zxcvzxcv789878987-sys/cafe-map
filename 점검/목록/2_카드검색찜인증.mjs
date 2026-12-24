@@ -2,7 +2,7 @@
 import { inflateSync } from 'node:zlib';
 import { ok, same, near, alone, cheer, openCafe, search, see, settings, spotOf, wait, Fail, 사람 } from '../틀/손.mjs';
 import { 찜하기 } from './2_뒤로가기.mjs';
-const { ME, PAL, SPOT, phone, people } = 사람;
+const { ME, PAL, SPOT, phone, people, keyOf, own } = 사람;
 const seed = (db, now) => people(db, now, ME, PAL), never = () => new Promise(() => {}), KBAD = '지금은 찾을 수 없어요. 잠시 뒤 다시 해 주세요';
 // 카페의 이름표. 카드를 열면 앱이 그 카페에 올라온 링크를 이 이름표로 묻는다
 const cid = async (p) => { for (let k = 0; k < 40; k++) { const l = p.asked('/share').filter((x) => x.q.c); if (l.length) return l[l.length - 1].q.c; await wait(50); } throw new Fail('카페 이름표를 알 수 없음'); };
@@ -63,7 +63,7 @@ export default function (add) {
   ]);
   add('받는 사이에 누른 것', { phone: phone(ME), seed, 전체: true }, [
     ['B913', '앱에 들어오자마자 누른 찜과 인증이 늦게 온 옛 자료에 지워지지 않음', async (p) => {
-      const db = p.world.db, at = (k) => { const o = db.get(k) || {}; for (const c in o) if (o[c][ME.a]) return 1; return 0; };
+      const db = p.world.db, at = (k) => { const o = db.get(k) || {}; for (const c in o) if (o[c][keyOf(ME, c)]) return 1; return 0; };
       await p.before('(function(){var F=window.fetch;window.__old=[];window.fetch=function(u,o){var r=F.apply(this,arguments);if(/\\/v2\\/(want\\/[^/]+|seats)\\.json/.test(String(u&&u.url||u))&&!(o&&o.method&&o.method!=="GET"))return r.then(function(x){return x.text()}).then(function(b){return new Promise(function(f){window.__old.push(function(){f(new Response(b,{status:200,headers:{"Content-Type":"application/json"}}))})})});return r}})()');
       await p.go(''); const nm = await openCafe(p); await p.move(await spotOf(p, nm), { speed: null }); await up(p); await p.tap({ css: '#panel .ohw' }); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.tap({ css: '#osheet .oshop' }, { nth: 0 }); await p.tap('인증하기', { in: '#osheet .oshgo, #osheet' }); await p.sees({ css: '#panel .ommine' }, { ms: 6000 }); await cheer(p); await p.until(() => true); ok(db.get('v2/want/' + ME.u) && at('v2/seats'), '찜이나 인증이 서버에 올라가지 않음');
       ok(await p.run('window.__old.length') >= 2, '쥐고 있는 옛 자료가 없음'); await p.run('window.__old.splice(0).forEach(function(f){f()})'); await wait(1200); same(await p.run('document.querySelector("#panel .ohw").getAttribute("aria-pressed")'), 'true', '늦게 온 자료 뒤의 찜'); await p.sees({ css: '#panel .ommine' }, { what: '늦게 온 자료가 내 인증을 지움' }); await p.look();
@@ -114,7 +114,7 @@ export default function (add) {
   add('부탁 취소를 두 번 누르기', { phone: phone(ME), seed, 전체: true }, [
     ['B900', '30일이 지난 부탁에서 취소하기를 두 번 눌러도 원두가 한 번만 돌아옴', async (p) => {
       await p.home(); const db = p.world.db; db.set('v2/asks', null); await p.go(''); const nm = await openCafe(p), id = await cid(p), t = ago(p, 31); await p.home();
-      db.set('v2/asks', { [id]: { [ME.a]: { a: 2000, t } } }); db.set('v2/xp/' + ME.u, { ...db.get('v2/xp/' + ME.u), sp: 2000, spl: [{ t, a: 2000, r: '인증 부탁', c: nm, k: id }] }); await p.go(''); await p.sees(/30일 동안 아직 아무도/, { in: '#xinfo', ms: 15000 }); await wait(500); const give = held(p, ['/v2/asks']);
+      db.set('v2/asks', { [id]: { [own(db, ME, id)]: { a: 2000, t } } }); db.set('v2/xp/' + ME.u, { ...db.get('v2/xp/' + ME.u), sp: 2000, spl: [{ t, a: 2000, r: '인증 부탁', c: nm, k: id }] }); await p.go(''); await p.sees(/30일 동안 아직 아무도/, { in: '#xinfo', ms: 15000 }); await wait(500); const give = held(p, ['/v2/asks']);
       try { const q = await p.aim('취소하기', { in: '#xinfo' }); await p.tapAt(q.x, q.y); await wait(150); await p.tapAt(q.x, q.y); await wait(300); give(); await wait(2500); same(Object.values(db.get('v2/xp/' + ME.u).spl).filter((x) => x.r === '부탁 취소' && x.k === id).length, 1, '원두를 돌려받은 수'); } finally { give(); db.set('v2/asks', null); }
     }],
   ]);
@@ -138,7 +138,7 @@ export default function (add) {
     }],
     ['B907', '영업시간 제보에서 일요일 쉬는 날을 풀면 보이는 시간 그대로 보내짐', async (p) => {
       await p.go(''); await openCafe(p); const id = await cid(p), db = p.world.db, t = ago(p, 9); await p.home(); db.set('v2/hrsdec/' + id, { d: 1, h: '0900-2200,'.repeat(6) + 'x', t, a: t }); await p.go(''); await openCafe(p); await up(p); await p.tap(/에 닫아요|쉬는 날|에 열어요/, { in: '#panel .obasic' }); await p.tap('시간이 달라요', { in: '#panel' }); await p.sees('영업시간 제보', { in: '#xinfo' });
-      same((await p.run('[].map.call(document.querySelectorAll("#xinfo .hrsf select"),function(e){return e.value})')).join(), '0900,2200', '채워진 시간'); await p.tap('일', { in: '#xinfo .dys' }); await p.tap('보내기', { in: '#xinfo' }); await p.sees('영업시간 제보를 보냈어요', { in: '#xinfo' }); same(db.get('v2/hrs/' + id + '/' + ME.a).h, Array(7).fill('0900-2200').join(), '보낸 시간');
+      same((await p.run('[].map.call(document.querySelectorAll("#xinfo .hrsf select"),function(e){return e.value})')).join(), '0900,2200', '채워진 시간'); await p.tap('일', { in: '#xinfo .dys' }); await p.tap('보내기', { in: '#xinfo' }); await p.sees('영업시간 제보를 보냈어요', { in: '#xinfo' }); same(db.get('v2/hrs/' + id + '/' + keyOf(ME, id)).h, Array(7).fill('0900-2200').join(), '보낸 시간');
     }],
   ]);
   add('카카오가 답하지 않거나 실패할 때', { phone: phone(ME), seed }, [
@@ -161,6 +161,25 @@ export default function (add) {
       await p.home(); await search(p, '예시빌딩'); await p.tap(/^예시빌딩/, { in: '#panel' }); await wait(2600); await p.calm(2500); const m = await mid(p), r = await p.rect('.plpin .pldot'); near(r.x + r.w / 2, m[0], 6, '고른 장소의 가로 자리'); await p.look(); await p.tap('#qClear');
       await search(p, '스타벅스 판교'); await p.tap(/^스타벅스/, { in: '#panel .row' }); await wait(2800); await p.calm(2500); const nm = await p.text('#panel h1.hcopy'), x = await p.run((n) => { const C = window.CAFES, c = cafeMap.getCenter(); let b = null, m = 1e9; for (let i = 0; i < C.lng.length; i++) if (C.name[i] === n) { const d = Math.hypot(C.lng[i] / 1e5 - c.lng, C.lat[i] / 1e5 - c.lat); if (d < m) { m = d; b = i; } } return cafeMap.project([C.lng[b] / 1e5, C.lat[b] / 1e5]).x + cafeMap.getContainer().getBoundingClientRect().left; }, nm); near(x, m[0], 60, nm + '의 가로 자리'); await p.look();
     }, { 전체: true }],
+  ]);
+  add('인증한 날과 닉네임', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
+    ['B1050', '인증에는 한국 날짜만 적히고, 원두 기록을 공개한 동안만 인증한 사람 창에 닉네임이 나옴', async (p) => {
+      const nm = await openCafe(p), id = await cid(p), db = p.world.db, day = Math.floor((p.net.clock.now() + 324e5) / 864e5) * 864e5 - 324e5, mine = () => db.get('v2/seats/' + id + '/' + keyOf(ME, id)); await p.home();
+      db.set('v2/seats/' + id, { [own(db, PAL, id)]: { o: 1, c: 'n', t: day - 864e5, u: PAL.u } }); db.set('v2/pub/' + PAL.u, { n: PAL.n, t: day, log: [{ d: '2026-12-20', a: 1000, r: '콘센트 인증', c: nm }] });
+      await p.go(''); await openCafe(p, nm); await up(p); await p.tap('1명 인증', { in: '#panel' }); await p.sees(PAL.n, { in: '#xinfo' }); await p.look(); await p.tap(PAL.n, { in: '#xinfo' }); await p.sees(/콘센트 인증/, { in: '#xinfo' }); await p.home();
+      await p.move(await spotOf(p, nm), { speed: null }); await openCafe(p, nm); await up(p); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.tap({ css: '#osheet .oshop' }, { nth: 0 }); await p.tap('인증하기', { in: '#osheet .oshgo, #osheet' }); await p.sees({ css: '#panel .ommine' }, { ms: 6000 }); await cheer(p);
+      ok(mine(), '서버에 인증이 없음'); same(mine().t, day, '인증에 적힌 때'); same(mine().u, undefined, '공개하지 않았는데 적힌 계정'); await p.home();
+      const flip = async (want) => { await settings(p); await p.tap('내 기록 공개', { in: '#panel' }); await p.tap('공개하기', { in: '#xinfo' }); for (let k = 0; k < 40 && mine().u !== want; k++) await wait(100); same(mine().u, want, '공개를 바꾼 뒤 적힌 계정'); same(mine().t, day, '공개를 바꾼 뒤 인증에 적힌 때'); await p.look(); await p.home(); };
+      await flip(ME.u); await flip(undefined); await p.move(SPOT.강남, { speed: null });
+    }],
+  ]);
+  add('다른 기기에서 오늘 3곳을 인증한 뒤', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
+    ['B1050', '오늘 네 번째 인증은 서버가 받지 않아 이 폰에만 남고, 다음 날 저절로 올라감', async (p) => {
+      const nm = await openCafe(p), id = await cid(p), db = p.world.db, day = Math.floor((p.net.clock.now() + 324e5) / 864e5) * 864e5 - 324e5, mine = () => db.get('v2/seats/' + id + '/' + keyOf(ME, id)), 칸 = (t) => db.set('v2/kd/' + ME.u, Object.fromEntries(['a', 'b', 'c'].map((s, k) => [s, { c: 'exday' + k, t }]))); await p.home(); db.set('v2/seats/' + id, null); 칸(day);
+      await p.go(''); await p.move(await spotOf(p, nm), { speed: null }); await openCafe(p, nm); await up(p); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.tap({ css: '#osheet .oshop' }, { nth: 0 }); await p.tap('인증하기', { in: '#osheet .oshgo, #osheet', calm: 0 }); let 안내 = false; for (let k = 0; k < 120 && !안내; k++) { 안내 = await p.has(/인증은 이 폰에 저장했고/); if (!안내 && await p.has('확인')) await p.tap('확인', { calm: 0 }).catch(() => {}); await wait(120); } ok(안내, '이 폰에만 저장했다는 안내가 없음'); for (let k = 0; k < 40; k++) { if (await p.has('확인')) { k = 0; await p.tap('확인', { calm: 0 }).catch(() => {}); } await wait(100); } await p.sees({ css: '#panel .ommine' }, { ms: 6000 }); await p.look();
+      ok(!mine(), '하루 3곳을 넘은 인증을 서버가 받음'); db.log.splice(0); await p.home(); 칸(day - 864e5); await p.go(''); for (let k = 0; k < 60 && !mine(); k++) await wait(100); ok(mine(), '다음 날 올라가지 않음'); same(mine().t, day, '올라간 인증에 적힌 날');
+      same(Object.values(db.get('v2/kd/' + ME.u)).filter((x) => x.c === id && x.t === day).length, 1, '오늘 칸에 적힌 이 카페'); await p.move(SPOT.강남, { speed: null });
+    }],
   ]);
   const 묻기 = (p) => p.sees('고른 시간을 지우고 나갈까요?', { ms: 3000 }), 제보창 = async (p) => { await tab(p, '매장 정보'); await p.tap('영업시간 제보', { in: '#panel' }); await p.sees('영업시간 제보', { in: '#xinfo' }); };
   for (const w of [320, 360]) add('좁은 폰 ' + w + '의 영업시간 제보', { phone: phone(ME, SPOT.강남, { o: { w, h: 740 } }), seed }, [
@@ -294,7 +313,7 @@ export default function (add) {
       const db = p.world.db; await search(p, '강남역', /정류장 번호/); await p.sees('지나는 버스', { in: '#nsheet' }); 끊(p); try { await p.tap('정류장 찜', { in: '#nsheet' }); await wait(500); ok(!db.get('v2/favx/' + ME.u), '끊기지 않아 볼 수 없음'); } finally { await 잇(p); } await 까지(() => db.get('v2/favx/' + ME.u), 6000, '이어진 뒤에도 정류장 찜이 서버에 안 올라감');
     }],
     ['B1108', '끊긴 채 연 카드의 사진, SNS 후기, 피드가 이어지면 스스로 나옴', async (p) => {
-      const db = p.world.db, nm = await openCafe(p), id = await cid(p); await p.home(); db.set('v2/comm/excafefeed01', { a: PAL.a, n: '보리', lv: 6, c: id, cn: nm, d: '11680101', x: '창가가 조용해서 좋았어요', t: ago(p, 1) });
+      const db = p.world.db, nm = await openCafe(p), id = await cid(p); await p.home(); db.set('v2/comm/excafefeed01', { a: PAL.u, n: '보리', lv: 6, c: id, cn: nm, d: '11680101', x: '창가가 조용해서 좋았어요', t: ago(p, 1) });
       끊(p); try { await p.go('?cafe=' + id, { fly: false }); await p.sees(nm, { in: '#panel' }); await up(p); await wait(900); ok(!await p.has(/다녀온 날/, '#panel'), '끊기지 않아 볼 수 없음'); await tab(p, '피드'); await p.sees('피드를 불러오지 못했어요', { in: '#panel' }); await p.look(); } finally { await 잇(p); }
       await p.sees(/창가가 조용해서/, { in: '#panel', ms: 8000, what: '이어진 뒤에도 피드가 안 나옴' }); await tab(p, 'SNS'); await p.sees(/다녀온 날/, { in: '#panel', ms: 6000, what: '이어진 뒤에도 SNS 후기가 안 나옴' }); await p.look();
     }, { 길이: 60000 }],

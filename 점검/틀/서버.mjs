@@ -92,7 +92,8 @@ export class Net {
     const rec = { host, p, q: Object.fromEntries(url.searchParams), m: q.method, body, at: this.clock.now() }; w.asked.push(rec);
     if (host.endsWith('firebaseio.com')) {
       const bad = this.bent(w, 'firebase'); if (bad) return bad === 'cut' ? q.socket.destroy() : bad === 'slow' ? void setTimeout(() => w.db.rest(q, url, body, this.uid(url), r), 3000) : J({ error: '점검' }, 500);
-      for (const [k, ms] of w.slow) if (k.startsWith('/v2/') && p.startsWith(k)) { if (ms !== 'deny') await (ms.then ? ms : new Promise((f) => setTimeout(f, ms))); else if (q.method !== 'GET') return J({ error: 'Permission denied' }, 401); }   // 자료실의 한 자리만 늦게: slow.set('/v2/rank', 900). 약속(Promise)을 주면 그것이 끝날 때까지 답을 쥐고 있는다. 쓰기만 막기: slow.set('/v2/lgt', 'deny')
+      const at = [p]; if (q.method === 'PATCH') try { for (const k of Object.keys(JSON.parse(body))) at.push(p.replace(/\.json$/, '/') + k); } catch { /* 글이 아님 */ }   // 여러 자리를 한 번에 쓰면 그 자리마다 본다
+      for (const [k, ms] of w.slow) if (k.startsWith('/v2/') && at.some((x) => x.startsWith(k))) { if (ms === 'cut') return q.socket.destroy(); if (ms !== 'deny') await (ms.then ? ms : new Promise((f) => setTimeout(f, ms))); else if (q.method !== 'GET') return J({ error: 'Permission denied' }, 401); }   // 자료실의 한 자리만 늦게: slow.set('/v2/rank', 900). 약속(Promise)을 주면 그것이 끝날 때까지 답을 쥐고 있는다. 쓰기만 막기: slow.set('/v2/lgt', 'deny'). 그 자리만 끊기: 'cut'
       return w.db.rest(q, url, body, this.uid(url), r);
     }
     if (host === 'securetoken.googleapis.com') { const m = /refresh_token=r-([^&]+)/.exec(body); return m ? J({ user_id: m[1], refresh_token: 'r-' + m[1], id_token: 't-' + m[1], access_token: 't-' + m[1], expires_in: '3600', token_type: 'Bearer' }) : J({ error: { message: 'TOKEN_EXPIRED' } }, 400); }

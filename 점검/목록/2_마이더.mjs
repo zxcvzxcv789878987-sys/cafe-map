@@ -1,6 +1,6 @@
 // 마이, 도감, 동네 지도, 피드, 운영자 창에서 찾은 버그(B1046): 늦게 온 자료, 날짜와 수를 적는 법, 올리다 실패했을 때
 import { ok, same, openCafe, settings, wait, 사람 } from '../틀/손.mjs';
-const { ME, PAL, SPOT, phone, people } = 사람;
+const { ME, PAL, SPOT, phone, people, own } = 사람;
 const 원두 = (db, more) => db.set('v2/xp/' + ME.u, { xp: 12000, nick: ME.n, nickOk: 1, rv: 5, dv: 2, vote: {}, dong: {}, log: [], ad: 4, mad: 5, adf: 1, adk: Math.floor((Date.parse('2026-12-23T14:00:00+09:00') + 324e5) / 864e5), ...more });
 const 마이 = async (p) => { await p.tap('[data-tab=me]'); await p.run(() => { const s = document.querySelector('#panel .scroll'); if (s) s.scrollTop = 0; }); await p.sees('원두 모으는 법', { in: '#panel' }); };   // 마이는 보던 자리를 지키니 맨 위로
 const 올 = Date.parse('2026-12-23T14:00:00+09:00'), 전 = (글) => Date.parse(글 + '+09:00');
@@ -45,7 +45,7 @@ export default function (add) {
   const 긴 = '바움 제주커피박물관 서초점(BAUM Jeju Coffee Museum Seocho Branch)';
   add('이름이 아주 긴 카페', { phone: phone(ME), seed: (db, now) => { people(db, now, ME); 원두(db, { log: [1, 2].map((k) => ({ t: now - k * 864e5, a: 5000, r: '링크 올리기', u: 'https://blog.naver.com/example_z/20000000' + k, k: 'exlong' + k, c: 긴 })) }); } }, [
     ['B1093', '이름이 긴 카페가 부탁 내역에서 원두 수를 덮지 않음', async (p) => {
-      const c = await 카페번호(p), 이름 = await p.run(() => document.querySelector('#panel .otl h1').textContent); p.world.db.set('v2/asks/' + c + '/' + ME.a, { a: 3000, t: 올 - 9e8 }); await p.home(); await p.go('');
+      const c = await 카페번호(p), 이름 = await p.run(() => document.querySelector('#panel .otl h1').textContent); p.world.db.set('v2/asks/' + c + '/' + own(p.world.db, ME, c), { a: 3000, t: 올 - 9e8 }); await p.home(); await p.go('');
       ok(await p.run((a, b) => { const D = window.CAFES, i = D.name.indexOf(a); if (i < 0) return false; D.cname = D.cname || {}; D.cname[i] = D.cname[i] || a; D.name[i] = b; return true; }, 이름, 긴), '카페를 찾지 못해 볼 수 없음');
       await 마이(p); await p.tap('부탁 내역', { in: '#panel' }); await p.sees(/바움 제주커피박물관/, { in: '#xinfo' }); const r = await p.run(() => [...document.querySelectorAll('#xinfo .askrow')].map((e) => [Math.round(e.querySelector('.asknm b').getBoundingClientRect().right), Math.round(e.querySelector('em').getBoundingClientRect().left)]));
       ok(r.length && r.every((x) => x[0] <= x[1]), '이름의 끝과 원두 수의 시작 ' + JSON.stringify(r)); await p.look();
@@ -62,12 +62,12 @@ export default function (add) {
       await 마이(p); await p.tap('원두 기록', { in: '#panel' }); await p.sees('2025년 12월 30일 오후 9:00', { in: '#xinfo' }); await p.sees('12월 20일 오전 9:05', { in: '#xinfo' }); ok(!await p.has(/2026년/, '#xinfo'), '올해 것에도 연도가 붙음'); await p.look();
     }],
     ['B1076', '어젯밤에 건 부탁은 오늘 2일째', async (p) => {
-      const c = await 카페번호(p); p.world.db.set('v2/asks/' + c + '/' + ME.a, { a: 3000, t: 전('2026-12-22T23:30:00') }); await p.home(); await p.go(''); await 마이(p); await p.tap('부탁 내역', { in: '#panel' }); await p.sees(/인증 부탁, \d+일째/, { in: '#xinfo' });
+      const c = await 카페번호(p); p.world.db.set('v2/asks/' + c + '/' + own(p.world.db, ME, c), { a: 3000, t: 전('2026-12-22T23:30:00') }); await p.home(); await p.go(''); await 마이(p); await p.tap('부탁 내역', { in: '#panel' }); await p.sees(/인증 부탁, \d+일째/, { in: '#xinfo' });
       ok(await p.has('인증 부탁, 2일째', '#xinfo'), '부탁 줄 ' + await p.run(() => document.querySelector('#xinfo .askrow').innerText.replace(/\s+/g, ' '))); p.world.db.set('v2/asks/' + c, null);
     }, { 길이: 30000 }],
     ['B1076', '카페 피드에서 그저께 밤에 올라온 글은 어제가 아님', async (p) => {
       const c = await 카페번호(p);
-      [['exp1', '2026-12-21T23:00:00', '그저께 밤에 쓴 글'], ['exp2', '2026-12-22T10:00:00', '어제 아침에 쓴 글'], ['exp3', '2025-12-24T10:00:00', '작년에 쓴 글']].forEach(([id, t, x]) => p.world.db.set('v2/comm/' + id, { a: PAL.a, n: PAL.n, lv: 3, t: 전(t), x, d: 'exdong', dn: '역삼동', c, cn: '카페' }));
+      [['exp1', '2026-12-21T23:00:00', '그저께 밤에 쓴 글'], ['exp2', '2026-12-22T10:00:00', '어제 아침에 쓴 글'], ['exp3', '2025-12-24T10:00:00', '작년에 쓴 글']].forEach(([id, t, x]) => p.world.db.set('v2/comm/' + id, { a: PAL.u, n: PAL.n, lv: 3, t: 전(t), x, d: 'exdong', dn: '역삼동', c, cn: '카페' }));
       await p.home(); await p.go(''); await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); await p.tap(/그저께 밤에 쓴 글/, { in: '#panel' }); await p.sees({ css: '#fdview' });
       const 때 = await p.run(() => [...document.querySelectorAll('#fdview time')].map((e) => e.textContent).sort().join('|')); same(때, ['2025년 12월 24일', '12월 21일', '어제'].sort().join('|'), '글마다의 때');
     }, { 길이: 40000 }],
@@ -85,7 +85,7 @@ export default function (add) {
     }, { 길이: 30000 }],
   ]);
   const 밀린 = Object.fromEntries(Array.from({ length: 5 }, (_, k) => ['exw' + k, { id: 'expw' + k, cn: '밀린 카페 ' + k, f: 0 }]));
-  add('밀린 피드 원두', { 전체: true, phone: phone(ME, SPOT.강남, { store: { ['cafemap.rvWait.' + ME.u]: 밀린 } }), seed: (db, now) => { people(db, now, ME); 원두(db, { vote: Object.fromEntries(Object.keys(밀린).map((k) => [k, [1, 1, 1000, now - 9e8]])) }); Object.keys(밀린).forEach((c, k) => db.set('v2/comm/expw' + k, { a: ME.a, n: ME.n, lv: 6, t: now - 9e8, x: '자리가 넓어요', d: 'exdong', dn: '역삼동', c, cn: '밀린 카페 ' + k })); } }, [
+  add('밀린 피드 원두', { 전체: true, phone: phone(ME, SPOT.강남, { store: { ['cafemap.rvWait.' + ME.u]: 밀린 } }), seed: (db, now) => { people(db, now, ME); 원두(db, { vote: Object.fromEntries(Object.keys(밀린).map((k) => [k, [1, 1, 1000, now - 9e8]])) }); Object.keys(밀린).forEach((c, k) => db.set('v2/comm/expw' + k, { a: ME.u, n: ME.n, lv: 6, t: now - 9e8, x: '자리가 넓어요', d: 'exdong', dn: '역삼동', c, cn: '밀린 카페 ' + k })); } }, [
     ['B1078', '밀린 피드 원두도 하루 3건까지만 들어옴', async (p) => {
       const 센 = () => Object.values((p.world.db.get('v2/xp/' + ME.u) || {}).log || []).filter((e) => /피드 올리기$/.test(e.r)).length; for (let k = 0; k < 60 && !센(); k++) await wait(500); await wait(4000); same(센(), 3, '들어온 피드 원두');
     }, { 길이: 60000 }],

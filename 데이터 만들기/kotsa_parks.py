@@ -11,10 +11,8 @@ import json, os, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEYF = os.path.join(HERE, 'datago_key.txt')
-if not os.path.exists(KEYF):   # worktree에서 돌릴 때는 바탕화면 폴더의 키
-    KEYF = r'C:/Users/류도현/OneDrive/Desktop/카페지도/데이터 만들기/datago_key.txt'
 KEY = open(KEYF, encoding='utf-8').read().strip()
-OUT = r'C:/Users/류도현/OneDrive/Desktop/카페지도-서버/src/kotsa_parks.js'
+OUT = os.path.join(HERE, '..', '카페지도-서버', 'src', 'kotsa_parks.js')
 # 시도 번호(2026-11 법정구역 기준. 전남광주통합특별시 12, 강원 51, 전북 52). 예전 번호도 넣어 두고 비면 넘어간다.
 SIDO = ['11', '26', '27', '28', '30', '31', '36', '41', '43', '44', '47', '48', '50', '51', '52', '12', '29', '46', '42', '45']
 
@@ -87,7 +85,7 @@ for sd in SIDO:
 
 # 3) 시군구마다(법정구역 시군구 자료) 그 시군구 실시간 번호가 다 나올 때까지
 import io, struct, zipfile
-ZIP = r'C:/Users/류도현/OneDrive/Desktop/카페지도/데이터 만들기/작업/법정구역/AL_D001_00_20261109.zip'
+ZIP = os.path.join(HERE, '작업', '법정구역', 'AL_D001_00_20261109.zip')
 if os.path.exists(ZIP):
     z = zipfile.ZipFile(ZIP)
     inner = zipfile.ZipFile(io.BytesIO(z.read([n for n in z.namelist() if '(SIG)' in n][0])))

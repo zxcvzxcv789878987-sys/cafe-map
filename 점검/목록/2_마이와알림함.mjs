@@ -1,7 +1,7 @@
 // 마이, 알림함, 문의, 부탁: 뒤로 가기는 맨 위 하나만 닫고, 끊겨서 못 받은 것은 없다고 하지 않고 이어지면 스스로 다시 받는다
 import { ok, same, openCafe, settings, search, sharing, cheer, G, wait, 사람 } from '../틀/손.mjs';
 import { RELAY } from '../예시/답.mjs';
-const { ME, PAL, PAL2, SPOT, phone, people } = 사람;
+const { ME, PAL, PAL2, SPOT, phone, people, own } = 사람;
 const 끊 = (p) => p.world.slow.set('firebase', 'cut'), 잇 = (p) => p.world.slow.delete('firebase');
 // 그 글이 나올 때까지(다시 받기는 1, 2, 4, 8초 뒤에 온다)
 const 나옴 = async (p, q, inn, why, ms = 17000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await p.has(q, inn)) { p.errs.length = 0; return; } await wait(150); } ok(0, why); };
@@ -9,7 +9,7 @@ const 없음 = async (p, css, why) => ok(!await p.has({ css }), why);
 const esc = async (p) => { for (const type of ['keyDown', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(500); };
 const 카드 = async (p, nm) => { const n = await openCafe(p, nm); await p.drag(188, 440, 188, 60, 160); return n; };
 const 피드 = async (p) => { await p.tap('피드', { in: '.otseg' }); await p.tap('첫 피드 올리기', { in: '#panel' }); await p.type('창가 자리가 넓고 조용해요', '.cmta'); };
-const 댓글 = (p) => { const id = Object.keys(p.world.db.get('v2/comm'))[0], c = p.world.db.get('v2/comm/' + id); p.world.db.set('v2/cmt/exc1', { p: id, d: c.d, a: PAL.a, n: '보리', lv: 6, t: p.net.clock.now() - 6e4, x: '다음에 같이 가요' }); };
+const 댓글 = (p) => { const id = Object.keys(p.world.db.get('v2/comm'))[0], c = p.world.db.get('v2/comm/' + id); p.world.db.set('v2/cmt/exc1', { p: id, d: c.d, a: PAL.u, n: '보리', lv: 6, t: p.net.clock.now() - 6e4, x: '다음에 같이 가요' }); };
 
 export default function (add) {
   add('마이의 작은 메뉴와 뒤로', { phone: phone(ME), seed: (db, now) => people(db, now, ME, PAL) }, [
@@ -50,7 +50,7 @@ export default function (add) {
       await p.tap('#nbBell'); await p.sees('창가 자리가 좋아요', { in: '#panel' }); await wait(500); await p.back(); await p.sees({ css: '#nbBell' }); await 없음(p, '#nbBell .nbdot', '알림을 봤는데 빨간 점이 남음');
     }, { 전체: true, 길이: 30000 }],
   ]);
-  add('열어 둔 창이 못 받았을 때', { 전체: true, phone: phone(ME, SPOT.강남), seed: (db, now, w) => { people(db, now, ME, PAL); sharing(db, now, ME, PAL, { at: [127.03, 37.5] }); w.inbox = [{ t: now - 6e5, k: 'join', ti: '보리 님이 위치 공유에 참여했어요', bo: '', go: 'share', id: G }, { t: now - 7e5, k: 'cmt', ti: '보리 님이 내 글에 댓글을 남겼어요', bo: '', go: 'post', id: 'excomm0001' }]; db.set('v2/pub/' + PAL.u, { a: PAL.a, log: [{ t: now - 864e5, a: 1000, r: '콘센트 인증', c: '예시 카페', d: '2026-12-22' }] }); } }, [
+  add('열어 둔 창이 못 받았을 때', { 전체: true, phone: phone(ME, SPOT.강남), seed: (db, now, w) => { people(db, now, ME, PAL); sharing(db, now, ME, PAL, { at: [127.03, 37.5] }); w.inbox = [{ t: now - 6e5, k: 'join', ti: '보리 님이 위치 공유에 참여했어요', bo: '', go: 'share', id: G }, { t: now - 7e5, k: 'cmt', ti: '보리 님이 내 글에 댓글을 남겼어요', bo: '', go: 'post', id: 'excomm0001' }]; db.set('v2/pub/' + PAL.u, { log: [{ t: now - 864e5, a: 1000, r: '콘센트 인증', c: '예시 카페', d: '2026-12-22' }] }); } }, [
     ['B904', '전체 랭킹과 프로필의 원두 기록', async (p) => {
       await p.tap('[data-tab=me]'); 끊(p); try { await p.tap('전체 랭킹', { in: '#panel' }); await p.tap('누적', { in: '#xinfo' }); await p.sees('랭킹을 불러오지 못했어요', { in: '#xinfo' }); } finally { 잇(p); } await 나옴(p, '보리', '#xinfo', '이어진 뒤에도 랭킹이 안 나옴'); await wait(600);
       const no = '원두 기록을 불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요'; 끊(p); try { await p.tap('보리', { in: '#xinfo' }); await p.sees(no, { in: '#xinfo' }); } finally { 잇(p); } await p.gone(no, { in: '#xinfo', ms: 17000, what: '이어진 뒤에도 원두 기록을 다시 받지 않음' }); p.errs.length = 0;
@@ -78,7 +78,7 @@ export default function (add) {
   add('들어온 순간 끊겼다가 이어지면', { 전체: true, phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME, PAL) }, [
     ['B912', '콘센트 인증이 보던 카드에, 부탁과 찜이 제자리에 나옴', async (p) => {
       const nm = await openCafe(p), now = p.net.clock.now(); await p.tap('공유', { in: '#panel' }); await p.tap('공유', { in: '#omenu' }); await p.tap('링크 복사', { in: '#vsheet' }); await p.until('window.__did.copy.length', 3000, '링크가 복사되지 않음'); const id = (await p.run('window.__did.copy[0]')).split('/c/')[1], db = p.world.db;
-      db.set('v2/seats/' + id + '/astranger0001', { o: 1, c: 'n', t: now - 864e5 }); db.set('v2/pasks/' + id + '/' + ME.a, { a: 2000, t: now - 864e5 });
+      db.set('v2/seats/' + id + '/astranger0001', { o: 1, c: 'n', t: now - 864e5 }); db.set('v2/pasks/' + id + '/' + own(db, ME, id), { a: 2000, t: now - 864e5 });
       끊(p); try { await p.go(''); await 카드(p, nm); await p.sees('아직 인증이 없어요', { in: '#panel' }); } finally { 잇(p); } await 나옴(p, '1명 인증', '#panel', '이어진 뒤에도 콘센트 인증이 안 나옴');
       끊(p); try { await p.go(''); await p.tap('[data-tab=me]'); await p.tap(/^부탁 내역/, { in: '#panel' }); await p.sees('부탁을 불러오지 못했어요', { in: '#xinfo' }); } finally { 잇(p); } await 나옴(p, nm, '#xinfo', '이어진 뒤에도 건 부탁이 안 나옴');
       db.set('v2/want/' + ME.u + '/' + id, true); 끊(p); try { await p.go(''); await p.tap('[data-tab=want]'); } finally { 잇(p); } await 나옴(p, nm.slice(0, 12), '#panel', '이어진 뒤에도 다른 기기에서 한 찜이 안 나옴');
@@ -155,7 +155,7 @@ export default function (add) {
       const l = await 하나씩(p, { fral: 11000 }); ok(/^fral,/.test(l), '친구 신청 창이 먼저 뜨지 않아 볼 수 없음. 뜬 차례 ' + l);
     }, { 길이: 90000 }],
   ]);
-  add('작은 폰의 레벨 업', { phone: { ...phone(ME, SPOT.강남), w: 360, h: 640 }, seed: (db, now) => { people(db, now, ME); for (let k = 0; k < 16; k++) { db.set('v2/feedback/exfb00' + k.toString(36), { k: 'etc', m: '예시 문의 ' + k, t: now - 864e5, u: ME.u, a: ME.a }); db.set('v2/fbreply/exfb00' + k.toString(36), { m: '고쳤어요', ok: 1, t: now - 36e5 }); } } }, [
+  add('작은 폰의 레벨 업', { phone: { ...phone(ME, SPOT.강남), w: 360, h: 640 }, seed: (db, now) => { people(db, now, ME); for (let k = 0; k < 16; k++) { db.set('v2/feedback/exfb00' + k.toString(36), { k: 'etc', m: '예시 문의 ' + k, t: now - 864e5, u: ME.u }); db.set('v2/fbreply/exfb00' + k.toString(36), { m: '고쳤어요', ok: 1, t: now - 36e5 }); } } }, [
     ['B979', '한 번에 받은 것이 많아도 레벨 업 창의 그림과 확인 단추가 모두 화면 안에 있음', async (p) => {
       await p.until('!!document.querySelector("#lvup .got")', 60000, '레벨 업 창이 안 뜸'); await p.calm(2500);
       const r = await p.run(() => { const b = document.querySelector('#lvup .box > button').getBoundingClientRect(), g = document.querySelector('#lvup .got'); return { 줄: g.children.length, 단추아래: Math.round(innerHeight - b.bottom), 단추위: Math.round(b.top), 그림위: Math.round(document.querySelector('#lvup .lart').getBoundingClientRect().top) }; }); ok(r.줄 >= 14, '받은 것이 적어 볼 수 없음 ' + JSON.stringify(r)); ok(r.단추아래 >= 0 && r.단추위 >= 0 && r.그림위 >= 0, '그림이나 확인 단추가 화면 밖 ' + JSON.stringify(r)); await p.tap('확인', { in: '#lvup' }); await p.gone('LEVEL UP');
@@ -171,7 +171,7 @@ export default function (add) {
   // 앱이 꺼지지 않고 남아 있다가 돌아온 때. 앱과 서버의 시계를 함께 앞으로 당긴다
   const 시계 = (p, ms) => { const 앞 = p.world.db.now; p.world.db.now = () => 앞() + ms; return p.run((ms) => { const f = Date.now; Date.now = () => f() + ms; }, ms); };
   const 될때까지 = async (f, ms = 7000) => { for (let k = 0; k < ms / 150 && !f(); k++) await wait(150); return f(); };
-  add('앱에 머문 채 돌아왔을 때', { phone: phone(ME, SPOT.강남), seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/feedback/exfbback', { k: 'etc', m: '지도 글씨를 크게 할 수 있으면 좋겠어요', t: now - 864e5, u: ME.u, a: ME.a }); } }, [
+  add('앱에 머문 채 돌아왔을 때', { phone: phone(ME, SPOT.강남), seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/feedback/exfbback', { k: 'etc', m: '지도 글씨를 크게 할 수 있으면 좋겠어요', t: now - 864e5, u: ME.u }); } }, [
     ['B1001', '부탁한 카페에 인증이 올라왔다는 알림을 눌러 돌아오면 카드에 그 인증이 보임', async (p) => {
       const nm = await openCafe(p); await 될때까지(() => p.asked('/share').some((x) => x.q.c)); const id = p.asked('/share').filter((x) => x.q.c).pop().q.c; await p.home(); await p.leave(); p.world.db.set('v2/seats/' + id + '/astranger0001', { o: 1, c: 'n', t: p.net.clock.now() });
       await p.run((id) => { navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'nt', go: 'cafe', id } })); }, id); await p.enter(); await p.sees(nm.slice(0, 12), { in: '#panel' }); await p.drag(188, 440, 188, 60, 160); await 나옴(p, '1명 인증', '#panel', '알림을 눌러 돌아왔는데 카드에 새 인증이 안 나옴');
@@ -184,7 +184,7 @@ export default function (add) {
       await p.until('document.querySelector("#tabbar [data-tab=me].dot")', 6000, '돌아왔는데 마이에 빨간 점이 안 뜸'); await 될때까지(() => xp() > x0); same(xp() - x0, 10000, '반영된 문의로 받은 원두');
     }],
   ]);
-  const NEW = { u: 'u-new', n: '새싹', a: 'anew00000001' };   // 가짜 구글 로그인이 주는 계정
+  const NEW = { u: 'u-new', n: '새싹', s: 'snew' + 'a'.repeat(20) };   // 가짜 구글 로그인이 주는 계정
   add('다른 계정으로 바꿔 로그인', { 전체: true, phone: (now) => phone(ME, SPOT.강남, { store: { 'cafemap.myfb': [{ id: 'exfbme', k: 'etc', m: '콩이가 보낸 문의', t: now - 864e5, acc: ME.u }], 'cafemap.recentRt': [{ f: { me: true }, t: { name: '콩이가 찾은 곳', lat: 37.55, lng: 126.97 }, at: now - 864e5 }], 'cafemap.push': { board: 1 }, 'cafemap.board': { k: '11/100000001/01001', rno: '140', rid: '100100022', m: 's1', m0: 's1', la: 3749790, ln: 12702760, s: 0, gk: '', until: now + 54e5, post: { c: 11, n: '100000001', a: '01001', rid: '100100022', rno: '140', sn: '강남역', la: 3749790, ln: 12702760 } } } }), seed: (db, now) => {
     people(db, now, ME); people(db, now, NEW); for (const [k, u, m] of [['exfbme', ME.u, '콩이가 보낸 문의'], ['exfbnew', NEW.u, '새싹이 보낸 문의']]) { db.set('v2/feedback/' + k, { k: 'etc', m, t: now - 864e5, u }); db.set('v2/fbreply/' + k, { m: '확인했어요', t: now - 36e5 }); }
   } }, [
@@ -334,7 +334,7 @@ export default function (add) {
       same(l.length, 1, '서버가 받은 문의'); ok(!p.world.db.get('v2/feedback'), '문의함에 바로 씀'); p.world.answers.delete('/ask');
     }],
     ['B1082', '로그인하지 않고 문의를 쓰다가 사진을 붙이려고 로그인해도 쓰던 글이 그대로 있고, 이어서 사진을 붙일 수 있음', async (p) => {
-      await settings(p); if (await p.run('Object.keys(localStorage).some(function(k){return /cafemap\\.auth$/.test(k)&&/"u"/.test(localStorage[k])})')) { await p.tap('로그아웃', { in: '#panel' }); await p.calm(1500); } await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^문의하기/, { in: '#xinfo' }); await p.type('글씨가 겹쳐 보여요', '#xinfo textarea'); await p.tap('사진 붙이기', { in: '#xinfo' }); await p.sees('로그인하고 사진 붙이기'); await p.until('window.__gsi', 5000, '구글 로그인을 못 불러옴'); p.world.db.set('v2/anon/u-new', 'anew00000001'); await p.run(() => { __gsi.callback({ credential: 'x' }); });
+      await settings(p); if (await p.run('Object.keys(localStorage).some(function(k){return /cafemap\\.auth$/.test(k)&&/"u"/.test(localStorage[k])})')) { await p.tap('로그아웃', { in: '#panel' }); await p.calm(1500); } await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^문의하기/, { in: '#xinfo' }); await p.type('글씨가 겹쳐 보여요', '#xinfo textarea'); await p.tap('사진 붙이기', { in: '#xinfo' }); await p.sees('로그인하고 사진 붙이기'); await p.until('window.__gsi', 5000, '구글 로그인을 못 불러옴'); p.world.db.set('v2/ks/u-new', 'anewanewanewanewanew0001'); await p.run(() => { __gsi.callback({ credential: 'x' }); });
       await p.sees(/이제 사진을 붙일 수 있어요|로그인 보너스/, { ms: 9000 }); await p.calm(1500); await p.look(); same(await p.run('(document.querySelector("#xinfo textarea")||{}).value'), '글씨가 겹쳐 보여요', '로그인한 뒤 쓰던 글'); same(await p.run('document.querySelectorAll("#xinfo").length'), 1, '떠 있는 창의 수');
       await p.tap('보내기', { in: '#xinfo' }); await p.sees('문의를 보냈어요'); const f = p.world.db.get('v2/feedback'); same(Object.values(f || {}).map((x) => x.u + ' ' + x.m).join(), 'u-new 글씨가 겹쳐 보여요', '문의함에 든 문의');
     }, { 길이: 50000 }],
