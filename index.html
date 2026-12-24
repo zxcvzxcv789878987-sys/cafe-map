@@ -30160,7 +30160,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       }
       ct.appendChild(hd);   // B693 더(사용자 2026-12-19) 열차는 전체 보기(지하철만) 자리에 예매
       var rn = el('div', 'rn');   // B359 노선마다 한 줄: 색 바탕 흰 글자 노선, 버스는 옆에 다음 두 대 시간
-      (trRail(g) ? [trRailName(g)] : (g.n || []).slice(0, 3)).forEach(function (n) {   // B693 열차는 KTX, 일반 열차
+      (trRail(g) ? [trRailName(g)] : g.n || []).forEach(function (n) {   // B1068 탈 수 있는 버스를 모두. 전에는 셋까지만 나와서 목록에서 본 버스가 없을 때가 있었다
+          // B693 열차는 KTX, 일반 열차
         var r1 = el('div', 'trno'), c1 = el('span', 'chip', n);
         if (g.m === 'B' && g.p && g.p[0]) { c1 = btn('chip go', n, function () { trBusMap(g, n, col, c1); }); c1.appendChild(icon('right')); c1.setAttribute('aria-label', n + '번 노선 지도로 보기'); }   // B430
         c1.style.background = col; r1.appendChild(c1); r1.appendChild(el('span', 'tm')); r1._n = n; rn.appendChild(r1);
@@ -30250,7 +30251,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           var zt = z.t0 || d.t0;   // 건너편 같은 이름 정류장에서 온 버스는 그 정류장을 받은 때부터 센다(정류장 창과 같게)
           tm.textContent = '';
           if (z[1] < 0) { if (z[7]) tm.appendChild(el('i', null, z[7])); return; }
-          tm.appendChild(z[2] === 1 ? el('span', null, '곧 도착') : trTime(z[1], zt)); if (z[6]) tm.appendChild(trCg(z[6]));   // B367 초까지, 1초마다 줄어든다
+          tm.appendChild(trTime(z[1], zt, z[2] === 1)); if (z[6]) tm.appendChild(trCg(z[6]));   // B367 초까지, 1초마다 줄어든다
           if (z[4] > 0) { tm.appendChild(trTime(z[4], zt)); if (z[11]) tm.appendChild(trCg(z[11])); }
         });
       };
@@ -30281,14 +30282,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       // B861 앞 후보의 답이 1.5초 안에 안 오면 다음 후보도 같이 묻는다(전에는 앞 답이 와야 다음을 물어 늦은 시간이 더해졌다). 답이 온 차례가 아니라 후보 차례로 고르는 것은 그대로다
       var hit = [], at0 = 0, end = false, tm = 0;
       var look = function () {
-        for (var k = 0; k < C.length && !end; k++) { if (hit[k] == null) return; if (hit[k]) { end = true; clearTimeout(tm); done(C[k].o); } }
+        for (var k = 0; k < C.length && !end; k++) { if (hit[k] == null) return; if (hit[k]) { end = true; clearTimeout(tm); if (hit[k] === 2) cb(C[k].o); else done(C[k].o); } }   // B1068 2: 이 정류장에 그 버스가 서는지 아직 모른다(못 받았거나 오는 버스만 먼저 받음). 이름이 같은 길 건너 정류장으로 넘어가지 않고, 적어 두지도 않는다
         if (end) return;
         end = true; clearTimeout(tm); if (C[0]) cb(C[0].o); else busNearest(at, cb);   // 노선을 못 찾으면 적어 두지 않는다(다음에 다시 찾는다)
       };
       var next = function () {
         clearTimeout(tm); if (end || at0 >= C.length) return;
         var k = at0++, got = function (v) { hit[k] = v; if (!v && k === at0 - 1) next(); look(); };
-        busFetch(busTuple(C[k].o)).then(function (d) { got(!!d && (d.a || []).some(function (z) { return want.indexOf(trNo(z[0])) >= 0; })); }, function () { got(false); });
+        busFetch(busTuple(C[k].o)).then(function (d) { got(!!d && (d.a || []).some(function (z) { return want.indexOf(trNo(z[0])) >= 0; }) || (!d || d.err || d.more ? 2 : false)); }, function () { got(2); });
         tm = setTimeout(next, 1500);
       };
       if (C.length) next(); else look();
@@ -30303,20 +30304,24 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       tm._go = true; var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); trNext(g, tm); } }, { rootMargin: '300px' });
       io.observe(tm); return;
     }
-    var ask = null, first = true, off = function () { if (!first) return; first = false; tm.textContent = ''; if (g.m !== 'B' || !(g.n || []).length) { tm.remove(); return; } var r = el('div', 'tm nos'); g.n.slice(0, 4).forEach(function (n) { var c = el('b', 'no', n); c.style.background = trSegColor(g); r.appendChild(c); }); tm.appendChild(r); }, tk = setInterval(function () { if (!tm.isConnected) clearInterval(tk); else if (ask && !document.hidden) { var b = tm.getBoundingClientRect(); if (b.bottom > -300 && b.top < innerHeight + 300) ask(); } }, 30000);
+    var ask = null, first = true, off = function () { if (!first) return; first = false; tm.textContent = ''; if (g.m !== 'B' || !(g.n || []).length) { tm.remove(); return; } var r = el('div', 'tm nos'); g.n.slice(0, 4).forEach(function (n) { var c = el('b', 'no', n); c.style.background = trSegColor(g); r.appendChild(c); }); tm.appendChild(r); }, bad = function () { if (g.m === 'B') off(); else if (first) tm.textContent = ''; }, at = Date.now(), tk = setInterval(function () {   // bad: 못 받았다. B1068 지하철 칸은 지우지 않고 비워 두었다가 다시 받는다
+      if (!tm.isConnected) { clearInterval(tk); return; }
+      if (!ask || document.hidden || Date.now() - at < 30000) return;   // 앱에서 나갔다 들어오면 바로 받는다(전에는 30초까지 지나간 시간이 남았다)
+      var b = tm.getBoundingClientRect(); if (b.bottom > -300 && b.top < innerHeight + 300) { at = Date.now(); ask(); }
+    }, 1000);
     var wait = function () { for (var q = 0; q < (g.m === 'B' && (g.n || []).length > 1 ? 2 : 1); q++) tm.appendChild(skelBar(12, '180px', 'display:block;margin:6px 0')); };   // 처음 받는 동안
     var put = function (rows) {   // B783(사용자 2026-12-22) 한 줄에 버스 번호 하나, 그 버스의 다음 두 대는 가로로. 같은 길로 가는 버스가 여럿이면 먼저 오는 두 번호를 세로로
       if (!rows.length) { first = true; off(); return; }
       first = false; tm.textContent = '';
       rows.slice(0, 2).forEach(function (w) {
         var r = el('div', 'tm'); if (w.n) { var c = el('b', 'no', w.n); c.style.background = w.c; r.appendChild(c); }
-        w.t.slice(0, TR_N).forEach(function (z) { var p = el('span', 'p'); p.appendChild(z[2] ? el('span', null, '곧 도착') : trTime(z[0], z[1])); if (z[3]) p.appendChild(trCg(z[3])); r.appendChild(p); });
+        w.t.slice(0, TR_N).forEach(function (z) { var p = el('span', 'p'); p.appendChild(trTime(z[0], z[1], z[2])); if (z[3]) p.appendChild(trCg(z[3])); r.appendChild(p); });
         tm.appendChild(r);
       });
     };
     if (g.m === 'S') {
       var sp = trSubPick(g); if (!sp) { off(); return; }
-      ask = function () { subFetch(sp.st).then(function (d) { if (d && d.L) { var q = sp.t(d); if (q.length) put([{ t: q.map(function (z) { return [z[0], d.t0]; }) }]); else if (q.no) { first = false; tm.textContent = ''; tm.appendChild(el('div', 'tm no0', q.no)); } else if (first) off(); else tm.textContent = ''; /* B924 */ } else off(); }, off); };
+      ask = function () { subFetch(sp.st).then(function (d) { if (d && d.L) { var q = sp.t(d); if (q.length) put([{ t: q.map(function (z) { return [z[0], d.t0]; }) }]); else if (q.no) { first = false; tm.textContent = ''; tm.appendChild(el('div', 'tm no0', q.no)); } else tm.textContent = ''; /* B924 */ } else bad(); }, bad); };
       wait(); ask(); return;
     }
     if (!g.p || !g.p[0]) { off(); return; }
@@ -30406,20 +30411,24 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function trTmWait(rn) { rn._sk = [].map.call(rn.children, function (r1) { var tm = r1.lastChild, k = [].slice.call(tm.childNodes); tm.textContent = ''; if (k.length) tm.appendChild(skelBar(12, '92px', 'display:inline-block;vertical-align:middle')); return [tm, k]; }); }
   function trTmBack(rn, net) {
     var s = rn._sk; rn._sk = null; if (!s) return;
-    s.forEach(function (q) { q[0].textContent = ''; q[1].forEach(function (n) { if (n.dataset && n.dataset.at) n.textContent = trSec((+n.dataset.at - Date.now()) / 1000); q[0].appendChild(n); }); });
+    s.forEach(function (q) { q[0].textContent = ''; q[1].forEach(function (n) { if (n.dataset && n.dataset.at) n.textContent = trLeft(n); q[0].appendChild(n); }); }); trTick();
     if (net) toast(navigator.onLine === false ? '인터넷을 확인하고 다시 해 주세요' : '도착 시간을 새로 받지 못했어요');
   }
   // B367(사용자 2026-12-15: 정류장 창처럼 초까지 실시간으로 줄어들게) 남은 시간 칸. 도착할 때를 적어 두고 1초마다 다시 쓴다. 칸이 다 사라지면 멈춘다.
   var trTk = 0;
   function trSec(sec) { sec = Math.floor(sec); return sec <= 0 ? '곧 도착' : sec >= 3600 ? trMin(sec) : sec < 60 ? sec + '초' : Math.floor(sec / 60) + '분 ' + (sec % 60) + '초'; }
-  function trTime(sec, t0) {
-    var at = t0 + sec * 1000, s = el('span', null, trSec((at - Date.now()) / 1000)); s.dataset.at = String(at);
+  //  B1068 올 때가 1분 넘게 지났으면 비운다. 전에는 새로 받지 못하는 동안 10분 전에 떠난 차도 "곧 도착"으로 남았다. soon: 바로 앞 정류장을 떠난 버스는 처음부터 곧 도착
+  function trLeft(x) { var v = (+x.dataset.at - Date.now()) / 1000; return v < -60 ? '' : x.dataset.soon ? '곧 도착' : trSec(v); }
+  function trTick() {
     if (!trTk) trTk = setInterval(function () {
       var a = document.querySelectorAll('.trno .tm [data-at], .trst .tm [data-at]');
       if (!a.length) { clearInterval(trTk); trTk = 0; return; }
-      a.forEach(function (x) { x.textContent = trSec((+x.dataset.at - Date.now()) / 1000); });
+      a.forEach(function (x) { x.textContent = trLeft(x); });
     }, 1000);
-    return s;
+  }
+  function trTime(sec, t0, soon) {
+    var s = el('span'); s.dataset.at = String(t0 + sec * 1000); if (soon) s.dataset.soon = '1';
+    s.textContent = trLeft(s); trTick(); return s;
   }
   function trMin(sec) { var m = Math.max(1, Math.round(sec / 60)); return m >= 60 ? Math.floor(m / 60) + '시간' + (m % 60 ? ' ' + (m % 60) + '분' : '') : m + '분'; }
   function trFare(f) { return f == null ? '' : Array.isArray(f) ? fmt(f[0]) + '~' + fmt(f[1]) + '원' : fmt(f) + '원'; }
@@ -30589,6 +30598,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var pts = [me].concat(dest.vias || [], [dest.to]);
     if (pts.length === 2) return leg(me, dest.to);
     return Promise.all(pts.slice(1).map(function (q, k) { return leg(pts[k], q); })).then(function (z) {   // 경유지(B164 5개까지): 구간마다 받아 차례로 잇는다
+      // B1068 가까워서 대중교통 길이 없는 구간은 걷는 구간으로 잇는다. 전에는 경유지가 도착지 바로 옆이면 앞의 버스 길까지 버리고 가까워서 길이 없다고 했다
+      var wk = function (y) { return y.ok && y.near && !(y.j.r || []).length; };
+      if (!z.every(wk)) z = z.map(function (y, k) {
+        if (!wk(y)) return y;
+        var m = Math.round(distM(pts[k][1], pts[k][0], pts[k + 1][1], pts[k + 1][0]) * 1.3), t = Math.round(m / 70 * 60);
+        return { ok: true, near: true, me: me, j: { r: [{ t: t, d: m, x: 0, f: 0, k: '', s: [{ m: 'W', sec: t, d: m, p: [pts[k], pts[k + 1]] }] }] } };
+      });
       var d = z[0]; for (var k = 1; k < z.length; k++) d = trJoin(d, z[k], pts[k], k - 1);
       d.me = me; return d;
     });
@@ -30628,7 +30644,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       trPut(dest, d, routes, err, keep);
       setFollow(false);
       sel = dest.cafe >= 0 ? dest.cafe : -1; P.prev = null;
-      if (routes.length) drawTransit(0, true);
+      if (routes.length) drawTransit(trView(routeInfo.transit)[0] || 0, true);   // B1068 목록의 맨 위 길(순서를 바꿔 둔 채 시각을 바꾸면 지도에 다른 길이 그려졌다)
       else { mePin(dest); requestDraw(); }
       openPanel('route');
       if (routes.length) transitFit();
@@ -31430,6 +31446,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function trAtGo(dest, at) {
     var at0 = dest.at; dest.at = at;
     var r = routeInfo, sc = panel.querySelector('.rtbody'), list = sc && sc.querySelector('.trlist');
+    if (!list && sc) { sc.querySelectorAll('.trmsg, .btn.ext').forEach(function (x) { x.remove(); }); list = el('div', 'trlist'); sc.appendChild(list); }   // B1068 길이 없다는 화면에서도 기다리는 화면을 보인다
     if (list) { list.style.minHeight = list.offsetHeight + 'px'; list.textContent = ''; trSkel(list); }   // 끌어 새로 받기(B386)와 같이 스켈레톤
     transitTo(dest, { tab: '', ord: r && r.transit ? r.transit.ord : 'rec', nw: 1, at0: at0 });
   }
@@ -31441,7 +31458,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var box = el('div', 'ttbox'); box.appendChild(skelRows(3, { k: 'tr' })); sh.appendChild(box);
     sh.appendChild(el('p', 'ttnote', '국가교통DB 시간표라 실제 도착과 몇 분 다를 수 있어요'));
     oshUp(o);
-    var at = dest.at.s.slice(0, 8) + g.ts, E = encodeURIComponent;
+    // B1068 자정을 넘는 길: 출발로 정했는데 고른 시각보다 이르면 다음 날, 도착으로 정했는데 늦으면 전날 표
+    var s0 = dest.at.s, dy = !dest.at.ab && g.ts < s0.slice(8, 12) ? 1 : dest.at.ab && g.ts > s0.slice(8, 12) ? -1 : 0, dd = new Date(+s0.slice(0, 4), +s0.slice(4, 6) - 1, +s0.slice(6, 8) + dy);
+    var at = dd.getFullYear() + ('0' + (dd.getMonth() + 1)).slice(-2) + ('0' + dd.getDate()).slice(-2) + g.ts, E = encodeURIComponent;
     var show = function (t) {
       box.textContent = '';
       if (!t || !t.length) { box.appendChild(el('p', 'ttnone', '시간표를 받지 못했어요')); return; }
@@ -31547,10 +31566,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       top.appendChild(el('b', null, trMin(x.t)));
       if (x._end) { row.classList.add('end'); top.appendChild(el('span', 'trend', '운행 종료')); }   // B641
       var info = trFare(x.f);   // B185 갈아타기, 걷기 부가 설명은 뺐다(걷기는 막대에 보인다)
-      if (!T.at && !x._end) { var ar = el('span', 'arr'), arT = function () { var d = new Date(Date.now() + x.t * 1000); ar.textContent = trAtHm(('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2)) + ' 도착'; }; arT(); top.appendChild(ar); var arK = setInterval(function () { if (!ar.isConnected) clearInterval(arK); else arT(); }, 20000); }   // B783 지금 떠나면 닿는 시각
+      if (!T.at && !x._end && !(x.t1 && x.t2)) { var ar = el('span', 'arr'), arT = function () { var d = new Date(Date.now() + x.t * 1000); ar.textContent = trAtHm(('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2)) + ' 도착'; }; arT(); top.appendChild(ar); var arK = setInterval(function () { if (!ar.isConnected) clearInterval(arK); else arT(); }, 20000); }   // B783 지금 떠나면 닿는 시각
       if (info) top.appendChild(el('span', null, info));
       row.appendChild(top);
-      if (T.at && x.t1 && x.t2) row.appendChild(el('div', 'trtm', trAtHm(x.t1) + ' 출발, ' + trAtHm(x.t2) + ' 도착'));   // B708
+      if ((T.at || !x._end) && x.t1 && x.t2) row.appendChild(   // B1068 시간표로 찾은 길은 첫차를 기다리는 시간까지 든 출발과 도착 시각. 전에는 지금 떠나는 것으로 셈해 이르게 나왔다
+        el('div', 'trtm', trAtHm(x.t1) + ' 출발, ' + trAtHm(x.t2) + ' 도착'));   // B708
       // B199 경유지마다 막대 한 줄, 노선 이름도 그 구간 막대 바로 아래에(사용자 2026-12-11: 한 구간에 환승이 많아도 다른 구간과 섞이지 않게)
       var bars = trBars(x, dest);
       bars.forEach(function (b) { row.appendChild(b); });
@@ -32001,7 +32021,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       });
     });
     out.sort(function (p, q) { return p.t - q.t; });
-    return { ok: true, j: { r: out.slice(0, 3), src: a.j.src || 'kakao' } };
+    return { ok: true, j: { r: out.slice(0, 3), src: a.j.src || b.j.src || 'kakao' } };
   }
 
   // ----- 빠른 환승(D4): 국토교통부 철도역 빠른 환승 정보(fast.js, 데이터 만들기/fast_build.py) -----
