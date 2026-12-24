@@ -5368,8 +5368,8 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
 .orv.wait .orvv { opacity: 0; }   /* B150 다 뜰 때까지는 카카오의 회색 판 대신 반짝이는 스켈레톤을 보이고, 뜨면 스르르 */
 .orv.wait::after { z-index: 2; }
 .orv.wait .orvbig { visibility: hidden; }
-@media (prefers-reduced-motion: reduce) { .ophoto.wait::after, .opc.ld::after, .ophbox .obgc.ld::after, .orv.wait::after { animation: none; } }   /* B149, B150 카드 사진과 로드뷰의 빈칸도 공통 스켈레톤(B151 skelRows)과 같은 회색, 같은 반짝임 */
 .orv.wait::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(127, 127, 127, .14) 50%, transparent 80%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .ophoto.wait::after, .opc.ld::after, .ophbox .obgc.ld::after, .orv.wait::after { animation: none; } }   /* B149, B150 카드 사진과 로드뷰의 빈칸도 공통 스켈레톤(B151 skelRows)과 같은 회색, 같은 반짝임 */
 .orvlab { position: absolute; left: 10px; top: 10px; z-index: 3; height: 26px; padding: 0 10px; border-radius: 999px; background: rgba(20, 23, 28, .62); color: #fff; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; pointer-events: none; }
 .orvbig { position: absolute; right: 8px; top: 8px; z-index: 3; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .92); color: var(--ink); display: grid; place-items: center; }
 .orvbig svg { width: 18px; height: 18px; }
@@ -7195,11 +7195,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         return fetch(base + q, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sent) });
       });
     }).then(function (r) {
-      if (!r.ok) throw new Error('db');
+      upOk(r);
       XP.rv = sent.rv; if (xpKey()) save(xpKey(), XP);
       if (load(xpKey()) && JSON.stringify(load(xpKey()).xp) === JSON.stringify(sent.xp)) save('cafemap.xpDirty', null);
       return true;
-    }).catch(function () { /* 다음에 받아 올 때 이 기기 것을 다시 올린다 */ });
+    }).catch(upMiss);   // 다음에 받아 올 때도 이 기기 것을 다시 올린다
   }
   // 서버의 판 번호가 다르면(다른 기기에서 바뀌었으면) 받아서 합친다. 올리기 전(xpPush)과 앱에 돌아왔을 때(B831 meBack)
   function xpCatch(t, u0) {
@@ -11005,10 +11005,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         return ot && preLaunch(ot) ? put(ot).then(function (r) { return r.ok ? r : put({ '.sv': 'timestamp' }); }) : put({ '.sv': 'timestamp' });
       });
     }).then(function (r) {
-      if (!r.ok) throw new Error('db');
+      upOk(r);
       push.n = (push.n || 0) + 1; if (rec) srvMine[k] = rec; else delete srvMine[k];
       if (mine[k] === rec) { delete seatPend[k]; save('cafemap.seatPend', seatPend); }
-    }).catch(function () { if (!quiet) toast('인증은 이 폰에 저장했고, 랭킹에는 다음에 올릴게요'); });
+    }).catch(function (e) { if (!quiet) toast('인증은 이 폰에 저장했고, 랭킹에는 다음에 올릴게요'); upMiss(e); });
   }
   // 모두의 기록을 받아 와서 카페별로 센다.
   // 운영자를 뺀 다른 사람의 투표 수(카페 번호 -> 수). "첫 콘센트 투표"인지 볼 때 쓴다. 운영자의 투표는 다른 사람의 첫 투표를 빼앗지 않는다.
@@ -11262,10 +11262,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     token().then(function (t) {
       return fetch(SHARE.db + '/v2/want/' + who.u + '/' + k + '.json?auth=' + encodeURIComponent(t), on ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: 'true' } : { method: 'DELETE' });
     }).then(function (r) {
-      if (!r.ok) throw new Error('db');
+      upOk(r);
       pushWantKey.n = (pushWantKey.n || 0) + 1;   // B912
       if (wantPend[pk] === v) { delete wantPend[pk]; save('cafemap.wantPend', wantPend); }   // 그사이 다시 누른 것은 남긴다
-    }).catch(function () { /* 적어 둔 것을 다음에 올린다 */ });
+    }).catch(upMiss);
   }
   // 카페마다 찜한 사람 수(B31, 사용자 2026-12-04: 별점 대신 찜 수만 보인다. 찜과 좋아요를 하나로 합침).
   //  v2/wantn/<카페>/<무작위 번호>: true. 수는 누구나 읽고, 내 칸만 쓴다. 계정 번호가 아니라 기록과 같은 무작위 번호로 적어서
@@ -11299,13 +11299,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function favxSend(k, v) {
     return token().then(function (t) {
       return fetch(SHARE.db + '/v2/favx/' + who.u + '/' + k + '.json?auth=' + encodeURIComponent(t), v ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) } : { method: 'DELETE' });
-    }).then(function (r) { return r.ok; }, function () { return false; });
+    }).then(function (r) { upOk(r); return true; }).catch(function (e) { upMiss(e); return false; });
   }
   function favxPush(kd, f, on) {
     if (!loginOn || !signedIn()) return;
     var k = favxKey(kd, f), pk = who.u + '/' + k, v = on ? JSON.stringify({ r: f, t: Date.now() }) : 0;
-    favxPend[pk] = v; save('cafemap.favxPend', favxPend);
-    favxSend(k, v).then(function (ok) { if (ok) favxPush.n = (favxPush.n || 0) + 1; if (ok && favxPend[pk] === v) { delete favxPend[pk]; save('cafemap.favxPend', favxPend); } });
+    favxPend[pk] = v; save('cafemap.favxPend', favxPend); favxAgain(pk);
+  }
+  function favxAgain(pk) {   // 적어 둔 것 하나를 올리고, 올라가면 적어 둔 것을 지운다
+    var v = favxPend[pk];
+    favxSend(pk.slice(pk.indexOf('/') + 1), v).then(function (ok) { if (ok) favxPush.n = (favxPush.n || 0) + 1; if (ok && favxPend[pk] === v) { delete favxPend[pk]; save('cafemap.favxPend', favxPend); } });
   }
   // 찜 하나를 바꿀 때: 빠진 것은 지우고 새것은 올린다(같은 이름표면 지우지 않고 덮어쓴다)
   function favxSync(kd, gone, add) {
@@ -11341,7 +11344,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           if (pk.indexOf(pre) !== 0) return;
           var k = pk.slice(pre.length), v = favxPend[pk];
           if (v) srv[k] = v; else delete srv[k];
-          favxSend(k, v).then(function (ok) { if (ok && favxPend[pk] === v) { delete favxPend[pk]; save('cafemap.favxPend', favxPend); } });
+          favxAgain(pk);
         });
         var got = { s: [], b: [], t: [], p: [] };
         Object.keys(srv).forEach(function (k) {
@@ -11396,9 +11399,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     token().then(function (t) {
       return fetch(SHARE.db + '/v2/save/' + who.u + '/' + k + '.json?auth=' + encodeURIComponent(t), on ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: 'true' } : { method: 'DELETE' });
     }).then(function (r) {
-      if (!r.ok) throw new Error('db');
+      upOk(r);
       if (keepPend[pk] === v) { delete keepPend[pk]; save('cafemap.savePend', keepPend); }
-    }).catch(function () { /* 적어 둔 것을 다음에 올린다 */ });
+    }).catch(upMiss);
   }
   function pullKeep() {
     if (!loginOn || !signedIn()) return Promise.resolve();
@@ -11434,6 +11437,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     for (k in kept) if (k !== '_m' && !wanted[k]) { wanted[k] = 1; j = ix[k]; if (j !== undefined) want[j] = 1; pushWantKey(k, true); ch = 1; }
     save('cafemap.keepMerged', who.u);
     if (ch) { save('cafemap.want', wanted); thinVer++; wantInfoSync(); requestDraw(); if (P.kind === 'menu') renderLate(); }
+  }
+  // B1107(2026-12-24) 인터넷이 끊기거나 서버가 답하지 않아 못 올린 인증, 찜, 원두 기록을 스스로 다시 올린다(netMiss). 전에는 적어 두기만 하고 앱을 새로 켤 때 올려서,
+  //  인터넷이 돌아와도 내 인증이 남에게 안 보이고 찜이 다른 기기에 없었다. 서버가 받지 않겠다고 한 것(400번대)은 되풀이하지 않고 전처럼 다음에 켤 때 올린다
+  function upOk(r) { if (r.ok) return; var e = new Error('db'); e.busy = r.status > 499; throw e; }
+  function upMiss(e) { if (!TEST && e && (e.busy || e instanceof TypeError)) netMiss('up', upAgain); }
+  function upAgain() {
+    if (!loginOn || !signedIn()) return;
+    var pre = who.u + '/', ix = cidIndex(), my = function (o) { return Object.keys(o).filter(function (k) { return k.indexOf(pre) === 0; }); }, id = function (pk) { return pk.slice(pre.length); };
+    Object.keys(seatPend).forEach(function (k) { if (ix[k] !== undefined) push(ix[k], true); });
+    my(wantPend).forEach(function (pk) { pushWantKey(id(pk), !!wantPend[pk]); });
+    my(keepPend).forEach(function (pk) { pushKeepKey(id(pk), !!keepPend[pk]); });
+    my(favxPend).forEach(favxAgain);
+    if (load('cafemap.xpDirty') === who.u) xpPush();
   }
   function pullMine() { return pullWant().then(pullKeep).then(keepMerge).then(pullFavx); }   // B912 하나라도 못 받으면 차례대로 다시 받는다
   pullMine();
@@ -25881,7 +25897,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var sk = el('div', 'fdgrid'); sk.setAttribute('role', 'status'); sk.setAttribute('aria-label', '불러오는 중'); for (var s = 0; s < 3; s++) sk.appendChild(el('span', 'skb fdsk')); rows.appendChild(sk);   // B909 받는 동안 회색 칸. 전에는 비어 있어 피드가 없는 카페처럼 보였다
     commCafePosts(i).then(function (l) {
       if (!box.isConnected) return; sk.remove();
-      if (l === null) { rows.appendChild(el('p', 'cmrvno', '피드를 불러오지 못했어요')); return; }
+      if (l === null) {   // B1108 못 받았으면 스스로 다시 받는다. 전에는 인터넷이 돌아와도 카드를 닫았다 다시 열 때까지 이 글만 있었다
+        rows.appendChild(el('p', 'cmrvno', '피드를 불러오지 못했어요'));
+        (function re() { missIn(rows, 'feed', function () { commCafePosts(i).then(function (l2) { if (l2) redraw(); else if (rows.isConnected) re(); }); }); })();
+        return;
+      }
       var l0 = l, all = l.length; l = l.filter(function (p) { return !commOff(p); }).slice().sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
       var rl = RASK.line(i, all > 0, function () { redraw(); }); if (rl) box.appendChild(rl);   // 피드 부탁(B60), 칸 맨 아래(B62)
       if (!l.length) {
@@ -33803,7 +33823,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 사용자가 올린 글(B13-3)도 같이 받아 맨 앞에 둔다. 다음 검색이 끝나도(2027-04-02) 이것은 남는다.
     var sh = fetch(SHARE_API + '?c=' + c).then(function (r) { return r.ok ? r.json() : { p: [] }; }).then(function (d) { return d.p || []; }, function () { return []; });
     var cm = commCafePics(i);   // 커뮤니티 사진(B52)
-    var bl = fetch(BLOG_API + blogQuery(i)).then(function (r) { if (!r.ok) throw new Error('blog'); return r.json(); }).then(function (d) { return d; }, function () { return null; });
+    var cut = false, bl = fetch(BLOG_API + blogQuery(i)).then(function (r) { if (!r.ok) throw new Error('blog'); return r.json(); }).then(function (d) { return d; }, function (e) { cut = e instanceof TypeError; return null; });   // cut: 인터넷이 끊겨 못 받음(B1108)
     // B514 유튜브 영상: 중계 서버가 "카페 이름 + 동네"로 찾아 그 카페 영상만 준다(한 카페는 30일에 한 번 찾는다). 못 받아도 나머지는 그대로.
     var yt = fetch(BLOG_API + blogQuery(i).replace('?v=3', '?v=yt') + '&c=' + encodeURIComponent(c)).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { return (d && d.p) || []; }, function () { return []; });
     // B906 유튜브 답은 나머지가 다 온 뒤 1.5초까지만 기다린다. 전에는 유튜브가 늦으면 사진과 글도 그때까지(길면 25초) 회색 칸이었다
@@ -33816,8 +33836,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       });
       var d = a[0], v = d ? (Array.isArray(d) ? { p: d, i: [] } : { p: d.p || [], i: d.i || [] }) : { p: [], i: [] };
       v.p = ytMerge(shareMerge(a[1], v.p), a[3]); v.i = pubPics(i).concat(a[2], sharePics(a[1]), v.i);   // 커뮤니티 사진(B52)은 공공 사진 다음
-      if (!d && !v.p.length && !v.i.length) { fin(null); return; }
-      if (d) blogMem[c] = v;
+      if (!d && !v.p.length && !v.i.length && !cut) { fin(null); return; }
+      if (d) blogMem[c] = v; else v.cut = cut;
       fin(v);
     });
   }
@@ -35202,7 +35222,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     // B906 늦게 온 영상, B927 공유로 찜하며 막 올린 글을 SNS 칸에 다시 채운다
     var snsRe = w._sns = function (d) { if (cardHeld()) { setTimeout(snsRe, 300, d); return; } if (blog.isConnected && !blog.querySelector('.obyt')) blogFill(blog, d.p, d.i, D.name[i], i); };
+    // B1108 인터넷이 끊겨 사진과 SNS 후기를 못 받았으면 스스로 다시 받는다
+    var blogRe = function () { missIn(blog, 'blog', function () { cafeBlog(i, function (d) { if (d && d.cut) blogRe(); else if (!blog.querySelector('.obyt')) picsAgain(); }); }); };
     cafeBlog(i, function (d) {
+      if (d && d.cut) blogRe();
       // 사진 줄은 블로그 글이 없어도 공공 사진만 있으면 채운다. 블로그 칸은 글이 없어도 네이버 후기 줄 때문에 늘 보인다(B13-4).
       if (d && (d.p.length || d.i.length)) photoFill(photo, d.p, d.i, D.name[i]); else photo.hidden = true;
       blogFill(blog, d ? d.p : [], d ? d.i : [], D.name[i], i);
@@ -37066,7 +37089,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (P.kind === 'search' && frDst && !frDstPick()) frDstEnd(true);   // B646(B(마지막) 빠진 기능 찾기 12번) 약속 장소 검색은 폰 뒤로도 검색창 화살표처럼 고르기를 끝낸다. 전에는 지도로 나가도 5분 동안 카페를 누르면 약속 장소로 정하기가 떴다
     if (fAllPg) { fAllPg(); return true; }   // B706 브랜드 필터의 전체 보기 화면은 필터 첫 화면으로
     if (P.kind === 'search' && dock() && chainOn()) { closePanel(); chainEnd(); return true; }   // B1080 왼쪽 칸은 비면 목록을 다시 열어서, 지점 보기까지 같이 끝내지 않으면 뒤로를 눌러도 그대로였다
-    if (P.kind && !dockBase()) { closePanel(); return true; }
+    if (P.kind && !dockBase()) {
+      if (P.kind === 'search' && !placeOn() && !chainOn()) { $('q').value = ''; $('qClear').hidden = true; }   // B1106 뒤로로 검색을 그만둬도 검색창의 화살표처럼 친 글자를 지운다. 전에는 글자와 X가 검색칸에 남았다
+      closePanel(); return true;
+    }
     if (mapOnly) { mapOnlySet(false); return true; }   // B745
     if (routeBar) { routeClear(); return true; }   // B970 정류장이나 역 카드에서 연 노선 지도. 전에는 뒤로가 몰라서 노선은 그대로인 채 앱이 꺼졌다
     if (chainOn()) { chainEnd(); return true; }   // B797 아래 이름 줄
