@@ -209,7 +209,7 @@ export default function (add) {
       await p.go(''); const a = await reg(p); await settings(p); await p.tap('마지막 본 곳', { in: '#panel' }); await wait(300);   // 기본(내 위치에서 시작)이면 공유로 들어올 때 고른 동이 없다
       await p.go('?sht=' + encodeURIComponent('예시로 공유한 글'), { fly: false }); await p.sees('어느 카페인가요?'); same(await reg(p), a, '마지막 본 동에서 시작'); await p.type('수원역', '#ssheet input'); await wait(500);
       for (const k of [1, 2]) await p.tap({ css: '#ssheet .ssr:nth-of-type(' + k + ')' }); await p.tap('2곳 찜하기', { in: '#ssheet' }); await p.sees('2곳을 찜했어요', { ms: 6000 }); await p.calm(3000); ok(await reg(p) !== a, '찜한 카페가 있는 지역으로 바뀌지 않음(' + a + ')');
-      const n = await num(p, '#count'); ok(n > 1, '날아간 자리에 나온 카페 ' + n + '곳'); await p.look();
+      let n = 0; for (let k = 0; k < 20 && n < 2; k++) { n = await num(p, '#count'); if (n < 2) await wait(300); } ok(n > 1, '날아간 자리에 나온 카페 ' + n + '곳'); await p.look();   // 막 움직이는 동안에는 0곳으로 읽힌다
     }],
   ]);
   for (const [s, ph] of Object.entries({ 폰: phone(ME, SPOT.강남), 컴퓨터: { ...phone(ME, SPOT.강남), phone: 'pc', w: 1366, h: 768 } })) add('경계 스위치와 목록 ' + s, { phone: ph, seed, 전체: true }, [

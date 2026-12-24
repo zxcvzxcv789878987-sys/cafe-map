@@ -33,7 +33,7 @@ export class Phone {
   event(m, a) {
     if (m === 'Runtime.exceptionThrown') { const d = a.exceptionDetails, x = d.exception || {}; this.errs.push('오류: ' + String(x.description || x.value || d.text).split('\n')[0].slice(0, 260) + ' ' + Phone.at(d)); }
     else if (m === 'Runtime.consoleAPICalled' && (a.type === 'error' || a.type === 'assert')) this.errs.push('콘솔 오류: ' + a.args.map((x) => x.value || x.description || x.type).join(' ').slice(0, 260));
-    else if (m === 'Log.entryAdded' && a.entry.level === 'error' && !(a.entry.source === 'network' && (!/github\.io\/cafe-map/.test(a.entry.url || '') || TILE.test(a.entry.url)))) this.errs.push('콘솔 오류: ' + a.entry.text.slice(0, 200) + ' ' + (a.entry.url || '').slice(0, 120));
+    else if (m === 'Log.entryAdded' && a.entry.level === 'error' && !(a.entry.source === 'network' && (!/github\.io\/cafe-map/.test(a.entry.url || '') || TILE.test(a.entry.url)))) this.errs.push((/ERR_PROXY_CONNECTION_FAILED/.test(a.entry.text) ? '점검의 연결이 끊김(앱 탓 아님): ' : '콘솔 오류: ') + a.entry.text.slice(0, 200) + ' ' + (a.entry.url || '').slice(0, 120));
     else if (m === 'Network.requestWillBeSent') { if ((a.type === 'Fetch' || a.type === 'XHR') && !/\/vt\/|openfreemap/.test(a.request.url)) this.reqs.set(a.requestId, [Date.now(), a.request.url.replace(/^https:\/\//, '').split('?')[0].slice(0, 90)]); }
     else if (m === 'Network.loadingFinished' || m === 'Network.loadingFailed') this.reqs.delete(a.requestId);
     else if (m === 'Page.javascriptDialogOpening') { this.errs.push('기본 알림 창이 뜸: ' + a.message); this.cdp('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); }

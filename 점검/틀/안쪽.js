@@ -75,7 +75,8 @@
   // 맨 위에서 그 자리를 누르면 닿는 것이 e(또는 그 안)인가
   J.hit = function (e, x, y) { var h = document.elementFromPoint(x, y); return h && (e === h || e.contains(h) || (h.closest && h.closest('label') && h.closest('label').contains(e))) ? null : h || document.documentElement; };
   J.layer = function (e) { while (e && e.parentElement && e.parentElement !== document.body && e.parentElement.id !== 'app') e = e.parentElement; return e; };   // 몸통 바로 아래 칸
-  J.scroller = function (e, x) { for (var p = e.parentElement; p && p !== document.body; p = p.parentElement) { var c = getComputedStyle(p); if (x ? /auto|scroll/.test(c.overflowX) && p.scrollWidth > p.clientWidth + 1 : /auto|scroll/.test(c.overflowY) && p.scrollHeight > p.clientHeight + 1) return p; } return null; };
+  // 반만 연 고른 길 판(B966)은 밀면 스크롤 대신 판이 올라오니 스크롤되는 칸으로 본다
+  J.scroller = function (e, x) { var hf = !x && e.closest('body.trmap #panel[data-snap=half] .rtbody'); if (hf && hf.scrollHeight > hf.clientHeight + 1) return hf; for (var p = e.parentElement; p && p !== document.body; p = p.parentElement) { var c = getComputedStyle(p); if (x ? /auto|scroll/.test(c.overflowX) && p.scrollWidth > p.clientWidth + 1 : /auto|scroll/.test(c.overflowY) && p.scrollHeight > p.clientHeight + 1) return p; } return null; };
   var spot = function (b) { return [[.5, .5], [.3, .5], [.7, .5], [.5, .3], [.5, .7], [.15, .5], [.85, .5]].map(function (k) { return [b.x + b.w * k[0], b.y + b.h * k[1]]; }); };
   // 누를 자리. q: 글자나 정규식이나 CSS
   J.all = function (q, inn) {

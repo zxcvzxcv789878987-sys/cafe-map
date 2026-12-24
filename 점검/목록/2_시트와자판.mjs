@@ -38,6 +38,11 @@ export default function (add) {
     ['B695', '무료도로는 누르자마자 켜짐', async (p) => {
       const f = (await import('../예시/답.mjs')).RELAY['/drive']; await route(p, '강남역', '자동차'); await p.sees('무료도로'); p.answer('/drive', async (q, n) => { await wait(2500); return f(q, n); }); await p.tap('무료도로', { in: '#panel', calm: 0 }); await wait(150); ok(await p.run(() => { const e = [...document.querySelectorAll('#panel button')].find((b) => /무료도로/.test(b.textContent)); return e && (e.getAttribute('aria-pressed') === 'true' || e.getAttribute('aria-checked') === 'true'); }), '누르고 0.15초 뒤에도 켜지지 않음'); await p.calm(3500); await p.look();
     }],
+    ['B966', '고른 대중교통 길은 위 시트 없이 지도가 다 보이고, 시트를 끝까지 올리며, 뒤로는 목록', async (p) => {
+      const over = () => p.run('(document.querySelector("#rttop .rtseg, #rttop .rtbk, #rttop .rtends")||{getClientRects:()=>[]}).getClientRects().length'); await route(p, '강남역'); await p.sees({ css: '#rttop .rtseg' }); const d0 = await p.depth(); await p.tap('.trrow'); await p.calm(2000); same(await over(), 0, '길을 고른 뒤 위 시트의 칸'); let y = await top(p); near(y, 406, 6, '처음 열린 시트의 윗변'); await p.look();
+      await p.drag(188, y + 20, 188, 120, 220); await p.calm(1500); ok(await top(p) <= 14, '시트가 끝까지 올라가지 않음 ' + await top(p)); await p.look(); y = await top(p); await p.drag(188, y + 20, 188, y + 300, 220); await p.calm(1500); near(await top(p), 406, 6, '끝에서 내린 시트의 윗변');
+      await p.drag(188, 620, 188, 380, 220); await p.calm(1500); ok(await top(p) <= 14, '내용을 밀어도 시트가 올라오지 않음'); await p.back(); same(await p.depth(), d0, '뒤로 한 번 뒤의 칸 수'); await p.sees({ css: '#rttop .rtseg' }, { what: '목록으로 돌아왔는데 위 시트가 없음' }); await p.tap('.trrow'); await p.calm(1500); await p.tap('뒤로', { in: '#panel' }); await p.sees({ css: '#rttop .rtseg' }); await p.look();
+    }],
     ['B677', '길 시트를 끝까지 내리면 이 길로 가기가 나옴', async (p) => {
       await route(p, '강남역'); await p.tap('.trrow'); await p.calm(2000); let y = await top(p); await p.drag(120, y + 20, 120, y + 260, 200); y = await top(p); await p.drag(188, y + 20, 188, y + 200, 200); await p.sees('이 길로 가기'); ok(!await p.has({ css: '#rttop .rtseg' }), '위의 출발, 도착 칸이 남아 있음'); await p.look();
     }],

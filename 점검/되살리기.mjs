@@ -249,4 +249,5 @@ export default [
   ['B1020 앱에서 자판을 다 올린 뒤에야 창이 올라감', '앱에서 피드 쓰기, 댓글 시트, 댓글 신고 창이 자판을 따라 부드럽게 움직임', "if (isApp) put(Date.now() - at < 450 ?", "if (isApp) put(0 ?"],
   ['B1020 공유받은 글의 찾기 칸이 자판에 가림', '아이폰에서 공유받은 글의 카페 찾기 칸이 자판을 따라 부드럽게 올라가 보임', "document.body.classList.add('osh-on'); fitVisible(o);", "document.body.classList.add('osh-on');"],
   ['B1020 아이폰에서 글이 있는 칸을 누르면 화면이 밀림', '아이폰에서 문의하기와 없는 카페 제보가 자판을 따라 부드럽게 움직이고, 자판이 뜬 채 다른 칸을 골라도 그 칸이 보임', "if (NV_IOS) { e.preventDefault(); try", "if (NV_IOS) { if (!f.value) e.preventDefault(); try"],
+  ['B966 고른 길에서 위 시트가 안 숨음', 'B966', "var t = $('rttop'), mp = trMapOn();", "var t = $('rttop'), mp = false;"],
 ];
