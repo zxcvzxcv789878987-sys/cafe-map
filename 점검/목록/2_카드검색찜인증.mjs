@@ -372,4 +372,21 @@ export default function (add) {
       await p.tap('보내기', { in: '#xinfo', calm: 0 }); await p.sees('문의를 보냈어요', { in: '#xinfo' }); ok(await p.run('document.getElementById("toast").hidden'), '보냈어요 창 위에 ' + await p.text('#toast')); await p.look();
     }, { 전체: true, 길이: 40000 }],
   ]);
+  add('검색에서 여는 없는 카페 제보', { phone: phone(ME, SPOT.강남), seed }, [
+    ['B1047', '검색 결과가 없으면 없는 카페 제보를 열 수 있고, 뒤로를 누르면 검색 결과로 돌아옴', async (p) => {
+      const 결과 = async (why) => { await p.gone({ css: '#xinfo' }); await p.sees('맞는 카페나 장소가 없어요', { in: '#panel' }); same(await p.run('document.getElementById("q").value'), '연희동 없는카페', why); };
+      await search(p, '스타벅스 강남'); await wait(700); ok(!await p.has('없는 카페 제보', '#panel'), '카페가 나왔는데도 제보 버튼이 있음');
+      await search(p, '연희동 없는카페'); await p.sees('맞는 카페나 장소가 없어요', { in: '#panel' }); await p.tap('없는 카페 제보', { in: '#panel' }); await p.sees({ css: '#xinfo .cafadd' }); await p.look();
+      await p.run(() => [...document.querySelectorAll('#xinfo button')].find((b) => b.innerText.trim() === '뒤로' || b.getAttribute('aria-label') === '뒤로').click()); await 결과('뒤로를 누른 뒤 검색칸');
+      await wait(400); await p.tap('없는 카페 제보', { in: '#panel' }); await p.sees({ css: '#xinfo .cafadd' }); await p.back(); await 결과('폰의 뒤로 가기 뒤 검색칸');
+    }],
+  ]);
+  const 로그인 = async (p) => { await p.until('window.__gsi', 6000, '구글 로그인을 못 불러옴'); await p.run(() => { window.__xs = []; new MutationObserver(() => { const x = document.querySelector('#xinfo h2'), t = document.querySelector('#toast'); for (const s of [x && x.innerText, t && !t.hidden && t.innerText]) if (s && !__xs.includes(s)) __xs.push(s); }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true }); __gsi.callback({ credential: 'x' }); }); };
+  const 닉네임만 = async (p) => { await p.sees('닉네임 정하기', { in: '#xinfo', ms: 9000 }); await p.look(); await p.tap('정하기', { in: '#xinfo' }); await p.gone({ css: '#xinfo' }); await wait(700); ok(!await p.has({ css: '#xinfo' }), '닉네임을 정한 뒤 창이 또 뜸'); same((await p.run('__xs')).join(' / '), '로그인 보너스 +1,000 원두를 받았어요 / 닉네임 정하기 / 닉네임을 정했어요', '처음 로그인하는 동안 뜬 창과 토스트'); };
+  add('처음 로그인', { phone: phone(null, SPOT.강남) }, [
+    ['B1047', '하트를 누르다 처음 로그인하면 찜이 되고 닉네임 창 하나만 뜸', async (p) => { await openCafe(p); await p.tap({ css: '#panel .cbar .ohw' }); await 로그인(p); await 닉네임만(p); await p.until('document.querySelector("#panel .cbar .ohw.on, #panel .cbar .ohw .on, #panel .cbar .ohw[aria-pressed=true]")', 3000, '로그인한 뒤 찜이 안 됨'); }],
+  ]);
+  add('마이에서 처음 로그인', { phone: phone(null, SPOT.강남), 전체: true }, [
+    ['B1047', '마이에서 처음 로그인해도 닉네임 창 하나만 뜸', async (p) => { await p.home(); await p.tap('[data-tab=me]'); await p.tap(/로그인/, { in: '#panel' }); await 로그인(p); await 닉네임만(p); }],
+  ]);
 }
