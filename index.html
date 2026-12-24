@@ -29306,8 +29306,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 걷는 길은 중계 서버 /walk(티맵 보행자 경로, 안 되면 openrouteservice)를 먼저 쓰고,
   //  둘 다 안 되면 Geoapify, openrouteservice 순으로(사용자 2026-11-28: 무료로 되는 것은 다 붙인다).
   //  FOSSGIS 서버는 상업 서비스의 주요 기능에 쓰지 말라는 조건이라 뺐다(B326, 사용자 2026-12-14).
+  // B1096 걷는 길과 차 길도 대중교통(trGet)처럼 25초 안에 답이 없으면 끊는다. rtNet: 이번에 못 받은 것이 인터넷이 끊겼거나 답이 없어서인지(길이 없는 것과 다르게 다시 찾기를 보인다)
+  var rtNet = false;
+  function rtNetGet(u) {
+    var ac = window.AbortController ? new AbortController() : null, tm = ac && setTimeout(function () { ac.abort(); }, 25000);
+    return fetch(u, ac ? { signal: ac.signal } : {}).then(function (r) { return r.text().then(function (x) { clearTimeout(tm); rtNet = false; return { ok: r.ok, json: function () { return JSON.parse(x); } }; }); })
+      .catch(function (e) { clearTimeout(tm); rtNet = true; throw e; });
+  }
   function walkTmap(from, to) {
-    return fetch(BUS_API.replace(/\/bus$/, '/walk') + '?f=' + from[0].toFixed(5) + ',' + from[1].toFixed(5) + '&t=' + to[0].toFixed(5) + ',' + to[1].toFixed(5))
+    return rtNetGet(BUS_API.replace(/\/bus$/, '/walk') + '?f=' + from[0].toFixed(5) + ',' + from[1].toFixed(5) + '&t=' + to[0].toFixed(5) + ',' + to[1].toFixed(5))
       .then(function (r) { if (!r.ok) throw new Error('route'); return r.json(); })
       .then(function (j) { if (!j.coords || j.coords.length < 2) throw new Error('route'); return { coords: j.coords, dist: j.dist, src: j.src || 'tmap' }; });   // 서버가 티맵, 카카오, openrouteservice 중 준 곳
   }
@@ -29337,7 +29344,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var q = '?f=' + from[0].toFixed(5) + ',' + from[1].toFixed(5) + '&t=' + to[0].toFixed(5) + ',' + to[1].toFixed(5)
       + (CAR.p !== 'RECOMMEND' ? '&p=' + CAR.p : '') + (CAR.free ? '&free=1' : '')
       + (vias.length ? '&v=' + encodeURIComponent(vias.map(function (v) { return v[0].toFixed(5) + ',' + v[1].toFixed(5); }).join('|')) : '');
-    return fetch(BUS_API.replace(/\/bus$/, '/drive') + q)
+    return rtNetGet(BUS_API.replace(/\/bus$/, '/drive') + q)
       .then(function (r) { if (!r.ok) throw new Error('drive'); return r.json(); })
       .then(function (j) { if (!j.coords || j.coords.length < 2) throw new Error('drive'); return { coords: j.coords, dist: j.dist, sec: j.sec, src: j.src || 'tmap', taxi: j.taxi || 0, toll: j.toll || 0 }; })   // 서버: 카카오 먼저, 그다음 티맵
       .catch(function () {
@@ -30593,10 +30600,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!rtAgainR || !rtKept || routeInfo !== rtAgainR) return false;
     rtAgainR = null; toastBusy(false); toast(net ? '인터넷을 확인하고 다시 해 주세요' : '새로 받지 못했어요. 잠시 뒤 다시 해 주세요'); return true;
   }
+  // B1096 인터넷이 돌아오면 못 찾은 길을 스스로 다시 찾는다
+  window.addEventListener('online', function () {
+    var r = routeInfo; if (!r || P.kind !== 'route' || !r.to || !r.to.dest) return;
+    if (r.fail && r.net && r.again) r.again(); else if (r.transit && r.transit.err === 'net') transitTo(r.to.dest);
+  });
   function routeFail(dest, mode, me) {
-    if (rtAgainBad(navigator.onLine === false)) return;
+    var net = navigator.onLine === false || rtNet;   // B1096
+    if (rtAgainBad(net)) return;
     clearRoute(); mePin(dest);
-    routeInfo = { i: dest.cafe >= 0 ? dest.cafe : -1, dist: 0, min: 0, fail: mode, net: navigator.onLine === false, me: me || null,
+    routeInfo = { i: dest.cafe >= 0 ? dest.cafe : -1, dist: 0, min: 0, fail: mode, net: net, me: me || null,
       to: { name: dest.name, kind: dest.kind, fromMe: true, mode: mode, dest: dest, back: dest.back, fee: dest.fee, open: dest.open } };
     setFollow(false);
     sel = dest.cafe >= 0 ? dest.cafe : -1; P.cafe = dest.cafe >= 0 ? dest.cafe : P.cafe; P.prev = null;
@@ -32260,7 +32273,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (r.fail) {
         var fm = el('div', 'trmsg'); fm.appendChild(el('b', null, r.net ? '인터넷을 확인하고 다시 해 주세요' : r.fail === 'car' ? '차 길을 찾지 못했어요' : '걷는 길을 찾지 못했어요'));
         if (!r.net) fm.appendChild(el('div', null, '다른 탭을 눌러 보거나 카카오맵에서 보세요'));
-        sc.appendChild(fm); sc.appendChild(r.net ? btn('btn ext', '다시 찾기', function () { goMode(r.to.dest, r.fail); }) : extRouteBy(r.fail, r.me, r.to.dest));   // B790
+        r.again = function () { goMode(r.to.dest, r.fail); };   // B1096
+        sc.appendChild(fm); sc.appendChild(r.net ? btn('btn ext', '다시 찾기', r.again) : extRouteBy(r.fail, r.me, r.to.dest));   // B790
         panel.appendChild(sc); return;
       }
     }

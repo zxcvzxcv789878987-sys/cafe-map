@@ -94,6 +94,17 @@ export default function (add) {
       await route(p, '강남역'); await p.sees(/3:55 도착/, { in: '#panel', ms: 6000 }); await p.look(); await p.home(); clean(p, '/transit');
     }],
   ]);
+  add('길을 못 받았을 때', { phone: phone(ME, SPOT.판교), seed, 전체: true }, [
+    ['B1096', '인터넷이 끊겨 걷는 길과 차 길을 못 받으면 다시 찾기가 나오고, 이어지면 스스로 찾음', async (p) => {
+      for (const [m, k] of [['도보', '/walk'], ['자동차', '/drive']]) {
+        p.world.slow.set(k, 'cut'); await route(p, '강남역', m); await p.sees('다시 찾기', { in: '#panel', ms: 6000 }); ok(!/찾지 못했어요/.test(await p.text('#panel')), m + ': 인터넷이 끊겼는데 길이 없다고 함'); await p.look();
+        p.world.slow.delete(k); await p.run('dispatchEvent(new Event("online"))'); await p.sees(/km|\d+m$/, { in: '#panel', ms: 6000 }); ok(!await p.has('다시 찾기', '#panel'), m + ': 이어져도 다시 찾지 않음'); p.errs.length = 0; await p.home();
+      }
+    }, { 길이: 60000 }],
+    ['B1096', '서버가 길이 없다고 답하면 다시 찾기 대신 카카오맵에서 보기가 나옴', async (p) => {
+      p.answer('/walk', () => ({ __code: 502, v: {} })); await p.go(''); await route(p, '강남역', '도보'); await p.sees('걷는 길을 찾지 못했어요', { in: '#panel', ms: 6000 }); ok(!await p.has('다시 찾기', '#panel'), '답을 받았는데 인터넷 탓으로 나옴'); clean(p, '/walk'); p.errs.length = 0; await p.home();
+    }, { 길이: 30000 }],
+  ]);
   add('하차 알림을 켠 채', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'transit' } }), seed, 전체: true }, [
     ['B1069', '걸 때 인터넷이 끊겼던 하차 알림을 인터넷이 돌아오면 서버에 다시 걺', async (p) => {
       p.world.files.set('bus/*', () => ({ __code: 503 })); await p.go(''); await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 }); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); await wait(1500); const n = p.asked('/push/ride').length; ok(!p.asked('/push/ride').some((x) => x.b && x.b.al), '정류장을 못 받았는데 걸림'); p.world.files.delete('bus/*'); await p.run('dispatchEvent(new Event("online"))'); for (let k = 0; k < 120 && p.asked('/push/ride').length <= n; k++) await wait(100); ok(p.asked('/push/ride').slice(n).some((x) => x.b && x.b.al), '다시 걸지 않음'); p.errs.length = 0;

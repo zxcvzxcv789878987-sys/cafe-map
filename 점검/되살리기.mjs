@@ -329,4 +329,6 @@ export default [
   ['B1086 닫았다고 제안한 카페가 찾기에 나옴', 'B1086', ' && removed[i] !== 1 && !(myGone[i] > 0 && goneHideMe(i))) hit.push(i);   // B1086', ') hit.push(i);   // B1086'],
   ['B1094 찜에서 연 정류장이 지도로 감', 'B1094', ": pk.k === 'menu' && pk.tab === 'want' ? {", ': false ? {'],
   ['B1095 좁은 폰에서 요일 버튼이 잘림', 'B1095', '@media (max-width: 350px) { .hrsf .hl:not(.per) { flex-wrap: wrap; }', '@media (max-width: 1px) { .hrsf .hl:not(.per) { flex-wrap: wrap; }'],
+  ['B1096 끊긴 것을 길이 없는 것으로 봄', 'B1096', 'var net = navigator.onLine === false || rtNet;', 'var net = navigator.onLine === false;'],
+  ['B1096 이어져도 다시 찾지 않음', 'B1096', 'if (r.fail && r.net && r.again) r.again();', 'if (false) r.again();'],
 ];
