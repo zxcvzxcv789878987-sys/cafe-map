@@ -8657,7 +8657,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
   }
   //  버스 정류장: 지나는 버스가 모두 운행 종료이거나 첫차 전(도착 정보 없음, 회차지 대기처럼 알 수 없는 노선이 섞이면 아니다)
-  function busNoRun(a) { return !!(a && a.length) && a.every(function (z) { return z[1] < 0 && /^운행 ?종료|^첫차 \d{1,2}:\d\d$/.test(z[7] || ''); }); }
+  function busNoRun(a) { return !!(a && a.length) && a.every(function (z) { return z[1] < 0 && /^운행 ?종료|^오늘 운행 없음|^첫차 \d{1,2}:\d\d$/.test(z[7] || ''); }); }
   // 검색 결과가 0개인 채로 1.5초(글자를 치는 중에 잠깐 0개가 되는 것은 세지 않는다)
   var nsT = 0;
   function eggNoSearch(box) {
@@ -20400,15 +20400,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var m = Math.floor((Date.now() - t) / 60000);
     return m < 5 ? '방금' : m < 60 ? m + '분 전' : m < 1440 ? Math.floor(m / 60) + '시간 전' : Math.floor(m / 1440) + '일 전';
   }
-  function frClock(t) {   // 끝나는 때를 한국 시각으로: 자정이면 '오늘 밤 12시', 아니면 '오후 3:20'
-    var k = t + 9 * 3600000, d = new Date(k), h = d.getUTCHours(), mi = d.getUTCMinutes();
-    if (k % 86400000 === 0) return '오늘 밤 12시';
-    return (h < 12 ? '오전 ' : '오후 ') + ((h + 11) % 12 + 1) + ':' + (mi < 10 ? '0' : '') + mi;
+  function frClock(t, far) {   // 끝나는 때를 한국 시각으로: '오후 3:20', 오늘 자정이면 '오늘 밤 12시'. B1057 오늘이 아니면 날도 적는다('내일 오전 2:00', '12월 26일 밤 12시'). 전에는 내일 끝나도 시각만 나와 오늘로 보였다. far: 나중에 읽는 글(카톡 초대장)이라 '내일' 대신 날짜로
+    var D1 = 86400000, k = t + 32400000, mid = k % D1 === 0, d = new Date(mid ? k - 1 : k), h = d.getUTCHours(), mi = d.getUTCMinutes(), n = Math.floor(+d / D1) - Math.floor((Date.now() + 32400000) / D1);
+    return (n === 0 ? (mid ? '오늘 ' : '') : n === 1 && !far ? '내일 ' : (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ') + (mid ? '밤 12시' : (h < 12 ? '오전 ' : '오후 ') + ((h + 11) % 12 + 1) + ':' + (mi < 10 ? '0' : '') + mi);
   }
   // B279 보이는 시간 '제한 없음'은 1년 뒤로 적는다(Firebase 규칙도 1년까지). 화면에는 시각 대신 '시간 제한 없이'
   var FR_NOEND = 365 * 86400000;
   function frNoEnd(e) { return e - Date.now() > 200 * 86400000; }
-  function frUntil(e) { return frNoEnd(e) ? '시간 제한 없이' : frClock(e) + '까지'; }
+  function frUntil(e, far) { return frNoEnd(e) ? '시간 제한 없이' : frClock(e, far) + '까지'; }
   function frEndLab(e) { return frNoEnd(e) ? '시간 제한 없음' : frClock(e) + '까지'; }
   var FR_PPL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 13.6c2.6.2 4.5 2.1 4.5 4.9"/></svg>';
   // B609(사용자 2026-12-18 "추천대로") 친구 신청 페이지를 열면: 받은 신청을 본 것으로 적어 마이 탭과 친구 관리의 빨간 점을 끄고,
@@ -20696,15 +20695,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // ----- 그룹 만들기, 참여, 나가기, 초대장 -----
   function frMine(g) { frHereSet(g, true); frPushAt = 0; frSeenAt = Date.now(); if (lastFix) frPush(true); else startWatch(); }   // 새로 든 그룹에 내 위치를 바로 올린다(위치를 아직 안 받았으면 받기 시작)
   function frCreate(us, end) {
-    var g = frRand(16), k = frRand(16), q = { o: who.u, e: end, t: FR_TS, k: k, m: {}, i: {} };
-    q.m[who.u] = k; us.forEach(function (u) { q.i[u] = FR_TS; });
+    var g = frRand(16), k = frRand(16), q = { o: who.u, e: end, t: FR_TS, k: k, i: {} };
+    us.forEach(function (u) { q.i[u] = FR_TS; });
     var local = { o: who.u, e: end, t: Date.now(), k: k, m: {}, i: {} };
     local.m[who.u] = k; us.forEach(function (u) { local.i[u] = Date.now(); });
     return frSwitch(g).then(function () {
-    if (TEST) { FR.grp[g] = local; frAlMark(g); return g; }
-    return frSend('PUT', 'lgc/' + who.u, g).catch(function (er) { return frFree(er).then(function () { return frSend('PUT', 'lgc/' + who.u, g); }); }).then(function () { return frSend('PUT', 'lg/' + g, q); }).then(function () { return frSend('PUT', 'lgm/' + who.u + '/' + g, end); }).then(function () {
+    if (TEST) { frRest(g).forEach(function (x) { frOutDone(x); }); FR.grp[g] = local; frAlMark(g); return g; }
+    return frSend('PUT', 'lg/' + g, q).then(function () { return frEnter(g, k, end); }).then(function (old) {   // B1054 빈 방을 먼저 만들고 든다. 여기까지 안 되면 지금 위치 공유는 그대로다
       var b = {}; us.forEach(function (u) { b['lgi/' + u + '/' + g] = { f: who.u, e: end, k: k, t: FR_TS }; });
-      return us.length ? frSend('PATCH', '', b) : null;
+      return (us.length ? frSend('PATCH', '', b).catch(function (er) { return frBack(g, old).then(function () { throw er; }); }) : Promise.resolve()).then(function () { return frMoved(old); });
     }).then(function () { FR.grp[g] = local; frAlMark(g); frMine(g); if (us.length) pushSend('inv', { g: g, to: us }); pushSend('end', { g: g }); return g; }, function (er) {   // B316 초대 알림
       frSend('DELETE', 'lg/' + g).catch(function () {}); frSend('DELETE', 'lgm/' + who.u + '/' + g).catch(function () {}); throw er;   // B944 만들다 만 방은 지운다. 지금 못 지우면 다음에 시작하거나 참여할 때 frFree가
     });
@@ -20723,25 +20722,45 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       });
     });
   }
-  // B374(사용자 2026-12-15): 위치 공유는 한 사람이 방 하나에만 든다. 다른 방에 들어 있으면 "나가고 참여할까요?"를 묻고, 참여를 누르면 그 방에서 나온 뒤 새 방에 든다.
+  // B374(사용자 2026-12-15): 위치 공유는 한 사람이 방 하나에만 든다. 다른 방에 들어 있으면 "나가고 참여할까요?"를 묻고, 참여를 누르면 그 방에서 나오면서 새 방에 든다.
   //  서버는 lgc/나 = 지금 든 방을 적고, 규칙이 그 방이 아닌 곳에는 참여(lg/방/m/나)를 막는다. 다른 방에 든 채로는 lgc를 바꿀 수 없다(그 방이 끝났으면 바꿀 수 있다)
   function frSwitch(g, title) {
-    var others = frActive().filter(function (x) { return x !== g; });
-    if (!others.length) return Promise.resolve();
+    if (!frRest(g).length) return Promise.resolve();
     return new Promise(function (ok, no) {
       var yes = false;
       frAlBox(title || '지금 위치 공유에서 나가고 새 위치 공유에 참여할까요?', '', '취소', '참여', function () {
-        yes = true;
-        Promise.all(others.map(frLeave)).then(function () { ok(); }, function () { toast('위치 공유에서 나가지 못했어요. 잠시 뒤 다시 해 주세요'); no(new Error('cancel')); });
+        yes = true; ok();   // 나오는 것은 새 방에 들 때 같이 한다(frEnter)
       }, function () { no(new Error('cancel')); })._off = function () { if (!yes) no(new Error('cancel')); };   // B865 폰 뒤로로 닫아도 취소로 끝낸다(기다리던 단추가 멈춰 있지 않게)
     });
   }
+  // B1054 전에는 지금 방에서 먼저 나온 뒤 새 방에 들어서, 새 위치 공유가 이미 끝났거나 그사이 인터넷이 끊기면 지금 위치 공유까지 잃었다.
+  //  나오는 것과 드는 것을 요청 하나로 보낸다. 하나라도 안 되면 모두 안 되어 지금 위치 공유가 그대로다. 돌려주는 것은 나온 방들(frBack이 되돌리고 frMoved가 마무리한다)
+  function frRest(g) { return frActive().filter(function (x) { return x !== g; }); }
+  function frOut(g) { var b = {}; b['lg/' + g + '/m/' + who.u] = null; b['lgl/' + g + '/' + who.u] = null; b['lgm/' + who.u + '/' + g] = null; return b; }
+  function frEnter(g, k, e) {
+    var old = frRest(g).map(function (x) { return { g: x, k: FR.grp[x].k }; }), b = {}, me = who.u;
+    return Promise.all(old.map(function (x) { return frSolo(x.g).then(function (y) { x.solo = y; }); })).then(function () {
+      old.forEach(function (x) { Object.assign(b, frOut(x.g)); });
+      b['lg/' + g + '/m/' + me] = k; b['lgm/' + me + '/' + g] = e; b['lgi/' + me + '/' + g] = null; b['lgc/' + me] = g;
+      return frSend('PATCH', '', b).catch(function (er) { return frFree(er).then(function () { return frSend('PATCH', '', b); }); });
+    }).then(function () { return old; });
+  }
+  function frBack(g, old) {   // 들어간 방에서 도로 나온다. 있던 방이 있으면 그 방으로
+    var x = old[0], b = frOut(g), me = who.u; b['lgc/' + me] = null;
+    return (x ? frGet('lg/' + x.g + '/e') : Promise.resolve()).then(function (e) {
+      if (!(e > Date.now())) return frSend('PATCH', '', b);
+      var c = Object.assign({}, b); c['lg/' + x.g + '/m/' + me] = x.k; c['lgm/' + me + '/' + x.g] = e; c['lgc/' + me] = x.g;
+      return frSend('PATCH', '', c).catch(function () { return frSend('PATCH', '', b); });
+    });
+  }
+  function frMoved(old) { old.forEach(function (x) { if (x.solo) frSend('DELETE', 'lg/' + x.g).then(function () { frWipe(x.g); }).catch(function () {}); frOutDone(x.g); }); }
   function frJoin(g, k, e, title) { return frSwitch(g, title).then(function () { return frJoin1(g, k, e); }); }
   function frJoin1(g, k, e) {
-    if (TEST) { var q0 = FR.grp[g] || { o: (FR.inv[g] || {}).f || 'f4', e: e, k: k, m: {}, i: {} }; q0.m[who.u] = k; FR.grp[g] = q0; delete FR.inv[g]; return frcJoined(g); }
-    var b = {}; b['lg/' + g + '/m/' + who.u] = k; b['lgm/' + who.u + '/' + g] = e; b['lgi/' + who.u + '/' + g] = null; b['lgc/' + who.u] = g;
-    return frGet('lg/' + g + '/e').then(function (e2) { if (e2 > Date.now()) e = b['lgm/' + who.u + '/' + g] = e2; return frSend('PATCH', '', b); }).catch(function (er) { return frFree(er).then(function () { return frSend('PATCH', '', b); }); }).then(function () { return frGet('lg/' + g).catch(function () { return null; }); }).then(function (q) {   // B945 초대한 뒤 연장했을 수 있어 끝나는 시각을 다시 읽는다. 만들다 만 방에 막힌 것이면 치우고 다시
-      if (q && Object.keys(q.m || {}).length > FR_MAX) { FR.grp[g] = q; return frLeave(g).then(function () { throw new Error('full'); }); }   // B294 들어가 보니 가득 찼으면 바로 나온다
+    if (TEST) { frRest(g).forEach(function (x) { frOutDone(x); }); var q0 = FR.grp[g] || { o: (FR.inv[g] || {}).f || 'f4', e: e, k: k, m: {}, i: {} }; q0.m[who.u] = k; FR.grp[g] = q0; delete FR.inv[g]; return frcJoined(g); }
+    var old = [];
+    return frGet('lg/' + g + '/e').then(function (e2) { if (e2 > Date.now()) e = e2; return frEnter(g, k, e); }).then(function (o) { old = o; return frGet('lg/' + g).catch(function () { return null; }); }).then(function (q) {   // B945 초대한 뒤 연장했을 수 있어 끝나는 시각을 다시 읽는다
+      if (q && Object.keys(q.m || {}).length > FR_MAX) return frBack(g, old).then(function () { throw new Error('full'); });   // B294 들어가 보니 가득 찼으면 바로 나온다
+      frMoved(old);
       if (!q) { q = { o: (FR.inv[g] || {}).f, e: e, k: k, m: {} }; q.m[who.u] = k; }   // B945 들었는데 그룹을 못 읽었으면 우선 이것으로(5초 안에 다시 받는다)
       FR.grp[g] = q; delete FR.inv[g]; frAlMark(g); frMine(g); frcJoined(g); frPull(); pushSend('join', { g: g });   // B316 참여 알림
     });
@@ -20813,15 +20832,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var R = frReqs(); if (TEST || !signedIn()) return;
     Object.keys(R).forEach(function (g) {
       var q = R[g], drop = function () { var R2 = frReqs(); delete R2[g]; save('cafemap.frReq', R2); };
-      if (!(q.e > Date.now())) { drop(); return; }
-      if (q.u && q.u !== who.u) return;   // B1003 앞 계정이 보낸 요청. 전에는 새 계정에 거절됐다고 떴다
+      if (q.u && q.u !== who.u) { if (!(q.e > Date.now())) drop(); return; }   // B1003 앞 계정이 보낸 요청. 전에는 새 계정에 거절됐다고 떴다
+      if (!(q.e > Date.now())) { frGet('lg/' + g + '/e').then(function (e) { if (!(e > Date.now())) { drop(); return; } var R2 = frReqs(); if (R2[g]) { R2[g].e = e; save('cafemap.frReq', R2); } }).catch(function () {}); return; }   // B1055 요청한 뒤 연장했으면 이어서 기다린다
       frGet('lg/' + g + '/ok/' + who.u).then(function (ok) {
         if (ok) {
           if (frReqCheck.busy[g]) return;
           frReqCheck.busy[g] = 1;
           return frJoin(g, q.k, q.e, frName(q.o) + ' 님이 참여를 수락했어요. 지금 위치 공유에서 나가고 참여할까요?').then(function () { drop(); frPill(); frAlQ.push({ k: 'reqok', u: q.o }); frAlNext(); }, function (er) { if (er && er.message === 'cancel') drop(); }).then(function () { delete frReqCheck.busy[g]; });
         }
-        return frGet('lg/' + g + '/r/' + who.u).then(function (r) { if (!r) { drop(); frAlQ.push({ k: 'reqno' }); frAlNext(); } });
+        return frGet('lg/' + g + '/r/' + who.u).then(function (r) { if (!r) return frGet('lg/' + g + '/e').then(function (e) { if (!frReqs()[g]) return; drop(); frAlQ.push({ k: e > Date.now() ? 'reqno' : 'reqend' }); frAlNext(); }); });   // B1055 방이 없어져서 요청도 없어진 것은 거절이 아니다
       }).catch(function () {});
     });
   }
@@ -21329,6 +21348,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B537 위치 공유 채팅(사용자 2026-12-17, 시안 확인): 그룹 사람끼리 글자만 주고받는다(사진 없음). 메시지는 v2/lgt/그룹/키 { u, x, t }.
   //  키는 보낸 시각(36진수)과 무작위 글자라서 키 순서가 보낸 순서다. 채팅 화면이 열려 있는 동안만 바뀌는 즉시 받고(frcLive, B753),
   //  그 밖에는 20초마다 안 읽은 수만 센다. 그룹 사람만 읽을 수 있고, 그룹이 끝나면 위치처럼 지운다. 차단한 사람의 메시지는 보이지 않는다.
+  var FRC_END = '보내지 못했어요. 위치 공유가 이미 끝났을 수 있어요';
   var FRC = { m: {}, open: '', row: null, rd: {}, mk: {}, ty: {}, tw: {}, my: {}, jn: {}, at: {} };   // B870 my: 서버에 적힌 내 읽음, jn: 방금 참여해 앞 메시지를 받는 중
   // B682 읽음: 그룹 사람마다 채팅 화면에서 마지막으로 본 메시지 키를 v2/lgs/그룹/사람에 둔다. 채팅 화면이 열려 있을 때만 받고(frcLive), 내가 새로 본 것이 있을 때만 쓴다
   // B739 쓰는 중: 읽음 칸의 값(마지막으로 본 메시지 키, 늘 14자) 뒤에 w와 숫자를 붙인다. 읽음과 같은 칸이라 받는 요청도 서버 규칙도 늘지 않고, 뒤에 붙인 것이라 읽음 견주기(>=)도 그대로다.
@@ -21443,7 +21463,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function frcGet(g) {   // 지난번에 받은 마지막 메시지부터 새것만 받는다
     if (TEST) { frcTest(g); var tc = window.testChat && window.testChat[g]; if (tc) { FRC.m[g][tc.k] = { u: tc.u, x: tc.x, t: tc.t }; window.testChat[g] = null; } return Promise.resolve(!!tc); }   // 시험: window.testChat[그룹]이 새로 온 메시지
     var at0 = Date.now(), ks = frcKeys(g).filter(function (k) { return !FRC.m[g][k].p; }), last = ks.length ? ks[ks.length - 1] : '';
-    if (last) last = (parseInt(last.slice(0, 8), 36) - 10000).toString(36);   // B753 보낸 폰의 시계가 조금 느리면 키가 앞이라 빠졌다. 10초 앞부터 받는다(이미 있는 것은 아래에서 거른다)
+    // B753 보낸 폰의 시계가 조금 느리면 키가 앞이라 빠졌다. 30초 앞부터 받는다(이미 있는 것은 아래에서 거른다). B1059 시계가 빠른 폰의 메시지가 있으면 키가 앞서 가므로, 서버가 적은 시각(t)이 더 이르면 그때부터
+    if (last) last = (Math.min(parseInt(last.slice(0, 8), 36), Math.max.apply(null, ks.slice(-100).map(function (k) { return FRC.m[g][k].t || 0; }))) - 30000).toString(36);
     var q = '?orderBy=%22%24key%22&limitToLast=100' + (last ? '&startAt=' + encodeURIComponent(JSON.stringify(last)) : '');
     return frNet(10000, null, function (sg) { return token().then(function (t) { return fetch(frUrl('lgt/' + g) + q + '&auth=' + encodeURIComponent(t), { signal: sg }); })   // B945 답이 없으면 끊는다. 그동안 다음 메시지를 받지 못했다
       .then(function (r) { if (!r.ok) return r.text().then(function (b) { if (/permission/i.test(b)) return null; throw new Error('db'); }); return r.json().then(function (v) { FRC.at[g] = at0; return v; }); }); }).then(function (v) {
@@ -21454,13 +21475,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       });
   }
   function frcSend(g, x) {
-    var k = Date.now().toString(36) + frRand(6), m = FRC.m[g] || (FRC.m[g] = {});
+    // B1059 키는 늘 지금까지 본 메시지보다 뒤로 한다. 시계가 5분 빠른 폰이 하나 있으면 그 뒤에 다른 사람이 보낸 메시지가 5분 동안 아무에게도 안 보이고, 안 읽은 수에도 빠졌다
+    var ks = frcKeys(g), k = Math.max(Date.now(), ks.length ? parseInt(ks[ks.length - 1].slice(0, 8), 36) + 1 : 0).toString(36) + frRand(6), m = FRC.m[g] || (FRC.m[g] = {});
     m[k] = { u: who.u, x: x, t: Date.now(), p: 1 };
     // 서버가 거절한 것(권한)과 인터넷이 안 된 것을 나눠 알린다(사용자 2026-12-17: 보내기가 안 되는데 인터넷을 확인하라고만 함)
     if (TEST) { delete m[k].p; return Promise.resolve(); }
     return frNet(15000, null, function (sg) { return token().then(function (t) {
       return fetch(frUrl('lgt/' + g + '/' + k) + '?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ u: who.u, x: x, t: { '.sv': 'timestamp' } }), signal: sg })
-        .then(function (r) { if (r.ok) return; return r.text().then(function (b) { console.warn('[chat] ' + r.status + ' ' + b); var e = new Error('db'); e.st = r.status; throw e; }); });
+        .then(function (r) { if (r.ok) return r.json().then(function (v) { if (v && v.t > 0 && m[k]) m[k].t = v.t; }, function () {}); return r.text().then(function (b) { console.warn('[chat] ' + r.status + ' ' + b); var e = new Error('db'); e.st = r.status; throw e; }); });
     }); }).then(function () { if (m[k]) delete m[k].p; pushSend('chat', { g: g, c: k }); }, function (er) { delete m[k]; throw er; });   // B565 채팅 알림
   }
   function frcPollAll() {
@@ -21495,17 +21517,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   setInterval(function () { if (!document.hidden && FR.ok && !TEST && frActive().length) frcPollAll(); }, 5000);   // B644 더 20초에서 5초로
   function frLeave(g) {
-    pushSend('bye', { g: g });   // B319 끝나기 10분 전 알림 목록에서 나를 뺀다
-    var b = {}; b['lg/' + g + '/m/' + who.u] = null; b['lgl/' + g + '/' + who.u] = null; b['lgm/' + who.u + '/' + g] = null;
-    frSend('DELETE', 'lgs/' + g + '/' + who.u).catch(function () {});   // B682 내 읽음 표시도
-    frSend('DELETE', 'lgr/' + g + '/' + who.u).catch(function () {});   // B495 내가 고른 길도 지운다
-    if (!frActive().filter(function (x) { return x !== g; }).length) b['lgc/' + who.u] = null;   // B374 다른 방이 남아 있으면(예전에 여럿 든 경우) 그대로 둔다
-    // B944 내가 만든 방에 나만 있으면 방째 지운다. 두고 나가면 보낸 초대와 초대장 링크가 끝나는 시각(제한 없음이면 1년)까지 살아 있어, 받은 사람이 빈 방에 혼자 들었다
-    var q = FR.grp[g], solo = !TEST && q && q.o === who.u && Object.keys(q.m || {}).join() === who.u;
-    return (solo ? frGet('lg/' + g + '/m').then(function (m) { return !!m && Object.keys(m).join() === who.u; }, function () { return false; }) : Promise.resolve(false)).then(function (end) {
-      if (end) { delete b['lg/' + g + '/m/' + who.u]; b['lg/' + g] = null; }
-      return frSend('PATCH', '', b).then(function (r) { if (end) ['lgt/', 'lgs/', 'lgr/'].forEach(function (k) { frSend('DELETE', k + g).catch(function () {}); }); return r; });
-    }).catch(function (er) { if (!('lgc/' + who.u in b)) throw er; delete b['lgc/' + who.u]; return frSend('PATCH', '', b); }).then(function () { frHereSet(g, false); delete FR.grp[g]; frAlForget(g); Object.keys(FR.loc).forEach(function (u) { if (FR.loc[u].g === g) delete FR.loc[u]; }); frMapDraw(); frPill(); frCacheSave(); });
+    var b = frOut(g), wipe = false;
+    if (!frRest(g).length) b['lgc/' + who.u] = null;   // B374 다른 방이 남아 있으면(예전에 여럿 든 경우) 그대로 둔다
+    return frSolo(g).then(function (end) {
+      if (end) { delete b['lg/' + g + '/m/' + who.u]; b['lg/' + g] = null; wipe = true; }
+      return frSend('PATCH', '', b);
+    }).catch(function (er) { if (!('lgc/' + who.u in b)) throw er; delete b['lgc/' + who.u]; return frSend('PATCH', '', b); }).then(function () { if (wipe) frWipe(g); frOutDone(g); });
+  }
+  // B944 내가 만든 방에 나만 있으면 나갈 때 방째 지운다. 두고 나가면 보낸 초대와 초대장 링크가 끝나는 시각(제한 없음이면 1년)까지 살아 있어, 받은 사람이 빈 방에 혼자 들었다
+  function frSolo(g) {
+    var q = FR.grp[g]; if (TEST || !q || q.o !== who.u || Object.keys(q.m || {}).join() !== who.u) return Promise.resolve(false);
+    return frGet('lg/' + g + '/m').then(function (m) { return !!m && Object.keys(m).join() === who.u; }, function () { return false; });
+  }
+  function frWipe(g) { ['lgt/', 'lgs/', 'lgr/'].forEach(function (k) { frSend('DELETE', k + g).catch(function () {}); }); }
+  function frOutDone(g) {   // 서버에서 나온 뒤. B1054 전에는 나가지 못해도 남은 사람에게 나갔다고 알렸다
+    pushSend('bye', { g: g });   // B319 끝나기 10분 전 알림 목록에서 나를 빼고, 남은 사람에게 알린다
+    ['lgs/', 'lgr/'].forEach(function (k) { frSend('DELETE', k + g + '/' + who.u).catch(function () {}); });   // B682 내 읽음 표시, B495 내가 고른 길
+    frHereSet(g, false); delete FR.grp[g]; frAlForget(g); Object.keys(FR.loc).forEach(function (u) { if (FR.loc[u].g === g) delete FR.loc[u]; }); frMapDraw(); frPill(); frCacheSave();
   }
   // B273 초대장(사용자 2026-12-13, 카카오 친구위치 흐름): 폰에서는 카톡에 카드 하나(그림, 누가 초대했는지, 몇 시까지, 참여 단추)로 보낸다.
   //  카드 틀은 카톡이 그리고 우리는 그림과 글, 단추 이름만 정한다. 키는 지도에 쓰는 카카오 JavaScript 키(공개용). 카카오를 못 쓰면 예전처럼 링크로.
@@ -21530,7 +21558,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function frInviteLink(g) {
     var q = FR.grp[g]; if (!q) return;
     var url = SITE + '?lj=' + g + '.' + q.k, nm = XP.nick || '친구';
-    var title = nm + ' 님이 위치 공유에 초대했어요', desc = (q.d && q.d.n ? q.d.n + '에서 만나요. ' : '') + frUntil(q.e) + ' 서로의 위치가 보여요';   // B643 약속 장소를 정했으면 맨 앞에
+    var title = nm + ' 님이 위치 공유에 초대했어요', desc = (q.d && q.d.n ? q.d.n + '에서 만나요. ' : '') + frUntil(q.e, true) + ' 서로의 위치가 보여요';   // B643 약속 장소를 정했으면 맨 앞에
     var text = nm + ' 님이 카페지도 위치 공유에 초대했어요. ' + desc;
     var plain = function () {
       if (navigator.share && shareSheetOk()) navigator.share({ title: '위치 공유 초대', text: text, url: url }).catch(function () {});
@@ -21862,11 +21890,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     menuDot();   // B609 받은 친구 신청이 생기거나 처리되면 마이 탭 빨간 점
     frAlNext();
   }
-  var FR_TOAST = { join: /^acc-j-/, reqok: /^acc-(?!f[aq]$)[0-9a-z]+$/, reqno: /^acc-x-/, out: /^acc-o-/, end: /^acc-f-/, dst: /^acc-d-/, facc: /^acc-fa$/ };   // 토스트로 알리는 것과, 같은 일을 알린 폰 알림의 이름표(B877)
+  var FR_TOAST = { join: /^acc-j-/, reqok: /^acc-(?!f[aq]$)[0-9a-z]+$/, reqno: /^acc-x-/, reqend: /^$/, out: /^acc-o-/, end: /^acc-f-/, dst: /^acc-d-/, facc: /^acc-fa$/ };   // 토스트로 알리는 것과, 같은 일을 알린 폰 알림의 이름표(B877)
   function frAlText(a) {
     if (a.k === 'join') return frName(a.u) + ' 님이 위치 공유에 참여했어요';
     if (a.k === 'reqok') return frName(a.u) + ' 님이 위치 공유 참여를 수락했어요';
     if (a.k === 'reqno') return '위치 공유 참여 요청이 거절됐어요';
+    if (a.k === 'reqend') return '참여를 요청한 위치 공유가 끝났어요';   // B1055
     if (a.k === 'facc') return frName(a.u) + ' 님이 친구 신청을 수락했어요';   // B601
     if (a.k === 'out') return frName(a.u) + ' 님이 위치 공유에서 나갔어요';
     if (a.k === 'end') return '위치 공유가 ' + frEndedAt(a.e) + '에 끝났어요';   // B376 끝난 시각을 같이
@@ -21912,8 +21941,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       frAlBox(frName(a.u) + ' 님이 친구 신청을 보냈어요', '', '거절', '수락', function () {
         frFollow(a.u).then(function () { toast(frName(a.u) + ' 님과 친구가 됐어요'); }, function () { toast('수락하지 못했어요. 잠시 뒤 다시 해 주세요'); });
       }, function () { frDropFan(a.u).catch(function () {}); });
-    } else if (a.k === 'soon') frAlBox(Math.max(1, Math.round((a.e - Date.now()) / 60000)) + '분 뒤 위치 공유가 끝나요', '', '닫기', '연장', function () { frOpenShare(a.g, true); }, function () { pnDone('end'); });   // B545 앱 안 창에도 연장(폰 알림은 앱이 떠 있으면 안 뜬다, B549)
-    else frAlNext();
+    } else if (a.k === 'soon') {   // B545 앱 안 창에도 연장(폰 알림은 앱이 떠 있으면 안 뜬다, B549)
+      // B1056 떠 있는 동안 남은 시간을 고치고, 끝났거나 누가 연장했으면 스스로 닫는다. 전에는 처음 뜬 글자 그대로 있어 이미 끝난 뒤에도 끝난다고 했다
+      var left = function () { var q = FR.grp[a.g], ms = q ? q.e - Date.now() : 0; return ms > 0 && ms < 630000 ? Math.max(1, Math.round(ms / 60000)) + '분 뒤 위치 공유가 끝나요' : ''; }, t0 = left();
+      if (!t0) return frAlNext();
+      var sb = frAlBox(t0, '', '닫기', '연장', function () { frOpenShare(a.g, true); }, function () { pnDone('end'); });
+      var st = setInterval(function () { if (!sb.isConnected) { clearInterval(st); return; } var t = left(); if (t) sb._say(t); else sb._shut(); }, 1000);
+    } else frAlNext();
   }
   function frEndedAt(t) {   // B376 '오후 9:13', 오늘이 아니면 '어제 오후 9:13', 더 전이면 '12월 13일 오후 9:13'. 자정은 '밤 12시'
     var k = t + 9 * 3600000, d = new Date(k), h = d.getUTCHours(), mi = d.getUTCMinutes(), day = Math.floor(k / 86400000), today = Math.floor((Date.now() + 9 * 3600000) / 86400000);
@@ -21953,14 +21987,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     p.addEventListener('pointerup', end); p.addEventListener('pointercancel', end);
   }
   function frAlBox(title, sub, no, yes, go, noGo) {
-    var o = el('div'), box = el('div', 'xbox nick done'), ti = el('div', 'dti'), cw = null;
+    var o = el('div'), box = el('div', 'xbox nick done'), ti = el('div', 'dti'), h = el('h2'), cw = null;
+    o._say = function (t) { if (o._t === t) return; o._t = t; o.setAttribute('aria-label', t); h.textContent = t.replace(/위치 공유|친구 신청/g, function (m) { return m.replace(' ', '\u00a0'); }); };   // 위치 공유, 친구 신청은 줄 사이에서 끊지 않는다(B(마지막) 말투 2차)
+    o._say(title);
     var end = function () { if (cw) { var w = cw; cw = null; w.destroy(); } if (o.isConnected) o.remove(); setTimeout(frAlNext, 300); if (o._off) setTimeout(o._off, 0); };   // B865 _off: 어떻게든 닫힌 뒤
     // B554 이 창은 화면을 누르기 전에도 저절로 떠서 뒤로 칸이 없다(누름 없이 칸을 쌓으면 안드로이드 크롬이 뒤로에서 건너뛰어 앱이 꺼진다).
     //  그래서 CloseWatcher(크롬 120부터)로 폰 뒤로를 받아 이 창만 닫는다. 단추를 누르지 않고 닫는 것이라 거절이나 참여는 하지 않는다
     try { if (window.CloseWatcher) { cw = new CloseWatcher(); cw.onclose = function () { cw = null; end(); }; } } catch (e) { cw = null; }
     o._shut = end;
-    o.id = 'fral'; if (document.querySelector('.frmapsh')) o.className = 'ontop'; o.setAttribute('role', 'alertdialog'); o.setAttribute('aria-label', title);
-    ti.appendChild(fxArt('mi_friend')); box.appendChild(ti); box.appendChild(el('h2', null, title.replace(/위치 공유|친구 신청/g, function (m) { return m.replace(' ', '\u00a0'); }))); if (sub) box.appendChild(el('p', 'xexp', sub));   // 둘째 줄은 다른 정보가 있을 때만(B(마지막) 말투). 제목의 위치 공유, 친구 신청은 줄 사이에서 끊지 않는다(B(마지막) 말투 2차)
+    o.id = 'fral'; if (document.querySelector('.frmapsh')) o.className = 'ontop'; o.setAttribute('role', 'alertdialog');
+    ti.appendChild(fxArt('mi_friend')); box.appendChild(ti); box.appendChild(h); if (sub) box.appendChild(el('p', 'xexp', sub));   // 둘째 줄은 다른 정보가 있을 때만(B(마지막) 말투)
     var ok = btn('btn pri', yes, function () { end(); if (go) go(); });
     if (no) { var two = el('div', 'two'); two.appendChild(btn('btn', no, function () { end(); if (noGo) noGo(); })); two.appendChild(ok); box.appendChild(two); } else box.appendChild(ok);
     o.appendChild(box); document.body.appendChild(o); setTimeout(function () { if (o.isConnected) ok.focus(); }, 50);
@@ -22339,11 +22375,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           col.appendChild(bx); r.appendChild(fs); r.appendChild(col); ls.appendChild(r); tyRow = r;
           if (stick) { bottom(); requestAnimationFrame(function () { if (stick) bottom(); }); }
         };
+        // B1058 못 보낸 글은 입력칸으로 되돌린다. 여럿이면 보낸 차례대로 이어 붙이고 그사이 쓰던 글은 뒤에 둔다. 전에는 하나만 돌아오고 나머지는 없어졌다. 200자가 넘으면 앞의 200자부터 보내고 나머지는 칸에 남는다
+        var nos = 0, lost = [], lostS = '', undo = function (n, x) {
+          if (inp.value.slice(0, lostS.length) !== lostS) { lost = []; lostS = ''; }   // 돌아온 글을 고쳤으면 그것은 쓰던 글이다
+          var y = inp.value.slice(lostS.length).trim(); lost.push([n, x]); lost.sort(function (a, b) { return a[0] - b[0]; }); lostS = lost.map(function (a) { return a[1]; }).join(' ');
+          inp.value = lostS + (y ? ' ' + y : ''); sd.disabled = false;
+        };
         form.addEventListener('submit', function (e) {
           e.preventDefault();
-          var x = inp.value.trim().slice(0, 200); if (!x || !FR.grp[g]) return;
-          inp.value = ''; sd.disabled = true; clearInterval(tyI); tyI = 0; if (FRC.tw[g]) FRC.tw[g].on = false;   // B739 보내면 곧바로 이어지는 읽음 쓰기가 표시를 거둔다
-          frcSend(g, x).then(function () { draw2(); }, function (er) { draw2(); if (!inp.value) { inp.value = x; sd.disabled = false; } toast(er && (er.st === 401 || er.st === 403) ? '보내지 못했어요. 위치 공유가 이미 끝났을 수 있어요' : '보내지 못했어요. 인터넷을 확인해 주세요'); });
+          var v = inp.value.trim(), x = v.slice(0, 200), nx = nos++; if (!x) return;
+          if (!FR.grp[g]) { toast(FRC_END); return; }   // B1058 다른 기기에서 나갔거나 목록에서 빠졌다. 전에는 눌러도 아무 일이 없었다
+          inp.value = v.slice(200).trim(); sd.disabled = !inp.value; lost = []; lostS = ''; clearInterval(tyI); tyI = 0; if (FRC.tw[g]) FRC.tw[g].on = false;   // B739 보내면 곧바로 이어지는 읽음 쓰기가 표시를 거둔다
+          frcSend(g, x).then(function () { draw2(); }, function (er) { draw2(); undo(nx, x); toast(er && (er.st === 401 || er.st === 403) ? FRC_END : '보내지 못했어요. 인터넷을 확인해 주세요'); });
           stick = true; sent = !matchMedia('(prefers-reduced-motion: reduce)').matches; draw2(); sent = false; bottom(); inp.focus();
         });
         FRC.open = g; delete FRC.ty[g];
@@ -22567,7 +22610,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var ld = 0;   // B841 받는 중(두 번 받지 않게). focus.fresh: 알림으로 열면 새로 받아서 그린다
     // B853 위치 공유 목록: 공유 중인 그룹, 받은 초대, 보내지 못하는 이유가 바뀌면 다시 그린다. 닉네임을 찾는 중이거나 메뉴가 펼쳐져 있으면 끝난 뒤에
     var lsSg = null, lsOf = function () {
-      return JSON.stringify([frActive().map(function (g) { var q = FR.grp[g]; return [g, q.e, Object.keys(q.m || {}), frHere(g)]; }), Object.keys(FR.inv || {}).map(function (g) { return [g, FR.inv[g].f, FR.inv[g].e]; }), frBad()]);
+      return JSON.stringify([frActive().map(function (g) { var q = FR.grp[g]; return [g, frEndLab(q.e), Object.keys(q.m || {}), frHere(g)]; }), Object.keys(FR.inv || {}).map(function (g) { return [g, FR.inv[g].f, frEndLab(FR.inv[g].e)]; }), frBad()]);
     };
     if (mode === 'share') (o._ends = o._ends || []).push(function () {
       if (lsSg === null || !FR.ok || q || o.querySelector('.frmenu') || (document.activeElement && document.activeElement.tagName === 'INPUT' && body.contains(document.activeElement)) || lsOf() === lsSg) return;
@@ -28793,14 +28836,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       pk.appendChild(el('small', null, fmt(brandCount[j])));
       var bx = el('span', 'box'); bx.appendChild(icon('check')); pk.appendChild(bx);
       wrap.appendChild(pk);
-      var pinned = !!S.pins[label];
       var pb = btn('pinbtn', null, function () {
         if (S.pins[label]) delete S.pins[label]; else S.pins[label] = true;
-        apply(); fill();
+        tack(); apply(); fill();   // B1060 전체 보기 화면의 줄은 fill이 다시 그리지 않아서, 눌러도 압정이 그대로였다
       });
-      pb.setAttribute('aria-pressed', String(pinned));
-      pb.setAttribute('aria-label', label + (pinned ? ' 맨 위 고정 풀기' : ' 맨 위에 고정'));
-      pb.title = pinned ? '맨 위 고정 풀기' : '맨 위에 고정';
+      function tack() {
+        var on = !!S.pins[label];
+        pb.setAttribute('aria-pressed', String(on));
+        pb.setAttribute('aria-label', label + (on ? ' 맨 위 고정 풀기' : ' 맨 위에 고정'));
+        pb.title = on ? '맨 위 고정 풀기' : '맨 위에 고정';
+      }
+      tack();
       pb.appendChild(icon('tack'));
       wrap.appendChild(pb);
       return wrap;
@@ -28861,10 +28907,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       bh2.appendChild(ks); pg.appendChild(bh2);
       var box = el('div', 'fallbox'), cur = el('div'); box.appendChild(cur); pg.appendChild(box);
       function build(at) {
-        var q = aq.replace(/\s/g, '').toLowerCase(), last = null, n = 0;
+        var q = dexKey(aq), last = null, n = 0;
         all.forEach(function (j) {
           var nm = D.brands[j][0], k = koOf(nm);
-          if (q && nm.toLowerCase().replace(/\s/g, '').indexOf(q) < 0) return;
+          if (q && !dexHit(nm, q)) return;   // B1060 필터 첫 화면의 찾기와 같게(초성, 영어 이름, 바뀐 이름 커피서울)
           if (ako && k !== ako) return;
           if (!ako && !q && k !== last) { last = k; at.appendChild(el('div', 'sec', k || 'A~Z, 숫자')); }
           at.appendChild(brandRow(j)); n++;
@@ -31193,7 +31239,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           busFetch(y).then(function (d) {
             if (d && !d.err && d.a) {
               var a = busMerge(y, d).a || [], want = (g.n || []).map(trNo), zs = a.filter(function (z) { return want.indexOf(trNo(z[0])) >= 0; });
-              var off = busNoRun(a) || zs.length > 0 && zs.every(function (z) { return z[1] < 0 && /^운행 ?종료|^첫차 \d{1,2}:\d\d$/.test(z[7] || ''); });
+              var off = busNoRun(a) || zs.length > 0 && zs.every(function (z) { return z[1] < 0 && /^운행 ?종료|^오늘 운행 없음|^첫차 \d{1,2}:\d\d$/.test(z[7] || ''); });
               if (off && !x._end) { x._end = 1; changed = true; }
             }
             fin();
