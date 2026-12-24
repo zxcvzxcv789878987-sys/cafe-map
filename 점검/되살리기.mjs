@@ -466,4 +466,6 @@ export default [
   ['B1126 1번출구에 11번출구가 나옴', 'B1126', "if (p > 0 && /^\\d+\\D/.test(w)) while", "if (0) while"],
   ['B1127 못 보냈다는 토스트가 창 위에 남음', 'B1127', "else { $('toast').hidden = true; doneBox(pic, title, sub); }", "else { doneBox(pic, title, sub); }"],
   ['B1128 곳 이름 뒤에 브랜드를 붙여 쓰면 안 나옴', 'B1128', "if (words.length === 1) words = nameCut(words[0]);", ""],
+  ['채팅에 쓰던 글을 기억하지 않음(B1129)', '폰에서 채팅에 쓰던 글은 뒤로 가거나 창을 닫거나 신고 화면에 다녀와도 남고, 보내면 비워짐', `sd.disabled = !on; drPut(inp.value);`, `sd.disabled = !on;`],
+  ['채팅에서 나간 뒤에 못 보낸 글을 남기지 않음(B1129)', '보내자마자 채팅에서 나갔는데 인터넷이 끊겨 못 보내면, 다시 열었을 때 그 글이 입력칸에 있음', `drPut(v); if (b) { b.value = v;`, `if (b) { b.value = v;`],
 ];

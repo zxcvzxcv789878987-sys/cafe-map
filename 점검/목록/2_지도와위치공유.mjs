@@ -512,4 +512,18 @@ export default function (add) {
   add('넓은 화면 지역 단추', { phone: 넓은({ phone: 'pc', w: 1280, h: 760 }), seed: 가족 }, [
     ['B1125', '넓은 화면 지역 단추의 앞 단계 글자가 흐리지 않음', async (p) => { await p.sees({ css: '#chips .chip.crumb button' }); same(await p.run(() => [...document.querySelectorAll('#chips .chip.crumb button')].filter((b) => +getComputedStyle(b).opacity < 1).map((b) => b.textContent).join()), '', '흐린 글자'); }],
   ]);
+  add('버그 찾기: 채팅에 쓰던 글', { phone: phone(ME), seed: 공유, 전체: true }, [
+    ['B1129', '폰에서 채팅에 쓰던 글은 뒤로 가거나 창을 닫거나 신고 화면에 다녀와도 남고, 보내면 비워짐', async (p) => {
+      const 열기 = async () => { if (!await p.has({ css: '#xinfo' })) await p.tap('.frmapbtn'); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' }); await p.calm(); };
+      await 열기(); await p.type('강남역에서', '#xinfo .chin input'); await p.back(); await wait(400); await 열기(); same(await 친글(p), '강남역에서', '뒤로 갔다 다시 연 입력칸'); ok(await p.run('!document.querySelector("#xinfo .chin button").disabled'), '보내기가 꺼져 있음');
+      await p.tap('닫기', { in: '#xinfo' }); await wait(400); await 열기(); same(await 친글(p), '강남역에서', '창을 닫았다 다시 연 입력칸'); await p.type(' 만나', '#xinfo .chin input'); const 글 = await 친글(p);
+      await p.run(() => { const e = [...document.querySelectorAll('#xinfo .chls .chx')].filter((x) => x.textContent === '앞 이야기 23')[0]; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); }); await p.tap('신고하기', { in: '#xinfo' }); await wait(700); ok(!await p.has({ css: '#xinfo .chin' }), '신고 화면이 뜨지 않음'); await p.back(); await wait(600);
+      await p.sees({ css: '#xinfo .chin' }); same(await 친글(p), 글, '신고 화면에 다녀온 입력칸'); await p.tap('#xinfo .chin button', { calm: 0 }); await p.sees(글, { in: '#xinfo .chls' }); await wait(400); same(await 친글(p), '', '보낸 뒤 입력칸'); await p.back(); await wait(400); await 열기(); same(await 친글(p), '', '보낸 뒤 다시 연 입력칸');
+    }, { 길이: 60000 }],
+    ['B1129', '보내자마자 채팅에서 나갔는데 인터넷이 끊겨 못 보내면, 다시 열었을 때 그 글이 입력칸에 있음', async (p) => {
+      await p.before(늦게끊기); await p.go(''); await p.tap('.frmapbtn'); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' }); await p.run('window.__cut=1500'); for (const x of ['첫째 글', '둘째 글']) await 채팅보냄(p, x); await p.back();
+      await p.sees('보내지 못했어요. 인터넷을 확인해 주세요', { ms: 8000 }); await wait(700); await p.run('window.__cut=0'); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' }); same(await 친글(p), '첫째 글 둘째 글', '다시 연 입력칸의 못 보낸 글');
+      await p.tap('#xinfo .chin button'); await p.sees('첫째 글 둘째 글', { in: '#xinfo .chls' }); await wait(400); same(내글(p).pop(), '첫째 글 둘째 글', '다시 보낸 글');
+    }, { 길이: 60000 }],
+  ]);
 }
