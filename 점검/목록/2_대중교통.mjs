@@ -45,6 +45,14 @@ export default function (add) {
       await open(p, '가평역', /^가평역.*경춘선/); await wait(900); const t = await trains(p);
       same(Object.keys(t).sort().join(), '8300,8302', '청평 방면에 그려진 열차'); same(t[8300][0], '약 9분', '강촌에 있는 열차의 남은 시간'); ok(/^약 1[56]분$/.test(t[8302][0]), '김유정에 있는 열차의 남은 시간이 "' + t[8302][0] + '"');
     }],
+    ['B1041', '남은 시간만 오는 열차에도 몇 역 전인지 나오고, 2호선 고리, 갈래와 한쪽으로만 도는 구간에서는 열차가 지나는 역만 셈', async (p) => {
+      const left = async (st, pick, l, U, D) => { sub(p, l, U, D); await p.home(); await search(p, st, pick); await p.sees({ css: '#nsheet .subcols .rt' }, { ms: 6000 }); return p.run(() => [].map.call(document.querySelectorAll('#nsheet .subcols .rt'), (e) => (e.querySelector('.sst') || { textContent: '없음' }).textContent).join()); };
+      // 역삼에 있는 외선 열차는 이미 강남을 지났다
+      same(await left('강남역', /^강남역.*신분당/, '2호선', way('U', '교대', '성수', [tr(200, '성수', '2201', '선릉'), tr(900, '성수', '2203', '잠실')]), way('D', '역삼', '성수', [tr(200, '성수', '2202', '서초'), tr(5000, '성수', '2204', '역삼')])), '2역 전,6역 전,2역 전,없음', '강남역 2호선');
+      await p.look();
+      same(await left('강동역', /^강동역/, '5호선', way('U', '천호', '방화', [tr(200, '방화', '5001', '굽은다리'), tr(700, '방화', '5003', '방이')]), way('D', '길동', '하남검단산')), '2역 전,3역 전', '강동역에 두 갈래에서 오는 열차');
+      same(await left('역촌역', /^역촌역/, '6호선', way('D', '불광', '신내', [tr(300, '신내', '6002', '새절')]), way('U', '불광', '응암')), '2역 전', '역촌역에 새절에서 오는 열차');
+    }],
     ['B896', '용산역에 경의중앙선이 있고, 6호선 응암 둘레의 역이 열차가 도는 차례대로', async (p) => {
       await search(p, '용산역', /^용산역.*경의중앙선/); await p.sees('경의중앙선', { in: '#nsheet .subseg' });
       sub(p, '6호선', way('U', '역촌', '응암'), way('D', '새절', '신내')); await open(p, '응암역', /^응암역/, 1); const l = await stops(p), i = l.indexOf('새절');

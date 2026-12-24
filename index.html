@@ -16549,7 +16549,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           } else t1.appendChild(el('b', null, subSt(t[2]) || '도착 정보 없음'));
           tm.appendChild(t1);
           // 몇 정거장 전인지 아는 열차는 남은 시간 아래에 작게(버스 창처럼). 남은 시간은 정거장 수와 시간표로 어림한 것(사용자 2026-11-28).
-          if (t[0] >= 0 && t[2]) t1.appendChild(el('span', 'sst', subSt(t[2])));   // B638(사용자 2026-12-18 "3줄이라 보기 안좋고") 몇 역 전은 남은 시간 옆에 같은 줄로
+          var bn = t[0] >= 0 && !t[2] ? subLeft(L0[0], st, g.k, t) : 0;   // B1041
+          if (t[0] >= 0 && (t[2] || bn)) t1.appendChild(el('span', 'sst', bn ? bn + '역 전' : subSt(t[2])));   // B638(사용자 2026-12-18 "3줄이라 보기 안좋고") 몇 역 전은 남은 시간 옆에 같은 줄로
           r.appendChild(tm); list.appendChild(r);
         });
         blk.appendChild(list);
@@ -16640,6 +16641,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var d = R.n.map(function () { return -1; }), q = [to]; d[to] = 0;
     while (q.length) { var a = q.shift(); R.adj[a].forEach(function (b) { if (d[b] < 0 && !R.no[out ? a + '>' + b : b + '>' + a]) { d[b] = d[a] + 1; q.push(b); } }); }
     return d;
+  }
+  // B1041(사용자 2026-12-24 "몇역전 넣으라 해") 서울시 자료가 몇 역 전 대신 남은 시간을 주는 열차(1~7호선, 9호선)는 열차가 지금 있는 역에서 이 역까지 센다. 열차가 실제로 지나는 역만 세고, 셀 수 없으면 0
+  //  2호선 고리에서는 도는 방향(외선은 순번이 커지는 쪽, 강남에서 잠실 쪽)으로 센다. 반 바퀴를 넘으면 이 역을 지나간 열차라 세지 않는다. 고리와 지선 사이는 오가지 않는다
+  function subLeft(line, st, k, t) {
+    var R = t[6] ? subLineGraph(line) : null, me = R ? R.at[SUBWAY.indexOf(st)] : null, a = R ? R.key[subKey(t[9])] : null;
+    if (me == null || a == null || me === a) return 0;
+    if (R.ring && R.cyc[me] && R.cyc[a]) {
+      var u = a, pv = -1, n = 0, half = R.cyc.filter(Boolean).length / 2, on = function (v) { return R.cyc[v] && v !== pv; };
+      while (u !== me && n < half) {
+        var nx = R.adj[u].filter(on).filter(function (v) { var d = R.n[v][1] - R.n[u][1]; if (Math.abs(d) > 1) d = -d; return pv >= 0 || (d > 0) === (k !== 'U'); });
+        if (nx.length !== 1) return 0;
+        pv = u; u = nx[0]; n++;
+      }
+      return u === me ? n : 0;
+    }
+    if (R.ring && R.cyc[me] !== R.cyc[a] && R.adj[R.cyc[a] ? a : me].every(function (v) { return R.cyc[v]; })) return 0;
+    var h = {}, p = {}, q = [me]; h[me] = 0; p[me] = -1;
+    while (q.length) { var x = q.shift(); if (x === a) return h[x]; subNext(R, x, p[x], true).forEach(function (v) { if (h[v] === undefined) { h[v] = h[x] + 1; p[v] = x; q.push(v); } }); }
+    return 0;
   }
   // 역 st에서 방향 g(역 창의 방면 칸)로 가는 역 줄. 답: { r: [SUBWAY 순번], me: st의 자리 } 또는 null(순서를 모르는 노선).
   function subPath(line, st, g) {
