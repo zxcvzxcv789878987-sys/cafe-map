@@ -314,4 +314,27 @@ export default function (add) {
       ok(r.켜짐 && r.모두 > 4, '볼 수 없음 ' + JSON.stringify(r)); same(r.남음.join(', '), '', '그래도 반짝이는 빈칸');
     }],
   ]);
+  // B1114 지도 앱에서 공유한 글. 고른 카페(미리 골라 둔 줄)와 안내 글을 본다
+  const 공유 = async (p, t) => { await p.go('?sht=' + encodeURIComponent(t), { fly: false }); await p.sees('어느 카페인가요?'); await p.until("document.querySelector('#ssheet .ssr[aria-checked=true]')", 9000, '골라 둔 카페가 없음'); await wait(300); return p.run(() => ({ 고름: [...document.querySelectorAll('#ssheet .ssr[aria-checked=true] .name')].map((e) => e.textContent), 글: document.querySelector('#ssheet .ssx').textContent })); };
+  add('지도 앱에서 공유한 글', { phone: phone(ME, SPOT.강남), seed }, [
+    ['B1114', '지도 앱에서 공유한 글의 도로명 주소를 다른 지점 이름으로 읽지 않음', async (p) => {
+      const 글 = (앱, nm, 길, u) => '[' + 앱 + '] ' + nm + '\n서울 서초구 ' + 길 + '\n' + u;
+      for (const 길 of ['강남대로 385', '강남대로385', '강남대로 385, 1층']) same((await 공유(p, 글('카카오맵', '스타벅스 강남역7번출구', 길, 'https://kko.to/abcdefg'))).고름.join(' / '), '스타벅스 강남역7번출구', 길);
+      same((await 공유(p, '강남대로에 있는 스타벅스 강남대로 다녀왔어요')).고름.join(' / '), '스타벅스 강남대로', '글에 적은 지점은 그대로 찾음');
+      const r = await 공유(p, 글('네이버 지도', '스타벅스 강남역7번출구', '강남대로 385', 'https://naver.me/abcdefg')); same(r.고름.join(' / '), '스타벅스 강남역7번출구', '네이버 지도'); same(r.글, '고른 카페를 찜에 넣어 둘게요', '올릴 수 없는 장소 주소의 안내');
+    }, { 길게: 1, 길이: 60000 }],
+    ['B1114', '우리 앱의 카페 주소를 공유하면 그 카페를 골라 둠', async (p) => {
+      const nm = await openCafe(p), id = await cid(p); await p.home(); for (const 곳 of ['https://cafemap.kr/?cafe=', 'https://cafemap.kr/?v=3&cafe=']) same((await 공유(p, 곳 + id)).고름.join(' / '), nm, 곳);
+    }],
+  ]);
+  add('시도 이름과 지점 이름으로 검색', { phone: phone(ME, SPOT.강남), seed }, [
+    ['B1115', '서울시 강남구, 서울특별시, 제주도로 찾아도 지역이 나오고 이름에 없는 점을 붙여도 카페가 나옴', async (p) => {
+      const 본 = async (q) => { await search(p, q); await wait(700); return p.run(() => [...document.querySelectorAll('#panel .scroll > *')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' | ')); };
+      const 강남 = await 본('서울 강남구'); ok(/지역/.test(강남), '지역 묶음을 볼 수 없음 ' + 강남.slice(0, 200)); const 지역 = (s) => (/지역[^|]*\|([^|]*)/.exec(s) || [])[1];
+      for (const q of ['서울시 강남구', '서울특별시 강남구']) same(지역(await 본(q)), 지역(강남), q);
+      for (const [a, b] of [['제주도', '제주'], ['경기도 광주시', '경기 광주시'], ['부산광역시 해운대구', '부산 해운대구']]) { const s = 지역(await 본(b)); ok(s, b + '도 안 나옴'); same(지역(await 본(a)), s, a); }
+      for (const q of ['스타벅스 강남대로점', '스타벅스강남대로점']) { const s = await 본(q); ok(/스타벅스 강남대로/.test(s), q + ' ' + s.slice(0, 200)); }
+      await 본('constructor'); same(await p.text('#panel h1, #panel .hd'), await (async () => { await 본('없는이름스물'); return p.text('#panel h1, #panel .hd'); })(), '영어 낱말 constructor');
+    }, { 길게: 1, 길이: 60000 }],
+  ]);
 }
