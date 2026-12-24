@@ -270,4 +270,48 @@ export default function (add) {
       await p.go('?sht=' + encodeURIComponent('예시로 공유한 글'), { fly: false }); await p.sees('어느 카페인가요?'); await p.type('수원역', '#ssheet input'); await wait(500); await p.tap({ css: '#ssheet .ssr:nth-of-type(1)' }); await wait(300); await all('#ssheet .ssdo'); await p.look(); await p.go('');
     }],
   ]);
+  // 2026-12-24에 찾은 것. 뒤로 가기로 닫은 검색, 인터넷이 끊긴 사이에 한 것과 끊긴 채 연 카드
+  const 끊 = (p) => { for (const k of ['firebase', 'relay']) p.world.slow.set(k, 'cut'); }, 잇 = async (p) => { for (const k of ['firebase', 'relay']) p.world.slow.delete(k); await p.run('dispatchEvent(new Event("online"))'); };
+  const 까지 = async (f, ms, why) => { for (let k = 0; k < ms / 100; k++) { if (f()) return; await wait(100); } throw new Fail(why); };
+  add('글자를 친 검색', { phone: phone(ME, SPOT.강남), seed }, [
+    ['B1106', '글자를 친 검색을 뒤로 가기로 닫으면 검색칸이 비고, 다시 누르면 처음 검색 화면이 열림', async (p) => {
+      await search(p, '스타벅스 강남'); await p.sees('검색 결과', { in: '#panel' }); await p.back1(); same(await p.top(), 'map', '검색에서 뒤로 가면'); same(await p.run('document.getElementById("q").value'), '', '뒤로 간 뒤 검색칸의 글자'); ok(await p.run('document.getElementById("qClear").hidden'), '뒤로 간 뒤에도 지우기 X가 남음'); await p.look();
+      await p.tap('#q'); await p.calm(); same(await p.top(), 'panel', '다시 누르면'); ok(!await p.has('검색 결과', '#panel'), '다시 연 검색에 앞에 찾던 결과가 나옴');
+    }],
+  ]);
+  add('컴퓨터에서 글자를 친 검색', { 전체: true, phone: { ...phone(ME, SPOT.강남), phone: 'pc', w: 1366, h: 768 }, seed }, [
+    ['B1106', '컴퓨터에서 글자를 친 검색은 Esc를 누르면 글자가 지워지고 처음 목록으로 돌아옴', async (p) => {
+      await search(p, '스타벅스 강남'); await p.sees('검색 결과', { in: '#panel' }); for (const type of ['keyDown', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(500); await p.calm(); same(await p.run('document.getElementById("q").value'), '', 'Esc를 누른 뒤 검색칸의 글자'); ok(!await p.has('검색 결과', '#panel'), 'Esc를 눌러도 찾던 결과가 남음'); ok(await p.has({ css: '#panel .hkindb' }), 'Esc를 누른 뒤 처음 목록이 안 나옴'); await p.look();
+    }],
+  ]);
+  add('인터넷이 끊긴 사이에 한 것', { 전체: true, phone: phone(ME, SPOT.강남), seed }, [
+    ['B1107', '끊긴 사이에 한 콘센트 인증과 찜이 이어지면 앱에서 나가지 않아도 서버에 올라감', async (p) => {
+      const db = p.world.db, nm = await openCafe(p), id = await cid(p); await p.home(); await p.move(await spotOf(p, nm), { speed: null }); await openCafe(p, nm); await up(p); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.tap({ css: '#osheet .oshop' }, { nth: 0 });
+      끊(p); try { await p.tap('인증하기', { in: '#osheet .oshgo, #osheet' }); await cheer(p); await p.tap({ css: '#panel .cbar .ohw' }); await wait(500); ok(!db.get('v2/seats/' + id) && !db.get('v2/want/' + ME.u + '/' + id), '끊기지 않아 볼 수 없음'); } finally { await 잇(p); }
+      await 까지(() => db.get('v2/seats/' + id), 6000, '이어진 뒤에도 콘센트 인증이 서버에 안 올라감'); await 까지(() => db.get('v2/want/' + ME.u + '/' + id), 3000, '이어진 뒤에도 찜이 서버에 안 올라감'); await 까지(() => Object.keys(db.get('v2/xp/' + ME.u + '/vote') || {}).includes(id), 6000, '이어진 뒤에도 원두 기록이 서버에 안 올라감'); await p.look();
+    }, { 길이: 60000 }],
+    ['B1107', '끊긴 사이에 한 정류장 찜이 이어지면 서버에 올라감', async (p) => {
+      const db = p.world.db; await search(p, '강남역', /정류장 번호/); await p.sees('지나는 버스', { in: '#nsheet' }); 끊(p); try { await p.tap('정류장 찜', { in: '#nsheet' }); await wait(500); ok(!db.get('v2/favx/' + ME.u), '끊기지 않아 볼 수 없음'); } finally { await 잇(p); } await 까지(() => db.get('v2/favx/' + ME.u), 6000, '이어진 뒤에도 정류장 찜이 서버에 안 올라감');
+    }],
+    ['B1108', '끊긴 채 연 카드의 사진, SNS 후기, 피드가 이어지면 스스로 나옴', async (p) => {
+      const db = p.world.db, nm = await openCafe(p), id = await cid(p); await p.home(); db.set('v2/comm/excafefeed01', { a: PAL.a, n: '보리', lv: 6, c: id, cn: nm, d: '11680101', x: '창가가 조용해서 좋았어요', t: ago(p, 1) });
+      끊(p); try { await p.go('?cafe=' + id, { fly: false }); await p.sees(nm, { in: '#panel' }); await up(p); await wait(900); ok(!await p.has(/다녀온 날/, '#panel'), '끊기지 않아 볼 수 없음'); await tab(p, '피드'); await p.sees('피드를 불러오지 못했어요', { in: '#panel' }); await p.look(); } finally { await 잇(p); }
+      await p.sees(/창가가 조용해서/, { in: '#panel', ms: 8000, what: '이어진 뒤에도 피드가 안 나옴' }); await tab(p, 'SNS'); await p.sees(/다녀온 날/, { in: '#panel', ms: 6000, what: '이어진 뒤에도 SNS 후기가 안 나옴' }); await p.look();
+    }, { 길이: 60000 }],
+  ]);
+  add('움직임을 줄인 폰의 빈칸', { 전체: true, phone: phone(ME, SPOT.강남), seed, start: async (p) => { await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await p.go(''); } }, [
+    ['B1081', '움직임 줄이기를 켜면 자료를 받는 동안의 빈칸이 하나도 반짝이지 않음', async (p) => {
+      const r = await p.run(() => {
+        const 모두 = new Set(), 남음 = [], 훑 = (l) => { for (const c of l) { if (c.selectorText === undefined) { if (c.cssRules) 훑(c.cssRules); continue; } if (/shimmer/.test(c.style.animationName)) for (const s of c.selectorText.split(',')) 모두.add(s.trim()); } };
+        for (const s of document.styleSheets) try { 훑(s.cssRules); } catch (e) { /* 다른 곳의 모양 파일 */ }
+        for (const s of 모두) {   // 고르는 글자대로 칸을 만들어 본다
+          const pe = (s.match(/::(after|before)$/) || [null])[0]; let 위 = null, at = null;
+          for (const q of s.replace(/::\w+$/, '').split(/[\s>]+/).filter(Boolean)) { const e = document.createElement('div'); for (const c of q.match(/\.[\w-]+/g) || []) e.classList.add(c.slice(1)); const d = q.match(/#([\w-]+)/); if (d) e.id = d[1]; (at || document.body).appendChild(e); at = e; 위 = 위 || e; }
+          if (/shimmer/.test(getComputedStyle(at, pe).animationName)) 남음.push(s); 위.remove();
+        }
+        return { 켜짐: matchMedia('(prefers-reduced-motion: reduce)').matches, 모두: 모두.size, 남음 };
+      });
+      ok(r.켜짐 && r.모두 > 4, '볼 수 없음 ' + JSON.stringify(r)); same(r.남음.join(', '), '', '그래도 반짝이는 빈칸');
+    }],
+  ]);
 }
