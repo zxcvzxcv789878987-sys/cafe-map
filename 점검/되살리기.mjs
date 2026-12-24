@@ -437,4 +437,7 @@ export default [
   ['B1104 i 단추 안내가 바로 닫힘', 'i 단추를 빨리 두 번 눌러도 안내가 떠 있고, 뒤로 단추는 빨리 두 번 누르면 두 번 다 먹음', 'e.timeStamp - w.at > 40 && e.timeStamp - w.at < 350', 'false'],
   ['B1104 뒤로를 잇달아 누르면 하나를 버림', 'i 단추를 빨리 두 번 눌러도 안내가 떠 있고, 뒤로 단추는 빨리 두 번 누르면 두 번 다 먹음', 'w.b.control === b || sg === w.sg :', 'w.b.control === b :'],
   ['B1121 예시 줄마다 나가 붙음', 'B1121', "var me = signedIn() && XP.nick ? who.u : null;   // B1121", "var me = signedIn() && XP.nick ? who.u : '';   // B1121"],
+  ['B1122 나간 사람이 읽은 메시지에 1이 다시 붙음', 'B1122', 'if (!r[u] && frIn(mb, u)) r[u] = was[u];', ''],
+  ['B1122 나간 사람이 안 읽은 수에 남음', 'B1122', 'onLive(p, function () { draw2(); });', ''],
+  ['B1124 위치를 받으면 닉네임 칸이 풀림', 'B1124', "!q && !(document.activeElement && document.activeElement.tagName === 'INPUT' && body.contains(document.activeElement))) draw(); });", '!q) draw(); });'],
 ];

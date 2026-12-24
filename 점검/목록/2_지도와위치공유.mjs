@@ -472,4 +472,20 @@ export default function (add) {
       ok(await p.run(() => { window.__err = 0; const l = window.__again.splice(0); l.forEach((f) => f()); return l.length; }) > 0, '못 받은 칸을 다시 묻기로 해 두지 않음'); await 다(); r = await 셈(); ok(!r.못 && !r.겹, '못 받은 자리를 다시 묻지 않음 ' + JSON.stringify(r));
     }, { 길이: 40000 }],
   ]);
+  add('버그 찾기: 채팅 중에 나간 사람', { phone: phone(ME), seed: (db, t) => { 공유(db, t); const g = 'v2/lg/' + G + '/m/', k = (t - 4e5 + 23000).toString(36) + 'aaaaaa'; for (const w of [PAL2.u, 'u-new']) { db.set(g + w, 'examplekey000001'); db.set('v2/lgc/' + w, G); db.set('v2/lgm/' + w + '/' + G, t + 9 * 36e5); } for (const w of [PAL.u, PAL2.u]) db.set('v2/lgs/' + G + '/' + w, k); } }, [
+    ['B1122', '채팅을 보는 동안 한 사람이 나가도 그 사람이 읽은 메시지에 안 읽은 수가 다시 붙지 않고, 안 읽고 나간 사람은 바로 빠짐', async (p) => {
+      const 수 = () => p.run(() => [...document.querySelectorAll('#xinfo .chrd')].map((e) => e.textContent).join()), 읽음지움 = (u) => p.world.db.set('v2/lgs/' + G + '/' + u, null), 나감 = (u) => { for (const k of ['lg/' + G + '/m/' + u, 'lgl/' + G + '/' + u, 'lgm/' + u + '/' + G, 'lgc/' + u]) p.world.db.set('v2/' + k, null); };
+      await p.tap('.frmapbtn'); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' }); await wait(1500);
+      const 처음 = await 수(); ok(처음 && !/[^1,]/.test(처음), '한 사람만 안 읽었는데 안 읽은 수가 ' + 처음);
+      읽음지움(PAL2.u); for (let k = 0; k < 44; k++) { if (k === 18) 나감(PAL2.u); same(await 수(), 처음, '다 읽은 사람이 나간 뒤 ' + k / 4 + '초에 안 읽은 수'); await wait(250); }   // 읽음은 바로, 그룹은 몇 초 뒤에 받는다
+      읽음지움('u-new'); 나감('u-new'); await p.until("!document.querySelector('#xinfo .chrd')", 9000); same(await 수(), '', '안 읽은 사람이 나간 뒤 안 읽은 수');
+    }, { 길이: 50000 }],
+  ]);
+  add('버그 찾기: 위치 공유 중에 연 친구 관리', { phone: phone(ME), seed: (db, t) => { 공유(db, t); const M = [...Array(16)].map((_, n) => ({ u: 'u-m' + n, a: ('am' + n + 'aaaaaaaaaaaa').slice(0, 12), n: '친구' + String.fromCharCode(0xac00 + n * 588) })); people(db, t, ...M); for (const m of M) for (const [a, b] of [[ME.u, m.u], [m.u, ME.u]]) { db.set('v2/fol/' + a + '/' + b, t - 9e5); db.set('v2/fan/' + b + '/' + a, t - 9e5); } } }, [
+    ['B1124', '위치 공유 중에 친구 관리를 열고 바로 닉네임 칸을 눌러도, 위치를 받을 때 칸이 풀려 자판이 닫히지 않음', async (p) => {
+      p.world.slow.set('/v2/lgl/' + G, 2500); await p.tap('[data-tab=me]'); await p.tap('친구 관리', { in: '#panel' }); await p.sees('친구 17', { in: '#xinfo' });
+      const 칸 = () => p.run(() => !!document.activeElement && document.activeElement.matches('#xinfo .frsrch input')); await p.tap({ css: '#xinfo .frsrch input' }); ok(await 칸(), '닉네임 칸이 눌리지 않음');
+      for (let k = 0; k < 18; k++) { ok(await 칸(), '위치를 받는 동안 ' + k / 4 + '초에 닉네임 칸이 풀림'); await wait(250); } p.world.slow.delete('/v2/lgl/' + G);
+    }, { 길이: 40000 }],
+  ]);
 }
