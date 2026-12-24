@@ -53,6 +53,11 @@ export default function (add) {
       same(await left('강동역', /^강동역/, '5호선', way('U', '천호', '방화', [tr(200, '방화', '5001', '굽은다리'), tr(700, '방화', '5003', '방이')]), way('D', '길동', '하남검단산')), '2역 전,3역 전', '강동역에 두 갈래에서 오는 열차');
       same(await left('역촌역', /^역촌역/, '6호선', way('D', '불광', '신내', [tr(300, '신내', '6002', '새절')]), way('U', '불광', '응암')), '2역 전', '역촌역에 새절에서 오는 열차');
     }],
+    ['B1042', '실시간이 없어 방면이 내선 순환, 외선 순환으로만 와도 2호선 노선 창이 도는 방향대로 역을 늘어놓음', async (p) => {
+      const w = (k, h) => ({ ...way(k, '', '성수', [tr(400, '성수', '', '')]), h: h + ' 순환' }); sub(p, '2호선', w('U', '내선'), w('D', '외선')); at(p);
+      const next = async (to) => { await open(p, '낙성대역', /^낙성대역/, to); const l = await stops(p), i = l.indexOf('낙성대'); return l.slice(i - 1, i + 3).join(); };
+      same(await next(0), '사당,낙성대,서울대입구,봉천', '내선 순환의 역 차례'); await p.look(); same(await next(1), '서울대입구,낙성대,사당,방배', '외선 순환의 역 차례');
+    }],
     ['B896', '용산역에 경의중앙선이 있고, 6호선 응암 둘레의 역이 열차가 도는 차례대로', async (p) => {
       await search(p, '용산역', /^용산역.*경의중앙선/); await p.sees('경의중앙선', { in: '#nsheet .subseg' });
       sub(p, '6호선', way('U', '역촌', '응암'), way('D', '새절', '신내')); await open(p, '응암역', /^응암역/, 1); const l = await stops(p), i = l.indexOf('새절');
