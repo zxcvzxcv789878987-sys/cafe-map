@@ -8365,7 +8365,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // B1105(2026-12-24) 보내기가 끝났을 때. 보내는 동안 그 창을 떠났으면(off) 토스트로만 알린다. 전에는 확인 창이 지금 보고 있는 창을 지우고 떠서 그 창에 쓰던 글까지 사라졌다
   function winOff(o) { return !o.isConnected || !!o._gone; }
-  function sentBox(off, pic, title, sub) { if (off) toast(title); else doneBox(pic, title, sub); }
+  function sentBox(off, pic, title, sub) { if (off) toast(title); else { $('toast').hidden = true; doneBox(pic, title, sub); } }   // B1127 못 보냈다는 토스트가 다시 눌러 보낸 뒤의 "보냈어요" 창 위에 남아 있었다
   // 답을 기다렸다 화면을 바꾸는 자리에서: 누른 뒤에 손을 대서 다른 화면으로 옮겼으면 false(늦게 온 창을 열지 않는다). 저절로 뜬 창만 있었으면 true
   var handN = 0;
   ['pointerdown', 'keydown', 'popstate'].forEach(function (t) { window.addEventListener(t, function () { handN++; }, true); });
@@ -28304,10 +28304,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function hayHas(hay, alts, cho) {
     for (var i = 0; i < alts.length; i++) {
       if (isCho(alts[i])) { if (cho == null) cho = choOf(hay); if (cho.indexOf(alts[i]) >= 0) return true; }
-      else if (hay.indexOf(alts[i]) >= 0) return true;
+      else if (numAt(hay, alts[i]) >= 0) return true;
     }
     return false;
   }
+  // B1126 "강남역 1번출구"에 11번출구가 같이 나왔다. 숫자로 시작하고 글자가 붙은 낱말(1번출구, 2호점)은 앞에 다른 숫자가 없는 자리만 맞는 것으로 본다. 숫자뿐인 것(정류장 번호를 치는 중)은 전처럼
+  function numAt(hay, w) { var p = hay.indexOf(w); if (p > 0 && /^\d+\D/.test(w)) while (p > 0 && /\d/.test(hay.charAt(p - 1))) p = hay.indexOf(w, p + 1); return p; }
   // searchMore: 검색 결과에서 더 보기로 펼친 묶음(검색어가 바뀌면 다시 접는다). searchGuide: 검색창을 눌러 연 검색 판(빈 검색어일 때 안내 판).
   var searchMore = {}, searchMoreQ = '', searchGuide = false;
   // ----- 근처 카페 찾기(A35, 2026-12-03 사용자): 식당, 회사 같은 아무 장소나 검색해 고르면 그 장소 근처 카페를 가까운 순으로 -----
@@ -28682,6 +28684,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B618(사용자 2026-12-18) 검색 결과의 가까운 순 기준은 그 검색어를 처음 띄운 때의 지도 가운데로 고정한다. 결과에서 먼 곳을 열어 지도가 날아갔다가 돌아와도 처음 목록 그대로
   var srchAt = null;
   function srchCenter() { var v = $('q').value.trim(); if (P.kind !== 'search') return map.getCenter(); if (!srchAt || srchAt.q !== v) srchAt = { q: v, c: map.getCenter() }; return srchAt.c; }
+  function flatMake() { if (flat) return; flat = new Array(N); for (var k = 0; k < N; k++) { var nl = D.name[k].toLowerCase(); flat[k] = nl + ' ' + nl.replace(/\s/g, '') + ' ' + (regPath(dongReg[D.dongOf[k]]) + ' ' + D.road[k]).toLowerCase(); } }
+  // B1128 "강남역스타벅스", "역삼동메가"처럼 곳 이름 뒤에 브랜드나 카페를 붙여 치면 둘로 나눠 찾는다. 전에는 "스타벅스강남역"만 나오고 거꾸로 쓰면 아무것도 안 나왔다. 친 그대로 든 카페가 있으면 나누지 않는다
+  var cutNames = null;
+  function nameCut(w) {
+    var q, t, hit = false, k; if (w.length < 4 || !/^[가-힣][가-힣0-9]+[가-힣a-z0-9]*$/.test(w)) return [w];
+    if (!cutNames) cutNames = D.brands.map(function (b) { return normName(b[0]); }).concat(Object.keys(CAFE_ALIAS));
+    for (q = 2; q <= w.length - 2 && !hit; q++) { t = w.slice(q); hit = !!SEARCH_FILLER[t] || cutNames.some(function (n) { return n.indexOf(t) === 0; }); }
+    if (!hit) return [w];
+    flatMake(); for (k = 0; k < N; k++) if (flat[k].indexOf(w) >= 0) return [w];
+    return [w.slice(0, q - 1), t];
+  }
   // rt(B781): 길찾기 칸에서 쓸 때 { q, list, c, pick }. list에 묶음들을 그리고, 줄을 누르면 여는 대신 pick([종류, 자료])
   function renderSearch(rt) {
     if (!rt && mypSet) { renderMypFind(); return; }   // 내 장소 등록 중(B32)
@@ -28691,6 +28704,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!words.length && rt) return true;
     if (!words.length) { srchView = searchGuide ? 'guide' : 'here'; if (searchGuide) renderGuide(); else renderHere(); return; }
     if (!rt) { srchQ = $('q').value; srchView = 'q'; }   // B299 검색 결과에서 역 창을 열었다가 뒤로 오면 이 검색어로 다시 보인다   // 아무것도 안 쳤으면: 검색창을 눌러 연 것은 안내 판, 이 화면 N곳으로 연 것은 목록
+    if (words.length === 1) words = nameCut(words[0]);
     // "연남동 카페", "강남역 근처"처럼 뒤에 붙인 흔한 낱말은 빼고 찾는다. 그 낱말만 쳤으면 그대로 찾는다(B10 점검 8: 지역이 안 나왔다).
     var core = words.filter(function (x) { return !SEARCH_FILLER[x]; });
     if (core.length && core.length < words.length) words = core;
@@ -28724,7 +28738,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var byName = [], byAddr = [];
     if (joined.length >= 2) {
       // 이름은 띄어 쓴 것과 붙여 쓴 것 둘 다 넣는다(스타벅스강남 → 스타벅스 강남역점).
-      if (!flat) { flat = new Array(N); for (k = 0; k < N; k++) { var nl = D.name[k].toLowerCase(); flat[k] = nl + ' ' + nl.replace(/\s/g, '') + ' ' + (regPath(dongReg[D.dongOf[k]]) + ' ' + D.road[k]).toLowerCase(); } }
+      flatMake();
       var anyCho = alts.some(function (a) { return a.some(isCho); });
       if (anyCho && !flatCho) { flatCho = new Array(N); for (k = 0; k < N; k++) flatCho[k] = choOf(D.name[k].toLowerCase()); }
       // 줄임말 규칙은 낱말 하나를 쳤을 때 이름 첫 덩어리(스타벅스 강남역점이면 스타벅스)에만 쓴다.
