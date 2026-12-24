@@ -56,7 +56,7 @@ export default function (add) {
   add('찾은 곳 천천히 누르기', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'walk' } }), seed, 전체: true }, [
     ['B992', '찾은 곳을 누르는 동안 목록이 새로 그려지지 않음', slowPick],
     ['B1006', '길찾기 칸에서 카카오가 답하지 못하면 없는 곳이라 하지 않고, 같은 말로 다시 찾으면 나옴', async (p) => {
-      await p.go(''); await kakaoBad(p, true); await p.tap('[data-tab=route]'); await p.tap('도착지 검색'); await p.type('예시빌딩'); await p.sees('지금은 찾을 수 없어요. 잠시 뒤에 다시 해 주세요', { in: '#panel .rtlist' }); await p.look(); await kakaoBad(p, false); await wait(3200); await p.type('쀍뷁궯'); await p.sees('찾은 곳이 없어요', { in: '#panel .rtlist' }); await p.type('예시빌딩'); await p.sees(/^예시빌딩/, { in: '#panel .rtlist .row' }); await p.home();
+      await p.go(''); await kakaoBad(p, true); await p.tap('[data-tab=route]'); await p.tap('도착지 검색'); await p.type('예시빌딩'); await p.sees('지금은 찾을 수 없어요. 잠시 뒤 다시 해 주세요', { in: '#panel .rtlist' }); await p.look(); await kakaoBad(p, false); await wait(3200); await p.type('쀍뷁궯'); await p.sees('찾은 곳이 없어요', { in: '#panel .rtlist' }); await p.type('예시빌딩'); await p.sees(/^예시빌딩/, { in: '#panel .rtlist .row' }); await p.home();
     }],
   ]);
   add('옛 자리로 남은 역', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.rtLast': 'car', 'cafemap.recentRt': [{ f: { me: true }, t: { name: '마곡역', lat: 37.55865, lng: 126.83769 }, at: 1 }, { f: { name: '예시빌딩', lat: 37.4985, lng: 127.029 }, t: { name: '예시아파트', lat: 37.396, lng: 127.112 }, v: [{ name: '이촌역', lat: 37.52919, lng: 126.96798 }], at: 1 }] } }), seed, 전체: true }, [

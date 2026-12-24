@@ -3,7 +3,7 @@ import { inflateSync } from 'node:zlib';
 import { ok, same, near, alone, cheer, openCafe, search, see, settings, spotOf, wait, Fail, 사람 } from '../틀/손.mjs';
 import { 찜하기 } from './2_뒤로가기.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람;
-const seed = (db, now) => people(db, now, ME, PAL), never = () => new Promise(() => {}), KBAD = '지금은 찾을 수 없어요. 잠시 뒤에 다시 해 주세요';
+const seed = (db, now) => people(db, now, ME, PAL), never = () => new Promise(() => {}), KBAD = '지금은 찾을 수 없어요. 잠시 뒤 다시 해 주세요';
 // 카페의 이름표. 카드를 열면 앱이 그 카페에 올라온 링크를 이 이름표로 묻는다
 const cid = async (p) => { for (let k = 0; k < 40; k++) { const l = p.asked('/share').filter((x) => x.q.c); if (l.length) return l[l.length - 1].q.c; await wait(50); } throw new Fail('카페 이름표를 알 수 없음'); };
 // 서버 자료를 쥐고 있다가 부르면 준다
@@ -107,7 +107,7 @@ export default function (add) {
   add('부탁을 못 올릴 때', { phone: phone(ME), seed, 전체: true }, [
     ['B900', '부탁을 못 올리면 창이 그대로 있고 다시 걸 수 있음', async (p) => {
       const db = p.world.db, sp = () => (db.get('v2/xp/' + ME.u) || {}).sp || 0, a = sp(); await p.home(); db.set('v2/asks', null); await p.go(''); await openCafe(p); await up(p); p.world.slow.set('/v2/asks', 'deny');
-      try { await p.tap('원두 걸고 인증 부탁하기', { in: '#panel' }); await p.tap('원두 걸기', { in: '#xinfo' }); await p.sees('부탁을 못 올렸어요', { ms: 6000 }); await p.sees('원두 걸기', { in: '#xinfo' }); same(sp(), a, '못 올렸을 때 쓴 원두'); } finally { p.world.slow.delete('/v2/asks'); }
+      try { await p.tap('원두 걸고 인증 부탁하기', { in: '#panel' }); await p.tap('원두 걸기', { in: '#xinfo' }); await p.sees('부탁을 올리지 못했어요', { ms: 6000 }); await p.sees('원두 걸기', { in: '#xinfo' }); same(sp(), a, '못 올렸을 때 쓴 원두'); } finally { p.world.slow.delete('/v2/asks'); }
       await p.tap('원두 걸기', { in: '#xinfo' }); await p.sees('인증을 부탁했어요', { in: '#xinfo', ms: 6000 }); await wait(1200); same(sp() - a, 2000, '다시 걸어 나간 원두');
     }],
   ]);

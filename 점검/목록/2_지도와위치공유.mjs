@@ -154,7 +154,7 @@ export default function (add) {
     ['B944', '시작하다 끊겨 반만 만들어진 위치 공유가 서버에 남아도 다시 시작할 수 있고, 혼자 나가면 서버에 남지 않음', async (p) => {
       await 시작창(p); await p.tap('위치 공유 시작', { in: '#xinfo' }); await p.sees('위치 공유 중', { in: '#xinfo', ms: 8000, what: '반만 만들어진 위치 공유에 막혀 시작하지 못함' }); let l = 방들(p); ok(l.length === 1 && l[0] !== 반쪽, '시작한 뒤 서버에 있는 위치 공유 ' + l.join());
       await p.tap('위치 공유 중', { in: '#xinfo' }); await p.tap('나가기', { in: '#xinfo' }); await p.sees('위치 공유에서 나갔어요'); await wait(400); same(방들(p).length, 0, '혼자 나간 뒤 서버에 남은 위치 공유 수');
-      p.world.slow.set('/v2/lgm/' + ME.u, 'deny'); await p.tap('보리', { in: '#xinfo' }); await p.tap('위치 공유 시작', { in: '#xinfo' }); await p.sees(/못 했어요/, { ms: 6000 }); p.world.slow.delete('/v2/lgm/' + ME.u); await wait(500); same(방들(p).length, 0, '시작하지 못한 뒤 서버에 남은 위치 공유 수');
+      p.world.slow.set('/v2/lgm/' + ME.u, 'deny'); await p.tap('보리', { in: '#xinfo' }); await p.tap('위치 공유 시작', { in: '#xinfo' }); await p.sees(/하지 못했어요/, { ms: 6000 }); p.world.slow.delete('/v2/lgm/' + ME.u); await wait(500); same(방들(p).length, 0, '시작하지 못한 뒤 서버에 남은 위치 공유 수');
       await p.tap('위치 공유 시작', { in: '#xinfo' }); await p.sees('위치 공유 중', { in: '#xinfo', ms: 8000, what: '한 번 실패한 뒤 다시 눌러도 시작하지 못함' }); same(방들(p).length, 1, '다시 시작한 뒤 서버에 있는 위치 공유 수'); p.world.db.log.splice(0);
     }, { 길이: 60000 }],
   ]);
