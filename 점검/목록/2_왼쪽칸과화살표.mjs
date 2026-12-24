@@ -73,6 +73,16 @@ export default function (add) {
       await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('보리 말 13', { in: '#xinfo .chls' }); near((await p.rect('#xinfo .xbox')).b, H, 1, '채팅 창의 아래'); await p.home(); await settings(p); await p.sees('폰 설정 따라', { in: '#panel' });
     }, { 전체: true }],
   ]);
+  // B1132 칩 메뉴는 판 자리를 바꿔 쓴다. 마이의 페이지가 판을 따라가 메뉴를 덮었다
+  const 메뉴 = (p) => p.run(() => { const q = document.getElementById('panel').getBoundingClientRect(), g = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && !!e.closest('#panel'); }, o = document.querySelector('#xinfo.xpage, #dmap.xpage'), r = o && o.getBoundingClientRect(); return { kind: document.getElementById('panel').dataset.kind, see: [[.5, .1], [.1, .5], [.9, .5], [.5, .9]].every(([a, b]) => g(q.left + q.width * a, q.top + q.height * b)), page: r ? [r.left, r.top, r.right, r.bottom].map(Math.round) : null }; });
+  const 칩 = [['region', /^(서초동|역삼동)/], ['filter', /^필터/], ['bonus', /^보너스 카페/]];
+  add('컴퓨터에서 마이의 페이지와 칩 메뉴', { phone: 기기('컴퓨터'), seed }, ['전체 랭킹', '친구 관리', '새 동네 지도'].map((쪽, n) => ['B1132', '컴퓨터에서 ' + 쪽 + ' 페이지를 연 채 지도 위의 메뉴를 열면 페이지는 왼쪽 칸에 남고 메뉴가 다 보임', async (p) => {
+    await p.home(); await p.tap('[data-tab=me]'); await p.tap(new RegExp('^' + 쪽), { in: '#panel' }); await p.calm(2500); const a = (await 메뉴(p)).page; ok(a, '페이지가 안 열림');
+    for (const [k, 글] of n ? [칩[n]] : 칩) { await p.tap(글, { in: '#chips' }); await p.calm(1500); const m = await 메뉴(p); same(m.kind, k, '연 메뉴'); ok(m.see, k + ' 메뉴가 가려짐'); ok(m.page, '페이지가 닫힘'); m.page.forEach((v, i) => near(v, a[i], 1, '페이지의 자리')); await p.back1(); await wait(400); const b = await 메뉴(p); ok(b.page, '뒤로를 누르니 메뉴가 아니라 페이지가 닫힘'); same(b.kind, 'menu', '뒤로 간 판'); b.page.forEach((v, i) => near(v, a[i], 1, '메뉴를 닫은 뒤 페이지의 자리')); }
+  }]));
+  add('태블릿에서 마이의 페이지와 칩 메뉴', { phone: 기기('태블릿'), seed }, [
+    ['B1132', '태블릿에서 마이의 페이지를 연 채 필터를 누르면 메뉴가 다 보임', async (p) => { await p.tap('[data-tab=me]'); await p.tap(/^전체 랭킹/, { in: '#panel' }); await p.calm(2500); await p.tap(/^필터/, { in: '#chips' }); await p.calm(1500); const m = await 메뉴(p); same(m.kind, 'filter', '연 메뉴'); ok(m.see, '필터 메뉴가 가려짐'); }, { 전체: true }],
+  ]);
   add('컴퓨터 검색의 화살표', { phone: 기기('컴퓨터'), seed }, [
     ['B1049', '컴퓨터 검색에서 아래 화살표로 결과를 고르고 Enter로 엶', async (p) => {
       await search(p, '강남'); await p.sees(/강남/, { in: '#panel' }); await wait(900); same((await 고른줄(p)).n, -1, '고르기 전의 줄'); await key(p, 'ArrowDown', 2); let g = await 고른줄(p); same(g.n, 1, '두 번 내린 줄'); same(g.all, 1, '고른 줄의 수'); await key(p, 'ArrowUp'); same((await 고른줄(p)).n, 0, '한 번 올린 줄'); await key(p, 'ArrowUp'); same((await 고른줄(p)).n, -1, '맨 위에서 더 올린 줄'); same(await p.run('document.activeElement.id'), 'q', '초점');

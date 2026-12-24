@@ -475,4 +475,8 @@ export default [
   ['B1130 이웃 도시 자료의 찜을 다른 정류장으로 봄', '정류장을 열면 있는 곳의 자료를 먼저 쓰고, 이웃 도시 자료에만 있는 버스와 도착 시간을 더함', "f[4] === y[5] || busTwin(f, busLineOf(y).concat([y[6]])); }", "f[4] === y[5]; }"],
   ['B1130 있는 곳의 자료가 실패하면 버스가 하나도 안 나옴', '있는 곳의 자료를 받지 못해도 이웃 도시 자료의 버스가 나오고 시간도 새로 고쳐짐', "if (!busTwin(me, o) && (o[2]", "if ((o[2]"],
   ['B1130 한쪽이 계속 실패하면 시간이 멈춤', '있는 곳의 자료를 받지 못해도 이웃 도시 자료의 버스가 나오고 시간도 새로 고쳐짐', "if (d.err && list.querySelectorAll('.rt').length > (d.a || []).length) return;", "if (d.err && list.querySelector('.rt')) return;"],
+  ["B1132 마이의 페이지가 칩 메뉴를 덮음", "컴퓨터에서 전체 랭킹 페이지를 연 채 지도 위의 메뉴를 열면 페이지는 왼쪽 칸에 남고 메뉴가 다 보임", "var g = chipGh(), r = panel", "var g = null, r = panel"],
+  ["B1132 뒤로를 누르면 메뉴가 아니라 페이지가 닫힘", "컴퓨터에서 전체 랭킹 페이지를 연 채 지도 위의 메뉴를 열면 페이지는 왼쪽 칸에 남고 메뉴가 다 보임", "if (x && x._pgBack && chipGh()) { closePanel(); return true; }", ""],
+  ["B1132 새 동네 지도에서 뒤로를 누르면 메뉴가 남음", "컴퓨터에서 새 동네 지도 페이지를 연 채 지도 위의 메뉴를 열면 페이지는 왼쪽 칸에 남고 메뉴가 다 보임", "if (dmOpen && chipGh()) { closePanel(); return true; }", ""],
+  ["B1132 태블릿에서 마이의 페이지가 필터를 덮음", "태블릿에서 마이의 페이지를 연 채 필터를 누르면 메뉴가 다 보임", "!(dock() && /^(region|filter|bonus)$/.test(kind))", "!/^(region|filter|bonus)$/.test(kind)"],
 ];
