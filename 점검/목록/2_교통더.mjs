@@ -152,6 +152,29 @@ export default function (add) {
       await route(p, '강남역'); await p.sees(/3:55 도착/, { in: '#panel', ms: 6000 }); await p.look(); await p.home(); clean(p, '/transit');
     }],
   ]);
+  // B1047 시안 네 가지(버튼 크기, 휴일, 시각과 순서를 한 줄에, 회색 설명 빼기)
+  add('버튼과 휴일과 한 줄', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'transit' } }), seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1047', '시각과 순서는 탭이 있어도 한 줄에 나오고, 시각을 정해도 설명 글이 나오지 않음', async (p) => {
+      const A = [127.1106, 37.3941], M = [127.0353, 37.4847], Z = [127.0269, 37.4972], w = (q) => ({ m: 'W', sec: 120, d: 100, p: [q, [q[0] + .0005, q[1]]] }), B = (a, b, n) => ({ m: 'B', sec: 1500, d: 9000, p: [a, b], n: [n], v: ['광역'], a: '예시 앞', b: '예시 뒤', c: 2, ts: '1530', ns: ['예시 앞', '1', '예시 뒤'] }), S = (a, b) => ({ m: 'S', sec: 960, d: 9000, p: [a, b], n: ['신분당선'], v: ['일반'], a: '판교', b: '강남', c: 2, ts: '1530', a2: '청계산입구', b0: '양재', ns: ['판교', '양재', '강남'] });
+      const R = (o, at) => [['SUBWAY', [w(A), S(A, Z), w(Z)]], ['BUS', [w(A), B(A, Z, '1001'), w(Z)]], ['BUS_AND_SUBWAY', [w(A), B(A, M, '1002'), w(M), S(M, Z), w(Z)]]].slice(0, o).map(([k, s], i) => ({ t: 1800 + i * 300, d: 15000, x: i === 2 ? 1 : 0, f: 3000, k, o: i, s, ...(at ? { t1: '1528', t2: '1600' } : {}) }));
+      const same1 = async (what, tabs) => { await p.sees({ css: '#panel .trrow' }, { ms: 6000 }); await p.calm(2000); const b = await p.run(() => ['.trat', '.trord', '.trtabs', '.trlist'].map((s) => { const e = document.querySelector('#panel ' + s), r = e && e.getBoundingClientRect(); return r && { l: r.left, r: r.right, t: r.top, b: r.bottom, c: (r.top + r.bottom) / 2 }; })); ok(b[0] && b[1], what + ': 시각이나 순서가 없음'); near(b[0].c, b[1].c, 1.5, what + ': 시각과 순서의 높이'); ok(b[0].r < b[1].l, what + ': 시각과 순서가 겹침'); same(!!b[2], tabs, what + ': 탭이 있는지'); if (tabs) ok(b[2].b <= Math.min(b[0].t, b[1].t) + 1, what + ': 탭과 겹침'); ok(Math.max(b[0].b, b[1].b) <= b[3].t + 1, what + ': 목록과 겹침'); await p.look(); };
+      p.answer('/transit', (q) => ({ r: R(3, q.at), st: 'OK', src: q.at ? 'motis' : 'kakao' })); await p.go(''); await route(p, '강남역'); await same1('탭 있음', true);
+      await p.tap({ css: '#panel .trat' }); await p.sees('이 시각으로 찾기'); ok(!/시간표로 찾아요/.test(await p.text('#vsheet')), '시각 고르는 창에 설명 글이 남음'); await p.look(); await p.tap('이 시각으로 찾기'); await p.sees(/도착/, { in: '#panel .trlist', ms: 6000 }); ok(!/시간표로 찾은 길/.test(await p.text('#panel')), '시각을 정한 결과에 설명 글이 남음'); await same1('시각을 정함', true); await p.home();
+      p.answer('/transit', () => ({ r: R(2).map((x) => ({ ...x, k: 'BUS', s: [w(A), B(A, Z, '100' + x.o), w(Z)] })), st: 'OK', src: 'kakao' })); await p.go(''); await route(p, '강남역'); await same1('탭 없음', false); await p.home(); clean(p, '/transit');
+    }, { 길이: 60000 }],
+    ['B1047', '역 시간표와 노선 창, 주차장에 일요일이나 공휴일 대신 휴일로 나옴', async (p) => {
+      const t = (a) => Array.from({ length: 140 }, (_, i) => [330 + a + i * 8, 0]).flat(), W = [['05:30', '00:20', '성수', '3분'], ['05:31', '00:10', '성수', '5분'], ['05:32', '23:50', '성수', '6분']], N = { e: '00:20', et: '성수' };
+      p.answer('/subweek', () => ({ d: 0, w: [W, W], n: ['성수'], s: [1, 1, 1], t: [[t(0), t(1), t(2)], [t(3), t(4), t(5)]] })); sub(p, '2호선', [G('U', '상왕십리', [T(95, '성수', '2001', '한양대')], [], N), G('D', '한양대', [T(460, '성수', '2002', '뚝섬')], [], N)]);
+      await p.go(''); await search(p, '왕십리역', /^왕십리/); await p.sees(/성수행/, { in: '#nsheet', ms: 9000 }); await p.tap({ css: '#nsheet .substrip button.sd' }); await p.sees({ css: '#nsheet .rvl .rs' }, { ms: 6000 }); await p.sees('휴일', { in: '#nsheet', ms: 6000 }); ok(!await p.has(/일요일|공휴일/, '#nsheet'), '노선 창에 일요일이 남음'); await p.look();
+      await p.until('!!document.querySelector("#nsheet .ttb:not([hidden])")', 6000, '시간표 버튼이 안 나옴'); await p.tap('시간표', { in: '#nsheet .rshd' }); await p.sees({ css: '#nsheet .ttseg button' }); same(await p.run(() => [].map.call(document.querySelectorAll('#nsheet .ttseg button'), (e) => e.textContent).join(' ')), '평일 토요일 휴일', '시간표의 요일 탭'); await p.look(); await p.home(); clean(p, '/sub', '/subweek');
+      await p.go(''); await p.run((h) => { location.hash = h; }, '#pl=p3745586_12702997'); await p.sees(/휴일/, { in: '#nsheet', ms: 9000 }); ok(!await p.has(/공휴일|일요일/, '#nsheet'), '주차장에 공휴일이 남음'); await p.look(); await p.home();
+    }, { 길이: 60000 }],
+    ['B1047', '이 길로 가기와 하차 알림 끄기는 앱의 다른 큰 버튼과 같은 높이', async (p) => {
+      const h = (s) => p.run((s) => { const e = [].find.call(document.querySelectorAll(s), (x) => x.offsetHeight), c = e && getComputedStyle(e); return e ? e.offsetHeight + ' ' + c.fontSize : ''; }, s);
+      await route(p, '강남역', '도보'); await p.tapAt(188, 250); await p.sees('이 길로 가기'); same(await h('#rtgo'), '48 16px', '이 길로 가기 버튼'); await p.look(); await p.go('');
+      await route(p, '강남역', '대중교통'); await p.tap('.trrow'); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); await p.home(); await p.tap('#alfab'); await p.sees('끄기'); await p.calm(1500); same(await h('.albt button'), '48 16px', '하차 알림 끄기 버튼'); await p.look(); await p.home();
+    }, { 길이: 40000 }],
+  ]);
   add('길을 못 받았을 때', { phone: phone(ME, SPOT.판교), seed, 전체: true }, [
     ['B1096', '인터넷이 끊겨 걷는 길과 차 길을 못 받으면 다시 찾기가 나오고, 이어지면 스스로 찾음', async (p) => {
       for (const [m, k] of [['도보', '/walk'], ['자동차', '/drive']]) {
