@@ -322,4 +322,11 @@ export default [
   ['B1069 못 건 하차 알림을 다시 걸지 않음', '걸 때 인터넷이 끊겼던 하차 알림을 인터넷이 돌아오면 서버에 다시 걺', 'function rideArmRe() { if (ride', 'function rideArmRe() { if (false'],
   ['B1069 로그아웃해도 하차 알림을 둠', '로그아웃하면 켜 둔 하차 알림도 꺼짐', '    if (ride) rideStop();   // B1069 하차 알림도', '    // B1069 하차 알림도'],
   ['B1092 토스트가 하차 알림 카드 뒤에 가림', 'B1092', "if (ts && !xpBusy && !ts.hidden && !ts.classList.contains('xp')) {", 'if (false) {'],
+  ['B1082 로그인하면 쓰던 문의가 사라짐', 'B1082', "if (w && !w._gone && w._dirty) {", 'if (false) {'],
+  ['B1083 켜 둔 채 날이 바뀌어도 한도가 그대로', 'B1083', "if (o.d !== d) { o.d = d; o.n = 0; } return o; }   // B1083", 'return o; }   // B1083'],
+  ['B1084 신고한 글의 사진이 남음', 'B1084', 'if (box._again) box._again(); else redo();', 'redo();'],
+  ['B1085 고른 시간을 묻지 않고 지움', 'B1085', 'return !sending && !!(pic || picBusy || JSON.stringify([days, off]) !== was);', 'return false;'],
+  ['B1086 닫았다고 제안한 카페가 찾기에 나옴', 'B1086', ' && removed[i] !== 1 && !(myGone[i] > 0 && goneHideMe(i))) hit.push(i);   // B1086', ') hit.push(i);   // B1086'],
+  ['B1094 찜에서 연 정류장이 지도로 감', 'B1094', ": pk.k === 'menu' && pk.tab === 'want' ? {", ': false ? {'],
+  ['B1095 좁은 폰에서 요일 버튼이 잘림', 'B1095', '@media (max-width: 350px) { .hrsf .hl:not(.per) { flex-wrap: wrap; }', '@media (max-width: 1px) { .hrsf .hl:not(.per) { flex-wrap: wrap; }'],
 ];

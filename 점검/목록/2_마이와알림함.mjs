@@ -333,6 +333,11 @@ export default function (add) {
       await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^문의하기/, { in: '#xinfo' }); await p.type('글씨가 겹쳐 보여요', '#xinfo textarea'); await p.tap('보내기', { in: '#xinfo' }); await p.sees('문의를 보냈어요');
       same(l.length, 1, '서버가 받은 문의'); ok(!p.world.db.get('v2/feedback'), '문의함에 바로 씀'); p.world.answers.delete('/ask');
     }],
+    ['B1082', '로그인하지 않고 문의를 쓰다가 사진을 붙이려고 로그인해도 쓰던 글이 그대로 있고, 이어서 사진을 붙일 수 있음', async (p) => {
+      await settings(p); if (await p.run('Object.keys(localStorage).some(function(k){return /cafemap\\.auth$/.test(k)&&/"u"/.test(localStorage[k])})')) { await p.tap('로그아웃', { in: '#panel' }); await p.calm(1500); } await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^문의하기/, { in: '#xinfo' }); await p.type('글씨가 겹쳐 보여요', '#xinfo textarea'); await p.tap('사진 붙이기', { in: '#xinfo' }); await p.sees('로그인하고 사진 붙이기'); await p.until('window.__gsi', 5000, '구글 로그인을 못 불러옴'); p.world.db.set('v2/anon/u-new', 'anew00000001'); await p.run(() => { __gsi.callback({ credential: 'x' }); });
+      await p.sees(/이제 사진을 붙일 수 있어요|로그인 보너스/, { ms: 9000 }); await p.calm(1500); await p.look(); same(await p.run('(document.querySelector("#xinfo textarea")||{}).value'), '글씨가 겹쳐 보여요', '로그인한 뒤 쓰던 글'); same(await p.run('document.querySelectorAll("#xinfo").length'), 1, '떠 있는 창의 수');
+      await p.tap('보내기', { in: '#xinfo' }); await p.sees('문의를 보냈어요'); const f = p.world.db.get('v2/feedback'); same(Object.values(f || {}).map((x) => x.u + ' ' + x.m).join(), 'u-new 글씨가 겹쳐 보여요', '문의함에 든 문의');
+    }, { 길이: 50000 }],
   ]);
   add('검색은 한 번에', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
     ['B1013', '장소 답이 오기 전에는 회색 줄만 있다가 한 번에 나오고, 답이 늦으면 1초쯤 뒤 있는 것부터 나옴', async (p) => {

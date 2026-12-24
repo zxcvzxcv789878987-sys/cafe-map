@@ -162,6 +162,41 @@ export default function (add) {
       await search(p, '스타벅스 판교'); await p.tap(/^스타벅스/, { in: '#panel .row' }); await wait(2800); await p.calm(2500); const nm = await p.text('#panel h1.hcopy'), x = await p.run((n) => { const C = window.CAFES, c = cafeMap.getCenter(); let b = null, m = 1e9; for (let i = 0; i < C.lng.length; i++) if (C.name[i] === n) { const d = Math.hypot(C.lng[i] / 1e5 - c.lng, C.lat[i] / 1e5 - c.lat); if (d < m) { m = d; b = i; } } return cafeMap.project([C.lng[b] / 1e5, C.lat[b] / 1e5]).x + cafeMap.getContainer().getBoundingClientRect().left; }, nm); near(x, m[0], 60, nm + '의 가로 자리'); await p.look();
     }, { 전체: true }],
   ]);
+  const 묻기 = (p) => p.sees('고른 시간을 지우고 나갈까요?', { ms: 3000 }), 제보창 = async (p) => { await tab(p, '매장 정보'); await p.tap('영업시간 제보', { in: '#panel' }); await p.sees('영업시간 제보', { in: '#xinfo' }); };
+  for (const w of [320, 360]) add('좁은 폰 ' + w + '의 영업시간 제보', { phone: phone(ME, SPOT.강남, { o: { w, h: 740 } }), seed }, [
+    ['B1095', '폭 ' + w + '에서 영업시간 제보의 시간과 요일 버튼이 창 안에 다 들어옴', async (p) => {
+      await openCafe(p); await p.drag(w / 2, 440, w / 2, 60, 160); await p.calm(1500); await 제보창(p); const 넘침 = () => p.run('(function(){var f=document.querySelector("#xinfo .hrsf"),r=f.getBoundingClientRect().right+.5;return [].filter.call(f.querySelectorAll("select,button,span"),function(e){return e.getBoundingClientRect().right>r}).map(function(e){return e.textContent.slice(0,6)}).join()})()');
+      same(await 넘침(), '', '창 밖으로 나간 것'); await p.look(); await p.tap('요일마다 시간이 달라요', { in: '#xinfo' }); same(await 넘침(), '', '요일마다 고를 때 창 밖으로 나간 것'); await p.look(); await p.back(); await p.gone({ css: '#xinfo' });
+    }],
+  ]);
+  add('쓰던 제보와 신고', { phone: phone(ME), seed }, [
+    ['B1085', '영업시간 제보에서 고른 시간이 있으면 나가기 전에 묻고, 고른 것이 없으면 바로 닫힘', async (p) => {
+      await openCafe(p); await up(p); await 제보창(p); await p.back(); await p.gone({ css: '#xinfo' }); ok(!await p.has({ css: '#lvask' }), '고른 것이 없는데 물음');
+      await 제보창(p); const 고름 = () => p.run('document.querySelector("#xinfo .hrsf select").value'); await p.run('(function(){var e=document.querySelector("#xinfo .hrsf select");e.value="0900";e.dispatchEvent(new Event("change"))})()'); await p.back(); await 묻기(p); await p.calm(1200); await p.look(); await p.tap('계속 쓰기'); await p.gone({ css: '#lvask' }); same(await 고름(), '0900', '계속 쓰기를 누른 뒤의 시간');
+      await p.tap('닫기', { in: '#xinfo' }); await 묻기(p); await p.back(); await p.gone({ css: '#lvask' }); same(await 고름(), '0900', '묻는 창에서 뒤로 간 뒤의 시간'); await p.back(); await 묻기(p); await p.calm(1200); await p.tap('나가기'); await p.gone({ css: '#xinfo' }); await p.sees({ css: '#panel h1.hcopy' });
+    }, { 길이: 50000 }],
+    ['B1084', '올라온 글을 신고하면 그 글의 사진도 카드 맨 위에서 빠지고, 고른 종류에 남은 글이 없으면 모두 보기로 돌아감', async (p) => {
+      const 그림 = (c) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="700" height="700"><rect width="700" height="700" fill="' + c + '"/></svg>'), U = 'https://www.instagram.com/p/exampleAA01/', 사진 = () => p.run('[].map.call(document.querySelectorAll("#panel .opc img"),function(e){return /tomato/.test(decodeURIComponent(e.src))?"신고":"남음"}).sort().join()');
+      p.answer('/share', (q, now, b) => b && b.rep ? { ok: 1 } : { p: q.c ? [{ t: '신고할 글', u: U, b: 'Instagram', d: '20261220', p: 그림('tomato') }] : [] }); p.answer('/blog', (q) => q.v === 'yt' ? { p: [] } : { p: [{ t: (q.q || '카페') + ' 남는 글', u: 'https://blog.naver.com/example_a/100000009', b: '예시 블로그 가', d: '20261120', p: 그림('teal') }], i: [{ s: 그림('teal'), i: 그림('teal'), u: 'https://blog.naver.com/example_a/100000009', t: '남는 글', b: '예시 블로그 가', w: 700, h: 700 }] });
+      try {
+        await p.go(''); await openCafe(p); await p.until('document.querySelectorAll("#panel .opc img").length===2', 8000, '사진 두 장이 안 나옴'); await up(p); await p.tap({ css: '#panel .obddb' }); await p.tap(/^인스타그램/, { in: '.obddl' }); await p.sees('신고할 글', { in: '#panel' }); ok(!await p.has(/남는 글/, '#panel'), '고른 종류만 보이지 않음');
+        await p.tap('더 보기', { in: '#panel .obrows' }); await p.tap('신고하기', { in: '#panel .psmenu' }); await p.type('광고 글이에요', '#xinfo textarea'); await p.tap('보내기', { in: '#xinfo' }); await p.sees('신고해서 이 글을 숨겼어요'); await p.calm(1500); ok(!await p.has('신고할 글', '#panel'), '신고한 글이 남음'); await p.sees(/남는 글/, { in: '#panel' }); await p.look(); same(await 사진(), '남음', '카드 맨 위 사진');
+      } finally { p.world.answers.delete('/share'); p.world.answers.delete('/blog'); }
+    }, { 길이: 50000 }],
+    ['B1086', '정보 수정 제안의 카페 찾기에 내가 문 닫음으로 제안한 카페가 나오지 않음', async (p) => {
+      await p.go(''); const nm = await openCafe(p), id = await cid(p), 찾기 = async () => { await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^정보 수정 제안/, { in: '#xinfo' }); await p.type(nm, '#xinfo .gfind input'); await wait(700); return p.run((n) => [...document.querySelectorAll('#xinfo .gfl .rs')].filter((e) => e.textContent === n).length, nm); };
+      const 전 = await 찾기(); ok(전 >= 1, '제안하기 전부터 찾기에 없어 볼 수 없음'); await p.home(); await openCafe(p, nm); await up(p); await tab(p, '매장 정보'); await p.tap({ css: '#panel .ofix' }); await p.tap('문을 닫았어요', { in: '#xinfo' }); await p.tap('보내기', { in: '#xinfo' }); await p.calm(1500); await p.go(''); await wait(800); same(await 찾기(), 전 - 1, '제안한 뒤 찾기에 나온 수');
+    }, { 길이: 60000 }],
+    ['B1083', '앱을 켜 둔 채 날이 바뀌면 장소 검색의 하루 한도가 풀리고, 달이 바뀌면 새로 연 카페도 새 달로 셈', async (p) => {
+      await p.home(); await p.run('localStorage.setItem((Object.keys(localStorage).filter(function(k){return /placeDay$/.test(k)})[0]||"placeDay"),JSON.stringify({d:new Date().toDateString(),n:300}))'); await p.go(''); await kakao(p, 1); await search(p, '예시빌딩'); await wait(1500); ok(!await p.has(/^예시빌딩/, '#panel .row'), '한도를 다 썼는데 찾아져서 볼 수 없음');
+      await p.home(); await p.run('(function(){var D=Date,f=D.now,ms=864e5;window.Date=function(){if(!(this instanceof D))return new D(f()+ms).toString();return arguments.length?new (Function.prototype.bind.apply(D,[null].concat([].slice.call(arguments)))):new D(f()+ms)};Date.prototype=D.prototype;Date.now=function(){return f()+ms};Date.UTC=D.UTC;Date.parse=D.parse})()'); await search(p, '예시빌딩'); await p.sees(/^예시빌딩/, { in: '#panel .row', ms: 6000 }); await p.look();
+    }],
+    ['B1094', '찜에서 연 정류장, 역, 카페는 뒤로 한 번에 보던 찜 목록으로 돌아옴', async (p) => {
+      await p.go(''); await openCafe(p); if (!await p.has({ css: '#panel .ohw.on' })) await p.tap('#panel .oact.ohw'); await p.home(); for (const [r, t] of [[/정류장 번호/, '정류장 찜'], [/^강남역.*신분당/, '역 찜']]) { await search(p, '강남역', r); await p.tap(t, { in: '#nsheet' }); await p.home(); }
+      await p.tap('[data-tab=want]'); const 줄 = () => p.run(() => [].map.call(document.querySelectorAll('#panel .mcrow .name'), (e) => e.textContent).join('|')), a = await 줄(), n = await p.run('document.querySelectorAll("#panel .mcrow").length'); ok(n >= 3, '찜한 것이 셋이 안 됨: ' + a);
+      for (let k = 0; k < n; k++) { await p.tap({ css: '#panel .mcrow .name' }, { nth: k }); await p.until('document.querySelector("#nsheet.on, #panel h1.hcopy")', 9000, '줄을 눌러도 안 열림'); await p.calm(2500); await p.back(); await p.sees({ css: '#panel .mcrow' }, { ms: 4000, what: (k + 1) + '번째 줄에서 뒤로 갔는데 찜 목록이 아님' }); ok(!await p.has({ css: '#nsheet.on' }), '창이 남음'); same(await 줄(), a, '돌아온 찜 목록'); } await p.look(); await p.back(); same(await p.top(), 'map', '찜에서 뒤로 가면');
+    }, { 길이: 70000 }],
+  ]);
   add('공유로 찜하기', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
     ['B927', '공유로 찜하면 올린 글이 열린 카드의 SNS 후기에 바로 보임', async (p) => {
       const U = 'https://blog.naver.com/example_z/100000777', T = '예시로 공유한 글', post = []; p.answer('/share', (q, now, b) => b && b.u && !b.chk ? (post.push(b.c), { ok: 1, first: 1, pay: 1, x: { t: T, u: U, b: '예시 블로그 하', d: '20261222' } }) : q.peek ? { ok: 1, t: T, d: '' } : { p: [] });
