@@ -45,7 +45,7 @@ if (!opt.그대로) { let no = 0; for (const f of given) { const u = undone(git,
 // 주석에 묻혀 돌지 않는 코드와 부르지 않는 자료 파일. 고친 파일이면 새로 생긴 것만 본다
 { const show = () => git('show', ref + ':index.html').stdout, made = new Map(); for (const l of git('grep', '-o', '-E', 'window\\.[A-Z][A-Z_0-9]{2,} *=[^=]', ref, '--', '*.js', ':!cafes*.js').stdout.split('\n')) { const m = /^\w+:([\w.-]+):window\.(\w+)/.exec(l); if (m) made.set(m[2], m[1]); }
   const now = over['index.html'], bad = textCheck(now ? now.toString('utf8') : show(), now ? show() : '', made); for (const b of bad) say((now ? '실패 ' : '알림 ') + b);
-  if (now && bad.length) { say('실패. 묻힌 코드는 주석 밖으로 꺼내고, 일부러 적은 설명이면 끝의 세미콜론(;)을 빼 주십시오'); process.exit(1); } }
+  if (now && bad.length) { say('실패. ' + (bad.some((b) => /^주석에 묻힌/.test(b)) ? '묻힌 코드는 주석 밖으로 꺼내고, 일부러 적은 설명이면 끝의 세미콜론(;)을 빼 주십시오' : '위에 적힌 것을 고친 뒤 다시 돌려 주십시오')); process.exit(1); } }
 
 // 크롬 자리(한 번에 두 방). 이미 잡고 있으면 그대로 쓰고 내놓지 않는다.
 const seatSh = join(REPO, '작업/상위/크롬자리.sh').replace(/\\/g, '/'), mark = join(TMP, 'seat_' + encodeURIComponent(room) + '.json'), BASH = 'C:/Program Files/Git/bin/bash.exe', seat = (w) => spawnSync(BASH, [seatSh, w, room], { encoding: 'utf8', windowsHide: true });
