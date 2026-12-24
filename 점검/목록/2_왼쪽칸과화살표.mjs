@@ -1,0 +1,96 @@
+// B1049 컴퓨터와 태블릿: 위치 공유와 채팅은 왼쪽 칸에, 검색 결과는 화살표와 Enter로, 기기에 맞는 이름(사용자 2026-12-24 "시안대로")
+import { ok, same, near, openCafe, alone, see, search, settings, sharing, chat, icons, appKb, wait, 사람 } from '../틀/손.mjs';
+const { ME, PAL, SPOT, phone, people } = 사람;
+const 크기 = { 컴퓨터: { phone: 'pc', w: 1366, h: 650 }, 태블릿: { w: 820, h: 1180 }, '돌린 폰': { w: 844, h: 390 }, 폰: {} };
+const seed = (db, now) => { people(db, now, ME, PAL); };
+const 공유 = (db, now) => { seed(db, now); sharing(db, now, ME, PAL, { at: [127.0290, 37.4990], d: { a: 37.4989, o: 127.0301, n: '강남역 앞 카페' } }); for (let k = 0; k < 14; k++) chat(db, now - 4e5, PAL, '보리 말 ' + k, k * 1000); };
+const 기기 = (k) => ({ ...phone(ME, SPOT.강남), ...크기[k] });
+const CODE = { ArrowDown: 40, ArrowUp: 38, Enter: 13, Escape: 27 };
+const key = async (p, k, n = 1) => { for (; n--;) { const b = { key: k, code: k, windowsVirtualKeyCode: CODE[k] }; await p.cdp('Input.dispatchKeyEvent', { type: k === 'Enter' ? 'keyDown' : 'rawKeyDown', ...b, ...(k === 'Enter' ? { text: '\r' } : {}) }); await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...b }); await wait(60); } };
+const 창 = '#xinfo.frwin';
+const 열기 = async (p) => { await p.tap('.frmapbtn'); await p.sees('위치 공유 중', { in: '#xinfo' }); await p.calm(2000, 1); };
+const 채팅 = async (p) => { await 열기(p); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('보리 말 13', { in: '#xinfo .chls' }); await p.calm(2000, 1); };
+// 창의 자리, 바탕, 창 말고 보이는 지도의 가운데를 누르면 지도에 닿는지, 탭마다 눌리는지
+const 자리 = (p) => p.run(() => {
+  const o = document.getElementById('xinfo'), b = o.querySelector('.xbox').getBoundingClientRect(), m = cafeMap.getContainer().getBoundingClientRect(), x = (Math.max(b.right, m.left) + innerWidth) / 2, hit = [.3, .45, .6].map((k) => document.elementFromPoint(x, innerHeight * k));
+  const tab = [].filter.call(document.querySelectorAll('#tabbar [data-tab]'), (t) => t.offsetHeight).map((t) => { const r = t.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && t.contains(h); });
+  return { l: b.left, t: b.top, r: b.right, b: b.bottom, bg: getComputedStyle(o).backgroundColor, map: hit.filter((h) => h && cafeMap.getContainer().contains(h)).length, tab, H: innerHeight };
+});
+// 창에 가리지 않은 빈 지도 한 점
+const 빈곳 = (p) => p.run(() => {
+  const C = window.CAFES, m = cafeMap.getContainer().getBoundingClientRect(), L = Math.max(m.left, document.querySelector('#xinfo .xbox').getBoundingClientRect().right), c = [];
+  for (let i = 0; i < C.lng.length; i++) { const q = cafeMap.project([C.lng[i] / 1e5, C.lat[i] / 1e5]); if (q.x > -40 && q.y > -40 && q.x < m.width + 40 && q.y < m.height + 40) c.push([q.x + m.left, q.y + m.top]); }
+  let best = null, d0 = 0; for (let x = L + 50; x < innerWidth - 90; x += 17) for (let y = 120; y < innerHeight - 100; y += 17) { if (!cafeMap.getCanvas().contains(document.elementFromPoint(x, y))) continue; if (cafeMap.queryRenderedFeatures([[x - m.left - 14, y - m.top - 14], [x - m.left + 14, y - m.top + 14]]).some((f) => f.layer.type === 'symbol' || f.layer.type === 'circle')) continue; const d = Math.min(...c.map((q) => Math.hypot(q[0] - x, q[1] - y))); if (d > d0) { d0 = d; best = [x, y]; } }
+  return best;
+});
+const 고른줄 = (p) => p.run('(function(){var l=[].filter.call(document.querySelectorAll("#panel .scroll .row"),function(r){return r.offsetHeight}),e=document.querySelector("#panel .row.ksel");if(!e)return{n:-1,l:l.length};var b=e.getBoundingClientRect(),s=e.closest(".scroll").getBoundingClientRect();return{n:l.indexOf(e),l:l.length,t:(e.querySelector(".name")||e).textContent,see:b.top>=s.top-1&&b.bottom<=s.bottom+1,all:document.querySelectorAll(".row.ksel").length}})()');
+export default function (add) {
+  for (const k of ['컴퓨터', '태블릿', '돌린 폰']) add(k + '의 위치 공유 창', { phone: 기기(k), seed: 공유 }, [
+    ['B1049', k + '에서 위치 공유 창이 왼쪽 칸에 뜨고 지도는 어둡지 않게 그대로 쓸 수 있음', async (p) => {
+      await 열기(p); const g = await 자리(p);
+      if (k === '컴퓨터') { near(g.l, 76, 2, '창의 왼쪽'); near(g.r, 476, 2, '창의 오른쪽'); near(g.t, 80, 2, '창의 위'); near(g.b, g.H, 2, '창의 아래'); } else { near(g.l, 6, 2, '창의 왼쪽'); near(g.r, 422, 2, '창의 오른쪽'); near(g.t, 6, 2, '창의 위'); }
+      ok(/rgba\(0, 0, 0, 0\)|transparent/.test(g.bg), '창 밖이 어두움 ' + g.bg); ok(g.map >= 2, '창 옆의 지도가 눌리지 않음'); ok(g.tab.length && g.tab.every(Boolean), '탭이 창에 가림 ' + g.tab); await p.look({ skip: ['#q'] });
+      const c0 = await p.run('cafeMap.getCenter().lng'), x = (g.r + await p.run('innerWidth')) / 2; await p.drag(x, g.H * .55, x - 70, g.H * .55); ok(Math.abs(await p.run('cafeMap.getCenter().lng') - c0) > 1e-5, '지도가 끌리지 않음'); ok(await p.has({ css: 창 }), '지도를 끄니 창이 닫힘');
+      const e = await 빈곳(p); ok(e, '빈 지도 자리를 못 찾음'); await p.tapAt(e[0], e[1]); await wait(500); ok(await p.has({ css: 창 }), '빈 지도를 누르니 창이 닫힘'); await p.back1(); ok(!await p.has({ css: 창 }), '뒤로 가도 창이 남음');
+    }, { 전체: k !== '컴퓨터' }],
+    ['B1049', k + '에서 채팅의 입력창이 칸 맨 아래에 보이고 메시지를 보낼 수 있음', async (p) => {
+      await 채팅(p); const g = await 자리(p), f = await p.rect('#xinfo .chin'); ok(f.b <= g.b && g.b - f.b < 40, '입력창 아래가 창 아래에서 ' + Math.round(g.b - f.b) + 'px'); ok(g.b <= g.H, '창이 화면 밖으로 나감'); ok(g.map >= 2 && g.tab.every(Boolean), '지도나 탭이 가림');
+      ok(await p.run('document.querySelector("#xinfo .chls").clientHeight') > (k === '돌린 폰' ? 150 : 300), '메시지 칸이 너무 낮음'); await p.tap('#xinfo .chin input'); await p.type('지금 가고 있어'); await p.tap('보내기', { in: '#xinfo' }); await p.sees('지금 가고 있어', { in: '#xinfo .chls' }); await p.look({ skip: ['#q'] }); const c = await p.run('(function(){var a=document.getElementById("count"),b=document.querySelector("#xinfo .xbox");if(!a||!a.offsetHeight)return 99;a=a.getBoundingClientRect();b=b.getBoundingClientRect();return Math.round(Math.max(a.top-b.bottom,a.left-b.right))})()'); ok(c >= 8, '이 화면 버튼이 창에서 ' + c + 'px')
+    }, { 전체: k !== '컴퓨터' }],
+    ['B1049', k + '에서 채팅을 쓰다가 다른 탭을 누르면 창이 닫히고, 다시 열면 쓰던 글이 남아 있음', async (p) => {
+      await 채팅(p); await p.tap('#xinfo .chin input'); await p.type('쓰던 말'); await p.tap('[data-tab=want]'); await wait(400); ok(!await p.has({ css: '#xinfo' }), '찜을 눌러도 창이 남음'); await p.sees(/찜/, { in: '#panel' }); await p.home();
+      await 채팅(p); same(await p.run('document.querySelector("#xinfo .chin input").value'), '쓰던 말', '다시 연 입력창의 글'); await p.tap('보내기', { in: '#xinfo' }); await p.sees('쓰던 말', { in: '#xinfo .chls' }); await p.tap('[data-tab=map]'); await wait(400); ok(!await p.has({ css: '#xinfo' }), '지도를 눌러도 창이 남음');
+    }, { 전체: k !== '컴퓨터' }],
+    ['B1049', k + '에서 위치 공유 창을 띄운 채 지도의 정류장, 카페, 검색 칸을 누르면 그 화면이 보임', async (p) => {
+      await see(p, SPOT.강남[0], SPOT.강남[1], 16.4); await 열기(p); const r = (await 자리(p)).r, H = await p.run('innerHeight'), 닿음 = (x, y) => p.run((x, y) => cafeMap.getCanvas().contains(document.elementFromPoint(x, y)), x, y);
+      if (k !== '돌린 폰') { let s = []; for (let n = 0; n < 16 && !s.length; n++) { s = (await icons(p, 'lm-bus')).filter((a) => a[0] > r + 40); if (!s.length) { if (n > 3) { await p.run('cafeMap.panBy([' + (n % 2 ? 90 : 0) + ',' + (n % 2 ? 0 : 110) + '],{duration:0})'); await p.calm(1500, 1); } await wait(400); } } ok(s.length, '창 옆에 정류장이 없음'); await p.tapAt(s[0][0], s[0][1]); await p.sees({ css: '#nsheet.on' }, { what: '정류장 창이 안 뜸' }); ok(!await p.has({ css: '#xinfo' }), '정류장을 눌러도 공유 창이 남음'); await p.home(); await see(p, SPOT.강남[0], SPOT.강남[1], 16.4); await 열기(p); }
+      const 누름 = []; let 카드 = false; for (let n = 0; n < 5 && !카드; n++) { await p.calm(2000, 1); let c = null; for (const a of await alone(p, H * .2, H * .75)) if (!c && !누름.includes(a.name) && a.x > r + 40 && a.gap > 20 && await 닿음(a.x, a.y)) c = a; if (!c) break; 누름.push(c.name); await p.tapAt(c.x, c.y); for (let k = 0; k < 15 && !카드; k++) { 카드 = await p.has({ css: '#panel h1.hcopy' }); if (!카드) await wait(100); } } ok(누름.length, '창 옆에 누를 카페가 없음'); ok(카드, '카페 카드가 안 보임. 누른 카페 ' + 누름.join(', ')); ok(!await p.has({ css: '#xinfo' }), '카페를 눌러도 공유 창이 남음');
+      if (k === '컴퓨터') { await p.home(); await 열기(p); await p.tap('#q'); ok(!await p.has({ css: '#xinfo' }), '검색 칸을 눌러도 창이 남음'); await p.type('스타벅스'); await p.sees(/스타벅스/, { in: '#panel' }); }
+    }, { 전체: k !== '컴퓨터' }],
+  ]);
+  add('태블릿 채팅의 자판', { phone: 기기('태블릿'), seed: 공유 }, [
+    ['B1049', '태블릿에서 자판이 올라오면 채팅 입력창이 자판 바로 위에 있고 창의 윗변은 그대로임', async (p) => {
+      await 채팅(p); const a = await p.rect('#xinfo .xbox'); await p.tap('#xinfo .chin input'); await appKb(p, 400); const b = await p.rect('#xinfo .xbox'), f = await p.rect('#xinfo .chin'); near(b.y, a.y, 1, '창의 윗변'); ok(f.b <= 1180 - 400 && f.b > 1180 - 400 - 30, '입력창 아래가 자판 위 ' + Math.round(780 - f.b) + 'px'); await p.sees('보리 말 13', { in: '#xinfo .chls' });
+      await appKb(p, 0); near((await p.rect('#xinfo .chin')).b, a.b - 18, 24, '자판이 내려간 뒤 입력창의 아래');
+    }, { 전체: true }],
+  ]);
+  // 아이패드의 브라우저는 자판이 뜨면 보이는 칸(visualViewport)만 줄어든다
+  add('태블릿 브라우저 채팅의 자판', { phone: 기기('태블릿'), seed: 공유 }, [
+    ['B1049', '태블릿 브라우저에서 자판이 올라와도 채팅 입력창이 자판 바로 위에 있음', async (p) => {
+      await 채팅(p); const a = await p.rect('#xinfo .xbox'), kb = async (h) => { await p.run((h) => { const v = window.visualViewport; Object.defineProperty(v, 'height', { configurable: true, get: () => innerHeight - h }); v.dispatchEvent(new Event('resize')); }, h); await wait(900); };
+      await p.tap('#xinfo .chin input'); await kb(400); const b = await p.rect('#xinfo .xbox'), f = await p.rect('#xinfo .chin'); near(b.y, a.y, 1, '창의 윗변'); ok(f.b <= 1180 - 400 && f.b > 1180 - 400 - 30, '입력창 아래가 자판 위 ' + Math.round(780 - f.b) + 'px');
+      await kb(0); near((await p.rect('#xinfo .chin')).b, a.b - 18, 24, '자판이 내려간 뒤 입력창의 아래');
+    }, { 전체: true }],
+  ]);
+  add('컴퓨터의 카드 위에 띄운 위치 공유 창', { phone: 기기('컴퓨터'), seed: 공유 }, [
+    ['B1049', '컴퓨터에서 위치 공유 창을 띄운 채 빈 지도를 눌러도 보던 카드가 그대로임', async (p) => {
+      await openCafe(p); const n = await p.text('#panel h1.hcopy'); await 열기(p); const e = await 빈곳(p); ok(e, '빈 지도 자리를 못 찾음'); await p.tapAt(e[0], e[1]); await wait(600); ok(await p.has({ css: 창 }), '창이 닫힘'); await p.back1(); same(await p.text('#panel h1.hcopy'), n, '창을 닫은 뒤 왼쪽 칸의 카페');
+    }, { 전체: true }],
+  ]);
+  add('폰의 위치 공유 창', { phone: 기기('폰'), seed: 공유 }, [
+    ['B1049', '폰의 위치 공유 창과 채팅은 전처럼 화면을 덮는 창임', async (p) => {
+      await 열기(p); const o = await p.rect('#xinfo'), W = await p.run('innerWidth'), H = await p.run('innerHeight'); near(o.w, W, 1, '창의 폭'); near(o.h, H, 1, '창의 높이'); ok(await p.run('getComputedStyle(document.getElementById("xinfo")).backgroundColor') !== 'rgba(0, 0, 0, 0)', '뒤가 어둡지 않음'); await p.sees('카톡으로 초대장 보내기', { in: '#xinfo' });
+      await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('보리 말 13', { in: '#xinfo .chls' }); near((await p.rect('#xinfo .xbox')).b, H, 1, '채팅 창의 아래'); await p.home(); await settings(p); await p.sees('폰 설정 따라', { in: '#panel' });
+    }, { 전체: true }],
+  ]);
+  add('컴퓨터 검색의 화살표', { phone: 기기('컴퓨터'), seed }, [
+    ['B1049', '컴퓨터 검색에서 아래 화살표로 결과를 고르고 Enter로 엶', async (p) => {
+      await search(p, '강남'); await p.sees(/강남/, { in: '#panel' }); await wait(900); same((await 고른줄(p)).n, -1, '고르기 전의 줄'); await key(p, 'ArrowDown', 2); let g = await 고른줄(p); same(g.n, 1, '두 번 내린 줄'); same(g.all, 1, '고른 줄의 수'); await key(p, 'ArrowUp'); same((await 고른줄(p)).n, 0, '한 번 올린 줄'); await key(p, 'ArrowUp'); same((await 고른줄(p)).n, -1, '맨 위에서 더 올린 줄'); same(await p.run('document.activeElement.id'), 'q', '초점');
+      await key(p, 'ArrowDown', 9); g = await 고른줄(p); ok(g.see, '고른 줄이 보이지 않음'); ok(g.n >= 5, '줄이 ' + g.l + '개뿐'); await p.look(); await key(p, 'Enter'); await wait(500); await p.calm(2500, 1);
+      ok(!await p.has({ css: '.row.ksel' }), '연 뒤에도 고른 줄이 남음'); ok(await p.run('!!document.querySelector("#panel h1.hcopy, #nsheet.on")||document.getElementById("panel").dataset.kind!=="search"||document.getElementById("q").value!=="강남"'), 'Enter를 눌러도 열리지 않음');
+    }],
+    ['B1049', '고르지 않고 Enter를 누르면 전처럼 결과를 그대로 보여 줌', async (p) => { await search(p, '스타벅스'); await wait(400); await key(p, 'Enter'); await wait(400); same(await p.run('document.getElementById("panel").dataset.kind'), 'search', '판'); await p.sees(/스타벅스/, { in: '#panel' }); }],
+    ['B1049', '글자를 고치면 고른 줄이 풀림', async (p) => { await search(p, '강남'); await p.sees(/강남역/, { in: '#panel' }); await wait(900); await key(p, 'ArrowDown'); ok((await 고른줄(p)).n === 0, '줄을 고르지 못함'); await p.cdp('Input.insertText', { text: '역' }); await wait(500); same((await 고른줄(p)).n, -1, '글자를 친 뒤 고른 줄'); }],
+    ['B1049', '길찾기 도착 칸에서도 화살표로 고르고 Enter로 넣음', async (p) => {
+      await p.tap('[data-tab=route]'); await p.tap('도착지 검색'); await p.type('강남역'); await p.sees({ css: '#panel .rtlist .row' }); await wait(700); await key(p, 'ArrowDown', 2); const g = await 고른줄(p); same(g.n, 1, '고른 줄'); await key(p, 'Enter'); await p.calm(3000, 1); await wait(500); const t = await p.run('document.getElementById("panel").innerText.replace(/\\s+/g," ")'); ok(t.includes(g.t.trim().slice(0, 6)), '고른 "' + g.t + '"이 도착에 없음: ' + t.slice(0, 120));
+    }],
+  ]);
+  add('컴퓨터의 초대장', { phone: 기기('컴퓨터'), seed: 공유 }, [
+    ['B1049', '컴퓨터에서 초대 버튼의 이름이 초대장 링크 복사하기이고 누르면 링크가 복사됨', async (p) => {
+      await p.run('(function(){window.__clip="";Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:function(t){window.__clip=t;return Promise.resolve()}}})})()'); await 열기(p); ok(!await p.has(/카톡으로/, '#xinfo'), '카톡으로 보낸다는 말이 남음'); await p.tap('초대장 링크 복사하기', { in: '#xinfo' }); await p.sees('초대장 링크를 복사했어요'); ok(/\?lj=exampleshare0001\./.test(await p.run('window.__clip')), '복사된 글에 초대장 링크가 없음');
+    }],
+  ]);
+  add('태블릿과 컴퓨터의 화면 모드', { phone: 기기('태블릿'), seed }, [
+    ['B1049', '태블릿 설정의 화면 모드에 기기 설정 따라라고 나옴', async (p) => { await settings(p); await p.sees('기기 설정 따라', { in: '#panel' }); ok(!await p.has('폰 설정 따라', '#panel'), '폰 설정 따라가 남음'); }],
+  ]);
+}

@@ -310,7 +310,7 @@ export default function (add) {
   ]);
   for (const [이름, w, h, k] of [['눕힌 폰', 812, 375, 200], ['태블릿', 820, 1180, 400], ['눕힌 태블릿', 1180, 820, 430]]) add('채팅과 자판: ' + 이름, { phone: 넓은({ w, h }), seed: 공유, 전체: true }, [
     ['B965', 이름 + '에서 자판이 오르내려도 채팅 창의 모양이 바뀌지 않고 한쪽으로만 움직임', async (p) => {
-      await 채팅창(p); const 처음 = await p.run(채팅자리); await p.tap('#xinfo .chin input'); const 오름 = await 장면(p, () => appKb(p, k)); near(h - k - (await p.run(채팅자리))[2], h < 500 ? 8 : 34, h < 500 ? 3 : 20, '자판과 입력창 사이'); await p.look(); const 내림 = await 장면(p, () => appKb(p, 0));
+      await 채팅창(p); const 처음 = await p.run(채팅자리); await p.tap('#xinfo .chin input'); const 오름 = await 장면(p, () => appKb(p, k)); near(h - k - (await p.run(채팅자리))[2], 8, 3, '자판과 입력창 사이'); await p.look(); const 내림 = await 장면(p, () => appKb(p, 0));
       for (const [l, d, 말] of [[오름, -1, '올라올 때'], [내림, 1, '내려갈 때']]) { 한쪽으로(l, 0, d, 말 + ' 창의 윗변'); 한쪽으로(l, 2, d, 말 + ' 입력창'); 그대로(l, 3, 말 + ' 마지막 말과 입력창 사이'); ok(l.every((x) => !x[1] === !처음[1]), 말 + ' 제목이 숨었다 나타남'); if (h < 500) 그대로(l, 0, 말 + ' 창의 윗변'); }
       same((await p.run(채팅자리)).slice(0, 3).join(), 처음.slice(0, 3).join(), '자판이 내려간 뒤의 창');
     }, { 길이: 60000 }],
