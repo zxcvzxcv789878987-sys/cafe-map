@@ -1314,6 +1314,8 @@ body.ytfull #tabbar, body.ytfull #toast { visibility: hidden; }
 .hrsf .dys { display: flex; gap: 4px; }
 .hrsf .dy { flex: none; min-width: 29px; height: 29px; padding: 0; border-radius: 16px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); font-family: inherit; font-size: 14px; font-weight: 650; }
 .hrsf .hl.per .dy { padding: 0 10px; }
+@media (max-width: 374px) { .hrsf .dys { flex: 1; gap: 0; justify-content: space-between; } }   /* B1095 */
+@media (max-width: 350px) { .hrsf .hl:not(.per) { flex-wrap: wrap; } .hrsf .hl:not(.per) > b { width: 100%; } .hrsf .hmode { margin-left: 0; } }
 .hrsf .dy.on { background: var(--pri); border-color: var(--pri); color: #fff; }
 .hrsf .hmode { align-self: flex-start; margin-left: 64px; padding: 4px 0; background: none; border: 0; color: var(--pri-t); font-family: inherit; font-size: 16px; font-weight: 650; }
 .hrsf .hpic { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 14px; border: 1.5px dashed #c9c3ed; border-radius: 14px; color: var(--pri-t); font-size: 16px; font-weight: 650; cursor: pointer; }
@@ -12083,6 +12085,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         fbCheck();   // B1003 이 계정으로 보낸 문의의 답변. 전에는 앱을 다시 켜야 빨간 점이 떴다
         if (!XP_ON) { toast('로그인했어요'); if (then) then(); return; }
         var first = xpFirst; xpFirst = false;
+        // B1082 쓰던 창(문의하기에서 사진을 붙이려고 로그인)이 떠 있으면 확인 창을 띄우지 않는다. 확인 창은 떠 있던 창을 지워서 쓰던 글이 사라졌다. 닉네임은 다음에 들어올 때 묻는다
+        var w = $('xinfo'); if (w && !w._gone && w._dirty) { if (then) then(); if (first) toast('로그인 보너스 +1,000 원두를 받았어요'); return; }
         doneBox('login', first ? '로그인했어요' : '다시 오셨네요', first ? '로그인 보너스 +1,000 원두를 받았어요.' : (XP.nick ? XP.nick + '님, 반가워요.' : ''), false, function () {
           if (then) then();
           if (!XP.nickOk) setTimeout(openNickFirst, 200);
@@ -12220,7 +12224,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
 
   // ================= 필터 계산 =================
   // 문 연 달(D.since, YYYYMM, 행정안전부 인허가일자 기준)이 이번 달부터 몇 달 전인가. 이번 달이면 0, 모르면 -1.
-  var NOW_M = (function () { var d = new Date(); return d.getFullYear() * 12 + d.getMonth(); })();
+  var NOW_M; function nowM() { var d = new Date(); NOW_M = d.getFullYear() * 12 + d.getMonth(); }
+  nowM(); setInterval(nowM, 600000); document.addEventListener('visibilitychange', nowM);   // B1083 켜 둔 채 달이 바뀔 때
   function monthsAgo(i) { var y = D.since ? D.since[i] : 0; return y ? Math.max(0, NOW_M - (Math.floor(y / 100) * 12 + y % 100 - 1)) : -1; }
   // 링크나 후기가 하나라도 보이는 카페(B108): 중계 서버 /has(1번 방, 숨긴 것 뺌, 서버가 10분 기억)에서 받아 카페 번호로 바꿔 둔다.
   //  myl, myr: 내가 방금 링크나 후기를 올린 카페(서버 기억이 늦어도 바로 빠지게). 후기를 못 읽은 때(rbad)는 1분 뒤 다시 받는다.
@@ -14814,9 +14819,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 2026-11-28 무료 한도 아끼기: 한 기기가 하루에 묻는 수를 LIVE_DAY_MAX번으로 막는다(세는 수만 기억하고 좌표는 기억하지 않는다).
   //  넘으면 그날은 건물 자리에 그린다. 카카오 카페가 없는 칸(강, 산, 논밭)은 묻지 않는다(kidTile).
   var LIVE_DAY_MAX = 1500, liveDay = load('liveDay') || {}, kidTile = null;
-  if (liveDay.d !== new Date().toDateString()) liveDay = { d: new Date().toDateString(), n: 0 };
-  function liveSpent() { liveDay.n++; liveCalls++; if (liveDay.n % 20 === 0) save('liveDay', liveDay); }
-  function liveCapped() { return liveDay.n >= LIVE_DAY_MAX; }
+  function dayRoll(o) { var d = new Date().toDateString(); if (o.d !== d) { o.d = d; o.n = 0; } return o; }   // B1083 하루에 묻는 수. 앱을 켜 둔 채 날이 바뀌어도 다시 센다
+  function liveSpent() { dayRoll(liveDay).n++; liveCalls++; if (liveDay.n % 20 === 0) save('liveDay', liveDay); }
+  function liveCapped() { return dayRoll(liveDay).n >= LIVE_DAY_MAX; }
   var LIVE_PAD = .5 / 65536;   // B104 화면 둘레로 더 묻는 너비(반 칸, 수원에서 약 240m)
   var LIVE_ZOOM = 14.5, liveHold = 0, kidIndex = null, liveTiles = {}, liveQueue = [], liveBusy = false, liveCalls = 0, liveCallT = 0, liveTry = {}, liveSdk = 0, livePlaces = null;
   // 다 불러오면 기다리던 곳(로드뷰 칸 등)을 바로 부른다(B1 속도: 전에는 0.2초마다 들여다봐서 그만큼 늦었다).
@@ -15788,7 +15793,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function busFlyThen(ll, open) {
     NAVG++; var navOk = navTok(), open1 = open; open = function () { if (navOk()) open1(); };
     var pk = P.kind ? { k: P.kind, tab: menuTab } : pvShut && Date.now() - pvShut.t < 500 ? pvShut : {};   // B299 뒤로 돌아갈 판
-    var pv = pk.k === 'search' && srchQ ? { kind: 'search', q: srchQ } : pk.k === 'menu' && pk.tab === 'route' ? { kind: 'menu', tab: 'route' } : null;
+    var pv = pk.k === 'search' && srchQ ? { kind: 'search', q: srchQ } : pk.k === 'menu' && pk.tab === 'route' ? { kind: 'menu', tab: 'route' }
+      : pk.k === 'menu' && pk.tab === 'want' ? { kind: 'menu', tab: 'want', want: P.kind ? hereSnap() : pk.v } : null;   // B1094 찜에서 연 것은 보던 찜 목록으로
     if (pk.k === 'search' && srchView === 'here') pv = { kind: 'search', q: '', here: P.kind === 'search' ? hereSnap() : pk.v };   // B628 이 화면 N곳 목록(교통, 주차장)에서 연 것은 그 목록으로. 전에는 지도로, 옛 검색어가 있으면 옛 검색 결과로 갔다
     else if (pk.k === 'search' && srchView === 'guide') pv = { kind: 'search', q: '', guide: true };   // B628 검색 안내 판(기록)에서 연 것은 안내 판으로
     if (pv) { var open0 = open; open = function () { open0(); var tries = 0; (function put() { var ns = $('nsheet'); if (ns && !ns._gone) { if (!ns._nsPrev) { ns._nsPrev = pv; queueHist(); } return; } if (++tries < 40) setTimeout(put, 100); })(); }; }   // B628 정류장 창은 도착 정보를 받은 뒤에 떠서(busPair) 창이 뜰 때까지 4초까지 기다렸다 적는다
@@ -18725,7 +18731,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!P.kind) return;
     if (P.kind === 'search' && document.activeElement === $('q')) $('q').blur();   // B632 폰 뒤로 가기로 검색을 닫아도 입력칸 초점을 놓는다. 남아 있으면 자판이 그대로 떠 화면이 위로 밀리고, 다시 눌러도 검색이 안 열렸다
     ytShut(true);   // B512 카드 안에서 틀던 유튜브도 멈춘다
-    pvShut = { k: P.kind, tab: menuTab, t: Date.now(), v: P.kind === 'search' ? hereSnap() : null };   // B628 v: 닫기 전 목록 자리
+    pvShut = { k: P.kind, tab: menuTab, t: Date.now(), v: P.kind === 'search' || P.kind === 'menu' && menuTab === 'want' ? hereSnap() : null };   // B628 v: 닫기 전 목록 자리
     if (NEWC) { NEWC = null; setTimeout(function () { refilter(); requestDraw(); }, 0); }   // B321 동네 새 카페 목록을 닫으면 보통 지도로
     fxPlayed = '';   // B250 다음에 열면 그림이 다시 한 번 움직인다
     // B236 넓은 화면에서 찜, 마이를 연 채 연 칩 메뉴(필터, 보너스 카페, 지역)를 닫으면 지도 탭이 아니라 그 페이지로 돌아간다(보던 스크롤 그대로)
@@ -24277,9 +24283,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var old = $('xinfo'); if (old) old.remove();
     var k = cidOf(i), sh = hrsShow[k], o = el('div'), box = el('div', 'xbox nick report gchat'), two = el('div', 'two');
     o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '영업시간 제보');
-    o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+    o.addEventListener('click', function (e) { if (e.target === o) leaveIf(o, function () { o.remove(); }); });
     box.appendChild(el('h2', null, '영업시간 제보'));
-    var gq = el('div', 'gq'), gcup = el('span', 'gcup'), gbub = el('div', 'gbub');
+    var gq = el('div', 'gq'), gcup = el('span', 'gcup'), gbub = el('div', 'gbub'), was = '';
+    o._dirty = function () { return !sending && !!(pic || picBusy || JSON.stringify([days, off]) !== was); };   // B1085 고른 시간이나 붙인 사진이 있으면 나가기 전에 묻는다(B1012)
     gcup.innerHTML = GONE_CUP_SVG; gq.appendChild(gcup);
     gbub.appendChild(el('b', null, D.name[i])); gbub.appendChild(document.createTextNode(sh ? ', 바뀐 영업시간을 알려 주세요. 운영자가 확인하고 반영하면 ' : ', 몇 시에 열고 닫나요? 운영자가 확인하고 반영하면 '));
     gbub.appendChild(el('b', 'gxp', fmt(HRS_XP) + ' 원두')); gbub.appendChild(document.createTextNode('를 드려요.'));
@@ -24288,6 +24295,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var w = sh ? sh.h.split(',') : null, per = false, days = [], off = [], n, d;
     for (n = 0; n < 7; n++) { d = w ? w[n] : 'x'; off[n] = !!w && d === 'x'; days[n] = d !== 'x' ? [d.slice(0, 4), d.slice(5) === '2400' ? '0000' : d.slice(5)] : ['', '']; }
     if (w) { var ow = w.filter(function (x) { return x !== 'x'; }); per = ow.some(function (x) { return x !== ow[0]; }); if (!per && ow[0]) days = days.map(function (x) { return x[0] ? x : days[off.indexOf(false)].slice(); }); }   // B907 매일 같은 시간이면 쉬는 날에도 그 시간을 채워 둔다(쉬는 날을 풀고 보내면 시간이 보이는데도 고르라고 했다)
+    was = JSON.stringify([days, off]); o._ask = '고른 시간을 지우고 나갈까요?';
     var f = el('div', 'hrsf'); box.appendChild(f);
     var sel = function (v, fn, lab) {
       var e = document.createElement('select'), add = function (val, t) { var op = document.createElement('option'); op.value = val; op.textContent = t; e.appendChild(op); };
@@ -24362,7 +24370,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         doneBox('plane', '영업시간 제보를 보냈어요', '운영자가 확인하고 반영하면 ' + fmt(HRS_XP) + ' 원두를 드려요.');
       }, function (e) { sending = false; send.textContent = '보내기'; toast(e && e.why && COMM_WHY[e.why] ? COMM_WHY[e.why] : '보내지 못했어요. 잠시 뒤 다시 해 주세요'); });
     });
-    two.appendChild(btn('btn', '닫기', function () { o.remove(); })); two.appendChild(send);
+    two.appendChild(btn('btn', '닫기', function () { leaveIf(o, function () { o.remove(); }); })); two.appendChild(send);
     box.appendChild(two); o.appendChild(box); document.body.appendChild(o); fitVisible(o);
   }
   // 제보 올리기: 사진이 있으면 먼저 올리고, 제보를 적는다. 못 적으면 올린 사진을 지운다. 전에 낸 제보의 사진은 새 제보를 적은 뒤에 지운다.
@@ -24593,7 +24601,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     gin.addEventListener('input', function () { clearTimeout(gt); gt = setTimeout(function () {
       gl.textContent = ''; var q = normName(gin.value); gw.hidden = !!q; if (!q) return;   // 찾는 동안은 안내를 숨긴다
       var nn = goneNorm(), hit = [], c = map.getCenter(), cx = c.lng * 1e5, cy = c.lat * 1e5, i;
-      for (i = 0; i < nn.length; i++) if (nn[i].indexOf(q) >= 0) hit.push(i);
+      for (i = 0; i < nn.length; i++) if (nn[i].indexOf(q) >= 0 && removed[i] !== 1 && !(myGone[i] > 0 && goneHideMe(i))) hit.push(i);   // B1086 검색과 같게
       hit.sort(function (a, b) { var sa = nn[a].indexOf(q) === 0 ? 0 : 1, sb = nn[b].indexOf(q) === 0 ? 0 : 1; if (sa !== sb) return sa - sb; var da = Math.pow(D.lng[a] - cx, 2) + Math.pow(D.lat[a] - cy, 2), db = Math.pow(D.lng[b] - cx, 2) + Math.pow(D.lat[b] - cy, 2); return da - db; });   // 이름이 그 말로 시작하는 것 먼저, 그다음 지금 지도 가운데서 가까운 순
       if (!hit.length) { gl.appendChild(el('p', 'xnone', '찾는 카페가 없어요')); return; }
       hit.slice(0, 30).forEach(function (j) {
@@ -24944,7 +24952,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 장소 검색 상황: 하루 한도(placeN0에 원래 수), 카카오 검색 꺼짐(sdk0에 원래 상태). 메뉴를 다시 열어도 남게 밖에 둔다.
   var placeN0 = null, sdk0 = null;
-  function placeCut(on) { if (on) { if (placeN0 === null) placeN0 = placeDay.n; placeDay.n = PLACE_DAY_MAX; } else if (placeN0 !== null) { placeDay.n = placeN0; placeN0 = null; } }
+  function placeCut(on) { if (on) { if (placeN0 === null) placeN0 = dayRoll(placeDay).n; placeDay.n = PLACE_DAY_MAX; } else if (placeN0 !== null) { placeDay.n = placeN0; placeN0 = null; } }
   function testSitOn(k, v) { testSit[k] = v; testSitReset(); }
   if (TEST) window.testSitFetch = function (url, m) {
     var base = (/^https:\/\/cafemap-(blog|next)\.rdh0811\.workers\.dev/.exec(url) || [''])[0], relay = !!base, path = relay ? url.slice(base.length).split('?')[0] : '';
@@ -27881,7 +27889,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       setTimeout(fail, 8000);
       var go = function () {
         var S2 = kakao.maps.services, c = myLoc ? myLonLat() : map.getCenter(), wait = 2;
-        placeDay.n++; save('placeDay', placeDay);
+        dayRoll(placeDay).n++; save('placeDay', placeDay);
         var fin = function (st) { if (st === S2.Status.ERROR) errs++; if (--wait || mypQ !== my) return; if (errs) { fail(); return; } my.list = adr.concat(plc).slice(0, 15); shown(); };
         new S2.Geocoder().addressSearch(text, function (data, st) {
           if (st === S2.Status.OK) data.slice(0, 5).forEach(function (a) {
@@ -28063,8 +28071,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function placeOn() { return !!place && $('q').value === place.name; }
   // 장소 검색 하루 한도는 이 기기에서 300번(카페 실시간 좌표와 따로 센다. 같이 세면 지도를 많이 민 날 장소 검색이 사라졌다, 사용자 2026-12-03).
   var PLACE_DAY_MAX = 300, placeDay = load('placeDay') || {};
-  if (placeDay.d !== new Date().toDateString()) placeDay = { d: new Date().toDateString(), n: 0 };
-  function placeCapped() { return placeDay.n >= PLACE_DAY_MAX; }
+  function placeCapped() { return dayRoll(placeDay).n >= PLACE_DAY_MAX; }
   var PLACE_BAD = '지금은 찾을 수 없어요. 잠시 뒤 다시 해 주세요';
   function placeReady() { return !!liveKey && !placeCapped() && liveSdk !== 3; }
   // 카카오 장소 검색이 못 알아듣는 줄임말(B36, 사용자 2026-12-05가 고름). 뜻이 둘이라 두 곳을 다 얹는다.
@@ -28118,7 +28125,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       setTimeout(fail, 8000);
       var go = function () {
         var S2 = kakao.maps.services, c = myLoc ? myLonLat() : map.getCenter();
-        placeDay.n++; save('placeDay', placeDay);
+        dayRoll(placeDay).n++; save('placeDay', placeDay);
         livePlaces.keywordSearch(text, function (data, st) {
           if (placeQ !== my) return;
           if (st === S2.Status.ERROR) { fail(); return; }
@@ -28141,7 +28148,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           var ex = PLACE_ALIAS[nq] || [], got = [], left = ex.length;
           if (!left) return done();
           ex.forEach(function (w, k) {
-            placeDay.n++; save('placeDay', placeDay);
+            dayRoll(placeDay).n++; save('placeDay', placeDay);
             livePlaces.keywordSearch(w, function (d2, s2) {
               if (s2 === S2.Status.OK && d2[0]) got[k] = row(d2[0]);
               if (--left || placeQ.q !== text) return;
@@ -28345,12 +28352,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var got = [], end = false, fin = function () { if (end) return; end = true; var seen = {}, a = chainKk(got, ch.nq).concat(ch.list).filter(function (x) { var k = x.id || x.name + x.lat; if (seen[k]) return false; seen[k] = 1; return true; });
       a.sort(function (p, q) { return chainM(p.lat, p.lng, c) - chainM(q.lat, q.lng, c); }); ch.list = a.slice(0, 45); cb(); };
     if (!placeReady() || liveSdk !== 2) { fin(); return; }
-    setTimeout(fin, 4000); placeDay.n++; save('placeDay', placeDay);
+    setTimeout(fin, 4000); dayRoll(placeDay).n++; save('placeDay', placeDay);
     try {
       livePlaces.keywordSearch(ch.name, function (data, st, pg) {
         if (st !== kakao.maps.services.Status.OK) { fin(); return; }
         data.forEach(function (x) { got.push({ name: x.place_name, lat: +x.y, lng: +x.x, kind: String(x.category_name || '').split('>').pop().trim(), dong: placeDong(x.address_name || x.road_address_name || ''), id: /^\d+$/.test(x.id) ? x.id : '' }); });
-        if (pg && pg.hasNextPage && got.length < 45 && !end) { placeDay.n++; save('placeDay', placeDay); pg.nextPage(); } else fin();
+        if (pg && pg.hasNextPage && got.length < 45 && !end) { dayRoll(placeDay).n++; save('placeDay', placeDay); pg.nextPage(); } else fin();
       }, { location: new kakao.maps.LatLng(c.lat, c.lng), sort: kakao.maps.services.SortBy.DISTANCE });
     } catch (e) { fin(); }
   }
@@ -31658,7 +31665,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!placeReady()) { cb(''); return; }
     if (liveSdk === 3) { cb('', 1); return; }
     liveSdkLoad(function () {
-      placeDay.n++; save('placeDay', placeDay);
+      dayRoll(placeDay).n++; save('placeDay', placeDay);
       try {
         new kakao.maps.services.Geocoder().coord2Address(lng, lat, function (r, st) {
           var a = st === kakao.maps.services.Status.OK && r && r[0] ? (r[0].road_address && r[0].road_address.address_name) || (r[0].address && r[0].address.address_name) || '' : '';
@@ -34386,11 +34393,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  블로그에 붙인 지도나 링크 미리보기 그림(카카오맵 로고 같은 것, dthumb)은 카페 사진이 아니라서 뺀다(사용자 2026-11-28: 대표 사진이 카카오맵 로고였다).
   //  맨 앞(사진 줄의 큰 칸)에는 네이버 블로그 원본이 있고 충분히 큰 사진을 둔다.
   function blogPics(list, imgs) {
-    imgs = (imgs || []).filter(function (x) { return (x.w || 0) >= 400 && (x.h || 0) >= 300 && !hidePics[x.i] && !picBlock[x.i] && !/dthumb|localimg|staticmap/.test(x.i || ''); });
+    imgs = (imgs || []).filter(function (x) { return (x.w || 0) >= 400 && (x.h || 0) >= 300 && !hidePics[x.i] && !picBlock[x.i] && !hidePosts[x.u] && !/dthumb|localimg|staticmap/.test(x.i || ''); });
     var best = -1;
     imgs.some(function (x, k) { if (picSized(x, 'w966') && x.w >= 600) { best = k; return true; } return false; });
     if (best > 0 && !imgs[0].pub) imgs = [imgs[best]].concat(imgs.slice(0, best), imgs.slice(best + 1));   // 공공 사진이 앞에 있으면 그 순서 그대로
-    var pics = imgs.length ? imgs : list.filter(function (x) { return x.p && x.e !== 0; }).map(function (x) { return { s: x.p, i: x.p, u: x.u, t: x.t, b: x.b }; });   // 대표 사진도 그 카페 글(e)만
+    var pics = imgs.length ? imgs : list.filter(function (x) { return x.p && x.e !== 0 && !hidePosts[x.u]; }).map(function (x) { return { s: x.p, i: x.p, u: x.u, t: x.t, b: x.b }; });   // 대표 사진도 그 카페 글(e)만
     return { imgs: imgs, pics: pics };
   }
   // 카드 맨 위 사진 줄(2026-11-28 시안 A, 네이버와 카카오처럼): 큰 칸 하나와 작은 칸 둘. 더 있으면 마지막 칸에 +N.
@@ -34950,7 +34957,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var dd = x.d ? new Date(x.d) : null, ds = dd && !isNaN(dd) ? dd.getFullYear() + '.' + (dd.getMonth() + 1) + '.' + dd.getDate() : '';
         var sk = snsKind(x), bn = sk === 'yt' ? String(x.b || '').replace(/^YouTube\s*/, '') : x.b;   // B519 유튜브는 그림이 있으니 앞의 YouTube 글자를 뺀다
         var meta = el('span', 'obsrc' + (x.sh ? ' obmeta' : '')); meta.appendChild(snsLogo(sk)); meta.appendChild(el('span', 'obst', [bn, ds].filter(Boolean).join(', '))); tx.appendChild(meta); a.appendChild(tx);
-        if (x.sh) meta.appendChild(postMore(x, cidOf(i), function () { list = list.filter(function (y) { return y.u !== x.u; }); draw(); }));   // 올라온 글만 케밥(⋮) 안에 신고(B13-3). 신고 글자를 늘 보이게 두지 않는다(2026-12-03 사용자)
+        if (x.sh) meta.appendChild(postMore(x, cidOf(i), function () { if (box._again) box._again(); else redo(); }));   // B1084 카드 맨 위 사진 줄과 종류 고르기도 같이 고친다.   // 올라온 글만 케밥(⋮) 안에 신고(B13-3). 신고 글자를 늘 보이게 두지 않는다(2026-12-03 사용자)
         rows.appendChild(a);
       });
     };
@@ -35085,6 +35092,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (liveKey) rvFind(i, function () {});   // B150 사진이 없을 때를 위해 로드뷰 자리를 미리 찾아 둔다
     var blog = el('section', 'osec oblog wait'); pBlog.appendChild(blog);
     var picsAgain = function () { cafeBlog(i, function (d) { if (!photo.isConnected || !d) return; if (d.p.length || d.i.length) { photo.hidden = false; photoFill(photo, d.p, d.i, D.name[i]); } blogFill(blog, d.p, d.i, D.name[i], i); }); };
+    blog._again = picsAgain;
     commRvFill(rvw, i, picsAgain);
     // B899 늦게 온 링크 부탁과 피드 부탁. 영상을 틀어 둔 채면 다음에 연다
     var pAt = PASK.total(i), rAt = RASK.total(i);
@@ -36669,9 +36677,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!o._dirty || !o._dirty()) { go(); return; }
     if ($('lvask')) return;
     var a = el('div'), box = el('div', 'xbox nick'), two = el('div', 'two'), f = document.activeElement;
-    a.id = 'lvask'; a.setAttribute('role', 'dialog'); a.setAttribute('aria-modal', 'true'); a.setAttribute('aria-label', '쓰던 글을 지우고 나갈까요?');
+    var say = o._ask || '쓰던 글을 지우고 나갈까요?';
+    a.id = 'lvask'; a.setAttribute('role', 'dialog'); a.setAttribute('aria-modal', 'true'); a.setAttribute('aria-label', say);
     if (f && o.contains(f)) f.blur();
-    box.appendChild(el('h2', null, '쓰던 글을 지우고 나갈까요?'));
+    box.appendChild(el('h2', null, say));
     two.appendChild(btn('btn', '계속 쓰기', function () { a.remove(); }));
     two.appendChild(btn('btn pri', '나가기', function () { a.remove(); o._dirty = null; go(); }));
     a.addEventListener('click', function (e) { if (e.target === a) a.remove(); });
@@ -36801,7 +36810,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       $('q').value = pv.q || ''; $('qClear').hidden = !pv.q; searchGuide = !!pv.guide; syncSearchBox(); openPanel('search');
       if (h) { hereHalf = h.half; if (!h.half) { panel.removeAttribute('data-snap'); panel.style.removeProperty('--snapoff'); panel.style.transition = 'none'; panel.style.transform = ''; panel.classList.remove('rise'); void panel.offsetWidth; panel.classList.add('rise'); renderPanel(); } if (twoStage()) setSnap(h.snap, true); var sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = h.top; requestDraw(); }
     }
-    else { menuTab = pv.tab; menuSet = false; openPanel('menu'); }
+    else { menuTab = pv.tab; menuSet = false; openPanel('menu'); if (pv.want) { if (twoStage()) setSnap(pv.want.snap, true); var ws = panel.querySelector('.scroll'); if (ws) ws.scrollTop = pv.want.top; } }
   }
   // B903(2026-12-23) 떠 있는 작은 메뉴(마이의 사진, 친구와 프로필의 ⋮, 채팅 풍선, 도감 고르기, 올라온 글의 ⋮). 숨은 판에 남은 것은 세지 않는다
   function popOn() { return [].filter.call(document.querySelectorAll('.psmenu, .frmenu, .dxmenu'), function (m) { return !m.hidden && m.getClientRects().length; })[0] || null; }
