@@ -5946,7 +5946,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  LAUNCH_T: 정식 출시일(밀리초). 0(출시 전)이면 늘 안 보이고 6개월도 차지 않는다(B10 출시한 날 넣기, 예: Date.parse('2027-01-15T00:00:00+09:00')).
   //  OLD_STAGE: 0 안 보임, 1 COMING SOON, 2 켜짐. 시험 모드는 지금처럼 늘 켜 두고 6개월도 기록한 날부터 센다(사용자 2026-12-06: 눈으로 계속 보게).
   //  시험 모드에서 단계를 미리 볼 때만 주소에 &old=0, &old=1을 붙인다.
-  var LAUNCH_T = window.CAFE_LAUNCH_T || 0, OLD_STAGE = (function () { var f = TEST && /[?&]old=([0-2])/.exec(location.search); if (f) return +f[1]; if (TEST) return 2; if (!LAUNCH_T) return 0; var d = Date.now() - LAUNCH_T; return d >= 180 * 86400000 ? 2 : d >= 150 * 86400000 ? 1 : 0; })(), OLD_ON = OLD_STAGE === 2;
+  var LAUNCH_T = window.CAFE_LAUNCH_T ? commDay(window.CAFE_LAUNCH_T) : 0, OLD_STAGE = (function () { var f = TEST && /[?&]old=([0-2])/.exec(location.search); if (f) return +f[1]; if (TEST) return 2; if (!LAUNCH_T) return 0; var d = Date.now() - LAUNCH_T; return d >= 180 * 86400000 ? 2 : d >= 150 * 86400000 ? 1 : 0; })(), OLD_ON = OLD_STAGE === 2;
   if (TEST) (function () {
     var real = window.fetch.bind(window);
     var ok = function (v) { return Promise.resolve(new Response(JSON.stringify(v), { status: 200, headers: { 'Content-Type': 'application/json' } })); };
@@ -7326,14 +7326,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  그 기록 때로 원두 기록 줄(콘센트 기록, 새로 연 카페, 새 동네, 새 브랜드)과 원두를 다시 넣는다. 원두가 생기기 전(2026-12-01 전) 기록과 그 뒤 기록 취소가 있는 곳은 두지 않는다.
   var XP_HEAL_FROM = Date.UTC(2026, 11, 1) - 9 * 3600000;
   function xpSeatHeal(quiet) {
-    if (!XP_ON || !xpReady || !signedIn() || !myA() || TEST) return;
+    if (!XP_ON || !xpReady || !signedIn() || !hasK() || TEST) return;
     var ix = cidIndex(), log = XP.log = Array.isArray(XP.log) ? XP.log : xpRebuild(), got = 0, sum = 0, k, s, j;
     for (k in srvMine) {
       s = srvMine[k]; j = ix[k];
       if (!s || !(s.o === 1 || s.o === -1) || XP.vote[k] || j === undefined || !(s.t >= XP_HEAL_FROM)) continue;
       var nm = D.name[j], t = s.t;
       if (log.some(function (e) { return xpSame(e.r, '인증 취소') && (e.t || 0) >= t && (e.k === k || e.c === nm); })) continue;
-      var first = !isAdmin() && !(voters[j] || []).some(function (x) { return !x.me && (preLaunch(t) ? !x.admin : firstBlocks(x.admin, x.t)) && (x.t || 0) < t; }), add = [[first ? 2000 : 1000, first ? '첫 콘센트 인증' : '콘센트 인증', nm, k]], ago = monthsAgo(j);
+      var first = !isAdmin() && !(voters[j] || []).some(function (x) { return !x.me && (preLaunch(t) ? !x.admin : firstBlocks(x.admin, x.t)) && (x.t || 0) <= t; }), add = [[first ? 2000 : 1000, first ? '첫 콘센트 인증' : '콘센트 인증', nm, k]], ago = monthsAgo(j);
       if (ago >= 0 && ago < 12) add.push([500, '새로 연 카페', nm]);
       XP.vote[k] = [s.o, s.o === 1 ? chairBits(s.c) : 0, add.reduce(function (a, x) { return a + x[0]; }, 0), t];
       XP.near = XP.near || {}; XP.near[k] = 1;
@@ -7570,7 +7570,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function setPub(q) {
     var any = !!(q.l || q.d || q.b);
     XP.pubs = { l: q.l ? 1 : 0, d: q.d ? 1 : 0, b: q.b ? 1 : 0 }; XP.pub = any ? 1 : 0; setScan();
-    xpSave();
+    xpSave(); seatU();
     if (!any) pubDelete();
   }
   function pubPush() {
@@ -7588,8 +7588,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (pp.b) for (k in XP.br || {}) if (brandIx[k] !== undefined) bd[k] = 1;
     if (nKeys(dg)) body.dg = dg;
     if (nKeys(bd)) body.bd = bd;
-    // 기록한 사람 창에서 이 사람의 닉네임을 찾을 수 있게. 어느 카페에 기록했는지가 드러나므로 원두 기록을 공개한 사람만.
-    if (pp.l && loginOn && myA()) body.a = myA();
     token().then(function (t) {
       return fetch(SHARE.db + '/v2/pub/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     }).catch(function () { /* 다음에 바뀔 때 다시 올린다 */ });
@@ -7699,7 +7697,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         // 처음 로그인한 계정: 로그인 XP를 지금 시각으로 기록에 남기고 서버에 올린다.
         else { XP = xpFresh(); XP.nick = randomNick(); XP.log = [{ t: Date.now(), a: 1000, r: '로그인' }]; xpSave(); xpFirst = true; }
         for (var vk in XP.vis) devClaim(vk);
-        xpReady = true; if (fbLast) cafeReward(fbLast); goneReward(); hrsReward(); xpSeatHeal(); if (xpFixUp() | xpRetime()) xpSave();   // B417   // 반영된 제보의 원두(B371 영업시간 제보도)
+        xpReady = true; if (fbLast) cafeReward(fbLast); goneReward(); hrsReward(); xpSeatHeal(); seatU(); if (xpFixUp() | xpRetime()) xpSave();   // B417   // 반영된 제보의 원두(B371 영업시간 제보도)
         seenSync();   // B203 본 기록을 계정과 합치고 빨간 점을 다시 센다
         rideArmRe();   // B1069
         setSync(); meSync(fromLogin);   // B831 설정, 내 위치 색과 캐릭터. setSync가 먼저(meSync의 persist가 막 받은 값을 고른 것으로 보지 않게)
@@ -11002,30 +11000,92 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     save('cafemap.seat2', mine); save('cafemap.gone', goneMine); save('cafemap.auth', null); save('cafemap.v2', 1);
     applyMine();
   }
-  if (TEST) who = { u: 'test-user', r: 'test', p: 'google', n: '시험 사용자', e: '시험 모드', a: 'test-user' };
+  if (TEST) who = { u: 'test-user', r: 'test', p: 'google', n: '시험 사용자', e: '시험 모드', s: 'test-user' };
   function postJson(url, body, form) {
     return fetch(url, { method: 'POST', headers: { 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json' }, body: form ? body : JSON.stringify(body) })
       .then(function (r) { if (!r.ok) { var e = new Error('auth'); e.status = r.status; throw e; } return r.json(); });
   }
-  // 기록과 폐업 신고는 계정 번호 대신 계정마다 하나인 무작위 번호(v2/anon/<계정>, 본인과 운영자만 읽음)로 서버에 적는다.
-  // 누구나 읽는 기록을 랭킹(계정 번호와 닉네임)과 이어 볼 수 없게 하려는 것이다(2026-11-27). 번호는 처음 한 번 만들고 바꾸지 않는다.
-  function myA() { return who && who.a ? who.a : (!loginOn && who ? who.u : null); }
-  function isAdminKey(u) { return !!u && (u === SHARE.admin || (!!SHARE.adminA && u === SHARE.adminA)); }
-  function ensureAnon(t) {
-    if (!loginOn) return Promise.resolve(who.u);
-    if (who && who.a) return Promise.resolve(who.a);
-    var u0 = who.u, url = SHARE.db + '/v2/anon/' + u0 + '.json?auth=' + encodeURIComponent(t);
-    var keep = function (a) { if (who && who.u === u0) { who.a = a; save('cafemap.auth', who); } return a; };
+  // 카페마다 남기는 것(인증, 찜 수, 제안, 영업시간, 부탁, 하트)은 계정 번호 대신 카페마다 다른 열두 글자로 적는다(B1050).
+  //  글자는 계정에 하나인 비밀 글자(v2/ks/<계정>, 본인만 읽음)와 카페 이름표로 계산해서 폰과 컴퓨터에서 같다.
+  //  v2/kc/<계정>/<카페> = 글자(본인만 읽음), v2/kr/<카페>/<글자> = 계정(아무도 못 읽음)을 같이 올려 그 글자의 주인을 서버가 안다.
+  var SHA_K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+  function key12(s) {   // SHA-256의 앞 열두 바이트를 0-9a-z로. s는 영문과 숫자로 55글자까지
+    var w = [], h = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19], v = h.slice(), n = s.length, i, a, b, t, u, out = '';
+    var r = function (x, k) { return x >>> k | x << 32 - k; };
+    for (i = 0; i < 16; i++) w[i] = 0;
+    for (i = 0; i <= n; i++) w[i >> 2] |= (i < n ? s.charCodeAt(i) : 128) << 24 - i % 4 * 8;
+    w[15] = n * 8;
+    for (i = 0; i < 64; i++) {
+      if (i > 15) { a = w[i - 15]; b = w[i - 2]; w[i] = w[i - 16] + (r(a, 7) ^ r(a, 18) ^ a >>> 3) + w[i - 7] + (r(b, 17) ^ r(b, 19) ^ b >>> 10) | 0; }
+      t = v[7] + (r(v[4], 6) ^ r(v[4], 11) ^ r(v[4], 25)) + (v[4] & v[5] ^ ~v[4] & v[6]) + SHA_K[i] + w[i] | 0;
+      u = (r(v[0], 2) ^ r(v[0], 13) ^ r(v[0], 22)) + (v[0] & v[1] ^ v[0] & v[2] ^ v[1] & v[2]) | 0;
+      v = [t + u | 0, v[0], v[1], v[2], v[3] + t | 0, v[4], v[5], v[6]];
+    }
+    for (i = 0; i < 12; i++) out += ((h[i >> 2] + v[i >> 2] >>> 24 - i % 4 * 8 & 255) % 36).toString(36);
+    return out;
+  }
+  var keyMem = {};
+  function hasK() { return !!(who && who.s); }
+  function myK(k) { if (!hasK()) return null; if (TEST) return who.u; if (keyMem.s !== who.s) keyMem = { s: who.s, k: {} }; return keyMem.k[k] || (keyMem.k[k] = key12(who.s + '|' + k)); }   // 카페 k에서 내 글자
+  function isAdminKey(u) { return !!u && u === SHARE.admin; }
+  function ensureKey(t) {   // 비밀 글자를 받아 둔다. 없으면 처음 한 번 만든다
+    if (hasK()) return Promise.resolve(who.s);
+    var u0 = who.u, url = SHARE.db + '/v2/ks/' + u0 + '.json?auth=' + encodeURIComponent(t);
+    var keep = function (a) { if (who && who.u === u0) { who.s = a; save('cafemap.auth', who); } return a; };
     var read = function () { return fetch(url).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }); };
     return read().then(function (a) {
       if (typeof a === 'string' && a) return keep(a);
-      var b = new Uint8Array(12), id = '';
-      crypto.getRandomValues(b); for (var k = 0; k < 12; k++) id += (b[k] % 36).toString(36);
+      var b = new Uint8Array(24), id = '';
+      crypto.getRandomValues(b); for (var k = 0; k < 24; k++) id += (b[k] % 36).toString(36);
       return fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(id) }).then(function (r) {
         if (r.ok) return keep(id);
-        return read().then(function (a2) { if (typeof a2 === 'string' && a2) return keep(a2); throw new Error('anon'); });   // 다른 기기가 먼저 만들었으면 그것
+        return read().then(function (a2) { if (typeof a2 === 'string' && a2) return keep(a2); throw new Error('key'); });   // 다른 기기가 먼저 만들었으면 그것
       });
     });
+  }
+  function dbPatch(t, b) { return fetch(SHARE.db + '/v2.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); }
+  function keyBody(k) { var b = {}, y = myK(k); b['kc/' + who.u + '/' + k] = y; b['kr/' + k + '/' + y] = who.u; return b; }
+  // v2/<칸>/<카페>/<내 글자>에 v를 적는다(null이면 지운다)
+  function recPut(t, node, k, v, more) {   // more: 같이 적을 자리
+    return ensureKey(t).then(function () {
+      var at = node + '/' + k + '/' + myK(k), url = SHARE.db + '/v2/' + at + '.json', b;
+      if (v !== null) { b = keyBody(k); b[at] = v; for (var q in more || {}) b[q] = more[q]; return dbPatch(t, b); }
+      return fetch(url + '?auth=' + encodeURIComponent(t), { method: 'DELETE' }).then(function (r) {
+        // 서버에 올라간 적이 없는 것은 규칙이 지우기를 막는다. 비어 있으면 지운 것과 같다
+        return r.ok ? r : fetch(url).then(function (g) { return g.ok ? g.json() : 1; }).then(function (x) { return x === null ? { ok: true } : r; });
+      });
+    });
+  }
+  // 하루 3곳(DAY_MAX)은 서버 규칙도 센다. 처음 인증하는 카페는 그날 칸(v2/kd/<계정>의 a, b, c, 본인만 읽음) 가운데 빈 것에 그 카페를 같이 적어야 받는다
+  function seatPut(t, k, v, n) {
+    var u = who.u, at = '';
+    return (srvMine[k] || isAdmin() ? Promise.resolve(null) : fetch(SHARE.db + '/v2/kd/' + u + '.json?auth=' + encodeURIComponent(t)).then(function (r) { return r.ok ? r.json() : null; })).then(function (d) {
+      var f = ['a', 'b', 'c'], more = {}; d = d || {};
+      if (!srvMine[k] && !isAdmin()) at = f.filter(function (s) { return d[s] && d[s].c === k && d[s].t === v.t; })[0] || f.filter(function (s) { return !d[s] || d[s].t < v.t; })[0] || '';
+      if (at) more['kd/' + u + '/' + at] = { c: k, t: v.t };
+      return recPut(t, 'seats', k, v, more);
+    }).then(function (r) { return r.ok || !at || n >= 3 ? r : seatPut(t, k, v, (n || 1) + 1); });   // 다른 기기나 바로 앞 인증이 그 칸을 먼저 썼으면 다시 고른다
+  }
+  // 인증은 때 대신 그날 0시(한국)로 적는다. 폰 시계가 틀려도 맞게 로그인 표를 받은 때로 고친다
+  function srvDay() {
+    var off = 0; try { var p = JSON.parse(atob(idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); if (p.iat && p.exp) off = p.iat * 1000 - (idUntil - (p.exp - p.iat - 60) * 1000); } catch (e) { /* 이 기기 시계로 */ }
+    return commDay(Date.now() + off);
+  }
+  // 원두 기록을 공개한 동안만 내 인증에 계정 번호(u)를 붙인다. 인증한 사람 창이 그 번호로 닉네임을 찾는다
+  function logPub() { return !!(XP && XP.pub && pubParts().l); }
+  function seatU() {
+    if (TEST || !loginOn || !signedIn() || !xpReady || !hasK() || seatU.on) return;
+    var u0 = who.u, w = logPub() ? u0 : '', b = {}, ks = Object.keys(srvMine).filter(function (k) { return !seatPend[k] && (srvMine[k].u || '') !== w; }), ok = false;
+    if (!ks.length) return;
+    ks.forEach(function (k) { b['seats/' + k + '/' + myK(k) + '/u'] = w || null; });
+    seatU.on = 1;
+    token().then(function (t) { return dbPatch(t, b); }).then(function (r) {
+      if (!r.ok || !who || who.u !== u0) return;
+      ok = true; ks.forEach(function (k) { if (srvMine[k]) { if (w) srvMine[k].u = w; else delete srvMine[k].u; } });
+    }).catch(function () { /* 다음에 받아 올 때 다시 */ }).then(function () { seatU.on = 0; if (ok) seatU(); });
   }
   function token() {
     if (TEST) return Promise.resolve('test');
@@ -11041,7 +11101,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     if (!who || !who.r) return fresh();
     return postJson((SHARE.tokenUrl || 'https://securetoken.googleapis.com/v1/token') + '?key=' + SHARE.key, 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(who.r), true)
-      .then(function (d) { var old = who || {}; who = { u: d.user_id, r: d.refresh_token }; ['p', 'e', 'n', 'c'].forEach(function (f) { if (old[f]) who[f] = old[f]; }); if (old.a && old.u === who.u) who.a = old.a; save('cafemap.auth', who); idToken = d.id_token; idUntil = Date.now() + (+d.expires_in - 60) * 1000; return idToken; },
+      .then(function (d) { var old = who || {}; who = { u: d.user_id, r: d.refresh_token }; ['p', 'e', 'n', 'c'].forEach(function (f) { if (old[f]) who[f] = old[f]; }); if (old.s && old.u === who.u) who.s = old.s; save('cafemap.auth', who); idToken = d.id_token; idUntil = Date.now() + (+d.expires_in - 60) * 1000; return idToken; },
         // 계정이 없어졌을 때(400)만 새로 만든다. 인터넷이 잠깐 끊긴 것이면 다음에 다시 한다.
         function (e) { if (e && e.status === 400) return fresh(); throw e; });
   }
@@ -11050,19 +11110,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var seatPend = load('cafemap.seatPend') || {};
   function push(i, quiet) {
     if (!shareOn) return;
-    var k = cidOf(i), rec = mine[k];
+    var k = cidOf(i), rec = mine[k], sent;
     seatPend[k] = 1; save('cafemap.seatPend', seatPend);
     token().then(function (t) {
-      return ensureAnon(t).then(function (a) {
-        var url = SHARE.db + ROOT + '/seats/' + k + '/' + a + '.json?auth=' + encodeURIComponent(t);
+      return ensureKey(t).then(function () {
         // B801 출시 전 기록을 고치기만 한 것은 기록한 때를 그대로 둔다(지금으로 바뀌면 출시 뒤 기록이 되어 남의 첫 인증을 막는다). 규칙이 아직 안 받으면 전처럼 지금 때로 올린다
-        var put = function (tm) { return fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ o: rec.o, c: rec.c, t: tm }) }); }, ot = rec ? myVoteT(i) : 0;
-        if (!rec) return fetch(url, { method: 'DELETE' });
-        return ot && preLaunch(ot) ? put(ot).then(function (r) { return r.ok ? r : put({ '.sv': 'timestamp' }); }) : put({ '.sv': 'timestamp' });
+        var put = function (tm) { sent = { o: rec.o, c: rec.c, t: tm }; if (isAdmin()) sent.m = 1; if (logPub()) sent.u = who.u; return seatPut(t, k, sent); }, ot = rec ? myVoteT(i) : 0;
+        if (!rec) return recPut(t, 'seats', k, null);
+        return ot && preLaunch(ot) ? put(ot).then(function (r) { return r.ok ? r : put(srvDay()); }) : put(srvDay());
       });
     }).then(function (r) {
       upOk(r);
-      push.n = (push.n || 0) + 1; if (rec) srvMine[k] = rec; else delete srvMine[k];
+      push.n = (push.n || 0) + 1; if (rec) srvMine[k] = sent; else delete srvMine[k];
       if (mine[k] === rec) { delete seatPend[k]; save('cafemap.seatPend', seatPend); }
     }).catch(function (e) { if (!quiet) toast('인증은 이 폰에 저장했고, 랭킹에는 다음에 올릴게요'); upMiss(e); });
   }
@@ -11108,16 +11167,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var n0 = push.n;
     return fetch(SHARE.db + ROOT + '/seats.json').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (all) {
       if (push.n !== n0) return pull();
-      var ix = cidIndex(), k, u, j, touched = [];
+      var ix = cidIndex(), k, u, j, a, touched = [];
       for (j in votes) touched.push(+j);
       votes = {}; srvMine = {}; voters = {};
       for (k in all || {}) {
-        j = ix[k];
+        j = ix[k]; a = myK(k);
         for (u in all[k]) {
           var rec = all[k][u];
           if (!rec) continue;
-          if (j !== undefined && (rec.o === 1 || rec.o === -1)) (voters[j] || (voters[j] = [])).push({ u: u, o: rec.o, c: rec.c || '', t: rec.t || 0, admin: isAdminKey(u), me: !!(myA() && u === myA()) });
-          if (myA() && u === myA()) { srvMine[k] = rec; continue; }
+          if (j !== undefined && (rec.o === 1 || rec.o === -1)) (voters[j] || (voters[j] = [])).push({ u: rec.u || '', o: rec.o, c: rec.c || '', t: rec.t || 0, admin: rec.m === 1, me: u === a });
+          if (u === a) { srvMine[k] = rec; continue; }
           if (j === undefined) continue;
           var v = votes[j] || (votes[j] = [0, 0, 0, 0, 0, 0]);
           if (rec.o === 1) { v[0]++; var bits = chairBits(rec.c); if (bits & 1) v[2]++; if (bits & 2) v[3]++; if (bits & 4) v[4]++; if (bits & 8) v[5]++; }
@@ -11126,8 +11185,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (j !== undefined) touched.push(j);
       }
       touched.forEach(tally);
-      // 로그인했는데 아직 내 무작위 번호를 모르면 이 기기의 내 기록은 그대로 두고, 번호를 받아 온 뒤 다시 받는다.
-      if (loginOn && signedIn() && !myA()) token().then(ensureAnon).then(function () { pull(); pullGone(); }).catch(function () { /* 다음에 열 때 */ });
+      // 로그인했는데 아직 내 글자를 모르면 이 기기의 내 기록은 그대로 두고, 받아 온 뒤 다시 받는다.
+      if (loginOn && signedIn() && !hasK()) token().then(ensureKey).then(function () { pull(); pullGone(); }).catch(function () { /* 다음에 열 때 */ });
       else if (loginOn) {
         // 로그인 방식: 서버에 있는 내 계정의 투표가 기준이다. 이 기기의 내 기록을 그것으로 바꾼다(로그인하지 않았으면 비운다).
         // 다만 올리지 못한 기록(seatPend)은 이 기기 것을 지키고 다시 올린다.
@@ -11138,7 +11197,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           for (k in srvMine) mine[k] = { o: srvMine[k].o, c: srvMine[k].c || '' };
           for (k in keep) { if (keep[k]) mine[k] = keep[k]; else delete mine[k]; }
         } else seatPend = {};
-        save('cafemap.seat2', mine); save('cafemap.seatPend', seatPend); applyMine(); xpSeatHeal();   // B417 원두 자료보다 늦게 받아도
+        save('cafemap.seat2', mine); save('cafemap.seatPend', seatPend); applyMine(); xpSeatHeal(); seatU();   // B417 원두 자료보다 늦게 받아도
         for (k in keep) { j = ix[k]; if (j !== undefined && signedIn()) push(j, true); else { delete seatPend[k]; save('cafemap.seatPend', seatPend); } }
       } else {
         // 이 기기의 내 기록과 서버에 있는 내 기록이 다르면 이 기기 것으로 맞춘다(올리다 실패한 것이 여기서 다시 올라간다).
@@ -11166,10 +11225,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (myGone[i] === 2) body.w = 'n';
     pushGone.w = (pushGone.w || 0) + 1;   // 올리는 중인 수. n은 올리기를 마친 수(B912)
     return token().then(function (t) {
-      return ensureAnon(t).then(function (a) {
-        var url = SHARE.db + ROOT + '/gone/' + k + '/' + a + '.json?auth=' + encodeURIComponent(t);
-        return fetch(url, on ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { method: 'DELETE' });
-      });
+      return recPut(t, 'gone', k, on ? body : null);
     }).then(function (r) { if (!r.ok) throw new Error('db'); return true; }).catch(function () { return false; }).then(function (ok) { pushGone.w--; pushGone.n = (pushGone.n || 0) + 1; return ok; });
   }
   // 운영자가 확인한 결과: v2/gonedec/<카페> = { d: 1 지움, 0 남김, t: 정한 때, m: 덧붙인 말 }. 누구나 읽고 운영자만 쓴다.
@@ -11186,7 +11242,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       dt = goneDec[k] && goneDec[k].d === 0 ? goneDec[k].t || 0 : 0;
       for (u in goneAll[k]) {
         var g = goneAll[k][u] || {}, cnt = g.w === 'n' ? notVotes : goneVotes;
-        if (myA() && u === myA()) { mineOnServer[k] = g.w === 'n' ? 2 : 1; continue; }
+        if (u === myK(k)) { mineOnServer[k] = g.w === 'n' ? 2 : 1; continue; }
         if (j !== undefined && (g.t || 0) > dt) cnt[j] = (cnt[j] || 0) + 1;
       }
     }
@@ -11199,14 +11255,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 내가 문 닫음, 카페 아님으로 제안해서 내 지도에서 뺀 카페인가. 운영자가 확인하고 남기기로 했으면 다시 보인다(2026-12-03).
   function goneHideMe(i) {
     if (!(myGone[i] > 0)) return false;
-    var k = cidOf(i), t = ((goneAll[k] || {})[myA()] || {}).t || 0, dec = goneDec[k];
+    var k = cidOf(i), t = ((goneAll[k] || {})[myK(k)] || {}).t || 0, dec = goneDec[k];
     return !(dec && dec.d === 0 && (dec.t || 0) >= t);
   }
   function myGoneList() {
     var ix = cidIndex(), out = [], k, j, t, dec;
     for (k in goneMine) {
       j = ix[k]; if (j === undefined) continue;
-      t = ((goneAll[k] || {})[myA()] || {}).t || Date.now();
+      t = ((goneAll[k] || {})[myK(k)] || {}).t || Date.now();
       dec = goneDec[k] && (goneDec[k].t || 0) >= t ? goneDec[k] : null;
       out.push({ k: k, j: j, t: t, dec: dec, w: goneMine[k] === 2 ? 2 : 1 });
     }
@@ -11230,7 +11286,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var ix = cidIndex(), k, j, mineOnServer = recountGone();
       if (loginOn) {
         // 로그인 방식: 서버의 내 계정 것이 기준이다.
-        goneMine = signedIn() ? (myA() ? mineOnServer : goneMine) : {};
+        goneMine = signedIn() ? (hasK() ? mineOnServer : goneMine) : {};
         save('cafemap.gone', goneMine); applyMine(); goneNewCount(); goneReward();
       } else {
         // 이 기기의 내 표시와 서버가 다르면 이 기기 것으로 맞춘다.
@@ -11324,16 +11380,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }).catch(upMiss);
   }
   // 카페마다 찜한 사람 수(B31, 사용자 2026-12-04: 별점 대신 찜 수만 보인다. 찜과 좋아요를 하나로 합침).
-  //  v2/wantn/<카페>/<무작위 번호>: true. 수는 누구나 읽고, 내 칸만 쓴다. 계정 번호가 아니라 기록과 같은 무작위 번호로 적어서
+  //  v2/wantn/<카페>/<내 글자>: true. 수는 누구나 읽고, 내 칸만 쓴다. 계정 번호가 아니라 인증과 같은 글자(myK)로 적어서
   //  누가 찜했는지는 이어 볼 수 없다. 원두와는 섞지 않는다(누른다고 원두를 주지 않음).
   var wantN = {};   // 이름표 -> { n: 서버의 수, me: 서버에 내 칸이 있는지 }
   function pushWantN(k, on) {
     if (!loginOn || !who) return Promise.resolve(false);
-    return token().then(function (t) {
-      return ensureAnon(t).then(function (a) {
-        return fetch(SHARE.db + '/v2/wantn/' + k + '/' + a + '.json?auth=' + encodeURIComponent(t), on ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: 'true' } : { method: 'DELETE' });
-      });
-    }).then(function (r) { return r.ok; }, function () { return false; });
+    return token().then(function (t) { return recPut(t, 'wantn', k, on ? true : null); }).then(function (r) { return r.ok; }, function () { return false; });
   }
   // 카드에 보일 수: 서버의 수에서 내 것을 빼고 지금 내 찜을 더한다(누르자마자 숫자가 바로 바뀌게).
   function wantCount(i) { var w = wantN[cidOf(i)]; return w ? Math.max(0, w.n - (w.me ? 1 : 0) + (want[i] === 1 ? 1 : 0)) : 0; }
@@ -11341,7 +11393,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!loginOn) return;
     var k = cidOf(i);
     fetch(SHARE.db + '/v2/wantn/' + k + '.json?shallow=true').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); })
-      .then(function (o) { o = o || {}; var a = myA(); wantN[k] = { n: Object.keys(o).length, me: !!(a && o[a]) }; done(); })
+      .then(function (o) { o = o || {}; var a = myK(k); wantN[k] = { n: Object.keys(o).length, me: !!(a && o[a]) }; done(); })
       .catch(function () { /* 수를 못 받으면 하트만 보인다 */ });
   }
   // 교통(역, 정류장, 택시 승강장)과 주차장 찜도 계정에 저장한다(사용자 2026-12-11: 폰에서 찜한 역이 컴퓨터에 안 나왔다).
@@ -11440,7 +11492,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         // 찜 수가 생기기 전에 해 둔 찜도 수에 넣는다(계정마다 한 번, 다 올라가야 끝난 것으로 친다)
         if (load('cafemap.wantnSynced') !== who.u) {
           var u0 = who.u, ks = Object.keys(srv);
-          token().then(ensureAnon).then(function () { return Promise.all(ks.map(function (k2) { return pushWantN(k2, true); })); })
+          token().then(ensureKey).then(function () { return Promise.all(ks.map(function (k2) { return pushWantN(k2, true); })); })
             .then(function (oks) { if (oks.every(Boolean) && who && who.u === u0) save('cafemap.wantnSynced', u0); }, function () { /* 다음에 다시 */ });
         }
         requestDraw(); detLate();
@@ -11535,13 +11587,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   pullXp();
   // ----- 기록 부탁(D1, 사용자 2026-12-04) -----
   // 기록이 없는 카페에 원두를 걸어 콘센트가 있는지 알려 달라고 부탁한다. 건 뒤 그 카페를 처음 기록한 사람이 건 원두를 다 받는다.
-  //  서버: v2/asks/<카페 이름표>/<무작위 번호> = { a: 건 원두, t: 건 때 }. 누구나 읽고 내 칸만 쓴다. 여러 사람이 걸면 쌓인다.
+  //  서버: v2/asks/<카페 이름표>/<글쓴이 글자(myK)> = { a: 건 원두, t: 건 때 }. 누구나 읽고 내 칸만 쓴다. 여러 사람이 걸면 쌓인다.
   //  기록한 사람은 그 카페에 자기 기록이 있을 때만 남의 칸을 지울 수 있다(firebase-rules.json).
   //  건 원두는 쓴 원두(XP.spl '기록 부탁')로 세서 레벨, 총 원두, 랭킹은 줄지 않는다. 돌려받으면 같은 값을 빼기로 적는다('부탁 취소', '부탁 원두 회수').
   //  값은 기본 2,000, 500씩, 1,000~5,000(끝은 설명 없이 단추만 흐리게). 30일이 지나도 아무도 기록하지 않으면
   //  건 사람이 앱을 열 때 계속 걸어 둘지 돌려받을지 묻는다(계속이면 30일 뒤 또 묻는다).
   var ASK_MIN = 1000, ASK_MAX = 5000, ASK_STEP = 500, ASK_DEF = 2000, ASK_WAIT = 30 * 86400000;
-  var asks = {}, askIdx = {}, askLoaded = false, askBad = 0;   // asks: 이름표 -> { 무작위 번호: { a, t } }, askIdx: 카페 번호 -> 건 원두 합
+  var asks = {}, askIdx = {}, askLoaded = false, askBad = 0;   // asks: 이름표 -> { 글자: { a, t } }, askIdx: 카페 번호 -> 건 원두 합
   function askRebuild() {
     askRebuild.n = (askRebuild.n || 0) + 1;   // B912
     var ix = cidIndex(), k, u, j, s; askIdx = {};
@@ -11549,8 +11601,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function askBean(x) { return bean(x); }   // fillOutlet 안에서는 bean이라는 이름을 다른 것이 쓰고 있어서 따로 부른다
   function askTotal(i) { return askIdx[i] || 0; }
-  function askMine(i) { var a = myA(), o = asks[cidOf(i)]; return a && o && o[a] ? o[a] : null; }
-  function askOthers(i) { var o = asks[cidOf(i)] || {}, a = myA(), s = 0; for (var u in o) if (u !== a) s += +(o[u] && o[u].a) || 0; return s; }
+  function askMine(i) { var a = myK(cidOf(i)), o = asks[cidOf(i)]; return a && o && o[a] ? o[a] : null; }
+  function askOthers(i) { var o = asks[cidOf(i)] || {}, a = myK(cidOf(i)), s = 0; for (var u in o) if (u !== a) s += +(o[u] && o[u].a) || 0; return s; }
   // B912 부탁을 늦게 받으면 보고 있던 카페 카드, 부탁 내역 창, 커뮤니티의 부탁 칸도 고친다
   function askLate(bad) { if (!bad) detLate(); var l = document.querySelector('.askpgl'); if (l && l._draw) l._draw(); if (P.kind === 'menu' && menuTab === 'comm') renderLate(); }
   function pullAsks() {
@@ -11563,9 +11615,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 내 칸 올리기(a가 0이면 지운다). 다시 올리면 건 때가 지금으로 바뀐다(계속 걸어 두기).
   function askPut(k, a) {
     return token().then(function (t) {
-      return ensureAnon(t).then(function (aid) {
-        return fetch(SHARE.db + '/v2/asks/' + k + '/' + aid + '.json?auth=' + encodeURIComponent(t), a ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: a, t: { '.sv': 'timestamp' } }) } : { method: 'DELETE' });
-      });
+      return recPut(t, 'asks', k, a ? { a: a, t: { '.sv': 'timestamp' } } : null);
     }).then(function (r) { if (!r.ok) throw new Error('db'); return true; });
   }
   // 원두 기록의 이름은 하나만(사용자 2026-12-04: 두 정보를 나열하지 않기): 걸 때 기록 부탁, 취소해서 돌아오면 부탁 취소, 걸고 내가 기록해서 돌아오면 부탁 원두 회수(사용자가 정함).
@@ -11580,7 +11630,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (eggSpendable() < a) { toast('원두가 모자라요'); return Promise.resolve(false); }
     return askPut(k, a).then(function () {
       askSpend(k, a, D.name[i], false);
-      (asks[k] = asks[k] || {})[myA()] = { a: a, t: Date.now() }; askRebuild(); requestDraw();
+      (asks[k] = asks[k] || {})[myK(k)] = { a: a, t: Date.now() }; askRebuild(); requestDraw();
       if (done) done();
       sentBox(askOff('0' + k), 'ask', '인증을 부탁했어요', fmt(a) + ' 원두를 걸었어요. 누가 이 카페의 콘센트를 처음 인증하면 그 사람이 받아요.'); return true;
     }, function () { toast('부탁을 올리지 못했어요. 잠시 뒤 다시 해 주세요'); return false; });
@@ -11590,12 +11640,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function askRefund(k, a, name) {
     return askOnce('0' + k, function () { return askPut(k, 0).then(function () {
       askSpend(k, a, name, true);
-      if (asks[k]) delete asks[k][myA()]; askRebuild(); requestDraw();
+      if (asks[k]) delete asks[k][myK(k)]; askRebuild(); requestDraw();
     }); });
   }
   // 기록했을 때(xpVote): 남이 건 원두는 받을 원두 목록에 더하고, 내가 건 것은 돌려받는다. 서버의 칸은 내 기록이 올라간 뒤 지운다.
   function askClaim(i, items) {
-    var k = cidOf(i), o = asks[k], aid = myA(), s = 0, mineA = 0, ids = [];
+    var k = cidOf(i), o = asks[k], aid = myK(k), s = 0, mineA = 0, ids = [];
     if (!o) return;
     for (var u in o) { var a = +(o[u] && o[u].a) || 0; if (!a) continue; if (u === aid) mineA = a; else s += a; ids.push(u); }
     if (s) items.push([s, '인증 부탁', D.name[i], k]);
@@ -11613,21 +11663,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 앱을 열 때: 내가 건 부탁이 누군가의 기록으로 끝났으면 알리고, 30일이 지난 것은 계속 걸어 둘지 묻는다. 창이 떠 있으면 조금 뒤에.
   function askCheckMine(tries) {
-    var aid = myA(); tries = tries || 0;
-    if (!askLoaded || !aid || !signedIn() || !XP_ON) return;
+    tries = tries || 0;
+    if (!askLoaded || !hasK() || !signedIn() || !XP_ON) return;
     if ($('xinfo') || popWin() || xpBusy) { if (tries < 6) setTimeout(function () { askCheckMine(tries + 1); }, 4000); return; }
     var ix = cidIndex(), now = Date.now(), seen = seenOf('cafemap.askSeen'), k, open = {};
     // 쓴 원두 기록에서 아직 걸려 있어야 할 내 부탁(마지막이 '기록 부탁'인 것)
     (XP.spl || []).forEach(function (e) { if (!e.k) return; if (xpName(e.r) === '인증 부탁') open[e.k] = e; else if (/^(기록 부탁 돌려받음|부탁 취소|내가 기록|부탁 원두 회수)$/.test(e.r)) delete open[e.k]; });
     for (k in open) {
-      if (asks[k] && asks[k][aid]) continue;
+      if (asks[k] && asks[k][myK(k)]) continue;
       if ((seen[k] || 0) >= open[k].t) continue;
       seen[k] = open[k].t; seenPut('cafemap.askSeen', seen);
       pnDone('ask-' + k); doneBox('ask', '부탁한 카페에 인증이 생겼어요', (open[k].c || '부탁한 카페') + '에 누군가 콘센트를 인증하고 건 원두를 받아 갔어요.', false, function () { askCheckMine(); }, 1);
       return;
     }
     for (k in asks) {
-      var m = asks[k][aid], j = ix[k];
+      var m = asks[k][myK(k)], j = ix[k];
       if (!m || j === undefined || now - (m.t || 0) < ASK_WAIT) continue;
       askDueBox(k, j, m.a);
       return;
@@ -11647,7 +11697,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       lock(true); askRefund(k, a, D.name[i]).then(function () { o.remove(); toast('부탁을 취소했어요. ' + fmt(a) + ' 원두가 돌아왔어요'); setTimeout(askCheckMine, 600); }, function () { lock(false); toast('취소하지 못했어요. 잠시 뒤 다시 해 주세요'); });
     }));
     two.appendChild(btn('btn pri', '계속 걸어 두기', function () {
-      lock(true); askPut(k, a).then(function () { asks[k][myA()] = { a: a, t: Date.now() }; o.remove(); toast('30일 더 걸어 둘게요'); setTimeout(askCheckMine, 600); }, function () { lock(false); toast('다시 걸지 못했어요. 잠시 뒤 다시 해 주세요'); });
+      lock(true); askPut(k, a).then(function () { asks[k][myK(k)] = { a: a, t: Date.now() }; o.remove(); toast('30일 더 걸어 둘게요'); setTimeout(askCheckMine, 600); }, function () { lock(false); toast('다시 걸지 못했어요. 잠시 뒤 다시 해 주세요'); });
     }));
     box.appendChild(two);
     o.appendChild(box); document.body.appendChild(o);
@@ -11768,8 +11818,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     draw();
     if (TEST) { var ex = myPostEx(); setTimeout(function () { got.rv = ex.rv; got.ln = ex.ln; if (o.isConnected) draw(); }, 400); return; }
-    var aid = myA(), getRv = function () {
-      (aid ? commQuery('a', aid) : Promise.resolve({})).then(function (ob) {
+    var getRv = function () {
+      (signedIn() ? commQuery('a', who.u) : Promise.resolve({})).then(function (ob) {
         put('rv', commFromSrv(ob, true).filter(function (p) { return p.c; }).sort(function (a, b) { return (b.t || 0) - (a.t || 0); }));
       }, function () { put('rv', false); missIn(o, 'myrv', getRv); });
     };
@@ -11999,7 +12049,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 링크 부탁(B51, D1, 사용자 2026-12-05): 올라온 링크가 없는 카페에 원두를 걸어 후기 링크(블로그, 인스타그램, 유튜브)를 부탁한다. 건 뒤 그 카페에 처음 링크를 올린 사람이 건 원두를 다 받는다.
   // 후기 부탁(B60, 사용자 2026-12-05, 사진 부탁 대신): 방문 후기가 없는 카페에 원두를 걸고, 건 뒤 그 카페에 처음 후기를 올린 사람이 건 원두를 다 받는다.
   //  둘 다 기록 부탁과 같은 모양: 값(1,000~5,000, 500씩, 기본 2,000), 여러 사람이 걸면 쌓임, 30일 묻기, 지도 핀 위 노란 숫자, 쓴 원두로 세기.
-  //  서버: v2/<칸>/<카페 이름표>/<무작위 번호> = { a, t }(링크는 pasks, 후기는 rasks). 받는 사람은 먼저 v2/<받은 칸>/<카페 이름표> = { a: 내 무작위 번호, t } 를 적고(pdone, rdone),
+  //  서버: v2/<칸>/<카페 이름표>/<글쓴이 글자(myK)> = { a, t }(링크는 pasks, 후기는 rasks). 받는 사람은 먼저 v2/<받은 칸>/<카페 이름표> = { a: 내 글자, t } 를 적고(pdone, rdone),
   //   그 뒤 10분 안에만 남의 칸을 지울 수 있다(firebase-rules.json). 원두 기록의 이름: 걸 때와 받을 때 '링크 부탁', 돌려받으면 '링크 부탁 취소', '링크 부탁 원두 회수'(후기도 같은 꼴).
   //  K.p는 부탁 종류 번호(0 기록 부탁, 1 링크 부탁, 2 후기 부탁). 부탁 목록, 취소, 걸기 창이 이 번호로 나눈다.
   function mkAsk(K) {
@@ -12010,8 +12060,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       for (k in A.o) { j = ix[k]; if (j === undefined) continue; s = 0; for (u in A.o[k]) s += +(A.o[k][u] && A.o[k][u].a) || 0; if (s) A.idx[j] = s; }
     };
     A.total = function (i) { return A.idx[i] || 0; };
-    A.mine = function (i) { var a = myA(), o = A.o[cidOf(i)]; return a && o && o[a] ? o[a] : null; };
-    A.others = function (i) { var o = A.o[cidOf(i)] || {}, a = myA(), s = 0; for (var u in o) if (u !== a) s += +(o[u] && o[u].a) || 0; return s; };
+    A.mine = function (i) { var a = myK(cidOf(i)), o = A.o[cidOf(i)]; return a && o && o[a] ? o[a] : null; };
+    A.others = function (i) { var o = A.o[cidOf(i)] || {}, a = myK(cidOf(i)), s = 0; for (var u in o) if (u !== a) s += +(o[u] && o[u].a) || 0; return s; };
     A.pull = function () {
       if (!loginOn) return;
       var n0 = A.n;
@@ -12021,9 +12071,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     A.put = function (k, a) {
       return token().then(function (t) {
-        return ensureAnon(t).then(function (aid) {
-          return fetch(SHARE.db + '/v2/' + K.node + '/' + k + '/' + aid + '.json?auth=' + encodeURIComponent(t), a ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: a, t: { '.sv': 'timestamp' } }) } : { method: 'DELETE' });
-        });
+        return recPut(t, K.node, k, a ? { a: a, t: { '.sv': 'timestamp' } } : null);
       }).then(function (r) { if (!r.ok) throw new Error('db'); return true; });
     };
     A.spend = function (k, a, name, back, self) {
@@ -12035,7 +12083,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (eggSpendable() < a) { toast('원두가 모자라요'); return Promise.resolve(false); }
       return A.put(k, a).then(function () {
         A.spend(k, a, D.name[i], false);
-        (A.o[k] = A.o[k] || {})[myA()] = { a: a, t: Date.now() }; A.rebuild(); requestDraw();
+        (A.o[k] = A.o[k] || {})[myK(k)] = { a: a, t: Date.now() }; A.rebuild(); requestDraw();
         if (done) done();
         sentBox(askOff(K.p + k), 'ask', K.placed, fmt(a) + ' 원두를 걸었어요. ' + K.placedX); return true;
       }, function () { toast('부탁을 올리지 못했어요. 잠시 뒤 다시 해 주세요'); return false; });
@@ -12043,7 +12091,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     A.refund = function (k, a, name) {
       return askOnce(K.p + k, function () { return A.put(k, 0).then(function () {
         A.spend(k, a, name, true);
-        if (A.o[k]) delete A.o[k][myA()]; A.rebuild(); requestDraw();
+        if (A.o[k]) delete A.o[k][myK(k)]; A.rebuild(); requestDraw();
       }); });
     };
     // 링크나 후기를 올렸을 때: 로그인했으면 남이 건 원두를 받고 내가 건 것은 돌려받는다. 받은 표시를 먼저 적고 서버의 칸을 지운다.
@@ -12052,9 +12100,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var k = cidOf(i), o = A.o[k];
       if (!o || !signedIn() || !XP_ON) return;
       token().then(function (t) {
-        return ensureAnon(t).then(function (aid) {
-          return fetch(SHARE.db + '/v2/' + K.done + '/' + k + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: aid, t: { '.sv': 'timestamp' } }) })
-            .then(function (r) { if (!r.ok) throw new Error('db'); return aid; });
+        return ensureKey(t).then(function () {
+          var b = keyBody(k); b[K.done + '/' + k] = { a: myK(k), t: { '.sv': 'timestamp' } };
+          return dbPatch(t, b).then(function (r) { if (!r.ok) throw new Error('db'); return myK(k); });
         });
       }).then(function (aid) {
         var s = 0, mineA = 0, ids = [];
@@ -12075,20 +12123,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     // 앱을 열 때: 내가 건 부탁을 누가 해내고 받아 갔으면 알리고, 30일이 지난 것은 계속 걸어 둘지 묻는다(기록 부탁 알림 뒤에).
     A.checkMine = function (tries) {
-      var aid = myA(); tries = tries || 0;
-      if (!A.loaded || !aid || !signedIn() || !XP_ON) return;
+      tries = tries || 0;
+      if (!A.loaded || !hasK() || !signedIn() || !XP_ON) return;
       if ($('xinfo') || popWin() || xpBusy) { if (tries < 8) setTimeout(function () { A.checkMine(tries + 1); }, 4000); return; }
       var ix = cidIndex(), now = Date.now(), seen = seenOf(K.seen), k, open = {};
       (XP.spl || []).forEach(function (e) { if (!e.k) return; if (e.r === R) open[e.k] = e; else if (e.r === R + ' 취소' || e.r === R + ' 원두 회수') delete open[e.k]; });
       for (k in open) {
-        if (A.o[k] && A.o[k][aid]) continue;
+        if (A.o[k] && A.o[k][myK(k)]) continue;
         if ((seen[k] || 0) >= open[k].t) continue;
         seen[k] = open[k].t; seenPut(K.seen, seen);
         pnDone('ask-' + k); doneBox('ask', K.gotT, (open[k].c || '부탁한 카페') + K.gotX, false, function () { A.checkMine(); }, 1);
         return;
       }
       for (k in A.o) {
-        var m = A.o[k][aid], j = ix[k];
+        var m = A.o[k][myK(k)], j = ix[k];
         if (!m || j === undefined || now - (m.t || 0) < ASK_WAIT) continue;
         A.dueBox(k, j, m.a);
         return;
@@ -12107,7 +12155,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         lock(true); A.refund(k, a, D.name[i]).then(function () { o.remove(); toast('부탁을 취소했어요. ' + fmt(a) + ' 원두가 돌아왔어요'); setTimeout(A.checkMine, 600); }, function () { lock(false); toast('취소하지 못했어요. 잠시 뒤 다시 해 주세요'); });
       }));
       two.appendChild(btn('btn pri', '계속 걸어 두기', function () {
-        lock(true); A.put(k, a).then(function () { A.o[k][myA()] = { a: a, t: Date.now() }; o.remove(); toast('30일 더 걸어 둘게요'); setTimeout(A.checkMine, 600); }, function () { lock(false); toast('다시 걸지 못했어요. 잠시 뒤 다시 해 주세요'); });
+        lock(true); A.put(k, a).then(function () { A.o[k][myK(k)] = { a: a, t: Date.now() }; o.remove(); toast('30일 더 걸어 둘게요'); setTimeout(A.checkMine, 600); }, function () { lock(false); toast('다시 걸지 못했어요. 잠시 뒤 다시 해 주세요'); });
       }));
       box.appendChild(two);
       o.appendChild(box); document.body.appendChild(o);
@@ -12203,7 +12251,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       who = { u: d.localId, r: d.refreshToken, p: 'google.com', e: d.email || '', n: d.displayName || '' }; save('cafemap.auth', who);
       idToken = d.idToken; idUntil = Date.now() + (+d.expiresIn - 60) * 1000;
       setTimeout(pushMigrate, 1500);   // B595 웹뷰 판 앱에서 로그인하면 서버의 알림 설정을 잇는다
-      setTimeout(paReg, 2500);   // B565
       var then = loginThen; closeLogin();
       // 서버에 있던 내 투표를 먼저 받아 온 다음, 누르려던 투표를 이어서 한다.
       Promise.all([pull(), pullGone(), pullWant().then(pullKeep).then(keepMerge), pullFavx(), pullXp(true)]).then(function () {
@@ -12261,27 +12308,33 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       return Promise.all(jobs).then(function (v) { return del('lgc/' + u).then(function () { return v; }, function () { return v; }); });   // B374 지금 든 방 표시는 방에서 다 나온 뒤에
     });
   }
+  function recDelAll(t) {
+    var a = '.json?auth=' + encodeURIComponent(t), base = SHARE.db + '/v2/', get = function (path) { return fetch(base + path).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }); };
+    var cut = function (list) {   // 300곳씩 차례로
+      if (!list.length) return Promise.resolve();
+      var b = {}; list.slice(0, 300).forEach(function (x) { b[x] = null; });
+      return dbPatch(t, b).then(function (r) { if (!r.ok) throw new Error('db'); return cut(list.slice(300)); });
+    };
+    return Promise.all([get('kc/' + who.u + a), get('hrs.json')]).then(function (d) {
+      var kc = d[0] || {}, cs = Object.keys(kc), recs = [], keys = [];
+      cs.forEach(function (c) {
+        ['seats', 'wantn', 'gone', 'hrs', 'asks', 'pasks', 'rasks'].forEach(function (n) { recs.push(n + '/' + c + '/' + kc[c]); });
+        keys.push('kc/' + who.u + '/' + c, 'kr/' + c + '/' + kc[c]);
+      });
+      return Promise.all(cs.map(function (c) { var h = ((d[1] || {})[c] || {})[kc[c]]; return h && h.p ? commPicDel(t, h.p, c) : 0; }))   // 영업시간 사진은 이름이 따로라 하나씩
+        .then(function () { return cut(recs); }).then(function () { return cut(keys); });
+    }).then(function () { var b = {}; b['ks/' + who.u] = null; ['a', 'b', 'c'].forEach(function (s) { b['kd/' + who.u + '/' + s] = null; }); return dbPatch(t, b); }).then(function (r) { if (!r.ok) throw new Error('db'); });
+  }
   function deleteAccountNow() {
     if (!signedIn()) return;
     var cleared = false;
     clearTimeout(xpTimer);   // 곧 올라갈 원두 기록이 지운 뒤에 다시 생기지 않게
-    toast('계정을 지우는 중이에요');
+    toast('계정을 지우는 중이에요'); deleteAccountNow.on = 1;
     token().then(function (t) { return acctExtraDel(t).then(function () { return t; }, function () { return t; }); }).then(function (t) {
       var a = encodeURIComponent(t), base = SHARE.db + '/v2/', jobs = [], k, del = function (path) { return fetch(base + path + '.json?auth=' + a, { method: 'DELETE' }); };
-      // 기록과 신고: 이 기기에 있는 것과 서버에서 받아 둔 내 것을 모두 지운다(다른 기기에서 한 것까지).
-      var seats = {}, gones = {};
-      for (k in mine) seats[k] = 1; for (k in srvMine) seats[k] = 1;
-      for (k in goneMine) gones[k] = 1;
-      var aid = myA();   // 무작위 번호가 없으면 서버에 적은 기록도 없다
-      jobs.push(pushPost('sub', { t: t, all: 1, a: aid || '' }).then(function () { return { ok: true }; }, function () { return { ok: true }; }));   // B316 폰 알림 구독과 설정도 지운다
-      if (aid) { for (k in seats) jobs.push(del('seats/' + k + '/' + aid)); for (k in gones) jobs.push(del('gone/' + k + '/' + aid)); }
-      if (aid) for (k in hrsAll) if (hrsAll[k] && hrsAll[k][aid]) jobs.push(del('hrs/' + k + '/' + aid).then(function () { return { ok: true }; }, function () { return { ok: true }; }));   // B371 영업시간 제보
-      // 찜 수의 내 칸: 무작위 번호라 남아도 누구 것인지 모르므로, 못 지워도 계정 지우기를 막지 않는다
-      if (aid) for (k in asks) if (asks[k] && asks[k][aid]) jobs.push(del('asks/' + k + '/' + aid).then(function () { return { ok: true }; }, function () { return { ok: true }; }));   // 걸어 둔 기록 부탁
-      if (aid) [PASK, RASK].forEach(function (A) { for (var q in A.o) if (A.o[q] && A.o[q][aid]) jobs.push(del(A.K.node + '/' + q + '/' + aid).then(function () { return { ok: true }; }, function () { return { ok: true }; })); });   // 걸어 둔 링크 부탁(B51), 후기 부탁(B60)
-      if (aid) jobs.push(commDelAll(t, aid));   // 커뮤니티 글과 올린 사진(B52). 프로필 사진(D21)도 같은 계정 사진이라 여기서 같이 지워진다
-      if (!aid && PP_RE.test(XP.pp || '')) jobs.push(commPicDel(t, XP.pp).then(function (ok) { return { ok: ok }; }));   // 커뮤니티를 안 쓴 사람의 프로필 사진(D21)
-      if (aid) for (k in wanted) jobs.push(del('wantn/' + k + '/' + aid).then(function () { return { ok: true }; }, function () { return { ok: true }; }));
+      jobs.push(pushPost('sub', { t: t, all: 1 }).then(function () { return { ok: true }; }, function () { return { ok: true }; }));   // B316 폰 알림 구독과 설정도 지운다
+      // 글, 댓글, 하트, 올린 사진(프로필 사진도)을 지운 다음 카페마다 남긴 것(인증, 찜 수, 제안, 영업시간, 부탁)을 지운다. 어느 카페에 남겼는지는 서버의 kc가 안다(다른 기기에서 한 것까지)
+      jobs.push(commDelAll(t).then(function (r) { if (!r.ok) throw new Error('db'); return recDelAll(t); }).then(function () { return { ok: true }; }));
       ['want', 'save', 'xp', 'pub', 'rank', 'nickreset', 'fol', 'fan', 'blk', 'lgm', 'lgi'].forEach(function (p) { jobs.push(del(p + '/' + who.u)); });
       // 보낸 문의와 그 답: 답을 먼저 지운다(답을 지울 수 있는지는 문의의 주인으로 본다).
       jobs.push(fetch(base + 'feedback.json?orderBy=%22u%22&equalTo=' + encodeURIComponent(JSON.stringify(who.u)) + '&auth=' + a)
@@ -12300,7 +12353,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         save('cafemap.myfb', null); save('cafemap.seatPend', null); seatPend = {}; save('cafemap.xpDirty', null);
         return postJson('https://identitytoolkit.googleapis.com/v1/accounts:delete?key=' + SHARE.key, { idToken: t });
       });
-    }).then(function () { logout(); toast('계정을 삭제했어요'); }, function () {
+    }).then(function () { deleteAccountNow.on = 0; logout(); toast('계정을 삭제했어요'); }, function () {
+      deleteAccountNow.on = 0;
       // 로그인한 지 오래되면 계정 지우기가 거절될 수 있다. 기록은 이미 지워졌으니, 다시 로그인해서 한 번 더 누르게 한다.
       if (cleared) { logout(); toast('인증과 찜은 지웠어요. 계정은 다시 로그인해서 지워 주세요'); }
       else toast('인터넷을 확인하고 다시 삭제해 주세요');
@@ -19300,7 +19354,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       }).then(function (x) {
         if (!x) return;
         return token().then(function (t) {
-          return (NT.cmt || NT.ask || NT.gone || NT.wgone ? ensureAnon(t).catch(function () { return ''; }) : Promise.resolve('')).then(function (a) { return pushPost('sub', { t: t, s: x.s, e: x.e, p: NT, a: a, nd: ND, mig: pushMigOn() && x.s ? 1 : 0 }); });
+          return pushPost('sub', { t: t, s: x.s, e: x.e, p: NT, nd: ND, mig: pushMigOn() && x.s ? 1 : 0 });
         }).then(function (r) { if (r && r.ok) { save('cafemap.pushEp', x.s ? x.s.endpoint : ''); save('cafemap.pushAt', Date.now()); if (pushMigOn() && x.s) save('cafemap.pushMig', 1); } });
       }).catch(function () {});
     }, now ? 0 : ms || 800);
@@ -19308,12 +19362,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B595 안드로이드 앱이 웹뷰 판(1.1.0, app=6)으로 바뀌면 앱 저장 공간이 새로 시작해 알림 토글이 모두 꺼져 보인다.
   //  로그인한 채로 처음 들어오면 서버에 적힌 켠 알림을 받아 그대로 켜고, 이 기기의 새 구독(안드로이드 알림)을 적는다.
   //  그때 서버는 같은 폰의 크롬 시절 구독을 뺀다(mig). 남겨 두면 크롬이 같은 알림을 한 번 더 띄운다
-  // B565 알림함은 설정과 상관없이 쌓인다. 익명 아이디로 받는 알림(댓글, 부탁, 제보)은 서버가 그 아이디의 계정을 알아야 해서 계정마다 한 번 적는다
-  function paReg() {
-    if (TEST || !signedIn() || load('cafemap.paU') === who.u) return;
-    var u = who.u;
-    token().then(function (t) { return ensureAnon(t).then(function (a) { return pushPost('send', { t: t, k: 'pa', a: a }); }); }).then(function (r) { if (r && r.ok && who && who.u === u) save('cafemap.paU', u); }).catch(function () {});
-  }
   // B814(사용자 2026-12-22 "앱 닫고 있을 때 채팅이 오면 푸시 알림이 없음, 카톡처럼") 채팅 알림은 처음에 꺼져 있어서 설정에서 켜지 않은 사람은 받지 못했다.
   //  위치 공유를 하는 동안 폰 알림이 허용돼 있으면 스스로 켜고(직접 끈 사람은 그대로), 아직 안 물었으면 채팅에 들어갈 때(ask) 폰의 허용 창을 띄운다.
   //  이 기기에 설정이 없을 수 있어 서버에 적힌 것을 먼저 받아 합친다(그냥 적으면 다른 기기에서 켜 둔 알림이 지워진다)
@@ -19729,8 +19777,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (Date.now() - freshAt < (go ? 3000 : 600000)) return;
     freshAt = Date.now(); fbCheck();
     if (go !== 'cafe' && go !== 'want' && myGoneList().some(function (x) { return !x.dec; })) pullGone();
-    var a = myA(), hw = XP.hw || {}, k;
-    for (k in hrsAll) if (a && hrsAll[k] && hrsAll[k][a] && !hw[k]) { pullHrs(); break; }
+    var hw = XP.hw || {}, k;
+    for (k in hrsAll) if (!hw[k] && hrsAll[k] && hrsAll[k][myK(k)]) { pullHrs(); break; }
   }
   document.addEventListener('visibilitychange', meBack);
   window.addEventListener('online', function () { meAt = 0; if (!xpReady && Date.now() - xpPullAt > 900) xpPullAt = 0; meBack(); });   // 방금 netMiss가 다시 받기 시작했으면(B912) 두 번 받지 않는다
@@ -19768,7 +19816,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     else if (k === 'bdq') save('cafemap.bdqOff', v ? 0 : 1);
     else if (k === 'rdq') save('cafemap.rdqOff', v ? 0 : 1);   // B976
     else if (k === 'al') { if (one(['isl', 'float'])) alMode(v); }   // B874
-    else if (k === 'pub') { if (Array.isArray(v)) { XP.pubs = { l: v[0] ? 1 : 0, d: v[1] ? 1 : 0, b: v[2] ? 1 : 0 }; XP.pub = v[0] || v[1] || v[2] ? 1 : 0; if (!XP.pub) pubDelete(); } }
+    else if (k === 'pub') { if (Array.isArray(v)) { XP.pubs = { l: v[0] ? 1 : 0, d: v[1] ? 1 : 0, b: v[2] ? 1 : 0 }; XP.pub = v[0] || v[1] || v[2] ? 1 : 0; if (!XP.pub) pubDelete(); seatU(); } }
     else if (k === 'nd') { if (Array.isArray(v)) { ND = v.slice(0, 3); save('cafemap.pushNd', ND); } }
     else if (k.indexOf('n_') === 0) { var n = k.slice(2); if (v === null || (!v && !setNt3(n))) delete NT[n]; else NT[n] = v ? 1 : 0; save('cafemap.push', NT); }
     else if (k.indexOf('h_') === 0) { if (v === null) delete hiddenU[k.slice(2)]; else hiddenU[k.slice(2)] = String(v); save('cafemap.hideUsers', hiddenU); }
@@ -20330,10 +20378,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       r.addEventListener('click', function () { if (go) go(); else if (!x.me) toast('프로필을 공개하지 않은 사용자예요'); });
       if (!x.me) { r.classList.add('tap'); r.setAttribute('role', 'button'); r.tabIndex = 0; }
       // XP 기록을 공개한 사람이면 닉네임을 보이고, 누르면 그 사람의 레벨과 XP 기록 창(뒤로는 이 창으로).
-      if (x.u && SHARE.db) fetch(SHARE.db + '/v2/pub.json?orderBy=%22a%22&equalTo=' + encodeURIComponent(JSON.stringify(x.u))).then(function (q) { return q.ok ? q.json() : null; }, function () { return null; }).then(function (pm) {
-        var uid = pm && Object.keys(pm)[0], nick = uid && pm[uid] && pm[uid].n;
+      if (x.u && SHARE.db) fetch(SHARE.db + '/v2/pub/' + encodeURIComponent(x.u) + '/n.json').then(function (q) { return q.ok ? q.json() : null; }, function () { return null; }).then(function (nick) {
         if (!nick || !r.isConnected) return;
-        x = { u: uid, o: x.o, c: x.c, t: x.t, admin: x.admin, me: x.me };
         if (!x.me && !x.admin) nm.textContent = isHid(x.u) ? '숨긴 사용자' : nick;
         r.classList.add('tap'); r.setAttribute('role', 'button'); r.tabIndex = 0;
         go = function () {
@@ -20642,7 +20688,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     menuDot();
   }
   function frNewFans() { return frFans().filter(function (u) { return !frSeen[u]; }).length + Object.keys(FR.inv).filter(function (g) { return !frSeen['g' + g]; }).length; }
-  function frActive() { var now = Date.now(); return Object.keys(FR.grp).filter(function (g) { var q = FR.grp[g]; return q && q.e > now && who && frIn(q.m, who.u); }); }
+  function frActive() {
+    if (deleteAccountNow.on) return []; var now = Date.now(); return Object.keys(FR.grp).filter(function (g) { var q = FR.grp[g]; return q && q.e > now && who && frIn(q.m, who.u); }); }
   function frRand(n) { var a = new Uint8Array(n), s = ''; crypto.getRandomValues(a); for (var k = 0; k < n; k++) s += '0123456789abcdefghijklmnopqrstuvwxyz'[a[k] % 36]; return s; }
   function frTest() {   // 시험 모드 예시: 친구 다섯, 내가 만든 그룹 하나(수달 참여, 고양이 초대함), 펭귄이 보낸 초대 하나
     var c = map.getCenter(), t = Date.now(), e = t + 3 * 3600000;
@@ -23985,7 +24032,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
   }
   // B825 글쓰기 막기(운영자): 막힌 사람은 글, 피드, 댓글을 새로 올리지 못한다(서버 규칙이 막는다). 지우기는 된다.
-  //  v2/mute/<글에 적히는 무작위 번호>. get은 그 번호를 알아 오는 약속(사람 신고는 계정 번호로, 글 신고는 그 글에서).
+  //  v2/mute/<계정>. get은 그 계정 번호를 알아 오는 약속(글 신고는 그 글에서).
   function muteBtn(get, tk) {
     var on = false, id = null, b = btn('btn', '글쓰기 막기', null), url = function () { return SHARE.db + '/v2/mute/' + id + '.json?auth=' + tk; };
     var show = function () { b.textContent = on ? '글쓰기 풀기' : '글쓰기 막기'; b.disabled = !id; };
@@ -24004,7 +24051,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function muteChk() {
     if (TEST) return Promise.resolve(muteMe = !!window.testMute);
     if (!loginOn || !signedIn() || isAdmin()) return Promise.resolve(false);
-    return token().then(function (t) { return ensureAnon(t).then(function (a) { return fetch(SHARE.db + '/v2/mute/' + a + '.json?auth=' + encodeURIComponent(t)); }); })
+    return token().then(function (t) { return fetch(SHARE.db + '/v2/mute/' + who.u + '.json?auth=' + encodeURIComponent(t)); })
       .then(function (r) { return r.ok ? r.json() : null; }).then(function (v) { return (muteMe = !!v); }, function () { return muteMe; });
   }
   function muteSay() { askBox('mi_ask', '운영자가 글쓰기를 막았어요', '이유는 문의하기에서 물어볼 수 있어요.', '문의하기', openFeedback, '닫기'); }
@@ -24034,7 +24081,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         .catch(function () { toast('하지 못했어요. 서버 규칙이 올라갔는지 확인해 주세요'); });
     });
     var two = el('div', 'two'); two.appendChild(nickBtn); two.appendChild(banBtn); box.appendChild(two);
-    var mb = muteBtn(function () { return fetch(db + 'anon/' + u + q).then(function (r) { return r.ok ? r.json() : null; }); }, tk); mb.style.cssText = 'width:100%;margin-top:8px'; box.appendChild(mb);   // B825
+    var mb = muteBtn(function () { return Promise.resolve(u); }, tk); mb.style.cssText = 'width:100%;margin-top:8px'; box.appendChild(mb);   // B825
     return box;
   }
   // 운영자: 글 신고, 사진 신고를 보고 모두에게서 숨기거나 되돌린다(사용자 2026-12-03: 모두에게서 뺄지는 운영자가 정한다).
@@ -24411,7 +24458,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return send(rec).then(function (r) { if (r.ok || !rec || !rec.c) return r; var b = Object.assign({}, rec); delete b.c; return send(b); });
   }
   // B371 영업시간 제보(사용자 2026-12-15 "우리도 영업시간 제보받고 싶어서", 시안 확인, "다 안으로하고 1개일때는 내가다 확인").
-  //  제보: v2/hrs/<카페>/<무작위 번호> = { h: 월~일 일곱 칸을 쉼표로 이은 글("1000-2200", 쉬는 날은 "x"), p: 사진 번호(골라서), t }. 누구나 읽고 자기 칸만 쓴다.
+  //  제보: v2/hrs/<카페>/<내 글자(myK)> = { h: 월~일 일곱 칸을 쉼표로 이은 글("1000-2200", 쉬는 날은 "x"), p: 사진 번호(골라서), t }. 누구나 읽고 자기 칸만 쓴다.
   //  운영자 결정: v2/hrsdec/<카페> = { d: 1 반영, 0 반영 안 함, h: 그때부터 보일 시간, a: 그 시간을 반영한 때, t: 정한 때 }. 운영자만 쓴다.
   //  보이는 시간: 운영자가 반영한 시간, 또는 결정 뒤에 서로 다른 두 사람이 같은 시간을 낸 것 중 늦은 쪽.
   //  원두는 운영자가 확인하고 반영한 시간을 낸 사람만 받는다(사용자 2026-12-22 "확인한 뒤만"). 두 사람이 같은 시간을 내면 바로 보이지만 원두는 확인한 뒤다. 한 사람이 계정 둘로 받는 것을 막는다.
@@ -24447,11 +24494,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function hrsReward() {
     if (!XP_ON || !xpReady || !signedIn() || isAdmin()) return;
-    var a = myA(), ix = cidIndex(), items = [], now = Date.now(), k, r, dec;
-    if (!a) return;
+    var ix = cidIndex(), items = [], now = Date.now(), k, r, dec;
+    if (!hasK()) return;
     XP.hw = XP.hw || {};
     for (k in hrsAll) {
-      r = (hrsAll[k] || {})[a]; dec = hrsDec[k];
+      r = (hrsAll[k] || {})[myK(k)]; dec = hrsDec[k];
       if (!r || !dec || !hrsOk(dec.h) || XP.hw[k] || r.h !== dec.h || (r.t || 0) > (dec.a || dec.t || 0) || ix[k] === undefined) continue;
       XP.hw[k] = now; items.push([HRS_XP, '영업시간 제보', D.name[ix[k]], k]);
     }
@@ -24613,15 +24660,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 제보 올리기: 사진이 있으면 먼저 올리고, 제보를 적는다. 못 적으면 올린 사진을 지운다. 전에 낸 제보의 사진은 새 제보를 적은 뒤에 지운다.
   function hrsSend(k, h, pic) {
     var keep = function (a, rec) { hrsAll[k] = hrsAll[k] || {}; hrsAll[k][a] = rec; hrsRecount(); if (hrsRepaint) hrsRepaint(); };
-    if (TEST) { var tr = { h: h, t: Date.now() }; if (pic) tr.p = 'T'; var T0 = testHrs(); T0.all[k] = T0.all[k] || {}; T0.all[k][who.a] = tr; keep(who.a, tr); return Promise.resolve(); }
+    if (TEST) { var tr = { h: h, t: Date.now() }; if (pic) tr.p = 'T'; var T0 = testHrs(); T0.all[k] = T0.all[k] || {}; T0.all[k][myK(k)] = tr; keep(myK(k), tr); return Promise.resolve(); }
     return token().then(function (t) {
-      return ensureAnon(t).then(function (a) {
-        var prev = (hrsAll[k] || {})[a];
-        return (pic ? commPicUp(t, pic) : Promise.resolve('')).then(function (pid) {
+      return ensureKey(t).then(function () {
+        var a = myK(k), prev = (hrsAll[k] || {})[a];
+        return (pic ? commPicUp(t, pic, null, k) : Promise.resolve('')).then(function (pid) {
           var body = { h: h, t: { '.sv': 'timestamp' } }; if (pid) body.p = pid;
-          return fetch(SHARE.db + '/v2/hrs/' + k + '/' + a + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
-            if (!r.ok) { if (pid) commPicDel(t, pid); throw new Error('db'); }
-            if (prev && prev.p && prev.p !== pid) commPicDel(t, prev.p);
+          return recPut(t, 'hrs', k, body).then(function (r) {
+            if (!r.ok) { if (pid) commPicDel(t, pid, k); throw new Error('db'); }
+            if (prev && prev.p && prev.p !== pid) commPicDel(t, prev.p, k);
             var rec = { h: h, t: Date.now() }; if (pid) rec.p = pid; keep(a, rec);
           });
         });
@@ -25648,7 +25695,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  글에 up(끌어올린 때), ud(그날 0시, 한국 시각), uc(그날 올린 횟수)를 적고 서버 규칙이 같은 한도를 지킨다.
   // 출시 전에는 잠근다(COMM_OPEN): 이야기 탭을 흐리게 깔고 그 위에 곧 열려요(사용자 2026-12-05). 시험 모드에서는 열려 있고, 시험 메뉴로 잠금 화면을 본다.
   //  운영자는 주소 끝에 ?comm 을 붙이면 잠금 없이 실제 서버로 써 본다(출시 전 확인용).
-  // 저장: 글은 Firebase v2/comm/<글 번호> = { a: 무작위 번호, n: 닉네임, lv, t, up: 끌어올린 때, ud, uc: 그날 0시와 그날 올린 횟수(B58), x: 글, d: 동 이름표, dn: 동 이름, c, cn: 붙인 카페, p: [사진 번호] }.
+  // 저장: 글은 Firebase v2/comm/<글 번호> = { a: 계정, n: 닉네임, lv, t, up: 끌어올린 때, ud, uc: 그날 0시와 그날 올린 횟수(B58), x: 글, d: 동 이름표, dn: 동 이름, c, cn: 붙인 카페, p: [사진 번호] }.
   //  사진은 중계 서버 /pic(1번 방, KV)에 올리고 번호만 적는다. 시험 모드는 서버에 쓰지 않고 이 기기에만 둔다.
   // 커뮤니티 단계(B100, 사용자 2026-12-06): 0 탭째 숨김, 1 COMING SOON(아래 잠금 화면), 2 열림. COMM_OPEN은 2일 때.
   //  COMM_SOON_T: 커밍 순을 띄울 날(밀리초). 출시 뒤 상황을 보고 정해서 넣는다(D24). 그날부터 30일 뒤 저절로 열린다. 0이면 계속 숨김.
@@ -25668,7 +25715,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function commDev() { return !TEST && isAdmin() && /[?&]comm(&|$)/.test(location.search); }
   function commLocked() { return !COMM_OPEN && !commDev() && (!TEST || commLockView); }
   function commOpen() { menuTab = 'comm'; P.prev = null; if (P.kind === 'menu') renderPanel(); else openPanel('menu'); var s = panel.querySelector('.scroll'); if (s) s.scrollTop = 0; }
-  function commMe() { return myA() || 'me'; }
+  function commMe() { return (who && who.u) || 'me'; }
   function commRef() { if (myLoc) return myLoc; var c = map.getCenter(); return { x: (c.lng + 180) / 360, y: mercY(c.lat) }; }
   function commFar(j, ref) { return Math.hypot(mx[j] - ref.x, my[j] - ref.y) * 40075016 * Math.cos(D.lat[j] / 1e5 * Math.PI / 180); }
   function commDist(m) { return m < 950 ? Math.round(m / 10) * 10 + 'm' : (m / 1000).toFixed(1) + 'km'; }
@@ -25777,13 +25824,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       im.src = d;
     });
   }
-  function commPicUp(t, d, g) {
-    var fd = new FormData();
+  // c: 영업시간 제보 사진이면 그 카페(서버가 사진 이름을 계정의 다른 사진과 이어 볼 수 없게 짓는다)
+  function commPicUp(t, d, g, c) {
+    var fd = new FormData(); if (c) fd.append('c', c);
     fd.append('t', t); fd.append('f', commBlob(d), 'p.jpg'); if (g) fd.append('g', commBlob(g), 'g.jpg');
     return fetch(commPicBase(), { method: 'POST', body: fd }).then(function (r) { return r.json(); }, function () { return { ok: 0, why: 'net' }; })
       .then(function (o) { if (o && o.ok && o.id) return o.id; var e = new Error('pic'); e.why = (o && o.why) || 'net'; throw e; });
   }
-  function commPicDel(t, id) { var fd = new FormData(); fd.append('t', t); fd.append('id', id); return fetch(commPicBase() + '/del', { method: 'POST', body: fd }).then(function (r) { return r.ok; }, function () { return false; }); }
+  function commPicDel(t, id, c) { var fd = new FormData(); fd.append('t', t); fd.append('id', id); if (c) fd.append('c', c); return fetch(commPicBase() + '/del', { method: 'POST', body: fd }).then(function (r) { return r.ok; }, function () { return false; }); }
   // 실제 서버에 글 올리기: 사진을 하나씩 올리고, 다 되면 글을 적는다. 글을 못 적으면 올린 사진을 지운다.
   // B824 글과 댓글의 닉네임은 랭킹 줄의 내 닉네임과 같아야 서버가 받는다. 방금 정했거나 바꿨으면 랭킹 줄부터 올리고, 랭킹에서 빠진 사람은 빠질 때의 닉네임을 쓴다
   function postName(t) {
@@ -25795,11 +25843,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function commSend(p, pics) {
     return token().then(function (t) {
-      return postName(t).then(function (nm) { p.n = nm; return ensureAnon(t); }).then(function (aid) {
-        p.a = aid;
+      return postName(t).then(function (nm) {
+        p.n = nm; p.a = who.u;
         var ids = [], undo = function (e) { return Promise.all(ids.map(function (id) { return commPicDel(t, id); })).then(function () { throw e; }); };   // B1078 중간 사진이 실패하면 먼저 올라간 사진을 지운다. 전에는 글 없는 사진이 서버에 남았다
         return pics.reduce(function (pr, d) { return pr.then(function () { return commThumb(d).then(function (g) { return commPicUp(t, d, g); }).then(function (id) { ids.push(id); }); }); }, Promise.resolve()).catch(undo).then(function () {
-          var body = { a: aid, n: p.n, lv: p.lv, t: { '.sv': 'timestamp' }, x: p.x, d: p.d, dn: p.dn };
+          var body = { a: p.a, n: p.n, lv: p.lv, t: { '.sv': 'timestamp' }, x: p.x, d: p.d, dn: p.dn };
           if (p.c) { body.c = p.c; body.cn = p.cn; }
           if (p.pp) body.pp = p.pp;   // 프로필 사진 번호(D21)
           if (ids.length) body.p = ids;
@@ -25824,16 +25872,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
   }
   // 계정을 지울 때(deleteAccountNow): 내 글과 올린 사진을 모두 지운다
-  function commDelAll(t, aid) {
+  function commDelAll(t) {
     var a = encodeURIComponent(t), fd = new FormData(); fd.append('t', t);
-    var posts = commQuery('a', aid).then(function (o) {
+    var posts = commQuery('a', who.u).then(function (o) {
       return Promise.all(Object.keys(o || {}).map(function (id) { return likeDelOf(t, { id: id, c: (o[id] || {}).c }).then(function () { return fetch(SHARE.db + '/v2/comm/' + id + '.json?auth=' + a, { method: 'DELETE' }); }); }));
     }).then(function (rs) { return rs.every(function (r) { return r.ok; }); });
     var pics = fetch(commPicBase() + '/delall', { method: 'POST', body: fd }).then(function (r) { return r.ok; }, function () { return false; });
-    var cmts = fetch(SHARE.db + '/v2/cmt.json?orderBy=' + encodeURIComponent('"a"') + '&equalTo=' + encodeURIComponent(JSON.stringify(aid))).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (o) {
+    var cmts = fetch(SHARE.db + '/v2/cmt.json?orderBy=' + encodeURIComponent('"a"') + '&equalTo=' + encodeURIComponent(JSON.stringify(who.u))).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (o) {
       return Promise.all(Object.keys(o || {}).map(function (id) { return cmtDelSrv(t, id); }));
     }).then(function (x) { return x.every(Boolean); });   // 내 댓글(B52)
-    posts = Promise.all([posts, cmts, likeDelAll(t, aid)]).then(function (x) { return x[0] && x[1] && x[2]; });   // 누른 하트(B752)도
+    posts = Promise.all([posts, cmts, likeDelAll(t)]).then(function (x) { return x[0] && x[1] && x[2]; });   // 누른 하트(B752)도
     return Promise.all([posts, pics]).then(function (x) { return { ok: x[0] && x[1] }; }, function () { return { ok: false }; });
   }
   // 글이 바뀌면 그 카페 카드 사진 줄도 새로 받게 한다
@@ -26149,9 +26197,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function cmtSend(m) {
     return token().then(function (t) {
-      return postName(t).then(function (nm) { m.n = nm; return ensureAnon(t); }).then(function (aid) {
-        m.a = aid;
-        var body = { p: m.p, d: m.d, a: aid, n: m.n, lv: m.lv, t: { '.sv': 'timestamp' }, x: m.x };
+      return postName(t).then(function (nm) {
+        m.n = nm; m.a = who.u;
+        var body = { p: m.p, d: m.d, a: m.a, n: m.n, lv: m.lv, t: { '.sv': 'timestamp' }, x: m.x };
         if (m.pp) body.pp = m.pp;
         return fetch(SHARE.db + '/v2/cmt/' + m.id + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
           .then(function (r) { if (!r.ok) throw new Error('db'); pushSend('cmt', { c: m.id }); });   // B316 댓글 알림
@@ -26165,7 +26213,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return cmtGet(p.d, true).then(function (l) { return Promise.all((l || []).filter(function (m) { return m.p === p.id; }).map(function (m) { return cmtDelSrv(t, m.id); })); });
   }
   // ----- B752 피드 하트(사용자 2026-12-22 "추천대로, 찜처럼, 숫자 움직임도 똑같이") -----
-  //  저장: v2/like/<카페>/<글 번호>/<무작위 번호> = 1. 카페 하나를 한 번 읽으면 그 카페 피드의 하트를 다 안다. 계정을 지울 때 찾으려고 v2/likeby/<계정>/<글 번호> = 카페도 같이 적는다(본인만 읽는다).
+  //  저장: v2/like/<카페>/<글 번호>/<내 글자(myK)> = 1. 카페 하나를 한 번 읽으면 그 카페 피드의 하트를 다 안다. 계정을 지울 때 찾으려고 v2/likeby/<계정>/<글 번호> = 카페도 같이 적는다(본인만 읽는다).
   //  화면에는 수만 보인다(누가 눌렀는지는 안 보임). 원두, 알림은 없고 피드 순서도 바꾸지 않는다. 규칙에 like가 없으면(게시 전) 단추를 숨긴다.
   var LK_KEY = 'cafemap.likes', likeC = {}, likeMe = {};   // likeMe: 이번 실행에서 내가 누른 것(내 번호와 글 번호로) { on: 보이는 것, ok: 서버에 적힌 것, busy }
   LOGIN_TEXT.like = ['로그인하고 하트 누르기', '피드에는 하트 수만 보이고, 누가 눌렀는지는 보이지 않아요.'];
@@ -26177,14 +26225,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       .then(function (o) { likeC[c] = { o: o || {}, at: Date.now() }; return likeC[c].o; }, function () { delete likeC[c]; return null; });
     likeC[c] = { wait: w }; return w;
   }
-  function likeOf(o, id) { var m = (o || {})[id] || {}, me = commMe(), q = likeMe[me + '|' + id], on = q ? q.on : !!m[me]; return { on: on, n: Object.keys(m).filter(function (a) { return a !== me; }).length + (on ? 1 : 0) }; }
+  function likeOf(o, p) { var m = (o || {})[p.id] || {}, me = myK(p.c), q = likeMe[commMe() + '|' + p.id], on = q ? q.on : !!m[me]; return { on: on, n: Object.keys(m).filter(function (a) { return a !== me; }).length + (on ? 1 : 0) }; }
   function likeNum(n) { return !n ? '' : n < 10000 ? fmt(n) : (Math.floor(n / 1000) / 10) + '만'; }
   function likePut(p, on) {
-    if (TEST) { var o = load(LK_KEY) || {}, m = (o[p.c] = o[p.c] || {}), k = (m[p.id] = m[p.id] || {}); if (on) k[commMe()] = 1; else delete k[commMe()]; save(LK_KEY, o); return Promise.resolve(); }
+    if (TEST) { var o = load(LK_KEY) || {}, m = (o[p.c] = o[p.c] || {}), k = (m[p.id] = m[p.id] || {}); if (on) k[myK(p.c)] = 1; else delete k[myK(p.c)]; save(LK_KEY, o); return Promise.resolve(); }
     return token().then(function (t) {
-      return ensureAnon(t).then(function (aid) {
-        var body = {}; body['like/' + p.c + '/' + p.id + '/' + aid] = on ? 1 : null; body['likeby/' + who.u + '/' + p.id] = on ? p.c : null;
-        return fetch(SHARE.db + '/v2.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
+      return ensureKey(t).then(function () {
+        var aid = myK(p.c), body = keyBody(p.c); body['like/' + p.c + '/' + p.id + '/' + aid] = on ? 1 : null; body['likeby/' + who.u + '/' + p.id] = on ? p.c : null;
+        return dbPatch(t, body).then(function (r) {
           if (!r.ok) throw new Error('db');
           var q = likeC[p.c]; if (q && q.o) { var m = q.o[p.id] = q.o[p.id] || {}; if (on) m[aid] = 1; else delete m[aid]; }
         });
@@ -26200,10 +26248,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 글을 지우기 전에 그 글의 하트를 지운다. 못 지워도 글 지우기는 막지 않는다
   function likeDelOf(t, p) { return p.c ? fetch(SHARE.db + '/v2/like/' + p.c + '/' + p.id + '.json?auth=' + encodeURIComponent(t), { method: 'DELETE' }).then(function () {}, function () {}) : Promise.resolve(); }
   // 계정을 지울 때 내가 누른 하트를 모두 지운다
-  function likeDelAll(t, aid) {
+  function likeDelAll(t) {
     var a = encodeURIComponent(t), u = SHARE.db + '/v2/likeby/' + who.u + '.json?auth=' + a;
-    return fetch(u).then(function (r) { if (r.ok) return r.json(); if (r.status === 401) return null; throw new Error('db'); }).then(function (o) {
-      return Promise.all(Object.keys(o || {}).map(function (id) { return fetch(SHARE.db + '/v2/like/' + o[id] + '/' + id + '/' + aid + '.json?auth=' + a, { method: 'DELETE' }).then(function (r) { return r.ok; }); }))
+    return ensureKey(t).then(function () { return fetch(u); }).then(function (r) { if (r.ok) return r.json(); if (r.status === 401) return null; throw new Error('db'); }).then(function (o) {
+      return Promise.all(Object.keys(o || {}).map(function (id) { return fetch(SHARE.db + '/v2/like/' + o[id] + '/' + id + '/' + myK(o[id]) + '.json?auth=' + a, { method: 'DELETE' }).then(function (r) { return r.ok; }); }))
         .then(function (x) { if (!x.length) return true; return x.every(Boolean) && fetch(u, { method: 'DELETE' }).then(function (r) { return r.ok; }); });
     }).catch(function () { return false; });
   }
@@ -26211,17 +26259,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function likeBtn(p) {
     var ic = el('span', 'lkic'), n = el('span', 'ohn'), o = {}, b;
     var draw = function (tap) {
-      var s = likeOf(o, p.id), t = likeNum(s.n);
+      var s = likeOf(o, p), t = likeNum(s.n);
       b.setAttribute('aria-pressed', String(s.on)); b.setAttribute('aria-label', (s.on ? '하트 취소' : '하트') + (s.n ? ', ' + fmt(s.n) + '개' : ''));
       if (tap === true) numRoll(n, t, s.on); else if (n._n !== t) { clearTimeout(n._nt); n.classList.remove('nroll'); n.style.width = ''; n._n = n.textContent = t; }
       [].forEach.call(document.querySelectorAll('.fdlk'), function (x) { if (x._id === p.id) x._set(s.n); });
     };
     var set = function (on) {
-      var k = commMe() + '|' + p.id, q = likeMe[k]; if (!q) q = likeMe[k] = { on: likeOf(o, p.id).on, ok: likeOf(o, p.id).on };
+      var k = commMe() + '|' + p.id, q = likeMe[k]; if (!q) q = likeMe[k] = { on: likeOf(o, p).on, ok: likeOf(o, p).on };
       if (q.on === on) return;
       q.on = on; draw(true); if (on) heartBurst(ic); likeSend(p, q, draw);
     };
-    b = btn('cmlike', null, function () { var ask = loginOn && !signedIn(); needLogin(function () { if (!ask) { set(!likeOf(o, p.id).on); return; } likeGet(p.c).then(function (x) { o = x || o; draw(); set(true); }); }, 'like'); });   // 로그인하고 온 것이면 끄지 않고 켜기만
+    b = btn('cmlike', null, function () { var ask = loginOn && !signedIn(); needLogin(function () { if (!ask) { set(!likeOf(o, p).on); return; } likeGet(p.c).then(function (x) { o = x || o; draw(); set(true); }); }, 'like'); });   // 로그인하고 온 것이면 끄지 않고 켜기만
     ic.appendChild(icon('heart')); b.appendChild(ic); b.appendChild(n); draw();
     likeGet(p.c).then(function (x) { if (x) { o = x; draw(); } else b.remove(); });
     return b;
@@ -26230,7 +26278,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function likeTag(p) {
     var s = el('span', 'fdlk'), n = el('span'); s._id = p.id; s.hidden = true; s.appendChild(icon('heart')); s.appendChild(n);
     s._set = function (k) { s.hidden = !k; n.textContent = likeNum(k); if (s.previousSibling) s.previousSibling.style.paddingRight = k ? 28 + n.textContent.length * 8 + 'px' : ''; s.setAttribute('aria-label', '하트 ' + k + '개'); };
-    likeGet(p.c).then(function (o) { if (o) s._set(likeOf(o, p.id).n); });
+    likeGet(p.c).then(function (o) { if (o) s._set(likeOf(o, p).n); });
     return s;
   }
   // 글 아래 댓글 단추. 수는 그 동의 댓글을 받은 뒤 채운다.
@@ -37643,7 +37691,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B316 폰 알림: 켜 둔 사람은 열 때 구독이 바뀌었는지 보고(폰이 구독을 새로 만들 수 있다), 바뀌었거나 일주일이 지났으면 서버에 다시 적는다.
   if (ntAny() && pushOk()) setTimeout(function () { navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) { if (!s || s.endpoint !== load('cafemap.pushEp') || Date.now() - (load('cafemap.pushAt') || 0) > 7 * 864e5) pushSync(true); }).catch(function () {}); }, 6000);
   setTimeout(pushMigrate, 4000);   // B595
-  setTimeout(paReg, 6000);   // B565
   // 알림을 누르면 그 화면: 위치 공유는 지도 위 공유 창, 새 팔로워는 친구 관리, 댓글은 그 글의 댓글 시트, 답장은 내 문의
   // 동네 새 카페(B321): newc.json(매달 지도 자료를 만들 때 데이터 만들기/new_cafes.py가 씀)에서 그 동의 새 카페를 찾아
   //  지도를 그 동으로 옮기고 그 카페들만 보이며 목록을 연다. 판을 닫으면 보통 지도로 돌아간다.
