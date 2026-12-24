@@ -11026,16 +11026,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     for (i = 0; i < 12; i++) out += ((h[i >> 2] + v[i >> 2] >>> 24 - i % 4 * 8 & 255) % 36).toString(36);
     return out;
   }
-  var keyMem = {};
+  var keyMem = {}, keyGet = null;
   function hasK() { return !!(who && who.s); }
   function myK(k) { if (!hasK()) return null; if (TEST) return who.u; if (keyMem.s !== who.s) keyMem = { s: who.s, k: {} }; return keyMem.k[k] || (keyMem.k[k] = key12(who.s + '|' + k)); }   // 카페 k에서 내 글자
   function isAdminKey(u) { return !!u && u === SHARE.admin; }
   function ensureKey(t) {   // 비밀 글자를 받아 둔다. 없으면 처음 한 번 만든다
     if (hasK()) return Promise.resolve(who.s);
+    if (keyGet && keyGet.u === who.u) return keyGet.p;   // 처음 로그인하면 두 자리가 같이 불러 둘 다 만들려 했다. 하나로 같이 쓴다
     var u0 = who.u, url = SHARE.db + '/v2/ks/' + u0 + '.json?auth=' + encodeURIComponent(t);
     var keep = function (a) { if (who && who.u === u0) { who.s = a; save('cafemap.auth', who); } return a; };
     var read = function () { return fetch(url).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }); };
-    return read().then(function (a) {
+    var end = function () { if (keyGet && keyGet.p === p) keyGet = null; }, p = read().then(function (a) {
       if (typeof a === 'string' && a) return keep(a);
       var b = new Uint8Array(24), id = '';
       crypto.getRandomValues(b); for (var k = 0; k < 24; k++) id += (b[k] % 36).toString(36);
@@ -11044,6 +11045,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         return read().then(function (a2) { if (typeof a2 === 'string' && a2) return keep(a2); throw new Error('key'); });   // 다른 기기가 먼저 만들었으면 그것
       });
     });
+    keyGet = { u: u0, p: p }; p.then(end, end); return p;
   }
   function dbPatch(t, b) { return fetch(SHARE.db + '/v2.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); }
   function keyBody(k) { var b = {}, y = myK(k); b['kc/' + who.u + '/' + k] = y; b['kr/' + k + '/' + y] = who.u; return b; }
@@ -12259,10 +12261,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var first = xpFirst; xpFirst = false;
         // B1082 쓰던 창(문의하기에서 사진을 붙이려고 로그인)이 떠 있으면 확인 창을 띄우지 않는다. 확인 창은 떠 있던 창을 지워서 쓰던 글이 사라졌다. 닉네임은 다음에 들어올 때 묻는다
         var w = $('xinfo'); if (w && !w._gone && w._dirty) { if (then) then(); if (first) toast('로그인 보너스 +1,000 원두를 받았어요'); return; }
-        doneBox('login', first ? '로그인했어요' : '다시 오셨네요', first ? '로그인 보너스 +1,000 원두를 받았어요.' : (XP.nick ? XP.nick + '님, 반가워요.' : ''), false, function () {
-          if (then) then();
-          if (!XP.nickOk) setTimeout(openNickFirst, 200);
-        });
+        // B1047(사용자 2026-12-24 시안) 하던 일이 있거나 처음 로그인했으면 확인 창 없이 이어서 하고 토스트로 알린다. 닉네임 창은 이어서 한 일이 연 창을 지우지 않는다
+        var nick1 = function () { var x = $('xinfo'); if (!XP.nickOk && (!x || x._gone)) openNickFirst(); };
+        if (then || first) { if (then) then(); toast(first ? '로그인 보너스 +1,000 원두를 받았어요' : XP.nick ? XP.nick + '님, 반가워요' : '로그인했어요'); setTimeout(nick1, 200); return; }
+        doneBox('login', '다시 오셨네요', XP.nick ? XP.nick + '님, 반가워요.' : '', false, function () { setTimeout(nick1, 200); });
       });
     }, function () { $('lmsg').textContent = '로그인하지 못했어요. 인터넷을 확인하고 다시 해 주세요. 계속 안 되면 마이의 문의와\u00a0제보에서 알려 주세요. 문의는 로그인 없이 보낼 수 있어요.'; });
   }
@@ -20491,7 +20493,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var v = nickVal(inp); if (!v) return;
       XP.nick = v; XP.nickOk = 1; xpSave(); o.remove();
       if (P.kind === 'menu') renderPanel();
-      doneBox('cup', '닉네임을 정했어요', v, true);
+      toast('닉네임을 정했어요');
     };
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') done(); });
     box.appendChild(btn('btn pri', '정하기', done));
@@ -24793,7 +24795,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (items.length) xpGive(items);
   }
   function cafeAddSent(off) { sentBox(off, 'plane', '제보를 보냈어요', '운영자가 확인하고 지도에 넣으면 ' + fmt(CAFE_ADD_XP) + ' 원두를 드려요. 결과는 마이의 문의와\u00a0제보에서 볼 수 있어요.'); }
-  function openCafeAdd() {
+  // srch: 검색 결과에서 열었다. 뒤로를 누르면 문의와 제보가 아니라 검색 결과로 돌아간다(B1047)
+  function openCafeAdd(srch) {
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox cafadd'), hd = el('div', 'xhead'), bd = el('span', 'xbadge pic'), sending = false;
     o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '없는 카페 제보');
@@ -24836,7 +24839,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           .catch(function () { sending = false; send.textContent = '보내기'; toast('보내지 못했어요. 잠시 뒤 다시 해 주세요'); });
       }, 'cafeadd');
     });
-    two.appendChild(btn('btn', '뒤로', function () { leaveIf(o, function () { o.remove(); openCafeReport(); }); }));
+    two.appendChild(btn('btn', '뒤로', function () { leaveIf(o, function () { o.remove(); if (!srch) openCafeReport(); }); }));
     two.appendChild(send);
     box.appendChild(two);
     o.appendChild(box); document.body.appendChild(o); fitVisible(o);
@@ -25453,7 +25456,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         ['대형 기준', function () { openBigBox(bigCafe()); }],
         ['정보 수정 제안 보냄 (문을 닫았어요)', function () { goneSent(); }],
         ['문의 보냄', function () { fbSent(); }],
-        ['첫 로그인', function () { XP.nickOk = 0; doneBox('login', '로그인했어요', '로그인 보너스 +1,000 원두를 받았어요.', false, function () { openNickFirst(); }); }],
+        ['첫 로그인', function () { XP.nickOk = 0; toast('로그인 보너스 +1,000 원두를 받았어요'); openNickFirst(); }],
         ['다시 로그인', function () { doneBox('login', '다시 오셨네요', (XP.nick || '시험 쿼카') + '님, 반가워요.', false); }]
       ]],
       ['닉네임', [
@@ -28959,7 +28962,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var e = el('div', 'empty');
       var bad = placeBad(qv.trim());
       e.appendChild(el('b', null, joined.length < 2 ? '두 글자 이상 입력해 주세요' : bad ? PLACE_BAD : '맞는 카페나 장소가 없어요'));
-      if (joined.length >= 2 && !eggWord && !busy && !bad) eggNoSearch(e);
+      if (joined.length >= 2 && !eggWord && !busy && !bad) {
+        var eg = el('div', 'emptygo'); eg.appendChild(btn('btn rton', '없는 카페 제보', function () { openCafeAdd(true); })); e.appendChild(eg);   // B1047 찾는 카페가 없을 때 바로 알릴 수 있게(사용자 2026-12-24 시안)
+        eggNoSearch(e);
+      }
       sc.appendChild(e);
     }
   }
