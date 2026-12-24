@@ -38,10 +38,11 @@ window.CAFE_MOVED = 0;   // B892 주소를 cafemap.kr로 바꾼 날 1로 고친�
 // B1035(사용자 2026-12-24) 새 버전 검증판. 고친 것을 이용자에게 내보내기 전에 운영자 폰에서 먼저 쓴다. 화면 파일만 next.html로 하나 더 두고 자료와 기록은 같이 쓴다.
 //  이 파일과 next.html은 같은 코드다. 마이의 스위치로 켜면(cafemap.next) 앱에 들어올 때마다 next.html로 간다. 검증판이 켜지다 막혔으면(nextTry x, 또는 두 번 이어서 끝까지 못 켜짐) 스위치를 끄고 여기 남는다.
 window.CAFE_NEXT = /\/next\.html$/.test(location.pathname) ? 1 : 0;
+window.CAFE_SV = 'https://cafemap-' + (CAFE_NEXT ? 'next' : 'blog') + '.rdh0811.workers.dev';   // B1043 버스, 지하철, 길찾기를 묻는 서버. 검증판은 시험용 서버를 쓴다. 알림, 사진, 문의, 공유, 폐업과 새 카페는 늘 이용자 서버(BLOG_API)
 (function () {
   try {
     var L = localStorage, K = 'cafemap.nextTry', n = L.getItem(K);
-    if (CAFE_NEXT) { document.write('<meta name="robots" content="noindex">'); if (n !== 'x') L.setItem(K, String((+n || 0) + 1)); return; }
+    if (CAFE_NEXT) { document.write('<meta name="robots" content="noindex"><link rel="preconnect" href="' + CAFE_SV + '" crossorigin>'); if (n !== 'x') L.setItem(K, String((+n || 0) + 1)); return; }
     if (L.getItem('cafemap.next') !== '1' || /[?&]test(?:[=&]|$)/.test(location.search)) return;
     if (n === 'x' || +n >= 2) { L.removeItem('cafemap.next'); L.removeItem(K); window.CAFE_NEXT_OFF = 1; return; }
     location.replace('next.html' + location.search + location.hash); document.write('<plaintext style="display:none">');
@@ -11155,7 +11156,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var cd = (window.DATA_DATES || {}).cafe, t0 = cd ? Date.parse(cd) : NaN;
     var s0 = since || (isFinite(t0) ? new Date(t0 - 3 * 86400000).toISOString().slice(0, 10).replace(/-/g, '') : '');
     if (!s0) return Promise.resolve(0);
-    return fetch(BUS_API.replace(/\/bus$/, '/licgone') + '?s=' + s0).then(function (r) { if (!r.ok) throw r.status; return r.json(); }).then(function (v) {
+    return fetch(BLOG_API.replace(/\/blog$/, '/licgone') + '?s=' + s0).then(function (r) { if (!r.ok) throw r.status; return r.json(); }).then(function (v) {
       var g = v && v.g || []; if (!g.length) return 0;
       var cell = function (a, o) { return Math.floor(a / 100) * 40000 + Math.floor(o / 100); }, want = {}, n = 0;
       g.forEach(function (x, k) { var c = cell(x[1], x[2]); for (var da = -1; da <= 1; da++) for (var dc = -1; dc <= 1; dc++) (want[c + da * 40000 + dc] = want[c + da * 40000 + dc] || []).push(k); x.nm = licNm(x[0]); });
@@ -11177,7 +11178,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var cd = (window.DATA_DATES || {}).cafe, t0 = cd ? Date.parse(cd) : NaN;
     var s0 = since || (isFinite(t0) ? new Date(t0 - 35 * 86400000).toISOString().slice(0, 10).replace(/-/g, '') : '');
     if (!s0) return Promise.resolve(0);
-    return fetch(BUS_API.replace(/\/bus$/, '/licnew') + '?s=' + s0).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
+    return fetch(BLOG_API.replace(/\/blog$/, '/licnew') + '?s=' + s0).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
       if (!v || !v.c) return -1;
       var cs = v.c, cell = function (a, o) { return Math.floor(a / 1000) * 4000 + Math.floor(o / 1000); }, want = {}, best = cs.map(function () { return [-1, 1e9]; }), dup = cs.map(function () { return false; }), kids = {};
       cs.forEach(function (x, k) { kids[x[0]] = k; x.nm = licNm(x[1]); var c = cell(x[2], x[3]); for (var da = -3; da <= 3; da++) for (var dc = -3; dc <= 3; dc++) (want[c + da * 4000 + dc] = want[c + da * 4000 + dc] || []).push(k); });
@@ -15810,7 +15811,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // ----- 지하철역(2026-11-28, 지하철을 버스처럼) -----
   // 지도의 역 점(subway.js의 공식 역)을 누르면 곧바로 역 창. 중계 서버 /sub가 서울시 안의 역은 서울 열린데이터광장 실시간 도착을,
   //  그 밖(부산, 대구, 광주, 대전, 서울 밖 수도권)은 국토교통부 TAGO 시간표로 다음 열차 "예정"을 준다. 키는 서버에 숨김.
-  var SUB_API = 'https://cafemap-blog.rdh0811.workers.dev/sub', subPre = {};
+  var SUB_API = CAFE_SV + '/sub', subPre = {};
   function subAt(pt) {
     if (!SUBWAY.length || !map.getLayer('lm-station-dot')) return null;
     var f = map.queryRenderedFeatures([[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]], { layers: ['lm-station-dot', 'lm-station-ic', 'lm-station'] });
@@ -24113,7 +24114,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     inp.value = dec && dec.c ? ymd(dec.c) : f ? ymd(f - GONE_FAKE_MS) : '';
     inp.addEventListener('input', function () { touched = true; });
     var say = el('small', null, '이날 뒤에 한 인증만 원두를 회수해요. 비워 두면 회수하지 않아요.'), top = el('label'); top.appendChild(el('b', null, '문 닫은 날')); top.appendChild(inp); w.appendChild(top); w.appendChild(say);
-    if (!(dec && dec.c)) fetch(BUS_API.replace(/\/bus$/, '/licgone') + '?at=' + D.lat[j] + ',' + D.lng[j]).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
+    if (!(dec && dec.c)) fetch(BLOG_API.replace(/\/blog$/, '/licgone') + '?at=' + D.lat[j] + ',' + D.lng[j]).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
       var best = ''; (v && v.g || []).forEach(function (x) { if (distM(D.lat[j] / 1e5, D.lng[j] / 1e5, x[1] / 1e5, x[2] / 1e5) <= 60 && licSame(licNm(D.name[j]), licNm(x[0])) && /^\d{8}$/.test(x[3] || '') && x[3] > best) best = x[3]; });
       if (best && !touched) { inp.value = best.replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3'); say.textContent = '인허가에 적힌 폐업일자예요. 이날 뒤에 한 인증만 원두를 회수해요.'; }
     }).catch(function () {});
@@ -24916,7 +24917,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function placeCut(on) { if (on) { if (placeN0 === null) placeN0 = placeDay.n; placeDay.n = PLACE_DAY_MAX; } else if (placeN0 !== null) { placeDay.n = placeN0; placeN0 = null; } }
   function testSitOn(k, v) { testSit[k] = v; testSitReset(); }
   if (TEST) window.testSitFetch = function (url, m) {
-    var base = BUS_API.replace(/\/bus$/, ''), relay = url.indexOf(base) === 0, path = relay ? url.slice(base.length).split('?')[0] : '';
+    var base = (/^https:\/\/cafemap-(blog|next)\.rdh0811\.workers\.dev/.exec(url) || [''])[0], relay = !!base, path = relay ? url.slice(base.length).split('?')[0] : '';
     var fb = /firebaseio\.com|googleapis\.com/.test(url), kakao = /dapi\.kakao\.com/.test(url);
     var road = /api\.geoapify\.com|openrouteservice\.org|apis\.openapi\.sk\.com/.test(url) || /^\/(walk|drive|transit)$/.test(path);
     var J = function (v, st) { return Promise.resolve(new Response(JSON.stringify(v), { status: st || 200, headers: { 'Content-Type': 'application/json' } })); };
@@ -33546,7 +33547,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 블로그 후기: 중계 서버(Cloudflare Workers, 카카오 키를 숨김)가 카카오 블로그 검색으로 찾은 네이버 블로그 글을 돌려준다.
   //  결과는 저장하지 않는다(카카오 규칙). 같은 카드를 다시 열 때만 쓰려고 이번 실행 동안 메모리에만 둔다.
   var BLOG_API = 'https://cafemap-blog.rdh0811.workers.dev/blog', blogMem = {}, blogLate = {};   // blogLate: 유튜브 답을 아직 기다리는 카페(B906)
-  var BUS_API = 'https://cafemap-blog.rdh0811.workers.dev/bus';
+  var BUS_API = CAFE_SV + '/bus';
   // 받아 둔 실시간 목록(parkLiveL, 2분 안)에서 이 주차장 찾기. 서버 /park, 지도 숫자와 같은 짝짓기 규칙(이름이 같으면 700m, 달라도 25m 안).
   function parkLiveFind(y) {
     if (!parkLiveL || !parkLiveL.length || Date.now() - parkLiveT >= 120000) return null;

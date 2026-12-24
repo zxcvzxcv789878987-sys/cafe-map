@@ -19,6 +19,11 @@ export default function (add) {
       await p.tap('#nextbtn'); await p.sees('새 버전 검증판을 쓰는 중이에요', { in: '#fral' }); await p.calm(); await p.look(); await p.tap('계속 쓰기', { in: '#fral' }); await p.gone({ css: '#fral' }); same(await 자리(p), 'next.html', '계속 쓰기를 누른 뒤');
       await p.tap('#nextbtn'); await p.tap('원래 버전으로', { in: '#fral', calm: 0 }); await p.until('!/next\\.html$/.test(location.pathname)', 5000, '원래 버전으로 가지 않음'); await 켜짐(p); await p.calm(2500); ok(!await p.has({ css: '#nextbtn' }), '원래 버전에 검증판 표시가 남음'); await p.go(''); same(await 자리(p), '', '끈 뒤 다시 들어온 주소');
     }, { 길이: 60000 }],
+    ['B1043', '검증판은 버스와 지하철을 시험용 서버에 묻고, 저장하는 것은 이용자 서버로 보냄. 끄면 모두 이용자 서버로 감', async (p) => {
+      const sv = async (n) => { const l = p.world.asked; l.length = 0; await search(p, '낙성대역', /^낙성대역.*2호선/); await p.until(() => document.querySelector('#nsheet .subcols'), 6000, '역 창이 뜨지 않음'); await wait(600); const w = l.filter((x) => x.relay && x.host.startsWith('cafemap-')), h = (f) => [...new Set(w.filter(f).map((x) => x.host.split('.')[0]))].join(); same(h((x) => x.p === '/sub'), n, '지하철 도착을 물은 서버'); same(w.filter((x) => x.host.startsWith('cafemap-next') && (x.m === 'POST' || /^\/(push|pic|ask|share|lic)/.test(x.p))).map((x) => x.p).join(), '', '시험용 서버로 간 저장'); await p.home(); };
+      await sv('cafemap-blog'); await 켜기(p); await 켜짐(p); await p.calm(2500); await sv('cafemap-next');
+      await p.tap('#nextbtn'); await p.tap('원래 버전으로', { in: '#fral', calm: 0 }); await p.until('!/next\\.html$/.test(location.pathname)', 5000, '원래 버전으로 가지 않음'); await 켜짐(p); await p.calm(2500); await sv('cafemap-blog');
+    }, { 길이: 60000 }],
   ]);
   add('새 버전 검증판: 켜지지 않을 때', 검증판(1, 1), [
     ['B1035', '검증판이 켜지지 않으면 다음에 들어올 때 원래 버전으로 열고 스위치를 끔', async (p) => {

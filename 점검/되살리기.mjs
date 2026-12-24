@@ -279,6 +279,7 @@ export default [
   ['B1039 컴퓨터에서 고른 길이 화면 밖에 펼쳐짐', 'B1039', "renderPanel(); trSee(); });", "renderPanel(); });"],
   ['B1035 다시 들어오면 검증판이 풀림', 'B1035', "location.replace('next.html' + location.search + location.hash); document.write(", "document.write('' && "],
   ['B1035 검증판에서 공유하면 검증판 주소가 감', 'B1035', "location.pathname.replace(/next\\.html$/, '');\n  var SHARE", "location.pathname;\n  var SHARE"],
+  ['B1043 검증판도 이용자 서버를 씀', 'B1043', "(CAFE_NEXT ? 'next' : 'blog')", "(CAFE_NEXT ? 'blog' : 'blog')"],
   ['B1035 막힌 검증판으로 계속 들어감', '검증판이 켜지지 않으면 다음에 들어올 때 원래 버전으로 열고 스위치를 끔', "if (n === 'x' || +n >= 2) {", 'if (false) {'],
   ['B1035 남이 검증판을 쓸 수 있음', '운영자가 아니면 마이에 스위치가 없고 검증판 주소로 들어와도 원래 버전', "if (!a || !SHARE.admin || a.u !== SHARE.admin) {", 'if (false) {'],
   ['B1024 진한 색 탭을 눌러도 밝은 색이 그대로 나옴', '진한 색 탭을 누르면 진한 색 열 가지가 나오고, 고른 색은 다시 들어와도 그대로임', "PAL = FR_PAL.slice(x * n, x * n + n);", "PAL = FR_PAL.slice(0, n);"],
