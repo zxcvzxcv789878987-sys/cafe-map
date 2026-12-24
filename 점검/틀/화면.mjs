@@ -85,9 +85,9 @@ export class Phone {
   async touch(type, pts) { await this.cdp('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p[0], y: p[1], id: i })) }); }
   // 누르기와 떼기는 앞의 답을 기다리지 않고 잇달아 보낸다. 답을 기다렸다 떼면 느린 컴퓨터에서 0.5초가 넘어 길게 누른 것이 된다
   async tapAt(x, y) {
-    this.tm.n++; if (!this.pc) { await Promise.all([this.touch('touchStart', [[x, y]]), this.touch('touchEnd', [])]); return; }
+    this.tm.n++; if (!this.pc) { await Promise.all([this.touch('touchStart', [[x, y]]), this.touch('touchEnd', [])]); this.was = { x, y, t: Date.now() }; return; }
     const ms = (type, clickCount) => this.cdp('Input.dispatchMouseEvent', { type, x, y, button: clickCount ? 'left' : 'none', clickCount });
-    await ms('mouseMoved', 0); await Promise.all([ms('mousePressed', 1), ms('mouseReleased', 1)]);
+    await ms('mouseMoved', 0); await Promise.all([ms('mousePressed', 1), ms('mouseReleased', 1)]); this.was = { x, y, t: Date.now() };
   }
   // 앱이 켜지기 전에 화면 안에서 돌릴 글을 더한다(다음에 켤 때부터)
   before(js) { return this.cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'if (/github\\.io$|^cafemap\\.kr$/.test(location.hostname)) {' + (typeof js === 'function' ? '(' + js + ')()' : js) + '}' }); }
@@ -102,6 +102,8 @@ export class Phone {
       if (Date.now() - t0 > ms) break; await wait(50);
     }
     if (a.why) throw new Fail(this.say(q) + ' 누를 수 없음. ' + a.why + '. 지금 보이는 버튼: ' + (await this.run('window.__J.texts()')).join(' | ').slice(0, 400));
+    // 앱은 0.35초 안에 같은 자리(24px)에서 다른 것이 눌리면 두 번 누른 것으로 보고 버린다. 새 화면이 뜨자마자 누르면 여기에 걸려 가끔 실패했다. 사람처럼 쉬었다가 누른다. 같은 것을 calm: 0으로 이어 누르는 것은 일부러 빨리 누르는 것이라 그대로 둔다
+    const L = this.was, key = JSON.stringify([Q(q), o.in || '', o.nth || 0]), gap = L ? Date.now() - L.t : 1e9; if (gap < 420 && Math.hypot(a.x - L.x, a.y - L.y) < 24 && !(o.calm === 0 && key === this.wasKey)) await wait(420 - gap); this.wasKey = key;
     const n = this.flung && Date.now() - this.flung < 2500 ? await this.run('window.__J.clicks') : null; this.flung = 0;
     await this.tapAt(a.x, a.y); if (n !== null) { await wait(150); if (await this.run('window.__J.clicks') === n) await this.tapAt(a.x, a.y); }   // 밀어서 아직 흐르는 화면은 첫 손길에 멈추기만 한다. 사람처럼 한 번 더 누른다
     if (o.calm !== 0) await this.calm(o.calm || 900); return a;
