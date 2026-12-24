@@ -4,7 +4,20 @@ const { ME, PAL, SPOT, phone, people } = 사람;
 const mid = (p, css) => p.run((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, css);
 // 누르고 있는 동안 버튼 가운데가 움직였는지
 const press = async (p, css) => { const a = await mid(p, css); let m = 0; await p.touch('touchStart', [a]); for (let k = 0; k < 8; k++) { await wait(35); const b = await mid(p, css); m = Math.max(m, Math.hypot(b[0] - a[0], b[1] - a[1])); } await p.touch('touchMove', [[a[0], a[1] - 90]]); await p.touch('touchEnd', []); await wait(300); return m; };
+// B1044 바탕 지도의 그림판이 지도 칸에 꼭 맞나. 어긋나면 카페 점과 이름이 바탕 지도와 다른 자리에 놓인다
+const 그림판 = (p) => p.run(() => { const c = cafeMap.getCanvas(), e = cafeMap.getContainer(); return { 폭: c.clientWidth - e.clientWidth, 높이: c.clientHeight - e.clientHeight, 점: Math.abs(c.width - e.clientWidth * Math.min(devicePixelRatio, 2)) <= 1, 비율: cafeMap.getPixelRatio(), was: window.__was }; });
+const 맞음 = (r, pr) => { same([r.폭, r.높이].join(), '0,0', '바탕 지도와 지도 칸의 차이(폭, 높이)'); ok(r.점 && r.비율 === pr, '바탕 지도를 그리는 비율 ' + r.비율 + ', 화면 ' + pr); };
 export default function (add) {
+  for (const [nm, o] of [['폰', phone(ME, SPOT.강남)], ['컴퓨터', { ...phone(ME, SPOT.강남), phone: 'pc', w: 1366, h: 768 }]]) add(nm + '의 지도 크기', { phone: o, seed: (db, now) => people(db, now, ME) }, [
+    ['B1044 ' + nm, nm + '에서 앱을 여는 순간에 창 크기가 바뀌어도 바탕 지도가 지도 칸에 꼭 맞음', async (p) => {
+      await p.before(() => { const s = document.createElement('style'); s.textContent = '#map{right:auto!important;bottom:auto!important;width:60vw!important;height:70vh!important}'; new MutationObserver((_, m) => { if (!s.parentNode && !window.__was && document.documentElement) document.documentElement.appendChild(s); const c = document.querySelector('#map .maplibregl-canvas'); if (c) { window.__was = c.clientWidth; m.disconnect(); s.remove(); } }).observe(document, { childList: true, subtree: true }); });
+      await p.go(''); const r = await 그림판(p); ok(r.was && r.was < await p.run('cafeMap.getContainer().clientWidth') - 50, '지도를 만들 때의 폭을 줄이지 못함 ' + r.was); 맞음(r, 1); await p.look();
+    }, { 길이: 50000 }],
+    ['B1044 확대 ' + nm, nm + '에서 쓰는 중에 화면 비율이 바뀌면 바탕 지도도 그 비율로 그림', async (p) => {
+      const w = o.w || 375, h = o.h || 812, 배 = (d) => p.cdp('Emulation.setDeviceMetricsOverride', { width: Math.round(w / d), height: Math.round(h / d), deviceScaleFactor: d, mobile: nm === '폰', screenWidth: w, screenHeight: h });
+      try { await 배(1.25); await wait(600); await p.calm(1500); 맞음(await 그림판(p), 1.25); await p.look(); } finally { await p.size(); } await wait(400); 맞음(await 그림판(p), 1);
+    }],
+  ]);
   add('지도의 점과 이름', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.v6': { outline: false } } }), seed: (db, now, w) => { people(db, now, ME); w.roads = 1; }, 전체: true }, [
     ['B743 B546', '카페 점이 역, 정류장, 출구, 택시, 주차장 아이콘을 덮지 않음', async (p) => {
       const out = []; let sum = 0;

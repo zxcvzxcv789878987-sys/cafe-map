@@ -288,4 +288,7 @@ export default [
   ['B1035 남이 검증판을 쓸 수 있음', '운영자가 아니면 마이에 스위치가 없고 검증판 주소로 들어와도 원래 버전', "if (!a || !SHARE.admin || a.u !== SHARE.admin) {", 'if (false) {'],
   ['B1024 진한 색 탭을 눌러도 밝은 색이 그대로 나옴', '진한 색 탭을 누르면 진한 색 열 가지가 나오고, 고른 색은 다시 들어와도 그대로임', "PAL = FR_PAL.slice(x * n, x * n + n);", "PAL = FR_PAL.slice(0, n);"],
   ['B1024 전에 고른 색을 새 색으로 옮기지 않음', '전에 고른 내 색과 친구 색이 새 색으로 보이고, 친구가 볼 내 색도 새 색으로 올라감', "return typeof c === 'string' && o[c.toUpperCase()] || c;", "return c;"],
+  ['B1044 첫 크기 신호를 버림', '컴퓨터에서 앱을 여는 순간에 창 크기가 바뀌어도 바탕 지도가 지도 칸에 꼭 맞음', 'else if (boxRo0 && (', 'else if (false && ('],
+  ['B1044 폰에서 첫 크기 신호를 버림', '폰에서 앱을 여는 순간에 창 크기가 바뀌어도 바탕 지도가 지도 칸에 꼭 맞음', 'else if (boxRo0 && (', 'else if (false && ('],
+  ['B1044 확대 비율을 처음 값에 묶음', '컴퓨터에서 쓰는 중에 화면 비율이 바뀌면 바탕 지도도 그 비율로 그림', 'if (map.getPixelRatio() !== pr) map.setPixelRatio(pr);', 'if (false) map.setPixelRatio(pr);'],
 ];
