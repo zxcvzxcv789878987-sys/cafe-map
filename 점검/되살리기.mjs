@@ -274,4 +274,8 @@ export default [
   ['B1037 반으로 내린 길 시트의 내용이 내려간 채 남음', 'B1037', "if (rb0 && rb0.scrollTop) rb0.scrollTo(", "if (0) rb0.scrollTo("],
   ['B1038 토스트가 하차 알림 버튼을 덮음', 'B1038', "body.trmap #toast:not(.xp):not(.top) { top: calc(74px", "body.trmap #toast:not(.xp):not(.top) { top: calc(122px"],
   ['B1039 컴퓨터에서 고른 길이 화면 밖에 펼쳐짐', 'B1039', "renderPanel(); trSee(); });", "renderPanel(); });"],
+  ['B1035 다시 들어오면 검증판이 풀림', 'B1035', "location.replace('next.html' + location.search + location.hash); document.write(", "document.write('' && "],
+  ['B1035 검증판에서 공유하면 검증판 주소가 감', 'B1035', "location.pathname.replace(/next\\.html$/, '');\n  var SHARE", "location.pathname;\n  var SHARE"],
+  ['B1035 막힌 검증판으로 계속 들어감', '검증판이 켜지지 않으면 다음에 들어올 때 원래 버전으로 열고 스위치를 끔', "if (n === 'x' || +n >= 2) {", 'if (false) {'],
+  ['B1035 남이 검증판을 쓸 수 있음', '운영자가 아니면 마이에 스위치가 없고 검증판 주소로 들어와도 원래 버전', "if (!a || !SHARE.admin || a.u !== SHARE.admin) {", 'if (false) {'],
 ];

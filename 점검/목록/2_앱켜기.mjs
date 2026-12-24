@@ -4,7 +4,36 @@ const { ME, SPOT, phone, people } = 사람;
 const at = (p) => p.run('[cafeMap.getCenter().lng,cafeMap.getCenter().lat]');
 const far = (a, b) => Math.hypot((a[0] - b[0]) * 88, (a[1] - b[1]) * 111) * 1000;
 const link = async (p) => { await p.until('window.__did.copy.length', 3000, '링크가 복사되지 않음'); return p.run('window.__did.copy[window.__did.copy.length-1]'); };
+// B1035 새 버전 검증판. next.html은 고치는 중인 화면 파일 그대로를 준다. 점검의 사람을 운영자로
+const 화면 = async (p) => (p.world.over && p.world.over['index.html']) || await p.net.file('index.html'), 자리 = (p) => p.run('location.pathname.split("/").pop()'), 켜짐 = (p) => p.until('window.cafeMap&&!document.getElementById("splash")&&document.getElementById("loading").hidden', 15000, '앱이 켜지지 않음');
+const 검증판 = (admin, broken) => ({ phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME), 전체: true, start: async (p) => {
+  if (admin) p.world.files.set('share.js', (b) => b.toString('utf8').replace(/( admin: ')[^']*/, '$1' + ME.u));
+  p.world.files.set('next.html', async () => { const b = await 화면(p); return broken ? b.toString('utf8').replace("(function () {\n  'use strict';", "(function () {\n  throw new Error('망가진 검증판');") : b; }); await p.go('');
+} });
+const 켜기 = async (p) => { await p.tap('[data-tab=me]'); await p.tap('새 버전 검증판', { in: '#panel', calm: 0 }); await p.until('/next\\.html$/.test(location.pathname)', 5000, '검증판으로 가지 않음'); };
 export default function (add) {
+  add('새 버전 검증판', 검증판(1), [
+    ['B1035', '검증판을 켜면 앱에 다시 들어와도 검증판이고, 표시를 눌러 원래 버전으로 돌아옴', async (p) => {
+      await 켜기(p); await 켜짐(p); await p.calm(2500); await p.sees({ css: '#nextbtn' }); await p.look(); await p.go(''); same(await 자리(p), 'next.html', '다시 들어온 주소'); await p.go('?nt=friend', { fly: false }); same(await 자리(p), 'next.html', '알림으로 들어온 주소'); await p.home();
+      await p.run('window.cafeShareApp()'); await p.tap('링크 복사', { in: '#vsheet' }); same(await link(p), (await p.run('location.origin+"/cafe-map/"')), '검증판에서 공유한 앱 주소'); await p.home();
+      await p.tap('#nextbtn'); await p.sees('새 버전 검증판을 쓰는 중이에요', { in: '#fral' }); await p.calm(); await p.look(); await p.tap('계속 쓰기', { in: '#fral' }); await p.gone({ css: '#fral' }); same(await 자리(p), 'next.html', '계속 쓰기를 누른 뒤');
+      await p.tap('#nextbtn'); await p.tap('원래 버전으로', { in: '#fral', calm: 0 }); await p.until('!/next\\.html$/.test(location.pathname)', 5000, '원래 버전으로 가지 않음'); await 켜짐(p); await p.calm(2500); ok(!await p.has({ css: '#nextbtn' }), '원래 버전에 검증판 표시가 남음'); await p.go(''); same(await 자리(p), '', '끈 뒤 다시 들어온 주소');
+    }, { 길이: 60000 }],
+  ]);
+  add('새 버전 검증판: 켜지지 않을 때', 검증판(1, 1), [
+    ['B1035', '검증판이 켜지지 않으면 다음에 들어올 때 원래 버전으로 열고 스위치를 끔', async (p) => {
+      await 켜기(p); await p.until('localStorage.getItem("cafemap.nextTry")==="x"', 8000, '막힌 것을 적지 않음'); await p.go('', { fly: false }); same(await 자리(p), '', '막힌 뒤 다시 들어온 주소'); await p.sees('새 버전 검증판이 켜지지 않아 원래 버전으로 열었어요', { ms: 6000 }); same(await p.run('localStorage.getItem("cafemap.next")'), null, '스위치'); p.errs.length = 0;
+    }, { 길이: 50000 }],
+    ['B1035 오류 화면', '검증판의 오류 화면에서 원래 버전으로 돌아감', async (p) => {
+      await 켜기(p); await p.sees('원래 버전으로', { ms: 15000 }); await p.tap('원래 버전으로', { calm: 0 }); await p.until('!/next\\.html$/.test(location.pathname)', 5000, '원래 버전으로 가지 않음'); await 켜짐(p); await p.calm(2500); same(await p.run('localStorage.getItem("cafemap.next")'), null, '스위치'); p.errs.length = 0;
+    }, { 길이: 50000 }],
+  ]);
+  add('새 버전 검증판: 운영자가 아닐 때', 검증판(0), [
+    ['B1035 남', '운영자가 아니면 마이에 스위치가 없고 검증판 주소로 들어와도 원래 버전', async (p) => {
+      await p.tap('[data-tab=me]'); ok(!await p.has('새 버전 검증판', '#panel') && !await p.has('상황 시험 모드', '#panel'), '보통 사용자의 마이에 운영자 줄이 보임'); await p.home();
+      await p.go('next.html', { fly: false }); same(await 자리(p), '', '검증판 주소로 들어온 뒤'); ok(!await p.has({ css: '#nextbtn' }), '보통 사용자에게 검증판 표시가 보임');
+    }, { 길이: 40000 }],
+  ]);
   add('앱에 들어가기', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME), 전체: true }, [
     ['B310 B314', '카페나 역 링크로 들어오면 내 위치로 날아가지 않고 그곳에 머묾', async (p) => {
       const nm = await openCafe(p), c = await spotOf(p, nm); await p.tap('공유', { in: '#panel' }); await p.tap('공유', { in: '#omenu' }); await p.tap('링크 복사', { in: '#vsheet' }); const id = (await link(p)).split('/c/')[1]; await p.home();
