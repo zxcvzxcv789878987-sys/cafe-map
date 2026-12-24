@@ -110,10 +110,10 @@ def make():
             if I is not None: P.append((I.centroid.x, I.centroid.y))
         return LineString(P) if len(P) > 1 else None
 
-    stops = []; info = []
+    stops = []; info = []; rows = []
     for p in glob.glob(os.path.join(ROOT, 'bus', '*.json')):
         d = json.load(open(p, encoding='utf-8'))
-        if isinstance(d, list): info += [(Point(s[1] / 1e5 * X, s[0] / 1e5 * Y), '(중)' in str(s[2]) or '(BRT)' in str(s[2]), '%s|%s' % (s[3], s[4])) for s in d]
+        if isinstance(d, list): rows += d; info += [(Point(s[1] / 1e5 * X, s[0] / 1e5 * Y), '(중)' in str(s[2]) or '(BRT)' in str(s[2]), '%s|%s' % (s[3], s[4])) for s in d]
     stops = [q[0] for q in info if q[1]]   # 이름으로 가운데 정류장임을 아는 것
     if not stops: raise RuntimeError('정류장 자료(bus/)에 (중) 정류장이 없음')
     ST = STRtree(stops)
@@ -168,7 +168,22 @@ def make():
             seg = LineString([p, q])
             if any(kind[i] != 'busway' and RG[i].intersects(seg) and RG[i].distance(p) > 3 for i in RT.query(seg)): continue
         at[key] = deg((q.x, q.y)) + [k]
+    own_at(at, rows)
     return isle, arrow, at, new, ask, sorted(ok - {p[0] for p in P})
+
+
+def own_at(at, rows):   # B1130 이웃 도시 자료에 또 든 정류장(bus_tiles.py가 줄 끝에 1)만 승강장에 닿았으면, 앱이 찍는 그 자리 도시의 것(이름이 같고 12m 안이거나 번호까지 같고 40m 안)도 같은 자리로
+    far = {}
+    for s in rows:
+        if len(s) > 6 and '%s|%s' % (s[3], s[4]) in at: far.setdefault(s[2], []).append(s)
+    n = 0
+    for s in rows:
+        key = '%s|%s' % (s[3], s[4])
+        if len(s) > 6 or key in at: continue
+        for o in far.get(s[2], []):
+            dy, dx = abs(o[0] - s[0]), abs(o[1] - s[1])
+            if dy < 11 and dx < 14 or s[5].lstrip('0') and s[5].lstrip('0') == o[5].lstrip('0') and dy < 36 and dx < 45: at[key] = at['%s|%s' % (o[3], o[4])]; n += 1; break
+    return n
 
 
 def main():

@@ -44,6 +44,22 @@ export default function (add) {
       await ktdb(p); await route(p, '사당역'); const n = p.asked('/subweek').length; for (const [d, h, m, t] of [[1, 14, 0, '오후 2:01 출발'], [2, 0, 10, '오전 12:11 출발']]) { await wheel(p, d, h, m); const l = await lines(p); ok(l.length === 2 && l.every((x) => x.includes(t) && !/운행 종료/.test(x)), t + '이 아님: ' + l.join(' / ')); } same(p.asked('/subweek').length, n, '요일별 시간표를 물은 수'); await p.home(); clean(p, '/transit', '/subweek');
     }, { 길이: 40000 }],
   ]);
+  // B1130 남한산성입구역 정류장은 경기 자료(5121)와 서울 자료(48048)에 한 번씩 있고, 서울 자료에는 서울 버스만 있다
+  add('이웃 도시 자료에 또 든 정류장', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.busfav': [[3745119, 12715946, '남한산성입구역.법원검찰청', 'SEB204000138', '11', '48048']] } }), seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1130', '같은 정류장이 도시 이름만 달리 두 줄로 나오지 않고, 있는 곳의 도시로 나옴', async (p) => {
+      const go = async (w, no) => { await search(p, w); await p.sees(no, { in: '#panel', ms: 6000 }); await p.calm(1500); const l = await p.run(() => [].map.call(document.querySelectorAll('#panel .row'), (e) => e.innerText.replace(/\s+/g, ' ').trim()).filter((x) => /정류장 번호/.test(x))); await p.look(); await p.home(); return l; };
+      const l = await go('선릉역', /23218/); same(l.filter((x) => /23218/.test(x)).length, 1, '정류장 번호 23218인 줄'); ok(!l.some((x) => /^선릉역.*인천/.test(x)), '선릉역을 인천이라고 적음: ' + l.join(' / ')); const m = await go('남한산성입구역.법원검찰청', /5121/); ok(!m.some((x) => /서울|48048/.test(x)), '성남의 정류장이 서울로도 나옴: ' + m.join(' / '));
+    }, { 길이: 30000 }],
+    ['B1130', '정류장을 열면 있는 곳의 자료를 먼저 쓰고, 이웃 도시 자료에만 있는 버스와 도착 시간을 더함', async (p) => {
+      const z = (n, s, id) => [n, s, 2, '일반', 0, '예시 방면', '', s < 0 ? '도착 정보 없음' : '', null, id]; p.answer('/bus', (q, now) => ({ ts: now, age: 0, more: 0, d: '모란역', a: q.c === '31020' ? [z('51', 300, '1001'), z('52', -1, '1002'), z('013-1', 500, '1003')] : q.c === '11' ? [z('302', 200, '2001'), z('52', 400, '2002'), z('성남013-1', 700, '2003')] : [] }));
+      await p.go(''); await search(p, '남한산성입구역.법원검찰청', /5121/); await p.sees('302', { in: '#nsheet', ms: 6000 }); await p.calm(2000); const q = p.asked('/bus').map((x) => x.q.c); ok(q.includes('31020') && q.includes('11'), '두 자료를 다 묻지 않음: ' + q); const t = (await p.text('#nsheet')).replace(/\s+/g, ' ');
+      same((t.match(/013-1/g) || []).length, 1, '013-1번 줄'); same((t.match(/(^| )52( |$)/g) || []).length, 1, '52번 줄'); ok(!/도착 정보 없음/.test(t), '이웃 도시 자료에 있는 52번 도착 시간을 안 씀: ' + t); ok(!/48048/.test(t), '이웃 도시의 번호가 제목에 나옴: ' + t); await p.look();
+      ok(await p.run('document.querySelector("#nsheet .nfav").getAttribute("aria-pressed")') === 'true', '이웃 도시 자료로 찜해 둔 같은 정류장이 찜 안 한 것으로 나옴'); await p.tap(/^302/, { in: '#nsheet' }); await wait(800); ok(p.asked('/route').some((x) => x.q.c === '11' && /2001/.test(JSON.stringify(x.q))), '302번 노선을 서울 자료로 묻지 않음: ' + JSON.stringify(p.asked('/route').map((x) => x.q))); await p.home();
+    }, { 길이: 40000 }],
+    ['B1130', '있는 곳의 자료를 받지 못해도 이웃 도시 자료의 버스가 나오고 시간도 새로 고쳐짐', async (p) => {
+      p.answer('/bus', (q, now) => q.c === '31020' ? { ts: now, age: 0, more: 0, a: [], err: 1 } : { ts: now, age: 0, more: 0, d: '모란역', a: q.c === '11' ? [['302', 200, 2, '지선', 0, '예시 방면', '', '', null, '2001']] : [] }); await p.go(''); await search(p, '남한산성입구역.법원검찰청', /5121/); await p.sees('302', { in: '#nsheet', ms: 9000 }); ok(!await p.has(/받지 못했어요|다시 받기/, '#nsheet .nsharr'), '버스가 있는데 못 받았다고 함'); await p.look(); p.answer('/bus', (q, now) => q.c === '31020' ? { ts: now, age: 0, more: 0, a: [], err: 1 } : { ts: now, age: 0, more: 0, d: '모란역', a: q.c === '11' ? [['302', 1500, 9, '지선', 0, '예시 방면', '', '', null, '2001']] : [] }); await p.sees(/2[45]분/, { in: '#nsheet', ms: 15000, what: '한쪽이 계속 실패하면 받은 버스의 시간이 멈춤' }); p.answer('/bus', (q, now) => ({ ts: now, age: 0, more: 0, d: '모란역', a: [[q.c === '31020' ? '51' : '302', 200, 2, '일반', 0, '예시 방면', '', '', null, q.c === '31020' ? '1001' : '2001']] })); await p.sees('51', { in: '#nsheet', ms: 16000, what: '못 받은 자료를 곧 다시 묻지 않음' }); await p.home(); clean(p, '/bus'); p.errs.length = 0;
+    }, { 길이: 60000 }],
+  ]);
   add('가는 도중에 다른 정류장이나 역을 열 때', { phone: phone(ME), seed: (db, now, w) => { people(db, now, ME); w.roads = 1; }, 전체: true }, [
     ['B1103', '찜한 정류장으로 가는 도중에 지도 탭을 누르고 다른 정류장을 열면 뒤로 갈 때 찜이 아니라 지도', async (p) => {
       await 찜하기(p); await p.tap('[data-tab=want]'); await p.tap(/정류장 번호/, { in: '#panel', calm: 0 }); await wait(200); await p.tap('[data-tab=map]', { calm: 0 }); let q = null;

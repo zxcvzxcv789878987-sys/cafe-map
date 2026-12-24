@@ -19,7 +19,7 @@ export default function (add) {
       await p.home(); const t = await find(p, '택시'); ok(t.some((x) => /승강장/.test(x)), '택시를 쳐도 승강장이 없음: ' + t.slice(0, 4).join(' / '));
     }],
     ['B214', '운정을 치면 운정역과 운정중앙역이 사라지지 않음', async (p) => { const l = await find(p, '운정', 3500); ok(l.some((x) => /^운정중앙역/.test(x)), '운정중앙역이 없음: ' + l.slice(0, 5).join(' / ')); ok(l.some((x) => /^운정역/.test(x)), '운정역이 없음: ' + l.slice(0, 5).join(' / ')); }],
-    ['B501', '같은 정류장은 한 줄만 나옴', async (p) => { const l = await find(p, '강남역10번출구', 2500); same(l.filter((x) => /22173/.test(x)).length, 1, '정류장 번호 22173인 줄'); }],
+    ['B501', '같은 정류장은 한 줄만 나옴', async (p) => { const l = await find(p, '공숙입구', 2500); same(l.filter((x) => /43490/.test(x)).length, 1, '정류장 번호 43490인 줄'); }],
     ['B160 B36', '우리 카페는 장소에 또 나오지 않고, 장소는 받은 차례대로', async (p) => {
       const nm = await openCafe(p), at = await spotOf(p, nm); await p.home(); await more(p, [[nm, at[0], at[1], '음식점 > 간식 > 제과,베이커리'], ['예시 상가 멀리', 127.09, 37.52], ['예시 상가 가까이', 127.0277, 37.4980]]);
       const l = await find(p, nm); same(l.filter((x) => x.replace(/\s/g, '').startsWith(nm.replace(/\s/g, '')) && /베이커리/.test(x)).length, 0, '카카오가 준 같은 가게 줄'); await p.home();
