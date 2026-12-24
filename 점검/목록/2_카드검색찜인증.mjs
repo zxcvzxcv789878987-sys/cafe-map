@@ -182,7 +182,7 @@ export default function (add) {
         await p.go(''); await openCafe(p); await p.until('document.querySelectorAll("#panel .opc img").length===2', 8000, '사진 두 장이 안 나옴'); await up(p); await p.tap({ css: '#panel .obddb' }); await p.tap(/^인스타그램/, { in: '.obddl' }); await p.sees('신고할 글', { in: '#panel' }); ok(!await p.has(/남는 글/, '#panel'), '고른 종류만 보이지 않음');
         await p.tap('더 보기', { in: '#panel .obrows' }); await p.tap('신고하기', { in: '#panel .psmenu' }); await p.type('광고 글이에요', '#xinfo textarea'); await p.tap('보내기', { in: '#xinfo' }); await p.sees('신고해서 이 글을 숨겼어요'); await p.calm(1500); ok(!await p.has('신고할 글', '#panel'), '신고한 글이 남음'); await p.sees(/남는 글/, { in: '#panel' }); await p.look(); same(await 사진(), '남음', '카드 맨 위 사진');
       } finally { p.world.answers.delete('/share'); p.world.answers.delete('/blog'); }
-    }, { 길이: 50000 }],
+    }, { 전체: true, 길이: 50000 }],
     ['B1086', '정보 수정 제안의 카페 찾기에 내가 문 닫음으로 제안한 카페가 나오지 않음', async (p) => {
       await p.go(''); const nm = await openCafe(p), id = await cid(p), 찾기 = async () => { await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^정보 수정 제안/, { in: '#xinfo' }); await p.type(nm, '#xinfo .gfind input'); await wait(700); return p.run((n) => [...document.querySelectorAll('#xinfo .gfl .rs')].filter((e) => e.textContent === n).length, nm); };
       const 전 = await 찾기(); ok(전 >= 1, '제안하기 전부터 찾기에 없어 볼 수 없음'); await p.home(); await openCafe(p, nm); await up(p); await tab(p, '매장 정보'); await p.tap({ css: '#panel .ofix' }); await p.tap('문을 닫았어요', { in: '#xinfo' }); await p.tap('보내기', { in: '#xinfo' }); await p.calm(1500); await p.go(''); await wait(800); same(await 찾기(), 전 - 1, '제안한 뒤 찾기에 나온 수');
@@ -195,7 +195,7 @@ export default function (add) {
       await p.go(''); await openCafe(p); if (!await p.has({ css: '#panel .ohw.on' })) await p.tap('#panel .oact.ohw'); await p.home(); for (const [r, t] of [[/정류장 번호/, '정류장 찜'], [/^강남역.*신분당/, '역 찜']]) { await search(p, '강남역', r); await p.tap(t, { in: '#nsheet' }); await p.home(); }
       await p.tap('[data-tab=want]'); const 줄 = () => p.run(() => [].map.call(document.querySelectorAll('#panel .mcrow .name'), (e) => e.textContent).join('|')), a = await 줄(), n = await p.run('document.querySelectorAll("#panel .mcrow").length'); ok(n >= 3, '찜한 것이 셋이 안 됨: ' + a);
       for (let k = 0; k < n; k++) { await p.tap({ css: '#panel .mcrow .name' }, { nth: k }); await p.until('document.querySelector("#nsheet.on, #panel h1.hcopy")', 9000, '줄을 눌러도 안 열림'); await p.calm(2500); await p.back(); await p.sees({ css: '#panel .mcrow' }, { ms: 4000, what: (k + 1) + '번째 줄에서 뒤로 갔는데 찜 목록이 아님' }); ok(!await p.has({ css: '#nsheet.on' }), '창이 남음'); same(await 줄(), a, '돌아온 찜 목록'); } await p.look(); await p.back(); same(await p.top(), 'map', '찜에서 뒤로 가면');
-    }, { 길이: 70000 }],
+    }, { 전체: true, 길이: 70000 }],
   ]);
   add('공유로 찜하기', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
     ['B927', '공유로 찜하면 올린 글이 열린 카드의 SNS 후기에 바로 보임', async (p) => {
