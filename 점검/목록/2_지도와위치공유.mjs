@@ -416,4 +416,23 @@ export default function (add) {
       await p.type('없는이름가나다', '#panel .fallpg input'); await p.sees('그런 이름의 브랜드가 없어요', { in: '#panel' }); await p.home();
     }],
   ]);
+  add('버그 찾기: 약속 장소를 오래 고르기', { phone: phone(ME), seed: 공유, 전체: true }, [
+    ['B1088', '약속 장소를 5분 넘게 고르는 동안에도 약속 장소로 정하기가 남고, 오래 자리를 비우면 그만둠', async (p) => {
+      await p.run("(function(){var d=Date.now;window.__late=0;Date.now=function(){return d.call(Date)+window.__late}})()"); const 지남 = (n) => p.run('window.__late=' + n * 6e4 + ';0'), 찾기 = async (q) => { await p.type(q, '#q'); await wait(500); await p.tap(new RegExp('^' + q), { in: '#panel' }); await p.calm(4000, 1); await wait(400); };
+      await p.tap('.frmapbtn'); await p.tap(/^약속 장소/, { in: '#xinfo' }); await 찾기('예시빌딩'); await p.sees('약속 장소로 정하기'); await 지남(4); await 찾기('판교역'); await p.sees('약속 장소로 정하기'); await 지남(8); await 찾기('예시빌딩'); await p.sees('약속 장소로 정하기', { what: '8분째 고르는 중에 약속 장소로 정하기가 사라짐' });
+      await 지남(14); await 찾기('판교역'); ok(!await p.has('약속 장소로 정하기'), '6분 동안 아무것도 안 했는데 아직 고르는 중'); await 지남(0); await p.home();
+    }, { 길이: 60000 }],
+    ['B1089', '약속 장소로 역이나 꾹 누른 곳을 골랐다가 다시 검색해도 검색 결과가 보이고, 새로 고른 곳으로 정해짐', async (p) => {
+      const 다시 = async (왜) => { await p.type('예시빌딩', '#q'); await wait(500); await p.sees(/예시빌딩.*강남대로/, { in: '#panel', what: 왜 + '에서 다시 검색하니 결과가 안 보임' }); ok(!await p.has({ css: '#nsheet' }) && !await p.has('약속 장소로 정하기'), 왜 + '에서 다시 검색해도 고른 것이 남음'); await p.look(); }, 고르기 = async () => { await p.tap(/^예시빌딩/, { in: '#panel' }); await p.calm(4000, 1); await p.sees('약속 장소로 정하기'); };
+      await p.tap('.frmapbtn'); await p.tap(/^약속 장소/, { in: '#xinfo' }); for (const [q, re] of [['강남역', /호선/], ['강남역', /정류장 번호/]]) { await p.type(q, '#q'); await wait(500); await p.tap(re, { in: '#panel' }); await p.sees('약속 장소로 정하기'); await p.calm(4000, 1); await 다시(String(re)); }
+      await 고르기(); await p.hold(120, 260); await wait(800); await 다시('꾹 누른 곳'); await 고르기();
+    }, { 길이: 60000 }],
+    ['B1090', '약속 장소를 정하는 순간 인터넷이 끊기면 고른 곳과 단추가 그대로 남아 다시 누르면 정해짐', async (p) => {
+      const 곳 = () => p.world.db.get('v2/lg/' + G + '/d'); await p.home(); await p.tap('.frmapbtn'); await p.tap(/^약속 장소/, { in: '#xinfo' }); await p.type('예시빌딩', '#q'); await wait(500); await p.tap(/^예시빌딩/, { in: '#panel' }); await p.calm(4000, 1); await p.sees('약속 장소로 정하기'); ok(!곳(), '벌써 약속 장소가 있음'); p.world.slow.set('firebase', 'cut'); await p.tap('약속 장소로 정하기', { calm: 0 }); await p.sees('약속 장소를 정하지 못했어요. 인터넷을 확인해 주세요', { ms: 9000 }); p.world.slow.delete('firebase');
+      await p.sees('약속 장소로 정하기', { ms: 3000, what: '못 정한 뒤 약속 장소로 정하기가 사라짐' }); await wait(3500); await p.tap('약속 장소로 정하기'); await p.sees('약속 장소를 정했어요', { ms: 9000 }); same(곳() && 곳().n, '예시빌딩', '서버에 적힌 약속 장소'); same(await p.run('document.getElementById("q").placeholder'), '카페, 장소, 버스 검색', '정한 뒤 검색창의 글'); await p.home();
+    }, { 길이: 40000 }],
+    ['B1089', '폰에서 역이나 정류장 카드를 연 채 검색창을 누르면 카드가 닫혀 검색 결과를 덮지 않음', async (p) => {
+      for (const re of [/호선/, /정류장 번호/]) { await search(p, '강남역', re); await p.sees({ css: '#nsheet.on' }); await p.calm(4000, 1); await p.tap('#q'); await p.gone({ css: '#nsheet' }, { ms: 3000, what: '검색창을 눌러도 카드가 검색 판을 덮고 있음' }); await p.type('예시빌딩', '#q'); await p.sees(/예시빌딩.*강남대로/, { in: '#panel' }); await p.look(); await p.home(); }
+    }, { 길이: 40000 }],
+  ]);
 }

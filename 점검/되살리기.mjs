@@ -331,4 +331,8 @@ export default [
   ['B1095 좁은 폰에서 요일 버튼이 잘림', 'B1095', '@media (max-width: 350px) { .hrsf .hl:not(.per) { flex-wrap: wrap; }', '@media (max-width: 1px) { .hrsf .hl:not(.per) { flex-wrap: wrap; }'],
   ['B1096 끊긴 것을 길이 없는 것으로 봄', 'B1096', 'var net = navigator.onLine === false || rtNet;', 'var net = navigator.onLine === false;'],
   ['B1096 이어져도 다시 찾지 않음', 'B1096', 'if (r.fail && r.net && r.again) r.again();', 'if (false) r.again();'],
+  ['B1088 약속 장소를 고르기 시작한 때부터 5분만 셈', 'B1088', 'if (frDst) frDst.t = Date.now();', ''],
+  ['B1089 검색창을 눌러도 폰에서는 역 카드가 남음', '폰에서 역이나 정류장 카드를 연 채 검색창을 누르면 카드가 닫혀 검색 결과를 덮지 않음', "if (n && !n._gone && n.classList.contains('on')) { n._nsPrev = null; shutLayer('nsheet'); } if (frDst", "if (!mobile.matches && n && !n._gone && n.classList.contains('on')) { n._nsPrev = null; shutLayer('nsheet'); } if (frDst"],
+  ['B1089 꾹 눌러 고른 곳이 남아 검색 판을 숨김', '약속 장소로 역이나 꾹 누른 곳을 골랐다가 다시 검색해도 검색 결과가 보이고, 새로 고른 곳으로 정해짐', 'if (frDst && !frDst.busy) { lpClose(); frDstBar(); }', ''],
+  ['B1090 약속 장소를 못 정하면 고르기가 끝남', 'B1090', "$('q').placeholder = '약속 장소 검색'; frDstBar();\n        });", 'frDst = null;\n        });'],
 ];

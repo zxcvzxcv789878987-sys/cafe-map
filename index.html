@@ -20882,7 +20882,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function frDecline(g) { delete FR.inv[g]; return frSend('DELETE', 'lgi/' + who.u + '/' + g); }
   // ----- B495 약속 장소(사용자 2026-12-16 모음, 2026-12-17 시안 "별 좋다") -----
   //  위치 공유 방에서 누구나 약속 장소를 정하고 바꾼다(lg/그룹/d). 정하는 방법은 내 장소 등록처럼 검색창이 "약속 장소 검색"으로 바뀌고,
-  //  카페 카드나 고른 장소 아래에 "약속 장소로 정하기" 단추가 붙는다. 5분이 지나거나 검색에서 뒤로 나가면 그만둔다.
+  //  카페 카드나 고른 장소 아래에 "약속 장소로 정하기" 단추가 붙는다. 5분 동안 아무것도 열지 않거나 검색에서 뒤로 나가면 그만둔다.
   //  각자 길찾기에서 약속 장소로 가는 길을 고르면 그 길(줄인 선)과 도착 예정 시각을 올리고(lgr/그룹/사용자), 그룹 사람 지도에 그 사람 색으로 그린다.
   //  내 길과 친구 길 모두 실선, 친구 길은 그 사람 색이고 더 가늘다(B981, 사용자 2026-12-24). 도착하면(80m 안) 선을 지우고 시트에 "도착".
   var FR_STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.6 5.5 6 .7-4.4 4.1 1.2 5.9L12 16.5l-5.4 2.9 1.2-5.9L3.4 9.4l6-.7z"/></svg>';
@@ -20945,6 +20945,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function frDstBar() {
     var b = $('frdbar');
     if (frDst && ((!frDst.pre && frActive().indexOf(frDst.g) < 0) || Date.now() - frDst.t > 300000)) frDstEnd();
+    if (frDst) frDst.t = Date.now();   // B1088 전에는 고르기 시작한 때부터 5분이라, 카페 여럿을 견주다 보면 '약속 장소로 정하기'가 말없이 사라졌다. 이제 5분 동안 아무것도 열지 않았을 때만 그만둔다
     var x = frDst ? frDstPick() : null;
     document.body.classList.toggle('frdon', !!x);   // B572 고르는 동안 카드와 장소 시트는 숨긴다
     if (!x) { if (b) b.hidden = true; return; }
@@ -20958,7 +20959,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (frPreGo(frDst.pre)) { frPreStart(y); return; }   // B865
         var g = frDst.g, pre = frDst.pre; frDstEnd();
         if (pre) { pre.d = y; frPreBack(pre); return; }   // B643 시작 창으로 돌아가 그 줄에 넣는다(그룹은 시작할 때 만든다)
-        frDstSet(g, y).then(function () { toast('약속 장소를 정했어요'); }, function () { toast('약속 장소를 정하지 못했어요. 인터넷을 확인해 주세요'); });
+        frDstSet(g, y).then(function () { toast('약속 장소를 정했어요'); }, function () {
+          toast('약속 장소를 정하지 못했어요. 인터넷을 확인해 주세요');
+          if (frDst || frActive().indexOf(g) < 0) return;   // B1090 그 카드가 아직 열려 있으면 '약속 장소로 정하기'를 다시 둔다. 전에는 고르기가 끝나 버려 위치 공유 창에서부터 다시 골라야 했다
+          frDst = { g: g, t: Date.now(), pre: null }; var z = frDstPick(); if (!z || z.n !== y.n) { frDst = null; return; }
+          $('q').placeholder = '약속 장소 검색'; frDstBar();
+        });
       }));
       document.body.appendChild(b);
     }
@@ -26463,7 +26469,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function nshSideOff() { var n = $('nsheet'); if (!mobile.matches && n && !n._gone && n.classList.contains('on')) { n._nsPrev = null; shutLayer('nsheet'); } }
   $('tabbar').addEventListener('click', function (e) { if (e.target.closest('[data-tab]')) nshSideOff(); }, true);
   $('chips').addEventListener('click', function (e) { if (e.target.closest('button')) nshSideOff(); }, true);
-  $('q').addEventListener('focus', nshSideOff); $('q').addEventListener('input', nshSideOff);
+  // B1089 검색창을 누르면 폰에서도 역, 정류장, 주차장 카드부터 닫는다. 전에는 넓은 화면에서만 닫아서 폰에서는 카드가 검색 결과의 아래 반을 덮었고,
+  //  약속 장소를 고르는 중이면 고른 것이 남아 있다고 검색 판까지 숨겨서 흰 화면만 나왔다(지도를 꾹 눌러 고른 곳도)
+  function nshSrchOff() { var n = $('nsheet'); if (n && !n._gone && n.classList.contains('on')) { n._nsPrev = null; shutLayer('nsheet'); } if (frDst && !frDst.busy) { lpClose(); frDstBar(); } }
+  $('q').addEventListener('focus', nshSrchOff); $('q').addEventListener('input', nshSrchOff);
   $('tabbar').addEventListener('click', function (e) {
     var b = e.target.closest('[data-tab]'); if (!b) return;
     NAVG++;   // B696 늦게 오는 정류장, 역 카드 열기를 버린다
