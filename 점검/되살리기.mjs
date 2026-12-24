@@ -382,4 +382,8 @@ export default [
   ['B1097 끊겼는데 나 혼자 1등', '마이에 온 뒤 인터넷이 끊기면 전체 랭킹에 나 혼자 1등으로 나오지 않음', 'p === \'w\' ? rkList(t) : null', 'p === \'w\' ? rkList(t).catch(function () { return null; }) : null'],
   ['B1097 지난주 내 줄만 못 받으면 0 원두', '지난주 순위를 본 뒤 인터넷이 끊겨도 지난주 순위에서 내가 0으로 나오지 않음', "function (r) { if (!r.ok) throw new Error('db'); return r.json(); }) : null,   // B1097", 'function (r) { return r.ok ? r.json() : null; }, function () { return null; }) : null,   // B1097'],
   ['B1098 가로 시트의 제목이 잘림', '가로로 돌린 작은 폰에서 내비 앱 시트의 제목이 보이고 맨 아래 줄까지 밀어 볼 수 있음', '.oshbox:has(> .nvr) { max-height: 100%;', '.oshbox:has(> .nvr) { max-height: none;'],
+  ['B1099 폭 360 폰에서 가까운 곳 단추 끝이 내 위치 단추 밑으로 들어감', 'B1099', 'transform: translateX(min(-50%, 50vw - 60px - 100%));', 'transform: translateX(-50%);'],
+  ['B1087 두 번째 누름이 새로 나온 것을 누름', 'B1087', 'e.timeStamp - w.at > 40 && e.timeStamp - w.at < 350', 'false'],
+  ['B1087 느린 폰에서 두 번째 누름이 지도를 확대함', 'B1087', "window.addEventListener('dblclick', function (e) { if (tapCut) {", "window.addEventListener('dblclick', function (e) { if (tapCut && e.timeStamp - tapWas.at < 200) {"],
+  ['B1051 카페가 드문 곳에서도 카카오에 칸마다 따로 물음', 'B1051', 'if (!some || sum + s > 32) return false;', 'if (!some || true) return false;'],
 ];

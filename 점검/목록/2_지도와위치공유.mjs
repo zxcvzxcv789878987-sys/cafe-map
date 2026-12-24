@@ -435,4 +435,41 @@ export default function (add) {
       for (const re of [/호선/, /정류장 번호/]) { await search(p, '강남역', re); await p.sees({ css: '#nsheet.on' }); await p.calm(4000, 1); await p.tap('#q'); await p.gone({ css: '#nsheet' }, { ms: 3000, what: '검색창을 눌러도 카드가 검색 판을 덮고 있음' }); await p.type('예시빌딩', '#q'); await p.sees(/예시빌딩.*강남대로/, { in: '#panel' }); await p.look(); await p.home(); }
     }, { 길이: 40000 }],
   ]);
+  add('버그 찾기: 폭이 좁은 폰의 전국, 가까운 곳 단추', { phone: { ...phone(ME, [128.2, 37.9]), w: 360, h: 760 }, seed: 가족, 전체: true }, [
+    ['B1099', '이 화면에 카페가 없을 때 나오는 전국, 가까운 곳 단추가 좁은 폰에서도 내 위치 단추와 겹치지 않음', async (p) => {
+      await p.run(() => { cafeMap.jumpTo({ center: [128.2, 37.9], zoom: 15 }); }); await p.calm(2500, 1); await p.sees('가까운 곳', { in: '#nohere' }); const l = [];
+      for (const w of [320, 344, 360, 375, 412]) { await p.size(760, w); for (const 멀리 of ['4.7km', '12.3km']) l.push([w, 멀리, ...await p.run((t) => { document.querySelectorAll('#nohere small')[1].textContent = t; const b = (q) => document.querySelector(q).getBoundingClientRect(), n = b('#nohere'); return [Math.round(n.left * 10) / 10, Math.round((b('#locate').left - n.right) * 10) / 10]; }, 멀리)]); await p.look(); }
+      const 겹침 = l.filter((a) => a[2] < 8 || a[3] < 7.5); ok(!겹침.length, '화면 끝이나 내 위치 단추에 붙거나 겹침 [폭, 거리 글자, 왼쪽 끝, 내 위치 단추까지] ' + JSON.stringify(겹침));
+    }, { 길이: 40000 }],
+  ]);
+  add('버그 찾기: 빠르게 두 번 누르기', { phone: phone(ME), seed: 공유, 전체: true }, [
+    ['B1087', '닫기나 지역을 빠르게 두 번 눌러도 그 자리에 새로 나온 것이 눌리지 않고, 같은 단추를 잇따라 누르는 것은 그대로', async (p) => {   // 느린 컴퓨터에서도 두 누름의 사이가 0.15초가 되게 누른 시각을 정해 보낸다
+      const 자리 = async (q, inn) => { await p.calm(); const a = await p.run('window.__J.aim(' + JSON.stringify(typeof q === 'object' ? q : { text: q }) + ',' + JSON.stringify({ in: inn }) + ')'); ok(!a.why, JSON.stringify(q) + ' 누를 자리가 없음'); return a; }, 손 = (type, t, a) => p.cdp('Input.dispatchTouchEvent', { type, timestamp: t, touchPoints: a ? [{ x: a.x, y: a.y, id: 0 }] : [] }), 두번 = async (q, inn) => { const a = await 자리(q, inn); await wait(150); const T = Date.now() / 1000, t = Promise.all([손('touchStart', T, a), 손('touchEnd', T + .02)]); await wait(130); await Promise.all([t, 손('touchStart', T + .15, a), 손('touchEnd', T + .17)]); await wait(500); await p.calm(2500); }, 칩 = () => p.run('document.querySelector("#chips [data-act=region]").innerText.trim()');
+      const 배율 = () => p.run('cafeMap.getZoom().toFixed(2)'), 처음 = await 칩(), 처음배율 = await 배율(); await p.tap('#chips [data-act=region]'); await 두번('닫기', '#panel'); ok(!await p.has({ css: '#panel .grid' }), '지역 판이 안 닫힘'); same(await 칩(), 처음, '지역 판의 닫기를 두 번 누른 뒤 고른 지역'); same(await 배율(), 처음배율, '지역 판의 닫기를 두 번 누른 뒤 지도 배율');
+      await p.tap('.frmapbtn'); await p.sees({ css: '#xinfo .frerow' }); await 두번('닫기', '#xinfo'); ok(!await p.has({ css: '#xinfo' }), '위치 공유 창이 안 닫힘'); same(await 칩(), 처음, '위치 공유 창의 닫기를 두 번 누른 뒤 고른 지역');
+      await p.tap('#chips [data-act=region]'); await p.tap('전국', { in: '#panel .crumbs' }); await p.sees('경기', { in: '#panel' }); await 두번('서울', '#panel .grid'); same(await 칩(), '서울', '지역 판의 서울을 두 번 누른 뒤 고른 지역'); await p.tap('강남구', { in: '#panel' }); await p.tap('역삼동', { in: '#panel' }); await p.home(); same(await 칩(), '역삼동', '역삼동까지 고른 뒤'); await wait(1500);
+      await 두번({ css: '#navBack' }); same(await 칩(), '서울', '뒤로 단추를 잇따라 두 번 누른 뒤 고른 지역');
+      await p.go(''); await p.sees({ css: '#chips [data-act=region]' }); await p.run(() => { addEventListener('click', () => { const t = performance.now(); while (performance.now() - t < 320); }); });   // 느린 폰: 누름 하나를 처리하는 데 0.3초가 걸려 두 번째가 늦게 들어온다
+      await p.tap('#chips [data-act=region]'); const 느린 = await 칩(), 느린배율 = await 배율(); await 두번('닫기', '#panel'); ok(!await p.has({ css: '#panel .grid' }), '느린 폰에서 지역 판이 안 닫힘'); same(await 칩(), 느린, '느린 폰에서 지역 판의 닫기를 두 번 누른 뒤 고른 지역'); same(await 배율(), 느린배율, '느린 폰에서 지역 판의 닫기를 두 번 누른 뒤 지도 배율');
+    }, { 길이: 60000 }],
+  ]);
+  add('버그 찾기: 카카오에 카페를 묻는 횟수', { phone: phone(ME, SPOT.강남), seed: 가족 }, [
+    ['B1051', '카페가 드문 곳에서는 카카오에 옆 칸을 이어 물어 횟수가 줄고, 빠뜨리거나 두 번 묻는 카페가 없음. 못 받은 자리는 다시 물음', async (p) => {
+      await p.before(() => {   // 카카오 대신 우리 카페 자료로 답한다: 15곳씩, 네모 하나에 45곳까지
+        const st = window.setTimeout; window.__again = []; window.setTimeout = (f, t, ...a) => t === 15000 && /liveTiles/.test(String(f)) ? window.__again.push(f) : st(f, t, ...a);   // 못 받은 칸을 15초 뒤에 다시 묻는 것은 점검이 때를 정해 돌린다(시각에 맡기면 느린 기계에서 카카오가 막힌 동안 먼저 돌아 다음 차례가 1분 뒤가 된다)
+        let k; window.__cat = 0; window.__ids = {}; window.__err = 0;
+        Object.defineProperty(window, 'kakao', { configurable: true, get: () => k, set: (v) => { k = v; const S = v.maps.services; S.Places.prototype.categorySearch = (c, cb, o) => {
+          const C = window.CAFES, r = o.rect.split(',').map(Number), l = [];
+          for (let i = 0; i < C.kid.length; i++) { const x = C.lng[i] / 1e5 + 1e-4, y = C.lat[i] / 1e5; if (C.kid[i] && x >= r[0] && x < r[2] && y >= r[1] && y < r[3]) l.push({ id: String(C.kid[i]), place_name: C.name[i], x: String(x), y: String(y) }); }
+          const go = (n) => { const a = l.slice(n * 15 - 15, n * 15), bad = window.__err; window.__cat++; if (!bad && l.length <= 45) a.forEach((q) => { window.__ids[q.id] = (window.__ids[q.id] || 0) + 1; }); setTimeout(() => cb(bad ? [] : a, bad ? S.Status.ERROR : a.length ? S.Status.OK : S.Status.ZERO_RESULT, { totalCount: l.length, current: n, hasNextPage: n * 15 < Math.min(45, l.length), nextPage: () => go(n + 1) }), 5); }; go(1);
+        }; } });
+      });
+      const 곳 = (at) => p.run((a) => { window.__cat = 0; window.__ids = {}; cafeMap.jumpTo({ center: a, zoom: 15 }); }, at), 다 = async () => { await wait(300); await p.until('cafeTest.liveStat().queue===0', 9000); await wait(200); };
+      const 셈 = () => p.run(() => { const b = cafeMap.getBounds(), C = window.CAFES, r = { 물음: window.__cat, 화면: 0, 못: 0, 겹: Object.values(window.__ids).filter((n) => n > 1).length }; for (let i = 0; i < C.kid.length; i++) { const x = C.lng[i] / 1e5 + 1e-4, y = C.lat[i] / 1e5; if (C.kid[i] && x > b.getWest() && x < b.getEast() && y > b.getSouth() && y < b.getNorth()) { r.화면++; if (!window.__ids[C.kid[i]]) r.못++; } } return r; });
+      await p.go(''); await p.until('cafeTest.liveStat().on'); await 다();
+      await 곳([127.2446, 37.6531]); await 다(); let r = await 셈(); ok(r.화면 > 40 && !r.못 && !r.겹, '평내호평에서 받은 카페가 틀림 ' + JSON.stringify(r)); ok(r.물음 <= 16, '평내호평에서 카카오에 ' + r.물음 + '번 물음(옆 칸을 이으면 12번)');
+      await p.run('window.__err=1'); await 곳([128.1707, 38.0696]); await 다(); r = await 셈(); ok(r.화면 > 5 && r.못 === r.화면, '카카오가 답을 못 주는데 받은 카페가 있음 ' + JSON.stringify(r));
+      ok(await p.run(() => { window.__err = 0; const l = window.__again.splice(0); l.forEach((f) => f()); return l.length; }) > 0, '못 받은 칸을 다시 묻기로 해 두지 않음'); await 다(); r = await 셈(); ok(!r.못 && !r.겹, '못 받은 자리를 다시 묻지 않음 ' + JSON.stringify(r));
+    }, { 길이: 40000 }],
+  ]);
 }

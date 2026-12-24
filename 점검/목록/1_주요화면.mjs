@@ -90,7 +90,7 @@ export default function (add) {
   add('찜', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.rtLast': 'transit' } }), seed: (db, now) => people(db, now, ME) }, [
     ['', '카페, 정류장, 역을 찜하고 순서 바꾸기', async (p) => {
       await openCafe(p); await p.tap('#panel .oact.ohw'); await p.home(); await search(p, '강남역', /정류장 번호/); await p.tap('정류장 찜', { in: '#nsheet' }); await p.home(); await search(p, '강남역', /^강남역.*신분당/); await p.tap(/찜/, { in: '#nsheet' }); await p.home();
-      await p.tap('[data-tab=want]'); await p.sees('찜 3', { in: '#panel' }); await p.look(); await p.tap('순서 바꾸기', { in: '#panel' }); await p.look(); await p.tap('완료', { in: '#panel' }); await p.look(); await p.back1(); same(await p.top(), 'map', '찜에서 뒤로 가면');
+      await p.tap('[data-tab=want]'); await p.sees('찜 3', { in: '#panel' }); await p.look(); await p.tap('순서 바꾸기', { in: '#panel' }); await p.look(); await wait(400); await p.tap('완료', { in: '#panel' }); await p.look(); await p.back1(); same(await p.top(), 'map', '찜에서 뒤로 가면');
     }],
     ['', '공유로 찜하기 안내', async (p) => { await p.tap('[data-tab=want]'); await p.tap('공유로 찜하기'); await p.look(); await p.back1({ css: '#panel' }); }],
   ]);

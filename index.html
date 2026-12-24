@@ -2161,11 +2161,12 @@ body:has(#xinfo) #toast, body:has(#dmap) #toast, body:has(.pview) #toast, body:h
 /* 세상 끝의 끝 캐릭터가 화면에 있을 때는 개수 단추가 캐릭터를 가리지 않게 숨긴다 */
 body.egg-tiny-on #count, body.egg-tiny-on #nohere { display: none !important; }
 /* B215(사용자 2026-12-11): 이 화면에 조건 맞는 카페가 없으면 "이 화면에는 없어요" 단추 자리에 바로 두 단추. 목록을 열어야만 보이던 것 */
-#nohere { position: absolute; z-index: 15; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; white-space: nowrap; }
+#nohere { position: absolute; z-index: 15; left: 50%; transform: translateX(min(-50%, 50vw - 60px - 100%)); display: flex; gap: 8px; white-space: nowrap; }   /* B1099 가운데에 두되, 폭 360 폰에서는 오른쪽 끝이 내 위치 버튼 앞 8px에서 멈춘다. 전에는 글자 끝이 버튼 뒤로 들어갔다 */
 #nohere[hidden] { display: none; }
 #nohere button { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 16px; border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 16px; font-weight: 650; box-shadow: var(--sh-2); font-variant-numeric: tabular-nums; }
 #nohere button.pri { background: var(--pri); color: var(--on-pri); }
 #nohere small { font-size: 13px; font-weight: 500; opacity: .8; }
+@media (max-width: 350px) { #nohere { gap: 6px; } #nohere button { gap: 4px; padding: 0 10px; font-size: 14.5px; } #nohere small { font-size: 12px; } }
 #count svg.i { width: 16px; height: 16px; }
 #ctrl { position: absolute; right: 14px; z-index: 15; display: flex; flex-direction: column; gap: 8px; }
 #nav { position: absolute; z-index: 15; right: 66px; display: flex; gap: 8px; }
@@ -15066,7 +15067,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     liveAsk(t[0], t[1], t[2], t[3], 0, got, function () {
       liveBusy = false;
       save('liveDay', liveDay);
-      if (got.fail) liveRetry(t[4]); else liveTiles[t[4]] = -1;   // 이 칸은 다 받았다(못 받은 카페는 이제 건물 자리에 그린다). B588 못 받았으면 잠시 뒤 다시 묻는다
+      if (got.fail) liveRetry(t[4]); else t[4].forEach(function (k) { liveTiles[k] = -1; });   // 이 칸은 다 받았다(못 받은 카페는 이제 건물 자리에 그린다). B588 못 받았으면 잠시 뒤 다시 묻는다
       if (got.length) { liveSpread(got); if (liveHold > Date.now()) liveFadeIn(got); else requestDraw();   // 숨겨 두었던 때만 서서히 나타낸다
         if (nearDist && got.indexOf(nearDist.i) >= 0) nearDist.up(); } else requestDraw();
       // B350(사용자 2026-12-15 르뽀): 카드를 연 카페가 방금 카카오 자리로 옮겨졌으면 지도도 그 자리로 따라간다(연 지 10초 안, 지도를 끌지 않았을 때 한 번)
@@ -15079,11 +15080,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // B588(사용자 2026-12-17 "다시 묻게 고쳐") 카카오가 답을 못 주거나(오류, 늦음) 600번을 다 써서 못 받은 칸을 "다 받음"으로 적어
   //  앱에서 나갈 때까지 그 칸 카페들이 건물 자리에 한 덩이로 뭉쳐 있었다. 이제 그 칸은 15초, 1분, 3분, 10분 뒤 다시 묻고(그때 화면에 보이면), 네 번 다 못 받으면 그만둔다.
-  function liveRetry(key) {
-    var n = liveTry[key] = (liveTry[key] || 0) + 1;
-    if (n > 4) { liveTiles[key] = -1; return; }
-    liveTiles[key] = -2;   // 기다리는 중(그동안 지도를 움직여도 묻지 않는다)
-    setTimeout(function () { if (liveTiles[key] === -2) delete liveTiles[key]; liveFetch(); }, [15, 60, 180, 600][n - 1] * 1000);
+  function liveRetry(keys) {
+    var n = 0; keys.forEach(function (k) { n = Math.max(n, liveTry[k] = (liveTry[k] || 0) + 1); });
+    keys.forEach(function (k) { liveTiles[k] = n > 4 ? -1 : -2; });   // -2는 기다리는 중(그동안 지도를 움직여도 묻지 않는다)
+    if (n <= 4) setTimeout(function () { keys.forEach(function (k) { if (liveTiles[k] === -2) delete liveTiles[k]; }); liveFetch(); }, [15, 60, 180, 600][n - 1] * 1000);
   }
   // 화면에 보이는 구역을 고정된 칸(약 600m)으로 나눠서, 아직 묻지 않은 칸만 묻는다.
   function liveFetch() {
@@ -15101,11 +15101,40 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 자리 잡기 전에는 그리지 않기: 크게 확대된 화면이 바로 뜰 때(앱을 열 때, 내 위치로 갈 때) 위치를 받기 전까지 카카오 장소 번호가 있는 점은 그리지 않는다.
   //  다 받으면(또는 1.5초가 지나면) 제자리에 그린다. 그래서 미끄러지는 움직임이 보이지 않는다.
   function liveHoldOn(ms) { if (!liveOn || liveSdk === 3) return; ms = ms || 1500; liveHold = Date.now() + ms; setTimeout(function () { if (liveHold && liveHold <= Date.now()) { liveHold = 0; requestDraw(); } }, ms + 50); }
+  // B1051 카카오는 네모 하나에 45곳까지, 15곳씩 세 번에 나눠 준다. 전에는 카페가 두세 곳인 칸도 하나씩 물어 앱에 들어올 때 평균 24번을 불렀다(2026-12-24에 셈, 하루 한도는 모두 합쳐 100,000번).
+  //  이제 카페가 모두 32곳을 넘지 않을 때까지 옆 칸을 이어 네모 하나로 묻는다. 받는 자리는 그대로이고 평균 16번이 된다. 우리 자료에 없는 카페도 섞여 오므로 45가 아니라 32에서 멈춘다.
+  function liveJoin(list) {
+    var T = 1 / 65536, todo = new Set(), num = function (x, y) { return x * 65536 + y; };
+    list.forEach(function (a) {
+      var key = a[0] + ',' + a[1], n = num(a[0], a[1]);
+      if (liveTiles[key]) return;
+      if (!kidTile.has(n)) { liveTiles[key] = -1; return; }   // 옮길 카페가 없는 칸은 묻지 않는다
+      liveTiles[key] = Date.now(); todo.add(n);   // 받는 중(이 칸의 카카오 카페는 받을 때까지 그리지 않는다)
+    });
+    todo.forEach(function (n0) {   // 이은 칸은 todo에서 빼므로 다시 오지 않는다
+      var x = Math.floor(n0 / 65536), y = n0 % 65536, w = 1, h = 1, sum = kidTile.get(n0), keys = [], go = true, take = function (add) {
+        var s = 0, some = false;
+        for (var q = 0; q < add.length; q++) { if (todo.has(add[q])) { some = true; s += kidTile.get(add[q]); } else if (kidTile.has(add[q])) return false; }   // 이미 받은 칸이 끼면 잇지 않는다. 카페가 없는 칸은 끼어도 된다
+        if (!some || sum + s > 32) return false;
+        sum += s; return true;
+      };
+      while (go) {
+        go = false; var add = [], k;
+        for (k = 0; k < w; k++) add.push(num(x + k, y + h));
+        if (take(add)) { h++; go = true; }
+        for (add = [], k = 0; k < h; k++) add.push(num(x + w, y + k));
+        if (take(add)) { w++; go = true; }
+      }
+      for (var a = 0; a < w; a++) for (var b = 0; b < h; b++) if (todo.delete(num(x + a, y + b))) keys.push((x + a) + ',' + (y + b));
+      liveQueue.push([x * T, y * T, (x + w) * T, (y + h) * T, keys]);
+    });
+  }
   function liveFetchBox(fx0, fy0, fx1, fy1) {
     liveSdkLoad(function () {
       if (!kidIndex) { kidIndex = new Map(); for (var i = 0; i < N; i++) if (D.kid[i]) kidIndex.set(D.kid[i], i); }
       // B104 카카오는 받은 자리로 칸을 가르므로, 건물 자리와 카카오 자리가 다른 칸이면 옆 칸을 물어야 나온다. 그래서 건물 자리에서 LIVE_PAD 안의 칸은 모두 물을 칸으로 둔다.
-      if (!kidTile) { kidTile = new Set(); for (var i2 = 0; i2 < N; i2++) if (D.kid[i2]) for (var a2 = -1; a2 <= 1; a2 += 2) for (var b2 = -1; b2 <= 1; b2 += 2) kidTile.add(Math.floor((mx[i2] + a2 * LIVE_PAD) * 65536) + ',' + Math.floor((my[i2] + b2 * LIVE_PAD) * 65536)); }
+      //  B1051 그 칸의 카페 수를 같이 적어 두고(옆 칸이라 넣은 칸은 0), 아래에서 칸을 이을 때 쓴다.
+      if (!kidTile) { kidTile = new Map(); for (var i2 = 0; i2 < N; i2++) if (D.kid[i2]) { var kx = mx[i2] * 65536, ky = my[i2] * 65536, k2 = Math.floor(kx) * 65536 + Math.floor(ky); kidTile.set(k2, (kidTile.get(k2) || 0) + 1); for (var a2 = -.5; a2 < 1; a2++) for (var b2 = -.5; b2 < 1; b2++) { k2 = Math.floor(kx + a2) * 65536 + Math.floor(ky + b2); if (!kidTile.has(k2)) kidTile.set(k2, 0); } } }
       var T = 1 / 65536;
       var x0 = Math.floor(fx0 / T), x1 = Math.floor(fx1 / T);
       var y0 = Math.floor(fy0 / T), y1 = Math.floor(fy1 / T);
@@ -15115,15 +15144,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       //  건물 자리는 화면 안인데 카카오 자리가 화면 밖 옆 칸이면, 그 칸을 물을 때까지(지도를 움직일 때까지) 건물 자리에 그렸다. 화면 안 칸을 먼저 묻는다.
       var X0 = Math.floor((fx0 - LIVE_PAD) / T), X1 = Math.floor((fx1 + LIVE_PAD) / T), Y0 = Math.floor((fy0 - LIVE_PAD) / T), Y1 = Math.floor((fy1 + LIVE_PAD) / T), order = [];
       for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) order.push([x, y]);
+      liveJoin(order); order = [];
       for (x = X0; x <= X1; x++) for (y = Y0; y <= Y1; y++) if (x < x0 || x > x1 || y < y0 || y > y1) order.push([x, y]);
-      for (var o = 0; o < order.length; o++) {
-        x = order[o][0]; y = order[o][1];
-        var key = x + ',' + y;
-        if (liveTiles[key]) continue;
-        if (!kidTile.has(key)) { liveTiles[key] = -1; continue; }   // 옮길 카페가 없는 칸은 묻지 않는다
-        liveTiles[key] = Date.now();   // 받는 중(이 칸의 카카오 카페는 받을 때까지 그리지 않는다)
-        liveQueue.push([x * T, y * T, (x + 1) * T, (y + 1) * T, key]);
-      }
+      liveJoin(order);
       setTimeout(requestDraw, LIVE_WAIT + 60);   // 늦은 칸은 기다리기를 끝내고 건물 자리에 그린다
       liveNext(); holdOff();
     });
@@ -36766,6 +36789,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // ----- B91 마이에서 여는 창은 새 페이지로(푸시 화면 전환) -----
   // 마이의 줄을 누른 직후에 뜬 창, 또는 페이지가 다른 창으로 바뀐 것(원두 모으는 법 안의 보너스 표 등)을 페이지로 바꾼다.
   var pgArm = 0, pgGoneAt = 0;   // B934 _pop: 눌러서 연 것이 아니라 저절로 뜬 작은 창. 마이에서 무엇을 누른 직후에 떠도 페이지로 바꾸지 않는다
+  // B1087 빠르게 두 번 누르면 첫 번째에 화면이 바뀌고, 두 번째가 그 자리에 새로 나온 것을 눌렀다(지역 판의 닫기를 두 번 누르면 지도의 옆 동네로 바뀌고, 서울을 두 번 누르면 강북구까지 골라짐).
+  //  0.35초 안에 같은 자리를 또 눌렀는데 눌린 것이 달라졌으면 두 번째는 버린다. 같은 단추, 다시 그려진 같은 단추, 지도, 작은 그림 하나를 잇따라 누르는 것은 그대로 둔다.
+  //  두 번 누르면 브라우저가 dblclick도 보내서, 첫 번째에 판이 닫혔어도 지도가 한 단계 확대되고 화면 가운데의 동네로 바뀌었다. 누름을 버렸으면 그것도 버린다.
+  var tapWas = null, tapCut = false;
+  window.addEventListener('click', function (e) {
+    if (!e.isTrusted || !e.detail || !e.target.closest) return;   // 키보드로 누른 것과 코드가 부른 것
+    var t = e.target, w = tapWas, b = t.closest('button, a, label, input, select, textarea, [role=button], [role=tab], [role=radio], [role=switch]'), sg = b ? b.tagName + b.className + '|' + (b.getAttribute('aria-label') || '') + '|' + b.textContent : '';
+    tapCut = !!w && e.timeStamp - w.at > 40 && e.timeStamp - w.at < 350 && Math.hypot(e.clientX - w.x, e.clientY - w.y) < 24 && !(b && w.b ? b === w.b || b.contains(w.b) || w.b.contains(b) || w.b.control === b || sg === w.sg : !b && !w.b && w.up.some(function (n) { if (!n.contains || !n.contains(t) || !n.isConnected) return false; if (n === w.t) return true; var r = n.getBoundingClientRect(); return r.width * r.height < 40000; }));
+    if (tapCut) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+    tapWas = { at: e.timeStamp, x: e.clientX, y: e.clientY, t: t, b: b, sg: sg, up: e.composedPath().slice(0, 12) };
+  }, true);
+  window.addEventListener('dblclick', function (e) { if (tapCut) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);   // dblclick은 늘 두 번째 click 바로 뒤에 온다. 폰이 바쁘면 두 시각이 0.2초도 넘게 벌어져서 시각으로 견주지 않는다
   document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.mpage button, #xinfo.xpage button')) pgArm = Date.now(); }, true);   // 페이지 안에서 누른 것으로 연 새 동네 지도도 페이지로
   function pgBtns(o) {   // 닫기와 뒤로 단추는 어디에 있든 숨긴다(맨 위 < 단추가 맡는다). 그 단추만 들어 있던 줄(.two, .dxfoot)도 같이 숨긴다
     var bx = o.querySelector('.xbox'); if (!bx) return;
