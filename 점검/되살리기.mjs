@@ -440,4 +440,6 @@ export default [
   ['B1122 나간 사람이 읽은 메시지에 1이 다시 붙음', 'B1122', 'if (!r[u] && frIn(mb, u)) r[u] = was[u];', ''],
   ['B1122 나간 사람이 안 읽은 수에 남음', 'B1122', 'onLive(p, function () { draw2(); });', ''],
   ['B1124 위치를 받으면 닉네임 칸이 풀림', 'B1124', "!q && !(document.activeElement && document.activeElement.tagName === 'INPUT' && body.contains(document.activeElement))) draw(); });", '!q) draw(); });'],
+  ['B1125 채팅에 날짜가 없음', '채팅에서 날이 바뀌는 자리마다 날짜가 한 번씩 나오고, 긴 약속 장소 이름은 두 줄까지 보임', "if (nd) ls.appendChild(el('p', 'chday', day));", ''],
+  ['B1125 차단한 뒤 묻지 않음', '오늘 것만 있는 채팅에는 날짜가 없고, 같은 위치 공유에 있는 사람을 차단하면 나갈지 묻고 나가기를 누르면 나감', "[0]; if (!g) return;   // B1125", "[0]; return;   // B1125"],
 ];

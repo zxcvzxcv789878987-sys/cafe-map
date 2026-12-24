@@ -488,4 +488,28 @@ export default function (add) {
       for (let k = 0; k < 18; k++) { ok(await 칸(), '위치를 받는 동안 ' + k / 4 + '초에 닉네임 칸이 풀림'); await wait(250); } p.world.slow.delete('/v2/lgl/' + G);
     }, { 길이: 40000 }],
   ]);
+  const 긴장소 = '스타필드 코엑스몰 별마당도서관 앞 에스컬레이터';
+  add('위치 공유 시안 다섯', { phone: phone(ME), seed: (db, t) => { 가족(db, t); sharing(db, t, ME, PAL, { at: 친구, d: { n: 긴장소, a: 37.5118, o: 127.0592 } }); for (const [w, x, n] of [[PAL, '내일 두 시에 보자', -26 * 36e5], [ME, '좋아', -25.9 * 36e5], [PAL, '나도 가는 중이야', -5e5], [PAL, '거의 다 왔어', -4.5e5]]) chat(db, t + n, w, x); } }, [
+    ['B1125', '채팅에서 날이 바뀌는 자리마다 날짜가 한 번씩 나오고, 긴 약속 장소 이름은 두 줄까지 보임', async (p) => {
+      const 날 = (n) => { const d = new Date(n + 324e5); return (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + '일월화수목금토'[d.getUTCDay()] + '요일'; }, t = p.net.clock.now();
+      await p.tap('.frmapbtn'); await p.tap(/^약속 장소/, { in: '#xinfo' }); await p.sees({ css: '#xinfo .frdtop' }); await wait(600);
+      const e = await p.run(() => { const b = document.querySelector('#xinfo .frdtop .frdtx b'), h = parseFloat(getComputedStyle(b).lineHeight); return [Math.round(b.clientHeight / h), b.scrollWidth <= b.clientWidth + 1]; }); ok(e[0] === 2 && e[1], '긴 약속 장소 이름의 줄 수와 폭 ' + e); await p.look();
+      await p.back(); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('거의 다 왔어', { in: '#xinfo .chls' }); await wait(600);
+      same(await p.run(() => [...document.querySelectorAll('#xinfo .chls > *')].map((x) => x.classList.contains('chday') ? '[' + x.textContent + ']' : x.querySelector('.chx') ? x.querySelector('.chx').textContent : '').join(' ')), '[' + 날(t - 26 * 36e5) + '] 내일 두 시에 보자 좋아 [' + 날(t - 5e5) + '] 나도 가는 중이야 거의 다 왔어', '채팅의 날짜와 메시지'); await p.look();
+    }, { 길이: 40000 }],
+  ]);
+  add('위치 공유 중에 차단', { phone: phone(ME), seed: 공유 }, [
+    ['B1125', '오늘 것만 있는 채팅에는 날짜가 없고, 같은 위치 공유에 있는 사람을 차단하면 나갈지 묻고 나가기를 누르면 나감', async (p) => {
+      const 자리 = () => p.run(() => { const e = [...document.querySelectorAll('#xinfo .chls .chx')].filter((x) => x.textContent === '앞 이야기 23')[0].getBoundingClientRect(); return [e.x + e.width / 2, e.y + e.height / 2]; }), 칸 = 'v2/lg/' + G + '/m/' + ME.u;
+      await p.tap('.frmapbtn'); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' }); await wait(900); ok(!await p.has({ css: '#xinfo .chday' }), '오늘 메시지뿐인데 날짜가 나옴');
+      const r = await 자리(); await p.hold(r[0], r[1], 900); await p.tap('차단하기'); await p.sees('보리 님에게 내 위치가 계속 보여요. 위치 공유에서 나갈까요?', { in: '#fral' }); await p.look();
+      ok(p.world.db.get(칸), '묻기도 전에 나감'); await p.tap('나가기', { in: '#fral' }); await p.sees('위치 공유에서 나갔어요'); ok(!p.world.db.get(칸), '나가기를 눌렀는데 서버에 남음'); ok(!await p.has({ css: '#xinfo' }), '나간 뒤에도 채팅 창이 남음');
+    }, { 길이: 40000 }],
+  ]);
+  add('위치 공유 로그인', { phone: phone(null, SPOT.강남) }, [
+    ['B1125', '길찾기에서 위치 공유를 누르면 로그인 창에 로그인하고 위치 공유하기라고 나옴', async (p) => { await p.tap('[data-tab=route]'); await p.tap('위치 공유', { in: '#panel' }); await p.sees('로그인하고 위치 공유하기', { in: '#login' }); }],
+  ]);
+  add('넓은 화면 지역 단추', { phone: 넓은({ phone: 'pc', w: 1280, h: 760 }), seed: 가족 }, [
+    ['B1125', '넓은 화면 지역 단추의 앞 단계 글자가 흐리지 않음', async (p) => { await p.sees({ css: '#chips .chip.crumb button' }); same(await p.run(() => [...document.querySelectorAll('#chips .chip.crumb button')].filter((b) => +getComputedStyle(b).opacity < 1).map((b) => b.textContent).join()), '', '흐린 글자'); }],
+  ]);
 }
