@@ -337,4 +337,20 @@ export default function (add) {
       await 본('constructor'); same(await p.text('#panel h1, #panel .hd'), await (async () => { await 본('없는이름스물'); return p.text('#panel h1, #panel .hd'); })(), '영어 낱말 constructor');
     }, { 길게: 1, 길이: 60000 }],
   ]);
+  add('출구 번호로 검색, 다시 보낸 문의', { phone: phone(ME, SPOT.강남), seed }, [
+    ['B1126', '강남역 1번출구로 찾으면 1번출구만 나오고 11번출구는 나오지 않음', async (p) => {
+      const 줄 = async (q) => { await search(p, q); await wait(900); await p.calm(); return p.run(() => [...document.querySelectorAll('#panel .scroll .row')].map((e) => e.innerText.replace(/\s+/g, ' '))); };
+      ok((await 줄('강남역 11번출구')).some((t) => /11번출구/.test(t)), '11번출구를 볼 수 없음'); const l = await 줄('강남역 1번출구'); ok(l.some((t) => /역1번출구/.test(t)), '1번출구가 안 나옴 ' + l.join(' | ').slice(0, 200)); same(l.filter((t) => /번출구/.test(t) && !/(^|[^0-9])1번출구/.test(t)).join(' | '), '', '1번출구로 찾았는데 나온 다른 출구'); await p.look();
+    }],
+    ['B1128', '강남역스타벅스, 역삼동메가처럼 붙여 써도 띄어 쓴 것과 같은 카페가 나옴', async (p) => {
+      const 줄 = async (q) => { await search(p, q); await wait(900); await p.calm(); return p.run(() => [...document.querySelectorAll('#panel .scroll .row .name')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' | ')); };
+      for (const [a, b] of [['강남역스타벅스', '강남역 스타벅스'], ['강남스타벅스', '강남 스타벅스'], ['역삼동메가', '역삼동 메가'], ['강남역스벅', '강남역 스벅']]) { const l = await 줄(b); ok(l, b + '도 안 나옴'); same(await 줄(a), l, a); }
+      const 붙 = await 줄('스타벅스강남역'); ok(/^스타벅스 강남역/.test(붙), '스타벅스강남역 ' + 붙.slice(0, 120)); await 줄('강남역스타벅스'); await p.look();
+    }, { 전체: true, 길이: 50000 }],
+    ['B1127', '문의를 못 보냈다는 토스트는 다시 보내 보냈어요 창이 뜨면 사라짐', async (p) => {
+      await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^문의하기/, { in: '#xinfo' }); await p.type('글씨가 겹쳐 보여요', '#xinfo textarea');
+      끊(p); try { await p.tap('보내기', { in: '#xinfo' }); await p.until('!document.getElementById("toast").hidden', 15000, '못 보냈다는 토스트를 볼 수 없음'); } finally { await 잇(p); }
+      await p.tap('보내기', { in: '#xinfo', calm: 0 }); await p.sees('문의를 보냈어요', { in: '#xinfo' }); ok(await p.run('document.getElementById("toast").hidden'), '보냈어요 창 위에 ' + await p.text('#toast')); await p.look();
+    }, { 전체: true, 길이: 40000 }],
+  ]);
 }

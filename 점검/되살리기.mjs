@@ -463,4 +463,7 @@ export default [
   ['B1047 마이의 시계 줄이 다른 색', '어두운 화면에서 부탁 내역의 고른 칸이 칸 바탕보다 밝고, 마이의 맨 위는 머리 줄과 같은 색', "#panel:has(> .ph.mph) { background: var(--surface-2); }", ""],
   ['B1052 카카오맵을 미리 받음', '카페 카드를 보기만 하면 카카오맵 화면을 받지 않고, 카카오맵 보기를 누르면 받음', "      showTab(P.ktab !== i);\n", "      showTab(P.ktab !== i); setTimeout(function () { if (fr.isConnected && !fr.getAttribute('src')) fr.src = kurl; }, 2000);\n"],
   ['B1052 출시 뒤에도 옛 주소에 들름', '정식 출시일이 지나면 새 주소를 처음 열 때 옛 주소에 들르지 않음', "if (window.CAFE_LAUNCH_T && Date.now() >= CAFE_LAUNCH_T) return;   // B1052", "// B1052"],
+  ['B1126 1번출구에 11번출구가 나옴', 'B1126', "if (p > 0 && /^\\d+\\D/.test(w)) while", "if (0) while"],
+  ['B1127 못 보냈다는 토스트가 창 위에 남음', 'B1127', "else { $('toast').hidden = true; doneBox(pic, title, sub); }", "else { doneBox(pic, title, sub); }"],
+  ['B1128 곳 이름 뒤에 브랜드를 붙여 쓰면 안 나옴', 'B1128', "if (words.length === 1) words = nameCut(words[0]);", ""],
 ];
