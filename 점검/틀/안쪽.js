@@ -8,7 +8,9 @@
   R.prototype.constructor = window.Date;
   if (location.protocol === 'about:' || !/github\.io$|^cafemap\.kr$/.test(location.hostname)) return;
   // 처음 한 번만 넣는 기기 기억
-  try { if (O.store && location.hostname !== 'cafemap.kr' && !sessionStorage.__j) { sessionStorage.__j = 1; for (var k in O.store) localStorage.setItem(k, typeof O.store[k] === 'string' ? O.store[k] : JSON.stringify(O.store[k])); } } catch (e) { /* 막힘 */ }
+  //  O.old: 옛 주소를 쓰던 사람. 기억을 옛 주소에만 넣는다. 다른 사람은 이미 옮긴 것으로 한다(B892)
+  try { if (!O.old && location.hostname === 'cafemap.kr') localStorage.setItem('cafemap.mv', '1'); } catch (e) { /* 막힘 */ }
+  try { if (O.store && !(O.old && location.hostname === 'cafemap.kr') && !sessionStorage.__j) { sessionStorage.__j = 1; for (var k in O.store) localStorage.setItem(k, typeof O.store[k] === 'string' ? O.store[k] : JSON.stringify(O.store[k])); } } catch (e) { /* 막힘 */ }
   // 안드로이드 앱은 시계 줄과 아래 단추 줄(뒤로, 홈, 최근)의 높이를 이렇게 넘긴다. 옛 웹뷰에서는 env(safe-area-inset-*)가 0이라 이 값을 안 쓰는 버튼은 그 줄에 깔린다
   if (O.bars) document.addEventListener('DOMContentLoaded', function () { var s = document.documentElement.style; s.setProperty('--sat', O.bars[0] + 'px'); s.setProperty('--sab', O.bars[1] + 'px'); s.setProperty('--sal', '0px'); s.setProperty('--sar', '0px'); });
   // 아이폰의 사파리에는 칸을 전체 화면으로 키우는 기능이 없어 앱이 직접 키운다

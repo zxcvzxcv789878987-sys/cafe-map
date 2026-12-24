@@ -112,7 +112,7 @@ async function runGroup(g) {
   const cast = { phones: [], async phone(o = {}) {   // 폰을 하나 더 켠다(두 사람이 있어야 하는 점검)
     const w = g.world; if (!w.door) w.door = await net.door(w);
     const { browserContextId } = await chrome.send('Target.createBrowserContext', { proxyServer: w.door, proxyBypassList: '<-loopback>' });
-    await chrome.send('Browser.grantPermissions', { origin: 'https://zxcvzxcv789878987-sys.github.io', browserContextId, permissions: o.noPerm ? ['notifications'] : ['geolocation', 'notifications'] });
+    for (const origin of ['https://cafemap.kr', 'https://zxcvzxcv789878987-sys.github.io']) await chrome.send('Browser.grantPermissions', { origin, browserContextId, permissions: o.noPerm ? ['notifications'] : ['geolocation', 'notifications'] });
     const p = await Phone.open(chrome, net, browserContextId, w, o); p.ctx = browserContextId; cast.phones.push(p); return p;
   } };
   const setup = async () => { for (const p of cast.phones) { await p.close(); await chrome.send('Target.disposeBrowserContext', { browserContextId: p.ctx }).catch(() => {}); } cast.phones = []; net.worlds.delete(g.id); g.world = net.world(g.id = g.name + '#' + Math.random()); g.world.over = g.over || null; if (g.o.seed) g.o.seed(g.world.db, clock.now(), g.world); cast.p = await cast.phone(typeof g.o.phone === 'function' ? g.o.phone(clock.now()) : g.o.phone); if (g.o.start) await g.o.start(cast.p, cast); else await cast.p.go(g.o.open || ''); };

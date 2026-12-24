@@ -11,7 +11,7 @@ import { Store } from './자료실.mjs';
 import { RELAY } from '../예시/답.mjs';
 import { KAKAO_MAP, KAKAO_SHARE, GOOGLE, LOTTIE } from '../예시/바깥도구.mjs';
 const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'), OUT = join(HERE, '밖');
-export const APP = 'https://zxcvzxcv789878987-sys.github.io/cafe-map/', NEW = 'https://cafemap.kr/';   // B892 옛 주소와 새 주소. 둘 다 같은 앱 파일을 준다
+export const APP = 'https://cafemap.kr/', OLD = 'https://zxcvzxcv789878987-sys.github.io/cafe-map/';   // B892 지금 주소와 2026-12-24까지 쓰던 옛 주소. 둘 다 같은 앱 파일을 주고, world.moved가 1이면 옛 주소는 깃허브처럼 301로 넘긴다
 const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', svg: 'image/svg+xml', webp: 'image/webp', woff2: 'font/woff2', pbf: 'application/x-protobuf', txt: 'text/plain; charset=utf-8', mp4: 'video/mp4' };
 const mime = (f) => MIME[f.split('.').pop().toLowerCase()] || 'application/octet-stream';
 // 저장소 파일을 꺼내는 줄. git 하나를 띄워 두고 계속 묻는다
@@ -82,6 +82,7 @@ export class Net {
     if (q.method === 'OPTIONS') return send(204, 'text/plain', '', { 'access-control-allow-methods': '*', 'access-control-allow-headers': q.headers['access-control-request-headers'] || '*', 'access-control-allow-private-network': 'true' });
     if (host === 'cafemap.kr' || host.endsWith('.github.io')) {
       if (p === '/mv.html') return send(200, MIME.html, readFileSync(join(HERE, '예시', 'mv.html')));   // 옛 주소의 기록을 넘기는 페이지(저장소 zxcvzxcv789878987-sys.github.io의 사본)
+      if (w.moved && host !== 'cafemap.kr' && p.startsWith('/cafe-map/')) return send(301, MIME.html, '', { location: APP + q.url.slice(10) });
       const f = p.replace(/^\/(cafe-map\/)?/, '') || 'index.html';
       if (f === '빈 화면') return send(200, MIME.html, '<!doctype html><meta charset=utf-8><title>점검</title>');
       const o = w.files.get(f) || w.files.get(f.replace(/[^/]*$/, '*')), b = o ? await o(await this.file(f), f) : w.over && w.over[f] || await this.file(f); if (b && b.__code) return send(b.__code, 'text/plain', ''); if (!b) { w.asked.push({ host, p, miss: 1 }); return send(404, MIME.html, '<!doctype html>404'); }

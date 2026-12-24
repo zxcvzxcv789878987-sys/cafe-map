@@ -12,7 +12,7 @@ const UA = {
 };
 const Q = (t) => t instanceof RegExp ? { re: t.source } : typeof t === 'object' ? t : /^[#.[]/.test(t) ? { css: t } : { text: t };
 // 자료를 칸으로 나눠 둔 폴더는 없는 칸을 불러 404가 나는 것이 정해진 일이다(그 글자로 시작하는 정류장이 없음). 그 밖의 앱 파일이 없으면 실패
-const TILE = /cafe-map\/(busidx|parkidx|bus|park|taxi|bopp|info|legal|vt|rtiles|cn)\//;
+const TILE = /(?:cafe-map|cafemap\.kr)\/(busidx|parkidx|bus|park|taxi|bopp|info|legal|vt|rtiles|cn)\//;
 export class Fail extends Error {}
 
 export class Phone {
@@ -26,21 +26,21 @@ export class Phone {
     const S = (m, a) => p.cdp(m, a), pc = o.phone === 'pc'; p.pc = pc;
     await Promise.all([S('Page.enable'), S('Runtime.enable'), S('Log.enable'), S('Network.enable'), S('Emulation.setDeviceMetricsOverride', { width: o.w || 375, height: o.h || 812, deviceScaleFactor: o.dpr || 1, mobile: !pc, screenWidth: o.w || 375, screenHeight: o.h || 812 }),
       S('Emulation.setTouchEmulationEnabled', pc ? { enabled: false } : { enabled: true, maxTouchPoints: 5 }), o.inset ? S('Emulation.setSafeAreaInsetsOverride', { insets: { top: o.inset[0], bottom: o.inset[1] } }) : 0, S('Emulation.setFocusEmulationEnabled', { enabled: true }), S('Emulation.setEmulatedMedia', { features: [['prefers-reduced-motion', o.less ? 'reduce' : 'no-preference'], ['prefers-color-scheme', o.dark ? 'dark' : 'light']].map(([name, value]) => ({ name, value })) }), S('Emulation.setUserAgentOverride', { ...UA[o.phone || 'android'], acceptLanguage: 'ko-KR,ko' }), S('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Seoul' }),
-      S('Page.addScriptToEvaluateOnNewDocument', { source: INNER.replace('__OPT__', () => JSON.stringify({ off: net.clock.off, store: o.store || null, geo: o.geo || null, who: o.uid || 'x', noti: o.noti || 'granted', bars: o.bars || null })) })]);
+      S('Page.addScriptToEvaluateOnNewDocument', { source: INNER.replace('__OPT__', () => JSON.stringify({ off: net.clock.off, store: o.store || null, geo: o.geo || null, who: o.uid || 'x', noti: o.noti || 'granted', bars: o.bars || null, old: o.old || 0 })) })]);
     return p;
   }
   cdp(m, a, ms) { return this.c.send(m, a, this.sid, ms); }
   event(m, a) {
     if (m === 'Runtime.exceptionThrown') { const d = a.exceptionDetails, x = d.exception || {}; this.errs.push('오류: ' + String(x.description || x.value || d.text).split('\n')[0].slice(0, 260) + ' ' + Phone.at(d)); }
     else if (m === 'Runtime.consoleAPICalled' && (a.type === 'error' || a.type === 'assert')) this.errs.push('콘솔 오류: ' + a.args.map((x) => x.value || x.description || x.type).join(' ').slice(0, 260));
-    else if (m === 'Log.entryAdded' && a.entry.level === 'error' && !(a.entry.source === 'network' && (!/github\.io\/cafe-map/.test(a.entry.url || '') || TILE.test(a.entry.url)))) this.errs.push((/ERR_PROXY_CONNECTION_FAILED/.test(a.entry.text) ? '점검의 연결이 끊김(앱 탓 아님): ' : '콘솔 오류: ') + a.entry.text.slice(0, 200) + ' ' + (a.entry.url || '').slice(0, 120));
+    else if (m === 'Log.entryAdded' && a.entry.level === 'error' && !(a.entry.source === 'network' && (!/github\.io\/cafe-map|cafemap\.kr\/(?!favicon\.ico)/.test(a.entry.url || '') || TILE.test(a.entry.url)))) this.errs.push((/ERR_PROXY_CONNECTION_FAILED/.test(a.entry.text) ? '점검의 연결이 끊김(앱 탓 아님): ' : '콘솔 오류: ') + a.entry.text.slice(0, 200) + ' ' + (a.entry.url || '').slice(0, 120));
     else if (m === 'Network.requestWillBeSent') { if ((a.type === 'Fetch' || a.type === 'XHR') && !/\/vt\/|openfreemap/.test(a.request.url)) this.reqs.set(a.requestId, [Date.now(), a.request.url.replace(/^https:\/\//, '').split('?')[0].slice(0, 90)]); }
     else if (m === 'Network.loadingFinished' || m === 'Network.loadingFailed') this.reqs.delete(a.requestId);
     else if (m === 'Page.javascriptDialogOpening') { this.errs.push('기본 알림 창이 뜸: ' + a.message); this.cdp('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); }
     else if (m === 'Inspector.targetCrashed') this.errs.push('화면이 죽음');
   }
   // 오류가 난 자리: 앱 파일의 줄 번호를 안쪽부터 네 개까지
-  static at(d) { const f = ((d.stackTrace || {}).callFrames || []).filter((c) => /cafe-map\//.test(c.url)).slice(0, 4).map((c) => (c.url.split('/').pop().split('?')[0] || 'index.html') + ':' + (c.lineNumber + 1) + (c.functionName ? ' ' + c.functionName : '')); return f.length ? '(' + f.join(' < ') + ')' : d.url ? d.url.split('/').pop() + ':' + (d.lineNumber + 1) : ''; }
+  static at(d) { const f = ((d.stackTrace || {}).callFrames || []).filter((c) => /cafe-map\/|cafemap\.kr\//.test(c.url)).slice(0, 4).map((c) => (c.url.split('/').pop().split('?')[0] || 'index.html') + ':' + (c.lineNumber + 1) + (c.functionName ? ' ' + c.functionName : '')); return f.length ? '(' + f.join(' < ') + ')' : d.url ? d.url.split('/').pop() + ':' + (d.lineNumber + 1) : ''; }
   // 규칙에 막힌 쓰기와 읽기(자료실이 적어 둔 것). 두 번 겹쳐 올린 원두 기록은 앱이 받아서 다시 올리는 것이 정해진 일이라 뺀다
   dbBad() { const o = []; for (const x of this.world.db.log.splice(0)) if ((x.bad || / /.test(x.m)) && !(x.m === 'PUT' && /^\/?v2\/xp\/[^/]+$/.test(x.path) && x.val && x.val.rv)) o.push('서버 규칙에 막힘: ' + x.m + ' ' + x.path + (x.bad ? ' (' + x.bad + ')' : '')); return o; }
   // 그 칸을 손가락으로 누르고 있는 모양(:active)으로 굳힌 채 f를 부른다. 흉내 낸 손가락은 누름 표시가 뜨는 때가 들쭉날쭉하다
@@ -90,7 +90,7 @@ export class Phone {
     await ms('mouseMoved', 0); await Promise.all([ms('mousePressed', 1), ms('mouseReleased', 1)]);
   }
   // 앱이 켜지기 전에 화면 안에서 돌릴 글을 더한다(다음에 켤 때부터)
-  before(js) { return this.cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'if (/github\\.io$/.test(location.hostname)) {' + (typeof js === 'function' ? '(' + js + ')()' : js) + '}' }); }
+  before(js) { return this.cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'if (/github\\.io$|^cafemap\\.kr$/.test(location.hostname)) {' + (typeof js === 'function' ? '(' + js + ')()' : js) + '}' }); }
   // 누를 자리만 알아 둔다
   async aim(q, o = {}) { const a = await this.run('window.__J.aim(' + JSON.stringify(Q(q)) + ',' + JSON.stringify({ in: o.in, nth: o.nth }) + ')'); if (a.why) throw new Fail(this.say(q) + ' 누를 수 없음. ' + a.why); return a; }
   // 글자나 CSS로 찾아 누른다. o: { in: 안에서만, nth: 몇째(0부터), ms: 나타나기를 기다릴 때 }

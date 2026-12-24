@@ -1,5 +1,5 @@
 // 사용자가 찾았던 버그. 고친 것이 다시 틀어지지 않는지 하나에 한 줄씩 본다. 새 버그를 고치면 여기에 한 줄 더한다(읽어 보기.md).
-import { APP, NEW } from '../틀/서버.mjs';
+import { APP, OLD } from '../틀/서버.mjs';
 import { ok, same, near, top, openCafe, search, route, settings, sharing, chat, G, wait, 사람 } from '../틀/손.mjs';
 import { RELAY, PANGYO } from '../예시/답.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람, 가족 = (db, now) => people(db, now, ME, PAL), 지금 = /지금 .*내리세요!/;
@@ -117,16 +117,51 @@ export default function (add) {
       await wait(500); ok(await p.has('삭제', '#panel'), '마이를 다시 그리면서 열린 삭제가 닫힘'); await p.tapAt(150, y); await p.until(() => !document.querySelector('#panel .nbl').옛것, 2500, '삭제를 닫은 뒤에도 다시 그리지 않음');
     }],
   ]);
-  add('지난 버그: 주소를 cafemap.kr로 옮김', { phone: phone(ME), seed: (db, now) => people(db, now, ME), start: () => {} }, [
+  // B892 앱 주소를 github.io에서 cafemap.kr로 옮김. 지나간 주소를 모두 적어 끝없이 오가지 않는지도 본다
+  const 옛사람 = (o = {}) => ({ phone: phone(ME, undefined, { o: { old: 1, ...o }, store: { 'cafemap.keepTest': '한글 기록' } }), seed: (db, now) => people(db, now, ME), start: () => {} });
+  const 앞 = (h) => (h.match(/^window\.CAFE_MOVED = 1;/m) ? h.replace('window.CAFE_MOVED = 1;', 'window.CAFE_MOVED = 0;') : (() => { throw new Error('CAFE_MOVED 줄이 없음'); })());   // 주소를 바꾸기 전의 화면 파일
+  const 화면글 = async (p) => ((p.world.over && p.world.over['index.html']) || await p.net.file('index.html')).toString('utf8');
+  const 지나감 = (p) => { const l = [], ev = p.event.bind(p); p.event = (m, a) => { if (m === 'Page.frameNavigated' && !a.frame.parentId) l.push(a.frame.url); ev(m, a); }; return l; };
+  const 기억 = (p) => p.run(() => ({ h: location.href, u: JSON.parse(localStorage['cafemap.auth'] || '{}').u, t: localStorage['cafemap.keepTest'] || localStorage['cafemap.coach'], mv: localStorage['cafemap.mv'] }));
+  const 옮김 = async (p, 끝 = '') => { const r = await 기억(p); same(r.h, APP + 끝, '주소창'); same(r.u, ME.u, '로그인한 사람'); same(r.mv, '1', '옮긴 표시'); };
+  const 쓰던폰 = async (p) => { const h = 앞(await 화면글(p)); p.world.files.set('index.html', () => Buffer.from(h)); p.world.files.set('next.html', () => Buffer.from(h)); await p.go('', { at: OLD }); await p.until('navigator.serviceWorker&&!!navigator.serviceWorker.controller', 8000, '서비스 워커가 맡지 않음'); };
+  const 바꿈 = async (p) => { p.world.moved = 1; p.world.files.delete('index.html'); const h = await 화면글(p); p.world.files.set('next.html', () => Buffer.from(h)); };
+  add('주소 옮김: 새 주소를 처음 엶', 옛사람(), [
     ['B892', '새 주소를 처음 열면 옛 주소의 로그인과 설정을 받아 오고 주소창에 남기지 않음', async (p) => {
-      await p.go('?ap=1', { at: NEW }); const r = await p.run(() => ({ h: location.href, a: JSON.parse(localStorage['cafemap.auth'] || '{}').u, c: localStorage['cafemap.coach'], mv: localStorage['cafemap.mv'] }));
-      ok(r.h.startsWith(NEW) && !/mv=/.test(r.h), '주소창이 ' + r.h.slice(0, 60)); same(r.a, ME.u, '로그인한 사람'); same(r.c, '1', '사용법을 본 기억'); same(r.mv, '1', '옮긴 표시');
+      const l = 지나감(p); p.world.moved = 1; await p.go('?ap=1', { at: APP }); const r = await 기억(p); ok(r.h.startsWith(APP) && !/mv=/.test(r.h), '주소창이 ' + r.h.slice(0, 60)); same(r.u, ME.u, '로그인한 사람'); same(r.mv, '1', '옮긴 표시'); ok(l.length <= 3, '주소를 오간 수 ' + l.length); await p.look();
+      l.length = 0; await p.go(''); same(l.length, 1, '두 번째로 열 때 지나간 주소');
+    }, { 길이: 60000 }],
+  ]);
+  add('주소 옮김: 옛 주소를 쓰던 폰', 옛사람(), [
+    ['B892 쓰던 폰', '서비스 워커가 있는 폰으로 옛 주소를 열면 새 주소로 한 번만 넘어가고 기록과 물음표 뒤가 남음', async (p) => {
+      await 쓰던폰(p); const l = 지나감(p); await 바꿈(p); await p.go('?ap=1#c=zzzz', { at: OLD, fly: false }); const r = await 기억(p); ok(r.h.startsWith(APP), '주소창이 ' + r.h.slice(0, 80)); same(r.u, ME.u, '로그인한 사람'); ok(l.length <= 4, '주소를 오간 수 ' + l.length + ' ' + l.join(' ')); ok(l.some((x) => x.startsWith(APP + '?ap=1')), '물음표 뒤가 사라짐 ' + l.join(' '));
+      l.length = 0; await p.go('', { at: OLD, fly: false }); await 옮김(p); ok(l.length <= 2, '다시 열 때 오간 수 ' + l.length); await p.look();
+    }, { 길이: 70000 }],
+    ['B892 옛 앱', '1.2.7 전의 앱은 옛 주소에 그대로 있음', async (p) => {
+      await p.cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-S921N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/139.0.0.0 Mobile Safari/537.36 CafeMapApp/7' }); await p.go('', { at: OLD }); same(await p.run('location.hostname'), new URL(OLD).hostname, '옛 앱이 연 주소');
     }],
-    ['B892', '주소를 바꾼 뒤 옛 주소를 열면 새 주소로 넘어가고, 1.2.7 전의 앱은 그대로 있음', async (p) => {
-      const h = (p.world.over && p.world.over['index.html'] || await p.net.file('index.html')).toString('utf8'); p.world.over = { 'index.html': Buffer.from(h.replace('window.CAFE_MOVED = 0;', 'window.CAFE_MOVED = 1;')) };
-      await p.go(); same(await p.run('location.origin+"/"'), NEW, '열린 주소'); same(await p.run('JSON.parse(localStorage["cafemap.auth"]||"{}").u'), ME.u, '로그인한 사람');
-      await p.cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-S921N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/139.0.0.0 Mobile Safari/537.36 CafeMapApp/7' }); await p.go(); same(await p.run('location.hostname'), new URL(APP).hostname, '옛 앱이 연 주소');
-    }],
+  ]);
+  add('주소 옮김: 검증판을 켠 폰', { ...옛사람(), start: (p) => { p.world.files.set('share.js', (b) => b.toString('utf8').replace(/( admin: ')[^']*/, '$1' + ME.u)); } }, [
+    ['B892 검증판', '검증판을 켠 폰도 기록을 한 번만 옮기고 새 주소의 검증판으로 들어감', async (p) => {
+      await 쓰던폰(p); await p.run('localStorage.setItem("cafemap.next","1")'); await p.go('', { at: OLD, fly: false }); same(await p.run('location.href'), OLD + 'next.html', '바꾸기 전 검증판'); const l = 지나감(p); await 바꿈(p);
+      await p.go('', { at: OLD, fly: false }); await 옮김(p, 'next.html'); ok(l.length <= 5, '주소를 오간 수 ' + l.length + ' ' + l.join(' ')); await p.look();
+      for (const u of [OLD, APP, OLD + 'next.html', APP + 'next.html']) { l.length = 0; await p.go('', { at: u, fly: false }); await 옮김(p, 'next.html'); ok(l.length <= 3, u + '에서 오간 수 ' + l.length); }
+      await p.tap('#nextbtn'); await p.tap('원래 버전으로', { in: '#fral', calm: 0 }); await p.until('location.pathname==="/"', 5000, '원래 버전으로 가지 않음'); await p.go('', { at: OLD, fly: false }); await 옮김(p);
+    }, { 길이: 120000 }],
+  ]);
+  add('주소 옮김: 많이 쓴 폰', 옛사람(), [
+    ['B892 많이 쓴 폰', '기록이 커도 로그인과 작은 기록은 모두 옮겨지고, 옮길 자리를 넘는 큰 것만 빠짐', async (p) => {
+      await p.go('빈 화면', { at: OLD, raw: 1 }); await p.until('location.hostname.endsWith("github.io")&&document.readyState==="complete"', 5000, '옛 주소가 열리지 않음');
+      await p.run(() => { const s = '가나다라마바사아자차'; for (let i = 0; i < 300; i++) localStorage.setItem('cafemap.zz' + i, s.repeat(10)); localStorage.setItem('cafemap.zbig1', s.repeat(35000)); localStorage.setItem('cafemap.zbig2', s.repeat(90000)); });
+      p.world.moved = 1; await p.go('', { fly: false }); await 옮김(p); const r = await p.run(() => ({ n: Object.keys(localStorage).filter((k) => /^cafemap\.zz/.test(k)).length, s: localStorage['cafemap.zz299'], a: (localStorage['cafemap.zbig1'] || '').length, b: (localStorage['cafemap.zbig2'] || '').length })); same(r.n, 300, '작은 기록 수'); same(r.s, '가나다라마바사아자차'.repeat(10), '한글'); same(r.a, 350000, '들어가는 큰 기록'); same(r.b, 0, '자리를 넘는 기록');
+    }, { 길이: 60000 }],
+  ]);
+  add('주소 옮김: 홈 화면에 추가한 아이폰', 옛사람({ phone: 'iphone' }), [
+    ['B892 홈 화면', '홈 화면에 추가해 쓰던 아이폰은 옛 주소에서 그대로 켜지고 로고도 나옴. 새 주소를 추가하면 옛 주소에 들르지 않음', async (p) => {
+      await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: "Object.defineProperty(navigator,'standalone',{get:function(){return true}});window.__logo=[0,0];(function(P,g){P.getImageData=function(){try{var r=g.apply(this,arguments);window.__logo[0]++;return r}catch(e){window.__logo[1]++;throw e}}})(CanvasRenderingContext2D.prototype,CanvasRenderingContext2D.prototype.getImageData)" }); await 쓰던폰(p); await 바꿈(p); await p.run('caches.keys().then(function(k){return Promise.all(k.map(function(x){return caches.open(x).then(function(c){return c.keys().then(function(q){return Promise.all(q.filter(function(r){return /logos/.test(r.url)}).map(function(r){return c.delete(r)}))})})}))}).then(function(){return 1})');
+      await p.go('', { at: OLD }); same(await p.run('location.href'), OLD, '열린 주소'); same(await p.run('JSON.parse(localStorage["cafemap.auth"]||"{}").u'), ME.u, '로그인한 사람'); await openCafe(p); await p.look(); await p.home(); const n = await p.run('({ok:window.__logo[0],no:window.__logo[1],r:performance.getEntriesByType("resource").filter(function(x){return /logos\\//.test(x.name)}).length})'); ok(n.r > 0 && n.no === 0, '읽지 못한 로고 ' + JSON.stringify(n));
+      const l = 지나감(p); await p.go(''); same(l.length, 1, '새 주소를 추가해 열 때 지나간 주소 ' + l.join(' '));
+    }, { 길이: 90000 }],
   ]);
   add('지난 버그: 안드로이드 앱의 답장', { phone: phone(ME), seed: (db, now) => { 가족(db, now); sharing(db, now, ME, PAL); chat(db, now - 6e4, PAL, '어디야'); }, start: () => {} }, [
     ['B878', '알림에서 답장하면 채팅에 올라가고 읽음도 적힘', async (p) => {

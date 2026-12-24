@@ -15,7 +15,7 @@ export default function (add) {
   add('새 버전 검증판', 검증판(1), [
     ['B1035', '검증판을 켜면 앱에 다시 들어와도 검증판이고, 표시를 눌러 원래 버전으로 돌아옴', async (p) => {
       await 켜기(p); await 켜짐(p); await p.calm(2500); await p.sees({ css: '#nextbtn' }); await p.look(); await p.go(''); same(await 자리(p), 'next.html', '다시 들어온 주소'); await p.go('?nt=friend', { fly: false }); same(await 자리(p), 'next.html', '알림으로 들어온 주소'); await p.home();
-      await p.run('window.cafeShareApp()'); await p.tap('링크 복사', { in: '#vsheet' }); same(await link(p), (await p.run('location.origin+"/cafe-map/"')), '검증판에서 공유한 앱 주소'); await p.home();
+      await p.run('window.cafeShareApp()'); await p.tap('링크 복사', { in: '#vsheet' }); same(await link(p), (await p.run('location.origin+"/"')), '검증판에서 공유한 앱 주소'); await p.home();
       await p.tap('#nextbtn'); await p.sees('새 버전 검증판을 쓰는 중이에요', { in: '#fral' }); await p.calm(); await p.look(); await p.tap('계속 쓰기', { in: '#fral' }); await p.gone({ css: '#fral' }); same(await 자리(p), 'next.html', '계속 쓰기를 누른 뒤');
       await p.tap('#nextbtn'); await p.tap('원래 버전으로', { in: '#fral', calm: 0 }); await p.until('!/next\\.html$/.test(location.pathname)', 5000, '원래 버전으로 가지 않음'); await 켜짐(p); await p.calm(2500); ok(!await p.has({ css: '#nextbtn' }), '원래 버전에 검증판 표시가 남음'); await p.go(''); same(await 자리(p), '', '끈 뒤 다시 들어온 주소');
     }, { 길이: 60000 }],
