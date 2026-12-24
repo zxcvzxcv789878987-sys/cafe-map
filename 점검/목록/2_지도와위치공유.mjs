@@ -386,9 +386,9 @@ export default function (add) {
   add('버그 찾기: 끝나는 날', { phone: phone(ME), seed: 공유, 전체: true }, [
     ['B1057', '위치 공유가 내일이나 그 뒤에 끝나면 날도 같이 나옴', async (p) => {
       await p.run(() => { window.Kakao = { isInitialized: () => true, Share: { sendDefault: (o) => { window.__kk = o.content.description; } } }; const h = document.head, f = h.appendChild; h.appendChild = (e) => { if (/kakao_js_sdk/.test(e.src || '')) { setTimeout(() => e.onload(), 0); return e; } return f.call(h, e); }; });   // 카톡에 보내는 글만 적어 두는 가짜
-      await p.tap('.frmapbtn'); await p.sees({ css: '#xinfo .frerow' }); const T = (s) => Date.parse('2026-12-' + s + ':00+09:00');
-      for (const [t, 글] of [['23T20:30', '오후 8:30까지'], ['24T00:00', '오늘 밤 12시까지'], ['24T02:05', '내일 오전 2:05까지'], ['25T00:00', '내일 밤 12시까지'], ['26T15:00', '12월 26일 오후 3:00까지']]) { p.world.db.set('v2/lg/' + G + '/e', T(t)); await 다시읽기(p); await p.sees(글, { in: '#xinfo .frerow', ms: 9000, what: t + '에 끝나는데 ' + 글 + '가 아님' }); same(await p.text('#xinfo .frerow b'), 글, t); await p.look(); await wait(1500); }
-      p.world.db.set('v2/lg/' + G + '/e', T('24T02:05')); await 다시읽기(p); await p.sees('내일 오전 2:05까지', { in: '#xinfo .frerow', ms: 9000 }); await p.tap('카톡으로 초대장 보내기', { in: '#xinfo' }); await p.until('window.__kk', 5000, '카톡 초대장이 안 나감'); same(await p.run('window.__kk'), '12월 24일 오전 2:05까지 서로의 위치가 보여요', '다음 날 읽을 수도 있는 카톡 초대장의 글');
+      await p.tap('.frmapbtn'); await p.sees({ css: '#xinfo .frerow' }); const now = p.net.clock.now(), D0 = Math.floor((now + 324e5) / 864e5) * 864e5 - 324e5, T = (d, h, m = 0) => D0 + d * 864e5 + (h * 60 + m) * 6e4, 날 = (d) => { const x = new Date(T(d, 12)); return (x.getMonth() + 1) + '월 ' + x.getDate() + '일 '; };
+      for (const [t, 글] of [[T(0, 20, 30), '오후 8:30까지'], [T(1, 0), '오늘 밤 12시까지'], [T(1, 2, 5), '내일 오전 2:05까지'], [T(2, 0), '내일 밤 12시까지'], [T(3, 15), 날(3) + '오후 3:00까지']].filter((x) => x[0] > now + 9e5)) { p.world.db.set('v2/lg/' + G + '/e', t); await 다시읽기(p); await p.sees(글, { in: '#xinfo .frerow', ms: 9000, what: '끝나는 때가 ' + 글 + '로 나오지 않음' }); same(await p.text('#xinfo .frerow b'), 글, '끝나는 때'); await p.look(); await wait(1500); }
+      p.world.db.set('v2/lg/' + G + '/e', T(1, 2, 5)); await 다시읽기(p); await p.sees('내일 오전 2:05까지', { in: '#xinfo .frerow', ms: 9000 }); await p.tap('카톡으로 초대장 보내기', { in: '#xinfo' }); await p.until('window.__kk', 5000, '카톡 초대장이 안 나감'); same(await p.run('window.__kk'), 날(1) + '오전 2:05까지 서로의 위치가 보여요', '다음 날 읽을 수도 있는 카톡 초대장의 글');
     }, { 길이: 60000 }],
   ]);
   // 채팅을 보내는 요청만 window.__cut 밀리초 뒤에 끊는다

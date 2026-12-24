@@ -7,7 +7,7 @@ export default function (add) {
   add('위치 색 고르기', { 전체: true, phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
     ['B1024', '진한 색 탭을 누르면 진한 색 열 가지가 나오고, 고른 색은 다시 들어와도 그대로임', async (p) => {
       const 들어가기 = async () => { await settings(p); await p.tap('내 위치 아이콘', { in: '#panel' }); await p.calm(); }; await 들어가기(); same(await 이름(p), '다홍', '처음 색'); await p.look();
-      const 돌기 = async () => { const l = [await 이름(p)]; for (let k = 0; k < 9; k++) { await p.tap('내 위치 다음 색'); await wait(650); l.push(await 이름(p)); } return new Set(l); }; const a = await 돌기(); same(a.size, 10, '밝은 색에서 지나간 색 ' + [...a] + '의 수');
+      const 돌기 = async () => { const l = [await 이름(p)]; for (let k = 0; k < 9; k++) { await p.tap('내 위치 다음 색'); for (let i = 0; i < 40 && await 이름(p) === l[k]; i++) await wait(100); await wait(450); l.push(await 이름(p)); } return new Set(l); }; const a = await 돌기(); same(a.size, 10, '밝은 색에서 지나간 색 ' + [...a] + '의 수');
       await p.tap('진한 색', { in: '#panel' }); await wait(700); const b = await 돌기(); same(b.size, 10, '진한 색에서 지나간 색 ' + [...b] + '의 수'); ok(![...b].some((x) => a.has(x)), '두 탭에 같은 색이 있음'); await p.look(); const 색 = await 칠(p), 말 = await 이름(p); ok(b.has(말), '고른 색이 진한 색이 아님 ' + 말);
       await p.home(); await wait(800); await p.go(''); await 들어가기(); same(await 칠(p), 색, '다시 들어온 뒤의 색'); same(await 이름(p), 말, '다시 들어온 뒤의 색 이름'); ok(await p.run(() => document.querySelector('.fctn [aria-pressed="true"]').textContent === '진한 색'), '다시 들어오니 밝은 색 탭이 열림');
       await p.tap('초기화', { in: '#panel' }); await wait(900); same(await 이름(p), '다홍', '초기화한 뒤의 색'); await p.look();

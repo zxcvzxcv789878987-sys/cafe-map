@@ -185,7 +185,7 @@ export default function (add) {
     }],
   ]);
   const NEW = { u: 'u-new', n: '새싹', a: 'anew00000001' };   // 가짜 구글 로그인이 주는 계정
-  add('다른 계정으로 바꿔 로그인', { 전체: true, phone: phone(ME, SPOT.강남, { store: { 'cafemap.myfb': [{ id: 'exfbme', k: 'etc', m: '콩이가 보낸 문의', t: 1.79e12, acc: ME.u }], 'cafemap.recentRt': [{ f: { me: true }, t: { name: '콩이가 찾은 곳', lat: 37.55, lng: 126.97 }, at: 1.7e12 }], 'cafemap.push': { board: 1 }, 'cafemap.board': { k: '11/100000001/01001', rno: '140', rid: '100100022', m: 's1', m0: 's1', la: 3749790, ln: 12702760, s: 0, gk: '', until: 1.7980074e12, post: { c: 11, n: '100000001', a: '01001', rid: '100100022', rno: '140', sn: '강남역', la: 3749790, ln: 12702760 } } } }), seed: (db, now) => {
+  add('다른 계정으로 바꿔 로그인', { 전체: true, phone: (now) => phone(ME, SPOT.강남, { store: { 'cafemap.myfb': [{ id: 'exfbme', k: 'etc', m: '콩이가 보낸 문의', t: now - 864e5, acc: ME.u }], 'cafemap.recentRt': [{ f: { me: true }, t: { name: '콩이가 찾은 곳', lat: 37.55, lng: 126.97 }, at: now - 864e5 }], 'cafemap.push': { board: 1 }, 'cafemap.board': { k: '11/100000001/01001', rno: '140', rid: '100100022', m: 's1', m0: 's1', la: 3749790, ln: 12702760, s: 0, gk: '', until: now + 54e5, post: { c: 11, n: '100000001', a: '01001', rid: '100100022', rno: '140', sn: '강남역', la: 3749790, ln: 12702760 } } } }), seed: (db, now) => {
     people(db, now, ME); people(db, now, NEW); for (const [k, u, m] of [['exfbme', ME.u, '콩이가 보낸 문의'], ['exfbnew', NEW.u, '새싹이 보낸 문의']]) { db.set('v2/feedback/' + k, { k: 'etc', m, t: now - 864e5, u }); db.set('v2/fbreply/' + k, { m: '확인했어요', t: now - 36e5 }); }
   } }, [
     ['B1003', '로그아웃하고 다른 계정으로 로그인하면 앞 계정의 정류장 찜, 최근 길찾기, 문의가 넘어가지 않음', async (p) => {
@@ -197,7 +197,7 @@ export default function (add) {
       await 들음(); await p.sees('새싹이 보낸 문의', { in: '#xinfo' }); ok(!await p.has('콩이가 보낸 문의', '#xinfo'), '앞 계정이 보낸 문의가 보임');
     }, { 길이: 60000 }],
   ]);
-  add('앞 계정이 보낸 참여 요청', { phone: phone(NEW, SPOT.강남, { store: { 'cafemap.frReq': { [G]: { k: 'examplekey01', e: 1.7980074e12, o: PAL.u, u: ME.u } } } }), seed: (db, now) => { people(db, now, NEW); sharing(db, now, PAL, ME, { at: [127.03, 37.5] }); } }, [
+  add('앞 계정이 보낸 참여 요청', { phone: (now) => phone(NEW, SPOT.강남, { store: { 'cafemap.frReq': { [G]: { k: 'examplekey01', e: now + 54e5, o: PAL.u, u: ME.u } } } }), seed: (db, now) => { people(db, now, NEW); sharing(db, now, PAL, ME, { at: [127.03, 37.5] }); } }, [
     ['B1003', '앞 계정이 위치 공유에 보낸 참여 요청이 새 계정에 거절됐다고 뜨지 않음', async (p) => {
       ok(await 될때까지(() => p.world.asked.some((x) => /\/v2\/(lgm|lgi)\/u-new/.test(x.p))), '친구 자료를 받지 않아 볼 수 없음'); await wait(1500); ok(!await p.has({ css: '#fral' }), '받은 적 없는 답이 뜸: ' + await p.run('(document.getElementById("fral")||{}).innerText')); ok(await p.run((g) => !!JSON.parse(localStorage.getItem('cafemap.frReq') || '{}')[g], G), '앞 계정의 요청이 지워짐');
     }],
