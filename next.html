@@ -14340,7 +14340,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  크기가 바뀌면 ResizeObserver가 지우고, 다음에 읽을 때 한 번만 잰다.
   var boxW = 0, boxH = 0;
   function boxSize() { if (!boxW) { var b = map.getContainer(); boxW = b.clientWidth; boxH = b.clientHeight; } }
-  if (window.ResizeObserver) new ResizeObserver(function () { boxW = 0; requestDraw(); }).observe(map.getContainer());
+  // B1044 지도 라이브러리는 크기가 바뀌었다는 첫 신호를 버린다. 지도를 만들고 첫 장면이 나오기 전에 창 크기나 확대 비율이 바뀌면(옛 주소에서 넘어올 때, 켜면서 폰을 돌릴 때)
+  //  바탕 지도만 옛 크기로 남아 카페 점과 이름에서 어긋났다. 첫 신호에 크기를 견주어 맞추고, 쓰는 중에 확대 비율이 바뀌면 바탕 지도도 그 비율로 그린다(전에는 흐려졌다)
+  var boxRo0 = true;
+  if (window.ResizeObserver) new ResizeObserver(function () {
+    var e = map.getContainer(), c = map.getCanvas(), pr = Math.min(window.devicePixelRatio || 1, 2), w = e.clientWidth, h = e.clientHeight;
+    boxW = 0;
+    if (w && h) {
+      if (map.getPixelRatio() !== pr) map.setPixelRatio(pr);
+      else if (boxRo0 && (Math.abs(c.clientWidth - w) > 1 || Math.abs(c.clientHeight - h) > 1)) map.resize();
+      boxRo0 = false;
+    }
+    requestDraw();
+  }).observe(map.getContainer());
   else window.addEventListener('resize', function () { boxW = 0; });
   function draw0() {
     spriteStart(); spriteMore = false; labMore = false; labFr++; frameT = performance.now();
@@ -36492,10 +36504,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     two.appendChild(btn('btn pri', '위치 허용', function () { save('cafemap.locAsk', Date.now()); o.remove(); locGo(1); }));
     box.appendChild(two); o.appendChild(box); document.body.appendChild(o);
   }
+  // B1045 역, 정류장, 택시 승강장, 주차장 창(nsheet)도 카드처럼 기다린다. 링크로 들어왔으면 그곳이 열릴 때까지(#pl=, #c=) 먼저 뜨지 않는다.
   // 앱을 처음 켠 사람에게만. 다른 창(로그인, 축하, 카드 등)이 떠 있으면 비켜 있다가 다시 본다.
   function coachMaybe(n) {
     if (TEST || load('cafemap.coach')) return;
-    var busy = P.kind || $('xinfo') || dmOpen || popWin() || xpBusy || (loginEl && !loginEl.hidden) || !$('loading').hidden;
+    var busy = P.kind || $('nsheet') || ((n || 0) < 3 && /[#&](pl|c)=/.test(location.hash)) || $('xinfo') || dmOpen || popWin() || xpBusy || (loginEl && !loginEl.hidden) || !$('loading').hidden;
     if (busy) { if ((n || 0) < 20) setTimeout(function () { coachMaybe((n || 0) + 1); }, 3000); return; }
     openCoach();
   }
