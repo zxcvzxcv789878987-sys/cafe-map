@@ -419,7 +419,7 @@ export default [
   ["B1112 늦게 받은 주차장 창에서 검색 결과로 못 돌아감", "폰에서 주차장 자료를 늦게 받아도 창을 닫으면 검색 결과로 돌아옴", "function () { parkTap(st); }, pv);", "function () { parkTap(st); });"],
   ["B1112 늦게 뜬 정류장 창에서 검색 결과로 못 돌아감", "폰에서 정류장 창이 4초 넘게 늦게 떠도 창을 닫으면 검색 결과로 돌아옴", "ok() && ++tries < 600", "ok() && ++tries < 40"],
   ["B1119 낮은 화면에서 랭킹이 한 줄도 안 보임", "가로로 돌린 폰에서 전체 랭킹을 밀면 순위가 두 줄 넘게 보이고 내 순위는 아래에 있음", "(max-height: 520px) {", "(max-height: 1px) {"],
-  ["B1105 보냈어요 창이 다른 창을 지움", "문의를 보내는 동안 다른 창으로 옮기면, 다 보낸 뒤에도 그 창이 그대로 있고 토스트로 알림", "if (off) toast(title); else doneBox(pic, title, sub);", "doneBox(pic, title, sub);"],
+  ["B1105 보냈어요 창이 다른 창을 지움", "문의를 보내는 동안 다른 창으로 옮기면, 다 보낸 뒤에도 그 창이 그대로 있고 토스트로 알림", "if (off) toast(title); else { $('toast').hidden = true;", "{ $('toast').hidden = true;"],
   ["B1105 부탁했어요 창이 쓰던 글을 지움", "원두를 거는 동안 창을 닫고 문의를 쓰면, 다 걸린 뒤에도 쓰던 글이 그대로 있음", "sentBox(askOff('0' + k), 'ask',", "sentBox(false, 'ask',"],
   ["B1105 랭킹을 나간 뒤 사람 창이 뜸", "랭킹에서 사람을 누르고 답이 오기 전에 나가면 그 사람의 창이 뒤늦게 뜨지 않고, 기다리면 열림", "if (!winOff(o)) openPerson(lab,", "openPerson(lab,"],
   ["B1105 탭을 옮긴 뒤 댓글 창이 뜸", "댓글 알림을 누르고 답이 오기 전에 탭을 옮기면 댓글 창이 뒤늦게 뜨지 않고, 기다리면 열림", "if (!stay()) return; if (p) { p.id = id;", "if (p) { p.id = id;"],
