@@ -270,4 +270,8 @@ export default [
   ['B1032 신고 창에서 쓰던 글이 묻지 않고 사라짐', 'B1032', "if (!o._dirty || !o._dirty()) {", "if (!o._dirty || !o._dirty() || /신고|제안|메모/.test(o.getAttribute('aria-label') || '')) {"],
   ['B1033 사용법의 점 색이 옛 색', 'B1033', 'r="7.5" style="fill:var(--c-fr)"', 'r="7.5" fill="#2463eb"'],
   ['B1034 노선 지도를 보는 동안 목록이 카페가 없다고 함', 'B1034', 'if (routeBar && brBox) {', 'if (false) {'],
+  ['B1029 노선 창의 가운데를 창이 올라오기 전에 한 번만 맞춤', 'B1029', "requestAnimationFrame(go); if (!window.ResizeObserver) return;", "requestAnimationFrame(go); return;"],
+  ['B1037 반으로 내린 길 시트의 내용이 내려간 채 남음', 'B1037', "if (rb0 && rb0.scrollTop) rb0.scrollTo(", "if (0) rb0.scrollTo("],
+  ['B1038 토스트가 하차 알림 버튼을 덮음', 'B1038', "body.trmap #toast:not(.xp):not(.top) { top: calc(74px", "body.trmap #toast:not(.xp):not(.top) { top: calc(122px"],
+  ['B1039 컴퓨터에서 고른 길이 화면 밖에 펼쳐짐', 'B1039', "renderPanel(); trSee(); });", "renderPanel(); });"],
 ];
