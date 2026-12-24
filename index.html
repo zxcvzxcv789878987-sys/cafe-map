@@ -3763,6 +3763,17 @@ body.hdarw .cone .arw { display: inline; }
   body.trpage #panel .rtbody { padding-top: 12px; }
   body.trpage #tabbar { transition: none; }   /* B578 결과 페이지가 바로 뜰 때 탭 바도 내려가는 움직임 없이 바로 숨는다 */
   body.rtmap #rttop { opacity: 0; transform: translateY(-12px); }
+  /* B966(사용자 2026-12-23 "대중교통길찾기 에서 경로선택하면 상단시트는안보이게 하단시트는 끝까지올릴수있게") 고른 길을 보는 동안 위 시트는 카페 보기 스위치만 남기고 숨긴다.
+     뒤로와 닫기는 아래 시트의 손잡이 줄 양옆으로 옮긴다. 시트는 카페 카드처럼 두 단계이고, 끝까지 올리면 카페 카드와 같은 높이다 */
+  body.trmap #rttop { padding-bottom: 0; background: none; box-shadow: none; pointer-events: none; }
+  body.trmap #rttop > :not(.rtcfw) { display: none; }
+  body.trmap #rttop > .rtcfw { pointer-events: auto; }
+  body.trmap #panel:not(.rtmin) { height: calc(100% - 10px - var(--sat, env(safe-area-inset-top, 0px))); max-height: calc(100% - 10px - var(--sat, env(safe-area-inset-top, 0px))) !important; }
+  body.trmap #panel > .ph, body.trmap #panel.rtmin > .ph { height: 44px; min-height: 44px; padding: 6px 4px 0; align-items: center; justify-content: space-between; }
+  body.trmap #panel > .ph > .trib.ib { display: flex !important; width: 44px; height: 40px; margin: 0; align-items: center; justify-content: center; color: var(--ink); }
+  body.trmap #panel > .ph > .trib svg.i { width: 24px; height: 24px; }
+  body.trmap #panel[data-snap="half"] .rtbody { overflow-y: hidden; touch-action: none; }
+  body.trmap #panel .rtbody > .rtseg { display: none; }   /* 도보, 자동차 탭은 뒤로 가면 목록 위에 있다 */
   #rtgo { position: fixed; z-index: 40; left: 50%; bottom: calc(22px + var(--sab, env(safe-area-inset-bottom, 0px))); transform: translateX(-50%); display: none; align-items: center; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--pri); color: var(--on-pri); font: inherit; font-size: 15px; font-weight: 650; box-shadow: var(--sh-2); white-space: nowrap; cursor: pointer; }   /* B579 */
   body.rtmap #rtgo:not([hidden]) { display: inline-flex; }
   body.rtmap #rttop, body.rtmap #rttop * { pointer-events: none !important; }
@@ -6788,7 +6799,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     try { localStorage.setItem(LSP + k, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저에서는 그냥 넘어간다 */ }
     if (setOn && SET_LS[k]) setScan();   // B831 설정이 따로 저장되는 것(내비 앱, 열차 예매, 알림, 숨긴 사용자)
   }
-  var setOn = 0, SET_LS = { 'cafemap.navi': 1, 'cafemap.rsv': 1, 'cafemap.bdqOff': 1, 'cafemap.alMode': 1, 'cafemap.push': 1, 'cafemap.pushNd': 1, 'cafemap.hideUsers': 1 };
+  var setOn = 0, SET_LS = { 'cafemap.navi': 1, 'cafemap.rsv': 1, 'cafemap.bdqOff': 1, 'cafemap.rdqOff': 1, 'cafemap.alMode': 1, 'cafemap.push': 1, 'cafemap.pushNd': 1, 'cafemap.hideUsers': 1 };
   var saved = load(STORE) || {};
   // 화면 모드(D16): 'auto' 폰 설정 따라, 'light' 밝게, 'dark' 어둡게. 그리기 전에 <head>의 짧은 코드가 같은 값을 읽어 둔다.
   var THEME = load('cafemap.theme') || 'light', darkMq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
@@ -18241,7 +18252,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function rtToMin() {
     // 판을 가장 낮은 단계의 높이까지 미끄러뜨린 뒤 내용을 시간 줄로 바꾼다(손잡이 자리는 그대로)
     var h0 = panel.offsetHeight; panel.classList.add('rtmin'); var h1 = panel.offsetHeight; panel.classList.remove('rtmin');
-    rtMin = true; panel.classList.remove('rise');
+    rtMin = true; panel.classList.remove('rise'); rtSnapOff();
     panel.style.transition = 'transform .3s cubic-bezier(.35, 0, .35, 1)'; panel.style.transform = 'translateY(' + Math.max(0, h0 - h1) + 'px)';
     clearTimeout(rtMinT); rtMinT = setTimeout(function () {
       if (!rtMin || !rtSheet() || rtHide) return;
@@ -18254,12 +18265,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var h1 = panel.offsetHeight; panel.classList.remove('rtmin'); rtMin = false; var h0 = panel.offsetHeight;
     panel.style.transition = 'none'; panel.style.transform = 'translateY(' + Math.max(0, h0 - h1) + 'px)'; void panel.offsetWidth;
     rtFade();
+    if (twoStage()) { setSnap('half', true); return; }   // B966
     panel.style.transition = 'transform .3s cubic-bezier(.35, 0, .35, 1)'; panel.style.transform = '';
   }
   // B579 이름을 rtSheetShow로 바꿨다. B435의 rtShow(e)(칸 이름 글자)와 이름이 같아 뒤의 것에 덮여, 2026-12-16부터 지도를 눌러도 판이 비키지 않았다
   function rtSheetShow(hide) {
     rtGoBtn(hide);
-    rtHide = hide; document.body.classList.toggle('rtmap', hide); panel.classList.remove('rise');
+    rtHide = hide; document.body.classList.toggle('rtmap', hide); panel.classList.remove('rise'); rtSnapOff();
     if (!hide && rtMin) panel.classList.add('rtmin');   // B864 펼친 채 끌다가 비킨 판
     if (hide) { panel.style.transition = 'transform .2s cubic-bezier(.35, 0, 1, 1)'; panel.style.transform = 'translateY(calc(100% + 30px))'; return; }
     if (!rtMin) { panel.style.transition = 'none'; panel.classList.add('rtmin'); rtMin = true; void panel.offsetWidth; }
@@ -18306,7 +18318,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var put = function (y) { panel.style.transform = y > 0 ? 'translateY(' + y + 'px)' : ''; };
     var back = function () { if (full) { rtToMin(); return; } panel.style.transition = 'transform .2s cubic-bezier(.35, 0, .35, 1)'; panel.style.transform = ''; };
     panel.addEventListener('pointerdown', function (e) {
-      if (!rtMin || !rtSheet() || rtHide) return;
+      if (!rtMin || !rtSheet() || rtHide || e.target.closest('.trib')) return;
       clearTimeout(rtMinT);
       base = new DOMMatrixReadOnly(getComputedStyle(panel).transform).m42; full = !panel.classList.contains('rtmin');
       y0 = e.clientY; dy = 0; panel.style.transition = 'none'; put(base);
@@ -18322,14 +18334,25 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); };
       panel.addEventListener('click', stop, { capture: true, once: true }); setTimeout(function () { panel.removeEventListener('click', stop, true); }, 400);
       if (dy > 40) rtSheetShow(true);
-      else if (dy < -30 || Math.abs(dy) < 8) { if (!full) rtToFull(); else { rtMin = false; void panel.offsetWidth; panel.style.transition = 'transform .3s cubic-bezier(0, 0, .15, 1)'; panel.style.transform = ''; } }
+      else if (dy < -30 || Math.abs(dy) < 8) { if (!full) rtToFull(); else if (trMapOn()) { rtMin = false; void panel.offsetWidth; setSnap(panelVisH() > halfPx() + 80 ? 'full' : 'half', true); } else { rtMin = false; void panel.offsetWidth; panel.style.transition = 'transform .3s cubic-bezier(0, 0, .15, 1)'; panel.style.transform = ''; } }
       else back();
     });
     panel.addEventListener('pointercancel', function () { if (y0 < 0) return; y0 = -1; back(); });
   })();
+  function rtNsOff() { var ns = $('nsheet'); if (!ns || ns._gone || !ns.classList.contains('on')) return false; shutLayer('nsheet'); return true; }   // B777(사용자 2026-12-22 "전체보기누르고 x누르면뒤로가야함") 전체 보기로 연 정류장, 역 창이 떠 있으면 X와 뒤로는 그 창만 닫아 보던 길찾기로
+  function rtBackBtn() { var b0 = btn('ib rtbk', null, function () { if (rtNsOff()) return; if (rtKeepFrom) { closePanel(); return; } if (trMapOn()) { trToList(); return; } var b = panel.querySelector(':scope > .ph > .back'); if (b) b.click(); else closePanel(); }); b0.setAttribute('aria-label', '뒤로'); b0.appendChild(icon('back')); return b0; }   // B391 지도로 본 대중교통 길은 목록으로
+  function rtShutBtn() { var b = btn('ib rtx', null, function () { if (rtNsOff()) return; rtLeave(); }); b.setAttribute('aria-label', '닫기'); b.appendChild(icon('x')); return b; }   // B579 X는 길을 지우고 지도로(전에는 B541로 길이 남았다. 띄워 두려면 지도를 누르고 이 길로 가기)
   // B179 길 판의 윗줄(뒤로, 출발 도착 칸)과 걸어서 대중교통 차로 탭을 화면 맨 위 카드로 옮긴다(폰). 판에는 끌어내리는 손잡이만 남는다.
   function rtTop() {
-    var t = $('rttop');
+    var t = $('rttop'), mp = trMapOn(); document.body.classList.toggle('trmap', mp);   // B966
+    if (mp) {
+      if (!t) { t = el('div'); t.id = 'rttop'; $('bar').parentNode.insertBefore(t, $('bar')); }
+      t.textContent = ''; t.hidden = false; document.body.classList.remove('trpage');
+      panel.style.removeProperty('height'); panel.style.removeProperty('max-height');
+      var ph = panel.querySelector(':scope > .ph');
+      if (ph && !ph.querySelector('.trib')) { var tb = rtBackBtn(), tx = rtShutBtn(); tb.classList.add('trib'); tx.classList.add('trib'); ph.insertBefore(tb, ph.firstChild); ph.appendChild(tx); }
+      rtCafeTop(); return;
+    }
     if (!(mobile.matches && P.kind === 'route' && !panel.hidden)) { document.body.classList.remove('trpage'); if (panel.style.getPropertyPriority('height')) panel.style.removeProperty('height'); if (panel.style.getPropertyPriority('max-height')) panel.style.removeProperty('max-height'); if (t) { t.hidden = true; t.textContent = ''; } return; }   // B241 아래에서 넣은(!important) 높이만 지운다. 전에는 태블릿 판 높이(placePanel)까지 지워 지도를 움직이면 탭 바만큼 잘렸다
     if (!t) { t = el('div'); t.id = 'rttop'; $('bar').parentNode.insertBefore(t, $('bar')); }
     t.textContent = '';
@@ -18342,17 +18365,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var seg = panel.querySelector('.rtbody > .rtseg');   // B187 탭이 맨 위
     // B393 이어서: 탭 줄 왼쪽에 뒤로(판의 뒤로와 같음, 없으면 닫기), 오른쪽에 X(B392 길찾기를 닫고 지도로)
     var sr = el('div', 'rtsegrow');
-    var nsOff = function () { var ns = $('nsheet'); if (!ns || ns._gone || !ns.classList.contains('on')) return false; shutLayer('nsheet'); return true; };   // B777(사용자 2026-12-22 "전체보기누르고 x누르면뒤로가야함") 전체 보기로 연 정류장, 역 창이 떠 있으면 X와 뒤로는 그 창만 닫아 보던 길찾기로
-    var bq = btn('ib rtbk', null, function () { if (nsOff()) return; if (rtKeepFrom) { closePanel(); return; } if (trMapOn()) { trToList(); return; } var b = panel.querySelector(':scope > .ph > .back'); if (b) b.click(); else closePanel(); }); bq.setAttribute('aria-label', '뒤로'); bq.appendChild(icon('back')); sr.appendChild(bq);   // B391 지도로 본 대중교통 길은 목록으로
+    sr.appendChild(rtBackBtn());
     if (seg) sr.appendChild(seg);
-    var rx = btn('ib rtx', null, function () { if (nsOff()) return; rtLeave(); }); rx.setAttribute('aria-label', '닫기'); rx.appendChild(icon('x')); sr.appendChild(rx);   // B579 X는 길을 지우고 지도로(전에는 B541로 길이 남았다. 띄워 두려면 지도를 누르고 이 길로 가기)
+    sr.appendChild(rtShutBtn());
     t.insertBefore(sr, row);
     t.hidden = false; rtCafeTop();   // B786
     var pg = trPage(); document.body.classList.toggle('trpage', pg);
     if (pg) { var ph0 = Math.max(160, Math.round(window.innerHeight - t.getBoundingClientRect().bottom)) + 'px'; panel.style.setProperty('max-height', ph0, 'important'); panel.style.setProperty('height', ph0, 'important'); return; }   // B391 위 칸 바로 아래부터 화면 끝까지
     if (panel.style.getPropertyPriority('height')) panel.style.removeProperty('height');
     var mh = Math.max(160, Math.round(window.innerHeight - t.getBoundingClientRect().bottom - 10));   // B185 위 카드와 겹치지 않게
-    if (trMapOn()) mh = Math.min(mh, Math.round(window.innerHeight * .5));   // B557(사용자 2026-12-17) 고른 대중교통 길은 판을 화면 절반까지, 위는 지도
     panel.style.setProperty('max-height', mh + 'px', 'important');
   }
   // B391 폰의 대중교통: 처음에는 결과 목록 페이지(trPage), 길을 누르면 그 길을 지도에 그리고 아래 판은 가장 낮은 단계(trMapOn). 뒤로는 목록으로
@@ -18361,15 +18382,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function trGoMap(k) {
     var T = routeInfo.transit; T.map = true; T.fold = false;
     drawTransit(k, true);
-    rtMin = false; rtHide = false; document.body.classList.remove('rtmap'); panel.style.transition = 'none'; panel.style.transform = ''; panel.classList.remove('rtmin');   // B557 가장 낮은 단계 대신 화면 절반(rtTop)
-    renderPanel(); transitFit();
+    rtMin = false; rtHide = false; document.body.classList.remove('rtmap'); panel.style.transition = 'none'; panel.style.transform = ''; panel.classList.remove('rtmin');   // B557 가장 낮은 단계 대신 화면 절반(halfPx)
+    renderPanel(); setSnap('half', false); transitFit();
   }
+  function rtSnapOff() { panel.removeAttribute('data-snap'); panel.style.removeProperty('--snapoff'); }
   function trToList() {
     var T = routeInfo && routeInfo.transit; if (!T) return;
-    T.map = false; T.fold = true; rtMin = false; rtHide = false; document.body.classList.remove('rtmap'); panel.classList.remove('rtmin'); panel.style.transform = '';
+    T.map = false; T.fold = true; rtMin = false; rtHide = false; document.body.classList.remove('rtmap'); panel.classList.remove('rtmin'); panel.style.transition = 'none'; panel.style.transform = ''; rtSnapOff();
     renderPanel();
   }
-  function twoStage() { return mobile.matches && ((P.kind === 'detail' && panel.hasAttribute('data-embed')) || (P.kind === 'search' && hereHalf)); }
+  function twoStage() { return mobile.matches && (trMapOn() && !rtMin && !rtHide || (P.kind === 'detail' && panel.hasAttribute('data-embed')) || (P.kind === 'search' && hereHalf)); }
   // 폰의 전체 화면 검색(반만 올라온 지금 화면 판은 빼고). 페이지라서 끌어서 닫지 않고, 뒤로 화살표나 폰의 뒤로 가기로 닫는다(사용자 2026-12-04).
   function topDrop() { return mobile.matches && P.kind === 'search' && !hereHalf; }
   var chipsB = 0; function chipsBot() { var c = $('chips'); if (c && c.offsetHeight) chipsB = c.getBoundingClientRect().bottom; return chipsB; }   // B635 검색 판이 떠 있는 동안은 필터 줄이 숨어 있어 숨기 전 자리를 기억해 둔다
@@ -18482,6 +18504,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (obs) { cafeHeadH = Math.max(420, Math.round(obs.getBoundingClientRect().bottom - panel.getBoundingClientRect().top + obs.closest('.dours').scrollTop + cbr.offsetHeight + 2)); half = Math.max(half, Math.min(window.innerHeight - b - 60, cafeHeadH)); }   // B552. B873(사용자 2026-12-23 "왜높이가 약간달라") 내용이 짧은 카드(사진이 없으면 372, 한 줄이 낮으면 414)도 목록과 같은 420부터
     // 메뉴는 예전 한 단계 판과 같은 높이(화면의 62%)로 연다
     if (P.kind === 'menu') return Math.round(Math.min(window.innerHeight * .62, panel.offsetHeight));
+    if (P.kind === 'route') return Math.round(window.innerHeight * .5);   // B557(사용자 2026-12-17) 고른 대중교통 길은 화면 절반으로 열고 위는 지도. B966 거기서 끝까지 올린다
     return half;
   }
   // B737 반만 연 카드는 판을 아래로 밀어 놓은 것이라, 맨 아래 줄은 민 만큼 되올린다. 반보다 더 내려가면(열릴 때, 닫힐 때) 판과 같이 움직인다.
@@ -19335,11 +19358,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  고를 때마다 따로 적지 않고, 저장할 때(persist, save) 마지막으로 알던 값(cafemap.sets의 v)과 달라진 것을 방금 고른 것으로 친다(setScan). 새 설정은 setCur와 setPut에 한 줄씩 더하면 된다.
   //  빼는 것: 화면 모드, 권한, 위젯, 위치를 보내는 기기, 필터와 정렬, 보던 자리. 폰 알림(n_, nd)은 알림을 허용한 기기에서만 맞춘다(권한을 묻거나 새로 켜지 않는다)
   //  cafemap.sets = { u 값이 누구의 것인지('' 로그인 전, '?' 모름), v, p 계정에 아직 못 넣은 것, pu 그것을 고른 계정 }
-  var SET_DEF = { names: '"all"', same: 'false', outline: 'true', start: '"me"', nav: '"kakao"', head: '"cone"', noRecent: 'false', navi: '""', rsv: '""', bdq: 'true', al: '"isl"', nd: '[]', pub: '[0,0,0]' }, setD = null;
+  var SET_DEF = { names: '"all"', same: 'false', outline: 'true', start: '"me"', nav: '"kakao"', head: '"cone"', noRecent: 'false', navi: '""', rsv: '""', bdq: 'true', rdq: 'true', al: '"isl"', nd: '[]', pub: '[0,0,0]' }, setD = null;
   function setNt3(k) { return k === 'dst' || k === 'news' || k === 'chat'; }   // 끈 것을 0으로 남기는 알림
   function setDef(k) { return SET_DEF[k] || (k.indexOf('n_') === 0 && !setNt3(k.slice(2)) ? '0' : 'null'); }
   function setCur() {
-    var o = { names: S.names, same: !!S.same, outline: !!S.outline, start: S.start, nav: S.nav, head: S.head, noRecent: !!S.noRecent, navi: naviName(load(NAVI_K)) ? load(NAVI_K) : '', rsv: rsvName(load(RSV_K)) ? load(RSV_K) : '', bdq: bdqOn(), al: alFloat() ? 'float' : 'isl' }, k, q = {};
+    var o = { names: S.names, same: !!S.same, outline: !!S.outline, start: S.start, nav: S.nav, head: S.head, noRecent: !!S.noRecent, navi: naviName(load(NAVI_K)) ? load(NAVI_K) : '', rsv: rsvName(load(RSV_K)) ? load(RSV_K) : '', bdq: bdqOn(), rdq: rdqOn(), al: alFloat() ? 'float' : 'isl' }, k, q = {};
     if (signedIn() && xpReady) { var ps = pubParts(); o.pub = [ps.l ? 1 : 0, ps.d ? 1 : 0, ps.b ? 1 : 0]; }
     if (signedIn() && pushOk() && Notification.permission === 'granted') {
       NT_ROWS.forEach(function (g) { g[1].forEach(function (r) { var n = NT[r[0]]; o['n_' + r[0]] = setNt3(r[0]) ? (n === undefined ? null : n ? 1 : 0) : n ? 1 : 0; }); });
@@ -19362,6 +19385,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     else if (k === 'navi') { if (v === '' || naviName(v)) save(NAVI_K, v); }
     else if (k === 'rsv') { if (v === '' || rsvName(v)) save(RSV_K, v); }
     else if (k === 'bdq') save('cafemap.bdqOff', v ? 0 : 1);
+    else if (k === 'rdq') save('cafemap.rdqOff', v ? 0 : 1);   // B976
     else if (k === 'al') { if (one(['isl', 'float'])) alMode(v); }   // B874
     else if (k === 'pub') { if (Array.isArray(v)) { XP.pubs = { l: v[0] ? 1 : 0, d: v[1] ? 1 : 0, b: v[2] ? 1 : 0 }; XP.pub = v[0] || v[1] || v[2] ? 1 : 0; if (!XP.pub) pubDelete(); } }
     else if (k === 'nd') { if (Array.isArray(v)) { ND = v.slice(0, 3); save('cafemap.pushNd', ND); } }
@@ -19597,7 +19621,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // B565(사용자 2026-12-18 B안) 묶음 이름이 토글이다. 묶음 안 알림을 하나라도 켜 두면 켜짐이고 세부 줄이 회색 판에 작은 토글로 펼쳐진다.
     //  묶음을 끄면 그 안의 알림을 모두 끄고 세부 줄을 접는다. 줄이 하나인 묶음(랭킹, 새 소식)은 묶음 토글만
     var dis = !!(off && !off[1]), bq = toggleRow('승차 확인', bdqOn(), function (v) { save('cafemap.bdqOff', v ? 0 : 1); }); bq.classList.add('ntg');   // B806
-    mBox(sc, null, [bq]);
+    var rq = toggleRow('하차 확인', rdqOn(), function (v) { save('cafemap.rdqOff', v ? 0 : 1); }); rq.classList.add('ntg');   // B976
+    mBox(sc, null, [bq, rq]);
     if (alCan()) {   // B874 켜 둔 알림을 카메라를 감싸는 알약으로 볼지 떠 있는 단추로 볼지. 알약이 되는 폰에서만
       var alPic = function (top) {   // 폰 윗부분 그림. top: 화면 맨 위(카메라를 감싸는 모양), 아니면 지도 위 단추
         var h = el('span', 'alph'); h.setAttribute('aria-hidden', 'true');
@@ -28755,6 +28780,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B183 폰의 길 맞춤 위 여백: 위 카드가 떠 있으면 그 아래 끝 + 24, 아직 없으면 경유지 수로 어림한다(경유지 한 줄 47px)
   function rtPadTop() {
     var t = $('rttop');
+    if (t && !t.hidden && trMapOn()) return Math.round(t.getBoundingClientRect().bottom + 90);   // B966 위 시트가 없는 만큼 길을 크게
     if (t && !t.hidden && t.offsetHeight) return Math.round(t.getBoundingClientRect().bottom + 60);
     return 240 + 47 * rtPendN;
   }
@@ -29742,17 +29768,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     tx.appendChild(sub);
     alDraw();
   }
+  // B976(사용자 2026-12-23 "하차 하셨나요도 다시묻지 않기 같은거 ui 통일해야함") 승차 창(bdqBox)과 같은 그림, 제목, 다시 묻지 않기. 묻지 않기로 했으면 알림만 끄고 토스트로 알린다
+  function rdqOn() { return load('cafemap.rdqOff') !== 1; }
   function ridePassBox(off, sub) {
+    if (!rdqOn()) { pnDone('ride'); toast('하차 알림을 껐어요'); return; }
     var old = $('xinfo'); if (old) old.remove();
-    var o = el('div'), box = el('div', 'xbox nick done'), ic = el('div', 'rpic'), t = off + '에서 내리셨나요?';
+    var o = el('div'), box = el('div', 'xbox nick done'), ic = el('div', 'rpic'), t = '하차하셨나요?';
     o.id = 'xinfo'; o._pop = 1; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', t);
-    ic.appendChild(icon('bell')); box.appendChild(ic);
+    ic.appendChild(icon(sub ? 'subway' : 'bus')); box.appendChild(ic);
     box.appendChild(el('h2', null, t));
-    box.appendChild(el('p', 'xexp', RIDE_PASS_TX(sub)));
+    box.appendChild(el('p', 'xexp', RIDE_PASS_TX(off, sub)));
     box.appendChild(btn('btn pri one', '확인', function () { o.remove(); pnDone('ride'); }));
+    box.appendChild(btn('bdno', '다시 묻지 않기', function () { o.remove(); pnDone('ride'); save('cafemap.rdqOff', 1); toast('설정의 알림에서 다시 켤 수 있어요'); }));
     o.appendChild(box); document.body.appendChild(o);
   }
-  var RIDE_PASS_TX = function (sub) { return '하차 알림을 껐어요. 아직 타고 계시면 다음 ' + (sub ? '역' : '정류장') + '에서 내리시면 돼요.'; };
+  var RIDE_PASS_TX = function (off, sub) { return off + (sub && !/역(\([^)]*\))?$/.test(off) ? '역' : '') + ' 하차 알림을 껐어요. 아직 타고 계시면 다음 ' + (sub ? '역' : '정류장') + '에서 내리시면 돼요.'; };
   if (TEST) window.testRideStart = function (g, bd) { if (bd) { BD = bd; } rideStart(g, trSegColor(g), 's1'); };   // B768 시험
   if (TEST) window.testRideAt = function (lng, lat, sp, t) { if (ride) rideFix({ coords: { longitude: lng, latitude: lat, speed: sp }, timestamp: t }); return ride ? [ride.left, ride.hit, !!ride.now, ride.g.p] : null; };   // B421 시험: 그 자리에 있는 것처럼 남은 정거장을 센다
   // B749(사용자 2026-12-22 "지금 내리세요 알림을 보고 내리려 하면 늦다") 내릴 곳까지 길로 80m로 고정하면 시속 50km에서는 멈추기 12초쯤 전이라 늦었다.
@@ -30500,7 +30530,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function transitFit() {
     var c = transitCoords(routeInfo.transit.sel), x0 = 180, y0 = 90, x1 = -180, y1 = -90;
     c.forEach(function (q) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
-    var pad = mobile.matches ? { top: rtPadTop(), bottom: Math.round(Math.max(window.innerHeight * .4, panel.offsetHeight + 24)), left: 40, right: 60 } : rtPadW(80);
+    var pad = mobile.matches ? { top: rtPadTop(), bottom: Math.round(Math.max(window.innerHeight * .4, (twoStage() ? halfPx() : panel.offsetHeight) + 24)), left: 40, right: 60 } : rtPadW(80);
     map.fitBounds([[x0, y0], [x1, y1]], { padding: pad, maxZoom: 16, duration: 600 });
   }
   function drawTransit(k, noFit) {
@@ -35062,6 +35092,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       panel.style.transform = 'translateY(' + Math.max(0, base + dy) + 'px)';
     });
     function shut() {
+      if (rtSheet()) { rtToMin(); return; }   // B966
       panel.style.transition = 'transform .2s cubic-bezier(.35, 0, 1, 1)'; panel.style.transform = 'translateY(110%)';
       setTimeout(function () { closePanel(true); }, 190);
     }
@@ -35087,7 +35118,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  끝까지 열린 카드는 반으로, 반만 열린 목록이나 한 단계 카드는 많이 끌면 닫힌다(윗줄을 잡고 끌 때와 같은 기준).
   //  윗줄, 이름 줄처럼 이미 잡고 끄는 곳과 반만 열린 카페 카드(어디를 잡아도 끌린다)는 그쪽이 맡는다. 옆으로 미는 것은 그대로 둔다.
   (function () {
-    var sc = null, y0 = 0, x0 = 0, t0 = 0, dy = 0, base = 0, two = false, st = 0;   // st: 0 아직 모름, 2 잡아 둠(아직 안 움직임), 1 카드를 끄는 중, -1 스크롤에 맡김
+    var sc = null, y0 = 0, x0 = 0, t0 = 0, dy = 0, base = 0, two = false, st = 0, hf = false;   // st: 0 아직 모름, 2 잡아 둠(아직 안 움직임), 1 카드를 끄는 중, -1 스크롤에 맡김. hf: 반만 연 고른 길 판(B966. 위로 밀어도 스크롤 대신 판이 올라온다)
     panel.addEventListener('touchstart', function (e) {
       sc = null; st = 0;
       if (!mobile.matches || e.touches.length !== 1 || !P.kind || topDrop()) return;
@@ -35099,7 +35130,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (twoStage() && snap === 'half' && P.kind === 'detail') return;
       if (rtMin && P.kind === 'route') return;   // B169
       if (trPage()) return;   // B391
-      if (box.scrollTop > 0) return;
+      hf = !!rb && twoStage() && snap === 'half';
+      if (box.scrollTop > 0) { if (!hf) return; box.scrollTop = 0; }
       sc = box; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; t0 = e.timeStamp; dy = 0;
     }, { passive: true });
     panel.addEventListener('touchmove', function (e) {
@@ -35109,12 +35141,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       // 첫 움직임에서 정한다(브라우저가 스크롤을 시작하면 그 뒤로는 막을 수 없다). 아래로 움직이기 시작하면 이 손길은 카드를 끄는 것으로 잡아 두고,
       //  8px 넘게 내려가야 카드가 따라 움직인다(톡 누름은 그대로 누름).
       if (!st) {
-        if (Math.abs(x - x0) > Math.abs(dy) || dy <= 0 || sc.scrollTop > 0) { st = -1; return; }   // 옆으로 밀거나 위로 스크롤하는 중
+        if (Math.abs(x - x0) > Math.abs(dy) || (hf ? !dy : dy <= 0 || sc.scrollTop > 0)) { st = -1; return; }   // 옆으로 밀거나 위로 스크롤하는 중
         st = 2;
       }
       if (e.cancelable) e.preventDefault();
       if (st === 2) {
-        if (dy < 8) return;
+        if ((hf ? Math.abs(dy) : dy) < 8) return;
         st = 1; y0 = y; dy = 0; two = twoStage(); base = two ? snapOffset(snap) : 0;
         panel.classList.remove('rise'); panel.style.transition = 'none';
       }
@@ -35127,7 +35159,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); };
       panel.addEventListener('click', stop, { capture: true, once: true }); setTimeout(function () { panel.removeEventListener('click', stop, true); }, 400);
       var v = dy / Math.max(1, e.timeStamp - t0), down = dy > 110 || (v > .6 && dy > 30);
-      var shut = function () { panel.style.transition = 'transform .2s cubic-bezier(.35, 0, 1, 1)'; panel.style.transform = 'translateY(110%)'; setTimeout(function () { closePanel(true); }, 190); };
+      var shut = function () { if (rtSheet()) { rtToMin(); return; } panel.style.transition = 'transform .2s cubic-bezier(.35, 0, 1, 1)'; panel.style.transform = 'translateY(110%)'; setTimeout(function () { closePanel(true); }, 190); };
       if (!two) {
         if (down) return rtSheet() ? rtToMin() : shut();   // B169
         panel.style.transition = 'transform .2s cubic-bezier(.35, 0, .35, 1)'; panel.style.transform = '';
@@ -35135,7 +35167,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         return;
       }
       if (snap === 'full') setSnap(down ? 'half' : 'full', true);
-      else if (down) shut(); else setSnap('half', true);
+      else if (down) shut(); else setSnap(hf && (dy < -70 || (v < -.6 && dy < -30)) ? 'full' : 'half', true);
     };
     panel.addEventListener('touchend', end); panel.addEventListener('touchcancel', end);
   })();
