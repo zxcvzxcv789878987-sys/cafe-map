@@ -468,4 +468,6 @@ export default [
   ['B1128 곳 이름 뒤에 브랜드를 붙여 쓰면 안 나옴', 'B1128', "if (words.length === 1) words = nameCut(words[0]);", ""],
   ['채팅에 쓰던 글을 기억하지 않음(B1129)', '폰에서 채팅에 쓰던 글은 뒤로 가거나 창을 닫거나 신고 화면에 다녀와도 남고, 보내면 비워짐', `sd.disabled = !on; drPut(inp.value);`, `sd.disabled = !on;`],
   ['채팅에서 나간 뒤에 못 보낸 글을 남기지 않음(B1129)', '보내자마자 채팅에서 나갔는데 인터넷이 끊겨 못 보내면, 다시 열었을 때 그 글이 입력칸에 있음', `drPut(v); if (b) { b.value = v;`, `if (b) { b.value = v;`],
+  ['끝난 위치 공유를 30초 뒤에야 앎(B1131)', '채팅을 보는 중에 위치 공유가 끝나면 12초 안에 채팅이 닫히고 끝났다고 알림', `if (!TEST && Object.keys(FR.grp).some(function (g) { var d = Date.now() - FR.grp[g].e; return d >= 0 && d < 60000; })) { frTick.full = 0; frTick(); }`, ``],
+  ['끝난 위치 공유의 창을 8초가 지나야 닫음(B1131)', '채팅을 보는 중에 위치 공유가 끝나면 12초 안에 채팅이 닫히고 끝났다고 알림', ` || !q && FR.ok && eAt <= Date.now()`, ``],
 ];

@@ -526,4 +526,18 @@ export default function (add) {
       await p.tap('#xinfo .chin button'); await p.sees('첫째 글 둘째 글', { in: '#xinfo .chls' }); await wait(400); same(내글(p).pop(), '첫째 글 둘째 글', '다시 보낸 글');
     }, { 길이: 60000 }],
   ]);
+  const 곧끝 = (db, t) => { 공유(db, t); for (const k of ['lg/' + G + '/e', 'lgm/' + ME.u + '/' + G, 'lgm/' + PAL.u + '/' + G]) db.set('v2/' + k, t + 16000); };
+  add('버그 찾기: 채팅을 보는 중에 위치 공유가 끝남', { phone: phone(ME), seed: 곧끝, 전체: true }, [
+    ['B1131', '채팅을 보는 중에 위치 공유가 끝나면 12초 안에 채팅이 닫히고 끝났다고 알림', async (p) => {
+      const e = p.world.db.get('v2/lg/' + G + '/e'); await p.tap('.frmapbtn'); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' });
+      ok(p.net.clock.now() < e, '채팅을 열기 전에 이미 끝남'); while (p.net.clock.now() < e) await wait(200);
+      await p.sees(/위치 공유가 .*에 끝났어요/, { in: '#toast', ms: 12000, what: '끝난 지 12초가 지나도 끝났다는 토스트가 없음' }); await p.gone({ css: '#xinfo' }, { ms: 1500 }); same(await p.top(), 'map', '끝난 뒤 맨 위 화면');
+    }, { 길이: 60000 }],
+  ]);
+  add('버그 찾기: 그룹 창을 보는 중에 위치 공유가 끝남', { phone: phone(ME), seed: 곧끝, 전체: true }, [
+    ['B1131', '그룹 창을 보는 중에 위치 공유가 끝나면 12초 안에 창이 닫힘', async (p) => {
+      const e = p.world.db.get('v2/lg/' + G + '/e'); await p.tap('.frmapbtn'); await p.sees('위치 공유 중', { in: '#xinfo' }); ok(p.net.clock.now() < e, '창을 열기 전에 이미 끝남'); while (p.net.clock.now() < e) await wait(200);
+      await p.gone({ css: '#xinfo' }, { ms: 12000 }); same(await p.top(), 'map', '끝난 뒤 맨 위 화면');
+    }, { 길이: 60000 }],
+  ]);
 }
