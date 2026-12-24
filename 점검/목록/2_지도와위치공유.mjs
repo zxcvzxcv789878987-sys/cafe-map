@@ -333,6 +333,13 @@ export default function (add) {
       await p.back(); await wait(500); ok(!(await p.run("!!document.getElementById('xinfo')")), '뒤로 가도 창이 남음'); await p.sees('크게 받는 방법', { in: '#panel' });
     }, { 길이: 40000 }],
   ]);
+  add('채팅 알림을 크게 받기: 알림 설정을 바로 여는 앱', 큰폰(), [
+    ['B1023', '앱 1.2.9부터는 설정 열기가 카페지도의 알림 설정을 바로 열고, 안내 순서도 그 화면부터 알려 줌', async (p) => {
+      await p.before('window.__ns=0;window.CafeApp={notiSet:function(){window.__ns++}};'); await p.go(''); await 채팅열기(p, 1); await p.sees(크게, { in: '#fral' }); await p.calm(); await p.tap('설정 열기', { in: '#fral' }); await p.gone({ css: '#fral' }); same(await p.run('window.__ns'), 1, '묻는 창의 설정 열기가 알림 설정을 연 횟수');
+      await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^설정/, { in: '#panel' }); await p.tap(/^알림/, { in: '#panel' }); await p.tap('크게 받는 방법', { in: '#panel' }); await p.sees('자세히 내용 표시를 골라요', { in: '#xinfo' }); await p.calm();
+      same(await p.run("[...document.querySelectorAll('#xinfo .gsteps li')].map((e)=>e.textContent)[1]"), '알림 팝업 스타일을 눌러요', '안내의 둘째 순서'); await p.tap('설정 열기', { in: '#xinfo' }); same(await p.run('window.__ns'), 2, '안내의 설정 열기가 알림 설정을 연 횟수');
+    }, { 길이: 40000 }],
+  ]);
   add('채팅 알림을 크게 받기: 묻지 않는 때', 큰폰({ store: { 'cafemap.push': { inv: 1, join: 1, chat: 1 } } }), [
     ['B964', '안드로이드 앱이 아니면 채팅에 들어가도 크게 받을지 묻지 않음', async (p) => { await 채팅열기(p); await 안물음(p, '앱이 아닌데'); }],
   ]);

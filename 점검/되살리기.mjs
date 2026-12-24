@@ -252,6 +252,7 @@ export default [
   ['B1020 아이폰에서 글이 있는 칸을 누르면 화면이 밀림', '아이폰에서 문의하기와 없는 카페 제보가 자판을 따라 부드럽게 움직이고, 자판이 뜬 채 다른 칸을 골라도 그 칸이 보임', "if (NV_IOS) { e.preventDefault(); try", "if (NV_IOS) { if (!f.value) e.preventDefault(); try"],
   ['B964 채팅에 들어갈 때마다 크게 받을지 물음', '갤럭시 앱에서 채팅에 처음 들어가면 알림을 크게 받을지 한 번만 묻고, 뒤로 가면 그 창만 닫힘', "    save('cafemap.bigNt', 1);\n", ""],
   ['B964 채팅 알림을 끈 사람에게도 물음', '채팅 알림을 끈 사람에게는 크게 받을지 묻지 않음', "!ntSmall() || !ntOn('chat') ||", "!ntSmall() ||"],
+  ['B1023 새 앱에서도 앱 정보 화면을 엶', '앱 1.2.9부터는 설정 열기가 카페지도의 알림 설정을 바로 열고, 안내 순서도 그 화면부터 알려 줌', "if (ntDirect()) CafeApp.notiSet(); else location.href", "location.href"],
   ['B826 로그인 안 한 문의를 문의함에 바로 씀', 'B826', "return signedIn() ? token().then(put, guest) : guest();", "return signedIn() ? token().then(put, guest) : put('');"],
   ['B966 고른 길에서 위 시트가 안 숨음', 'B966', "var t = $('rttop'), mp = trMapOn();", "var t = $('rttop'), mp = false;"],
   ['B982 큰길, 지하차도, 고가가 한 덩어리로 보임', 'B982', "realRoads(st); roadTidy(st);", "realRoads(st);"],
