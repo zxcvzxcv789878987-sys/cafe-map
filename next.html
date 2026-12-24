@@ -21559,7 +21559,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  키는 보낸 시각(36진수)과 무작위 글자라서 키 순서가 보낸 순서다. 채팅 화면이 열려 있는 동안만 바뀌는 즉시 받고(frcLive, B753),
   //  그 밖에는 20초마다 안 읽은 수만 센다. 그룹 사람만 읽을 수 있고, 그룹이 끝나면 위치처럼 지운다. 차단한 사람의 메시지는 보이지 않는다.
   var FRC_END = '보내지 못했어요. 위치 공유가 이미 끝났을 수 있어요';
-  var FRC = { m: {}, open: '', row: null, rd: {}, mk: {}, ty: {}, tw: {}, my: {}, jn: {}, at: {} };   // B870 my: 서버에 적힌 내 읽음, jn: 방금 참여해 앞 메시지를 받는 중
+  var FRC = { m: {}, open: '', row: null, rd: {}, mk: {}, ty: {}, tw: {}, my: {}, jn: {}, at: {}, dr: {} };   // B870 my: 서버에 적힌 내 읽음, jn: 방금 참여해 앞 메시지를 받는 중
   // B682 읽음: 그룹 사람마다 채팅 화면에서 마지막으로 본 메시지 키를 v2/lgs/그룹/사람에 둔다. 채팅 화면이 열려 있을 때만 받고(frcLive), 내가 새로 본 것이 있을 때만 쓴다
   // B739 쓰는 중: 읽음 칸의 값(마지막으로 본 메시지 키, 늘 14자) 뒤에 w와 숫자를 붙인다. 읽음과 같은 칸이라 받는 요청도 서버 규칙도 늘지 않고, 뒤에 붙인 것이라 읽음 견주기(>=)도 그대로다.
   //  받는 쪽은 값이 바뀐 것을 본 때(이 기기 시각)부터 8초만 보여 준다. 앱이 갑자기 꺼져 표시가 남아도 값이 안 바뀌니 다시 보이지 않는다. 글 내용은 보내지 않는다.
@@ -22233,8 +22233,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B1049 넓은 화면에서는 위치 공유 창이 지도를 덮지 않고 왼쪽 칸에 있다. frCol: 그렇게 떠 있는 창. frColOff: 카페, 정류장, 탭, 검색을 누르면 닫는다(채팅에 쓰던 글은 다시 열 때 돌려준다)
   function frCol() { var x = $('xinfo'); return x && !mobile.matches && x.matches('.frwin:not(.xpage)') ? x : null; }
   function frColOff() {
-    var x = frCol(), i = x && x.querySelector('.chin input'); if (!x) return;
-    FRC.dr = i && i.value.trim() ? { g: FRC.open, v: i.value } : null; x.remove();
+    var x = frCol(); if (x) x.remove();
   }
   document.addEventListener('pointerdown', function (e) { var x = frCol(), m = x && !x.contains(e.target) && x.querySelector('.frmenu'); if (m) { if (m._shut) m._shut(); else m.remove(); } }, true);
   function openFriends(focus) {
@@ -22490,10 +22489,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         p.appendChild(el('h3', null, '채팅')); p.appendChild(ls);
         inp.type = 'text'; inp.maxLength = 200; inp.placeholder = '메시지 보내기'; inp.setAttribute('aria-label', '메시지'); inp.setAttribute('enterkeyhint', 'send'); inp.autocomplete = 'off';
         sd.type = 'submit'; sd.setAttribute('aria-label', '보내기'); sd.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>'; sd.disabled = true;
+        // B1129 쓰던 글은 채팅에서 나가도 남고(계정과 그룹마다), 나간 뒤에 못 보낸 것으로 밝혀진 글도 여기로 돌아온다. 전에는 뒤로 가거나 신고 화면에 다녀오면 없어졌다
+        var drK = who.u + '|' + g, drPut = function (v) { if (v.trim()) FRC.dr[drK] = v; else delete FRC.dr[drK]; };
         // B739 쓰는 동안 알리고, 다 지우거나 4초 동안 안 치거나 채팅에서 나가면 바로 거둔다
         var tyIn = 0, tyI = 0, tyOff = function () { clearInterval(tyI); tyI = 0; frcType(g, false); };
         inp.addEventListener('input', function () {
-          var on = !!inp.value.trim(); sd.disabled = !on;
+          var on = !!inp.value.trim(); sd.disabled = !on; drPut(inp.value);
           if (!on) { tyOff(); return; }
           tyIn = Date.now(); frcType(g, true);
           if (!tyI) tyI = setInterval(function () { if (!p.isConnected || document.hidden || Date.now() - tyIn > 4000) tyOff(); }, 500);
@@ -22600,20 +22601,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         };
         // B1058 못 보낸 글은 입력칸으로 되돌린다. 여럿이면 보낸 차례대로 이어 붙이고 그사이 쓰던 글은 뒤에 둔다. 전에는 하나만 돌아오고 나머지는 없어졌다. 200자가 넘으면 앞의 200자부터 보내고 나머지는 칸에 남는다
         var nos = 0, lost = [], lostS = '', undo = function (n, x) {
-          if (inp.value.slice(0, lostS.length) !== lostS) { lost = []; lostS = ''; }   // 돌아온 글을 고쳤으면 그것은 쓰던 글이다
-          var y = inp.value.slice(lostS.length).trim(); lost.push([n, x]); lost.sort(function (a, b) { return a[0] - b[0]; }); lostS = lost.map(function (a) { return a[1]; }).join(' ');
-          inp.value = lostS + (y ? ' ' + y : ''); sd.disabled = false;
+          var b = p.isConnected ? inp : FRC.open === g && FRC.pg && FRC.pg.querySelector('.chin input'), v = b ? b.value : FRC.dr[drK] || '';   // b: 지금 열려 있는 이 채팅의 입력칸
+          if (v.slice(0, lostS.length) !== lostS) { lost = []; lostS = ''; }   // 돌아온 글을 고쳤으면 그것은 쓰던 글이다
+          var y = v.slice(lostS.length).trim(); lost.push([n, x]); lost.sort(function (a, b) { return a[0] - b[0]; }); lostS = lost.map(function (a) { return a[1]; }).join(' ');
+          v = lostS + (y ? ' ' + y : ''); drPut(v); if (b) { b.value = v; b.form.querySelector('.chsd').disabled = false; }
         };
         form.addEventListener('submit', function (e) {
           e.preventDefault();
           var v = inp.value.trim(), x = v.slice(0, 200), nx = nos++; if (!x) return;
           if (!FR.grp[g]) { toast(FRC_END); return; }   // B1058 다른 기기에서 나갔거나 목록에서 빠졌다. 전에는 눌러도 아무 일이 없었다
-          inp.value = v.slice(200).trim(); sd.disabled = !inp.value; lost = []; lostS = ''; clearInterval(tyI); tyI = 0; if (FRC.tw[g]) FRC.tw[g].on = false;   // B739 보내면 곧바로 이어지는 읽음 쓰기가 표시를 거둔다
+          inp.value = v.slice(200).trim(); sd.disabled = !inp.value; drPut(inp.value); lost = []; lostS = ''; clearInterval(tyI); tyI = 0; if (FRC.tw[g]) FRC.tw[g].on = false;   // B739 보내면 곧바로 이어지는 읽음 쓰기가 표시를 거둔다
           frcSend(g, x).then(function () { draw2(); }, function (er) { draw2(); undo(nx, x); toast(er && (er.st === 401 || er.st === 403) ? FRC_END : '보내지 못했어요. 인터넷을 확인해 주세요'); });
           stick = true; sent = !matchMedia('(prefers-reduced-motion: reduce)').matches; draw2(); sent = false; bottom(); inp.focus();
         });
-        if (FRC.dr && FRC.dr.g === g) { inp.value = FRC.dr.v; sd.disabled = false; }
-        FRC.dr = null; FRC.open = g; delete FRC.ty[g];
+        if (FRC.dr[drK]) { inp.value = FRC.dr[drK]; sd.disabled = false; }
+        FRC.open = g; delete FRC.ty[g];
         // B562, B620, B965 자판에 가린 높이(kb)를 --chk에 적으면 CSS가 시트 안 아래를 그만큼 비운다. 보던 메시지는 입력창에서 같은 거리(gap)에 머문다.
         //  안드로이드 앱(1.2.0부터)은 자판이 움직이는 장면마다 높이(--kbs)를 알려 주므로 그대로 따라간다. 웹뷰 139판부터는 보이는 칸(vv)도 스스로 줄지만 앱에서는 쓰지 않는다(B796 자판 높이를 두 번 뺐다).
         //  아이폰은 자판이 움직이기 시작할 때 끝 높이를 한 번만 알려 주므로(vv의 resize) 자판과 비슷한 빠르기로 스스로 옮긴다. 화면째 줄어드는 브라우저(카카오톡 안 등)는 가린 것이 없어 0이다
