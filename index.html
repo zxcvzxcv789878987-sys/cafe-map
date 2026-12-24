@@ -19645,11 +19645,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     dragPick(hdTabs); hdGo = segSlide(hdTabs, 'head');
     miShow();
     peg._nb = Date.now() + 2000 + Math.random() * 6000; allEyes.push(peg);   // 미리 보기의 컵도 띠의 컵처럼 깜빡이고 누른 곳을 본다
-    lookers.push(function () {
+    // B1025(사용자 2026-12-24 "내위치설정화면 부채꼴도 보는방향따라 움직이게 해줘") 지도의 내 위치처럼 부채꼴(화살표)이 폰이 보는 쪽으로 돌고, 누르고 있지 않으면 눈도 그쪽을 본다. 방향을 안 주는 폰은 위를 본다
+    var pcone = pm.querySelector('.cone'), pAt = null, pLook = function () {
       var tr = '';
+      if (!look && pAt !== null) { var ra = pAt * Math.PI / 180; tr = 'translate(' + (Math.sin(ra) * 3).toFixed(2) + 'px,' + (-Math.cos(ra) * 2.4).toFixed(2) + 'px)'; if (S.mi !== 'cup') eyeShift(pm, Math.sin(ra), -Math.cos(ra)); }
       if (look) { var rc = pd.getBoundingClientRect(), dx = look[0] - (rc.left + rc.width / 2), dy = look[1] - (rc.top + rc.height / 2), L = Math.hypot(dx, dy) || 1, mm = Math.min(1, L / 40); tr = 'translate(' + (dx / L * mm * 3).toFixed(2) + 'px,' + (dy / L * mm * 2.4).toFixed(2) + 'px)'; }
       pe[0].style.transform = tr; pe[1].style.transform = tr;
-    });
+    };
+    lookers.push(pLook);
+    mipvHead = function () {
+      if (!sc.isConnected) { mipvHead = null; return; }
+      if (headDeg === null) return;
+      var d = (headDeg - map.getBearing() + 360) % 360; if (headNear(pAt, d, 1)) return;
+      pAt = d; pcone.style.transform = 'rotate(' + Math.round(d) + 'deg)'; pLook();
+    };
+    mipvHead();
     // B681(사용자 2026-12-19 "친구가 선택한 색이라고 하고 보여 줄 수 있나", 공유할 때만이 아니라 평소 친구의 색) 맞팔로우한 친구마다 그 친구가 고른 색. 여기서는 바꾸지 않는다
     var fus = signedIn() && FR.ok ? frMutual().filter(function (u) { return !isHid(u); }) : [];
     fus.sort(function (a, b) { return String(frName(a)).localeCompare(String(frName(b)), 'ko'); });
@@ -28963,7 +28973,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           trPut(dest, d, rs, ''); rs.forEach(function (x, j) { if (k < 0 && v.sig && rtSig(x) === v.sig) k = j; }); if (k < 0) k = Math.min(v.k || 0, rs.length - 1);
           if (mobile.matches) { routeInfo.transit.map = true; routeInfo.transit.fold = false; }
           drawTransit(k, true); trTrainFill(rs);
-        } else { mePut(dest, car, d); if (K) routeInfo.min = K.min; }
+        } else { meRtPut(dest, car, d); if (K) routeInfo.min = K.min; }
       } finally { rtRest = false; }
       rtKept = true; requestDraw(); setTimeout(alDraw, 0); if (lastFix) rtKeepTick(lastFix.p);
       if (!first || rtRestTch || P.kind || layerDepth() > (andBack && guardOk && !exitArm ? 1 : 0)) return;
@@ -29311,7 +29321,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function meGet(dest, car, me) {   // 경유지(D4, B164 5개까지): 차는 서버가 한 번에, 걷는 길은 구간마다 받아 잇는다(rtLegs)
     return (car ? driveFetch(me, dest.to, dest.vias || []) : rtLegs(walkFetch, me, dest.to, dest.vias || [])).then(function (rt) { var c = rt.coords.slice(); c.unshift(me); c.push(dest.to); return { c: c, rt: rt, me: me }; }, function () { return { fail: true, me: me }; });
   }
-  function mePut(dest, car, d) {   // 지도에 그리고 지금 보는 길로 둔다
+  function meRtPut(dest, car, d) {   // B1026 이름이 mePut이면 내 위치 색을 저장하는 mePut을 덮는다. 지도에 그리고 지금 보는 길로 둔다
     drawRoute(d.c, d.me);
     if (car && map.getLayer('walk')) map.setPaintProperty('walk', 'line-color', '#3c72d0');
     mePin(dest);
@@ -29334,7 +29344,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }).then(function (d) {
       if (tok !== meTok) return;
       if (d.fail) { routeFail(dest, mode, d.me); return; }
-      mePut(dest, car, d);
+      meRtPut(dest, car, d);
       var x0 = 180, y0 = 90, x1 = -180, y1 = -90;
       d.c.forEach(function (q) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
       setFollow(false);
@@ -31943,11 +31953,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  방면 고르기: 방면 역(열차가 다음에 설 역)이 탄 역에서 내린 역보다 먼 줄만 남긴다(내린 역 앞뒤 두 이웃 가운데 지나온 쪽을 뺀다).
   //  돌려주는 것: [['stairs', '4-3, 7-3'], ['wheel', '8-1']]처럼 아이콘 이름과 칸-문(B407 계단 두 곳, B408 승강기는 휠체어 아이콘) 또는 ''.
   var exitMem = {}, exitWait = false;
-  function exitLoad() {
+  function fexLoad() {   // B1027 이름이 exitLoad이면 지도의 출구 번호를 받는 exitLoad를 덮는다
     if (exitWait || window.EXITS) return; exitWait = true;
     var sc = document.createElement('script'); sc.src = 'exits.js'; sc.async = true;
     sc.onload = function () { if (P.kind === 'route' && routeInfo && routeInfo.transit) renderLate(); };
-    sc.onerror = function () { exitWait = false; sc.remove(); netMiss('exits', exitLoad); };
+    sc.onerror = function () { exitWait = false; sc.remove(); netMiss('exits', fexLoad); };
     document.head.appendChild(sc);
   }
   function exitFor(segs, g) {
@@ -31966,7 +31976,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     if (!m) return '';
     if (!m.length) {
-      if (!window.EXITS) { exitLoad(); return ''; }
+      if (!window.EXITS) { fexLoad(); return ''; }
       own = true; m = (EXITS[ln + '|' + fastSta(g.b).replace(/[·.∙,]/g, '')] || []).map(function (x) { return { d: x[0], f: x[1] === 'E' ? '에스컬레이터' : '승강기', n: x[2] }; });
       if (!m.length) return '';
     }
@@ -35567,7 +35577,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function stopWatch() { if (meWatch !== null) { navigator.geolocation.clearWatch(meWatch); meWatch = null; } }
   document.addEventListener('visibilitychange', function () { if (document.hidden) stopWatch(); else if (me) startWatch(); });
   // 나침반: 아이폰은 webkitCompassHeading, 안드로이드는 deviceorientationabsolute의 alpha(북쪽 기준, 반시계)로 방향을 얻는다.
-  var headRaf = 0, headDeg = null;
+  var headRaf = 0, headDeg = null, mipvHead = null;   // mipvHead: 내 위치 아이콘 화면이 떠 있을 때 그 미리 보기를 돌린다
   function headStyle() { document.body.classList.toggle('hdarw', S.head === 'arrow'); }   // B423
   headStyle(); frcApply();   // B483
   setInit();   // B831
@@ -35579,6 +35589,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (headRaf) return;
     headRaf = requestAnimationFrame(function () {
       headRaf = 0;
+      if (mipvHead) mipvHead();   // B1025
       if (!me) return;
       headShow();
       applyHead();

@@ -262,4 +262,7 @@ export default [
   ['B981 친구 길이 점선', '친구 길이 실선이고, 화살표가 선 가장자리에 닿지 않음', "paint: { 'line-color': ['get', 'c'], 'line-width': 6.5 }", "paint: { 'line-color': ['get', 'c'], 'line-width': 6.5, 'line-dasharray': [1.6, 1.3] }"],
   ['B981 길 화살표가 선 가장자리에 닿음', '친구 길이 실선이고, 화살표가 선 가장자리에 닿지 않음', "arrPath(g, 6, 6, 1);", "arrPath(g, 6, 6, 1.6);"],
   ['B981 버스 노선 화살표가 선 가장자리에 닿음', '버스 노선의 화살표가 선 가장자리에 닿지 않음', "arrPath(g2, 5, 5, .74);", "arrPath(g2, 5, 5, 1.4);"],
+  ['B1026 다른 함수가 색 저장을 덮음', 'B1026', "function meRtPut(dest, car, d) {", "function mePut(dest, car, d) {"],
+  ['B1027 다른 함수가 출구 번호 받기를 덮음', 'B1027', "function fexLoad() {", "function exitLoad() {"],
+  ['B1025 미리 보기의 부채꼴이 멈춰 있음', 'B1025', "if (mipvHead) mipvHead();", ""],
 ];

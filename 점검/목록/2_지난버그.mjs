@@ -7,7 +7,7 @@ const 화살 = (p, id, 층, 선, zs) => p.run((id, 층, 선, zs) => { const m = 
 export default function (add) {
   add('지난 버그: 검색과 창 높이', { phone: phone(ME), seed: 가족 }, [
     ['B881', '글자를 친 직후 결과를 눌러도 고른 정류장 창이 뜸', async (p) => {
-      await search(p, '강남역'); const a = await p.aim(/정류장 번호/, { in: '#panel' }); await p.cdp('Input.insertText', { text: ' ' }); await p.tapAt(a.x, a.y); await p.sees('지나는 버스', { in: '#nsheet', what: '정류장 창이 뜨지 않음' });
+      await search(p, '강남역'); await p.sees('정류장 번호', { in: '#panel' }); const a = await p.aim(/정류장 번호/, { in: '#panel' }); await p.cdp('Input.insertText', { text: ' ' }); await p.tapAt(a.x, a.y); await p.sees('지나는 버스', { in: '#nsheet', what: '정류장 창이 뜨지 않음' });
     }],
     ['B873', '카드, 목록, 역, 정류장이 어디서 열어도 같은 높이', async (p) => {
       const h = {}; await openCafe(p); h.카드 = await top(p); await p.home(); await p.tap('#count'); h.목록 = await top(p); await p.tap('#panel .hrow'); await p.calm(1500); h['목록에서 연 카드'] = await top(p); await p.home();
@@ -88,6 +88,16 @@ export default function (add) {
   add('지난 버그: 설정과 알림함', { phone: phone(ME), seed: (db, now, w) => { 가족(db, now); w.inbox = [{ t: now - 6e5, k: 'cmt', ti: '보리 님이 내 글에 댓글을 남겼어요', bo: '창가 자리가 좋아요', id: 'n1' }, { t: now - 72e5, k: 'fol', ti: '들깨 님이 친구 신청을 보냈어요', id: 'n2' }]; } }, [
     ['B738', '설정이 끝까지 그려짐', async (p) => { await settings(p); const l = await p.run(() => document.getElementById('panel').textContent); for (const t of ['화면 모드', '앱 시작 위치', '위치 공유', '내 위치 아이콘', '검색 기록 저장', '계정 삭제', '앱 정보']) ok(l.includes(t), '설정에 ' + t + ' 없음'); }],
     ['B871', '바라보는 방향은 내 위치 아이콘 안에 있고 뒤로 가면 보던 자리', async (p) => { await settings(p); ok(!await p.run(() => document.getElementById('panel').textContent.includes('바라보는 방향')), '설정 첫 화면에 바라보는 방향이 있음'); await p.tap('내 위치 아이콘', { in: '#panel' }); const y = await p.run('window.__y0'); await p.until(() => document.getElementById('panel').textContent.includes('바라보는 방향'), 2000, '내 위치 아이콘에 바라보는 방향이 없음'); await p.back1('내 위치 아이콘'); }],
+    ['B1026', '내 위치 아이콘에서 색과 캐릭터를 고르면 바로 바뀌고, 초기화로 돌아옴', async (p) => {
+      await settings(p); await p.tap('내 위치 아이콘', { in: '#panel' }); await p.calm(); const 색 = () => p.run(() => getComputedStyle(document.body).getPropertyValue('--mec').trim()), a = await 색();
+      await p.tap('내 위치 다음 색'); await wait(900); const b = await 색(); ok(b !== a, '다음 색을 골라도 ' + a + ' 그대로'); await p.tap('레벨 캐릭터', { in: '#panel' }); await p.until(() => !!document.querySelector('.mipv .me.face'), 2000, '레벨 캐릭터를 골라도 미리 보기가 컵 그대로');
+      await p.tap('초기화', { in: '#panel' }); await wait(900); same(await 색(), a, '초기화한 뒤 색');
+    }],
+    ['B1025', '내 위치 아이콘의 미리 보기가 폰이 보는 방향을 따라 돌고, 다음 색을 이어 누르면 누른 만큼 감', async (p) => {
+      await settings(p); await p.tap('내 위치 아이콘', { in: '#panel' }); await p.calm(); const 도 = (a) => p.run((a) => { const e = new Event('deviceorientationabsolute'); Object.defineProperty(e, 'alpha', { value: 360 - a }); Object.defineProperty(e, 'absolute', { value: true }); dispatchEvent(e); return new Promise((r) => setTimeout(() => { const m = new DOMMatrix(getComputedStyle(document.querySelector('.mipv .cone')).transform); r(Math.round((Math.atan2(m.b, m.a) * 180 / Math.PI + 360) % 360)); }, 250)); }, a);
+      for (const a of [90, 200, 45]) near(await 도(a), a, 1.5, '폰이 ' + a + '도를 볼 때 부채꼴'); const 색 = () => p.run(() => document.querySelector('.fcsw').getAttribute('aria-valuetext')), l = [await 색()]; for (let k = 0; k < 4; k++) { await p.tap('내 위치 다음 색'); await wait(700); l.push(await 색()); } same(new Set(l).size, 5, '네 번 눌러 지나간 색 ' + l.join(', ') + ' 수');
+      await p.tap('초기화', { in: '#panel' }); await wait(900);
+    }],
     ['B874', '알약이 안 되는 폰에는 승하차 알림이 보이는 곳이 없음', async (p) => { await settings(p); await p.tap(/^알림/, { in: '#panel' }); await p.calm(); ok(!await p.has('승하차 알림이 보이는 곳'), '고를 수 없는 폰인데 보임'); }],
     ['B849', '알림 줄을 옆으로 밀어 지움', async (p) => { await p.tap('[data-tab=me]'); await p.tap('#nbBell'); await p.sees('창가 자리가 좋아요'); const r = await p.run(() => { const e = [].find.call(document.querySelectorAll('#panel *'), (x) => x.children.length === 0 && /창가 자리가 좋아요/.test(x.textContent)), b = e.getBoundingClientRect(); return b.top + b.height / 2; }); await p.drag(300, r, 120, r, 140); await p.tap('삭제', { in: '#panel' }); await p.gone('창가 자리가 좋아요'); ok(p.asked('/push/inbox').some((x) => x.b && x.b.rm), '서버에서 지우지 않음'); }],
     ['B880', '알림을 비스듬히 밀면 삭제만 나오고, 위아래로 밀면 스크롤만 됨', async (p) => {

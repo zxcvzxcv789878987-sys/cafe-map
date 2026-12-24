@@ -95,6 +95,8 @@ export default function (add) {
   add('마이의 긴 이름과 한 건 보기', { phone: phone(ME, SPOT.강남), seed: (db, now) => { people(db, now, ME); db.set('v2/feedback/fbcafe1', { k: 'cafe', m: '예시 커피집\n서울 강남구 역삼동 1', t: now - 864e5, u: ME.u }); } }, [
     ['B931', '내 없는 카페 제보에서 한 건을 열면 맨 위에 카페 이름이 나옴', async (p) => { await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^내 없는 카페 제보/, { in: '#xinfo' }); await p.tap(/^예시 커피집/, { in: '#xinfo' }); await p.sees('서울 강남구 역삼동 1', { in: '#xinfo' }); await p.sees('예시 커피집', { in: '#xinfo', what: '한 건을 열었는데 카페 이름이' }); }],
     ['B932', '닉네임과 레벨 이름이 길어도 인증한 카페 수와 화살표가 칸 안에 있음', async (p) => {
+      // 앱은 들어온 뒤 2초쯤까지 내 자료를 두 번 올린다. 그 전에 자료실을 바꾸면 두 번째 올리기가 앞의 값으로 덮으므로, 1.5초 넘게 조용해진 뒤에 바꾼다
+      for (let k = 0, q = 0; k < 60 && q < 10; k++) { await wait(150); q = await p.run(() => JSON.parse(localStorage.getItem('cafemap.xpDirty') || 'null')) ? 0 : q + 1; }
       const at = 'v2/xp/' + ME.u; p.world.db.set(at, { ...(p.world.db.get(at) || {}), xp: 1300000, nick: '열두글자닉네임으로꽉채움', nickOk: 1 }); p.world.db.set('v2/rank/' + ME.u, { n: '열두글자닉네임으로꽉채움', x: 1300000, t: p.net.clock.now() - 36e5 });
       for (const w of [360, 375]) {
         await p.size(780, w); await p.go(''); await p.tap('[data-tab=me]'); await p.sees('라떼 아티스트', { in: '#panel' });

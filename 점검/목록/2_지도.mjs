@@ -16,6 +16,7 @@ export default function (add) {
       }
       ok(sum > 20, '여섯 화면의 교통 아이콘이 모두 ' + sum + '개뿐'); ok(!out.length, '아이콘을 덮은 점 ' + out.length + '개: ' + out.slice(0, 5).join(' / ')); await see(p, SPOT.강남[0], SPOT.강남[1], 16);
     }],
+    ['B1027', '가까이 확대하면 지하철 출구 번호가 지도에 나옴', async (p) => { await see(p, 126.9239, 37.5570, 17); await p.until(() => cafeMap.queryRenderedFeatures({ layers: ['lm-exit'] }).length > 2, 6000, '홍대입구역에 출구 번호가 없음'); await see(p, SPOT.강남[0], SPOT.강남[1], 16); }],
     ['B857', '겹친 카페의 목록은 끌어도 점에 붙어 있고, 축소해서 숫자 점이 없어지면 닫힘', async (p) => {
       const q = await stacks(p); ok(q.length, '숫자가 적힌 점이 화면에 없음'); await p.tapAt(q[0][0], q[0][1]); await p.sees({ css: '.pile' }, { what: '숫자 점(' + q[0].map(Math.round).join() + ')을 눌러도 목록이 안 열림' }); await p.calm(); await p.look({ skip: ['.pile'] }); const x = async () => { const r = await p.rect('.pile'); return r.x + r.w / 2; }, a = await x();
       await p.run('cafeMap.panBy([-40,0],{duration:0})'); await wait(300); ok(await p.has({ css: '.pile' }), '지도를 조금 끌었을 뿐인데 목록이 닫힘'); near(await x() - a, 40, 3, '지도를 40px 끌었을 때 목록이 움직인 거리'); await p.run('cafeMap.zoomTo(8,{duration:500})'); await wait(700); await p.calm(2000, 1); await p.gone({ css: '.pile' }); same(await p.depth(), 1, '목록이 닫힌 뒤 남은 칸'); await see(p, SPOT.강남[0], SPOT.강남[1], 16);
