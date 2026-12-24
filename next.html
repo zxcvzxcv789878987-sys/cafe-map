@@ -10176,9 +10176,24 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // who: 랭킹에서 다른 사람의 지도를 볼 때 { n: 닉네임, dong: { 동: 1 } }(그 사람이 원두 기록 공개를 켰을 때만, 날짜 없음).
   //  남의 지도는 보기만 한다: 보너스 단추, 다녀온 날, 내가 기록한 카페 목록은 빼고 다녀왔는지만 보인다(사용자 2026-11-28).
   // back: 닫을 때 돌아갈 곳(랭킹 프로필에서 열면 그 프로필로, 사용자 2026-12-13 B282. 브랜드 도감과 같게)
+  // B1075 받은 동 경계를 지금 열려 있는 새 동네 지도에 올린다. 잇달아 오면 모아서 올린다: 전에는 시군구 하나를 받을 때마다 그때까지 받은 전부를 다시 올려,
+  //  다녀온 시군구가 많은 사람은 여는 동안 멈췄다. 또 앞 지도가 부탁한 경계는 닫고 바로 다시 연 지도에 올라가지 않아 다녀온 동의 색이 빠졌다
+  var dmPutT = 0, dmPutAt = 0;
+  function dmPut() {
+    if (dmPutT) return;
+    dmPutT = setTimeout(function () {
+      var m = dmOpen && dmOpen.map, t0 = performance.now(), s; dmPutT = 0;
+      [['dm-dong', 'dong'], ['dm-lab', 'lab']].forEach(function (q) { s = m && m.getSource(q[0]); if (s) s.setData({ type: 'FeatureCollection', features: dmGeo[q[1]] }); });
+      dmPutAt = Date.now() + Math.max(300, (performance.now() - t0) * 4);   // 다음 것은 0.3초 뒤에, 올리는 데 오래 걸렸으면 그 네 배를 쉬고
+    }, Math.max(0, dmPutAt - Date.now()));
+  }
   function openDongMap(who, back) {
     if (dmOpen) return;
-    if (D.ldk && !LG) { toast('새 동네 지도를 준비하고 있어요'); legalLoad(function () { if (LG) openDongMap(who, back); }); return; }
+    if (D.ldk && !LG) {   // B1075 자료가 늦게 오면 그사이 옮겨 간 화면 위로 떴고, 마이에서 눌렀어도 페이지가 아니라 작은 창으로 떴다
+      var ok = navTok(), arm = Date.now() - pgArm < 1500, top = $('xinfo');
+      toast('새 동네 지도를 준비하고 있어요');
+      legalLoad(function () { if (!LG || !ok() || $('xinfo') !== top) return; if (arm) pgArm = Date.now(); openDongMap(who, back); }); return;
+    }
     var DG = who ? dongRenAll(who.dong || {}) : XP.dong;
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), wbox = el('div', 'dmbox'), box = el('div', 'dmmap'), cv = el('div', 'dmcv');
@@ -10233,16 +10248,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       for (i = 0; i < LG.gi.length; i++) if (LG.gi[i] === gi && LG.up[i] < 0) { i0 = i; break; }
       if (i0 < 0) return;
       legalShapesFor(i0, function () {
-        ldRows();
+        ldRows(); var vis1 = dmOpen ? dmOpen.vis : vis;
         for (var j = 0; j < LG.gi.length; j++) {
           if (LG.gi[j] !== gi || LG.up[j] >= 0 || !lgRaw[j]) continue;
-          var kk = ldUnitRow[j] === undefined ? -1 : ldUnitRow[j], f = dmPoly({ r: lgRaw[j] }, { k: kk, v: kk >= 0 && vis[kk] ? 1 : 0 });
+          var kk = ldUnitRow[j] === undefined ? -1 : ldUnitRow[j], f = dmPoly({ r: lgRaw[j] }, { k: kk, v: kk >= 0 && vis1[kk] ? 1 : 0 });
           if (f) geo.dong.push(f);
           // 카페가 없는 동도 이름을 붙인다(사용자 2026-12-02: 이름 없는 동이 많았다. 카페가 있는 동만 이름표가 있었음).
           if (kk < 0 && f) geo.lab.push({ type: 'Feature', properties: { k: -1, v: 0, n: lgText[j] }, geometry: { type: 'Point', coordinates: [LG.c[2 * j] / 1e5, LG.c[2 * j + 1] / 1e5] } });
         }
-        var src = dmOpen && dmOpen.map === dm && dm.getSource('dm-dong'); if (src) src.setData({ type: 'FeatureCollection', features: geo.dong });
-        var lsrc = dmOpen && dmOpen.map === dm && dm.getSource('dm-lab'); if (lsrc) lsrc.setData({ type: 'FeatureCollection', features: geo.lab });
+        dmPut();
       });
     }
     // 시군구마다 법정동 경계 전체의 네모 범위(legal.js). 예전에는 카페가 있는 곳의 범위(regBounds)로 봐서,
@@ -10280,7 +10294,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       localIdeographFontFamily: '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'
     });
     mapMend(dm, 'dm');
-    dmOpen = { map: dm, close: close, top: function () { if (card) hideCard(); else close(); } };
+    dmOpen = { map: dm, vis: vis, close: close, top: function () { if (card) hideCard(); else close(); } };
     // B181(사용자 2026-12-11: 땅을 다시 가운데로): 마이에서 열면 창 크기로 지도를 만든 뒤 페이지로 늘어나서 땅이 왼쪽 위로 치우쳤다.
     //  처음 전국 화면에서 아직 손대지 않았으면 크기가 바뀔 때마다 전국을 다시 가운데에 맞춘다
     var touched = false;
@@ -10368,13 +10382,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       });
     }
     // 도장: 다녀온 동마다. 구까지 들어갔거나 그만큼 확대했을 때만 보이고, 화면에 들어올 때 톡 찍힌다.
-    Object.keys(vis).forEach(function (x) {
-      var kk = +x, f = geo.byK[kk]; if (!f) return;
-      var wrap = el('div', 'dmsw'), sEl = dmStampEl(kk, vis[kk]);
-      sEl.addEventListener('click', function (e) { e.stopPropagation(); showCard(kk); });
-      wrap.appendChild(sEl);
-      stamps.push({ m: new maplibregl.Marker({ element: wrap, anchor: 'center' }).setLngLat(f.geometry.coordinates).addTo(dm), el: sEl, ll: f.geometry.coordinates });
-    });
+    //  B1075 그때 만든다. 전에는 열 때 전부 만들어 지도에 붙여, 다녀온 동이 많으면 안 보이는 도장까지 지도를 움직일 때마다 따라 움직였다
+    Object.keys(vis).forEach(function (x) { var f = geo.byK[x]; if (f) stamps.push({ k: +x, ll: f.geometry.coordinates }); });
+    var stampOn = function (s2, dl) {
+      var wrap = el('div', 'dmsw'), sEl = dmStampEl(s2.k, vis[s2.k]);
+      sEl.addEventListener('click', function (e) { e.stopPropagation(); showCard(s2.k); });
+      wrap.appendChild(sEl); s2.on = true; sEl.style.setProperty('--dl', dl + 's'); sEl.classList.add('hit');
+      new maplibregl.Marker({ element: wrap, anchor: 'center' }).setLngLat(s2.ll).addTo(dm);
+    };
     // 동이 보이는 배율: 보통은 DM_DEEP. 구(넓은 군)까지 들어왔으면 그 구가 화면에 맞는 배율부터.
     var leafZ = DM_DEEP;
     function deepNow() {
@@ -10386,10 +10401,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!deepNow()) return;
       var n = 0, W = box.clientWidth, H = box.clientHeight;
       stamps.forEach(function (s2) {
-        if (s2.el.classList.contains('hit')) return;
+        if (s2.on) return;
         var pt = dm.project(s2.ll);
         if (pt.x < -30 || pt.y < -30 || pt.x > W + 30 || pt.y > H + 30) return;
-        s2.el.style.setProperty('--dl', Math.min(n++ * .06, .5) + 's'); s2.el.classList.add('hit');
+        stampOn(s2, Math.min(n++ * .06, .5));
       });
     }
     var raf = 0;
