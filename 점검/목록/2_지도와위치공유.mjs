@@ -315,6 +315,30 @@ export default function (add) {
       same((await p.run(채팅자리)).slice(0, 3).join(), 처음.slice(0, 3).join(), '자판이 내려간 뒤의 창');
     }, { 길이: 60000 }],
   ]);
+  // B964 갤럭시는 모든 앱의 알림을 작은 알약으로 띄운다. 안드로이드 앱에서만 크게 받는 방법을 알려 준다
+  const 크게 = '채팅 알림을 크게 받을까요?', 큰폰 = (o) => ({ phone: phone(ME, undefined, { store: { 'cafemap.shell': 2, 'cafemap.push': { inv: 1, join: 1, chat: 1 } }, ...o }), seed: 공유, 전체: true });
+  const 채팅열기 = async (p, 물음) => { await p.tap('.frmapbtn'); await p.sees('위치 공유 중', { in: '#xinfo' }); await p.calm(); await p.tap(/^채팅/, { in: '#xinfo' }); if (!물음) await p.sees('앞 이야기 23', { in: '#xinfo .chls' }); };
+  const 안물음 = async (p, 왜) => { await wait(1200); ok(!(await p.run("!!document.getElementById('fral')")), 왜 + ' 크게 받을지 물음'); };
+  add('채팅 알림을 크게 받기: 갤럭시 앱', 큰폰(), [
+    ['B964', '갤럭시 앱에서 채팅에 처음 들어가면 알림을 크게 받을지 한 번만 묻고, 뒤로 가면 그 창만 닫힘', async (p) => {
+      await 채팅열기(p, 1); await p.sees(크게, { in: '#fral' }); await p.calm(); await p.look();
+      const r = await p.run(() => { const b = document.querySelector('#fral .xbox').getBoundingClientRect(); return [b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth, [...document.querySelectorAll('#fral .bgnt, #fral .bgnt *, #fral h2, #fral .btn')].filter((e) => { const q = e.getBoundingClientRect(); return !q.width || q.left < b.left || q.right > b.right || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline'; }).map((e) => e.className || e.tagName).join()]; }); same(r.join('|'), 'true|', '묻는 창이 화면을 벗어나거나 글이 넘침');
+      await p.sees('답장', { in: '#fral .bgnt' }); await p.back(); await p.gone({ css: '#fral' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' });
+      await p.back(); await p.sees('나가기', { in: '#xinfo' }); await p.calm(); await p.run("localStorage.removeItem('cafemap.bigNt')"); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees(크게, { in: '#fral' }); await p.calm(); await p.tap('괜찮아요', { in: '#fral' }); await p.gone({ css: '#fral' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' });
+      await p.back(); await p.sees('나가기', { in: '#xinfo' }); await p.calm(); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' }); await 안물음(p, '이미 답했는데 또');
+    }, { 길이: 40000 }],
+    ['B964', '갤럭시 앱의 알림 설정에서 채팅 알림을 크게 받는 방법을 볼 수 있고, 채팅 스위치는 그대로임', async (p) => {
+      await p.tap('[data-tab=me]'); await p.tap(/^설정/, { in: '#panel' }); await p.tap(/^알림/, { in: '#panel' }); await p.sees('크게 받는 방법', { in: '#panel' }); await p.calm(); const 앞 = await p.run("localStorage.getItem('cafemap.push')");
+      await p.tap('크게 받는 방법', { in: '#panel' }); await p.sees('자세히 내용 표시를 골라요', { in: '#xinfo' }); await p.calm(); await p.look(); await p.sees('설정 열기', { in: '#xinfo' }); same(await p.run("localStorage.getItem('cafemap.push')"), 앞, '방법을 눌렀는데 채팅 알림이 바뀜');
+      await p.back(); await wait(500); ok(!(await p.run("!!document.getElementById('xinfo')")), '뒤로 가도 창이 남음'); await p.sees('크게 받는 방법', { in: '#panel' });
+    }, { 길이: 40000 }],
+  ]);
+  add('채팅 알림을 크게 받기: 묻지 않는 때', 큰폰({ store: { 'cafemap.push': { inv: 1, join: 1, chat: 1 } } }), [
+    ['B964', '안드로이드 앱이 아니면 채팅에 들어가도 크게 받을지 묻지 않음', async (p) => { await 채팅열기(p); await 안물음(p, '앱이 아닌데'); }],
+  ]);
+  add('채팅 알림을 크게 받기: 채팅 알림을 끈 사람', 큰폰({ store: { 'cafemap.shell': 2, 'cafemap.push': { inv: 1, join: 1, chat: 0 } } }), [
+    ['B964', '채팅 알림을 끈 사람에게는 크게 받을지 묻지 않음', async (p) => { await 채팅열기(p); await 안물음(p, '채팅 알림을 껐는데'); }],
+  ]);
   add('입력칸이 있는 창과 자판: 아이폰', { phone: { ...phone(ME), phone: 'iphone', w: 393, h: 852, inset: [59, 34] }, seed: 창씨앗, 전체: true }, 창줄(0));
   add('입력칸이 있는 창과 자판: 안드로이드 앱', { phone: phone(ME), seed: 창씨앗, 전체: true }, 창줄(1));
 }

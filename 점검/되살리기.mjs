@@ -250,6 +250,8 @@ export default [
   ['B1020 앱에서 자판을 다 올린 뒤에야 창이 올라감', '앱에서 피드 쓰기, 댓글 시트, 댓글 신고 창이 자판을 따라 부드럽게 움직임', "if (isApp) put(Date.now() - at < 450 ?", "if (isApp) put(0 ?"],
   ['B1020 공유받은 글의 찾기 칸이 자판에 가림', '아이폰에서 공유받은 글의 카페 찾기 칸이 자판을 따라 부드럽게 올라가 보임', "document.body.classList.add('osh-on'); fitVisible(o);", "document.body.classList.add('osh-on');"],
   ['B1020 아이폰에서 글이 있는 칸을 누르면 화면이 밀림', '아이폰에서 문의하기와 없는 카페 제보가 자판을 따라 부드럽게 움직이고, 자판이 뜬 채 다른 칸을 골라도 그 칸이 보임', "if (NV_IOS) { e.preventDefault(); try", "if (NV_IOS) { if (!f.value) e.preventDefault(); try"],
+  ['B964 채팅에 들어갈 때마다 크게 받을지 물음', '갤럭시 앱에서 채팅에 처음 들어가면 알림을 크게 받을지 한 번만 묻고, 뒤로 가면 그 창만 닫힘', "    save('cafemap.bigNt', 1);\n", ""],
+  ['B964 채팅 알림을 끈 사람에게도 물음', '채팅 알림을 끈 사람에게는 크게 받을지 묻지 않음', "!ntSmall() || !ntOn('chat') ||", "!ntSmall() ||"],
   ['B966 고른 길에서 위 시트가 안 숨음', 'B966', "var t = $('rttop'), mp = trMapOn();", "var t = $('rttop'), mp = false;"],
   ['B982 큰길, 지하차도, 고가가 한 덩어리로 보임', 'B982', "realRoads(st); roadTidy(st);", "realRoads(st);"],
   ['B982 옆길을 큰길 폭으로 한 번 더 그림', 'B982', "l.filter = ['all', l.filter, ['!=', ['get', 'ramp'], 1]]; });", "});"],
