@@ -1,5 +1,6 @@
 // 버스, 지하철, 주차장, 길찾기, 승하차 알림에서 출시 전 마지막 버그 찾기(B1046) 때 찾은 버그를 한 줄씩
 import { ok, same, near, route, search, settings, wait, 사람 } from '../틀/손.mjs';
+import { 찜하기 } from './2_뒤로가기.mjs';
 const { ME, SPOT, phone, people } = 사람;
 const seed = (db, now) => people(db, now, ME), X = 'v2/xp/' + ME.u;
 const T = (sec, end, no, at) => [sec, end + '행', '', 0, 0, 0, no, '', 0, at || '', '', '', '', 0, 0, ''];
@@ -13,7 +14,48 @@ const count = (p, s) => p.run((s) => document.querySelectorAll(s).length, s);
 const clean = (p, ...k) => k.forEach((x) => { p.world.answers.delete(x); p.world.slow.delete(x); });
 const keep = async (p) => { await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.sees({ css: '#alfab' }); };
 const line = (p) => p.run('(function () { var s = cafeMap.getSource("walk"); return s ? s.serialize().data.geometry.coordinates : null; })()');
+// 인터넷이 모두 끊긴 것처럼. 앱은 우리 사이트의 작은 파일을 HEAD로 불러 보고 인터넷이 끊겼는지 가린다(B1116)
+const dead = (p, on) => p.run((v) => { const f = window.__f = window.__f || window.fetch; window.fetch = v ? (u, o) => o && o.method === 'HEAD' ? Promise.reject(new TypeError('Failed to fetch')) : f.call(window, u, o) : f; }, on ? 1 : 0);
+// B1101 시각을 정한 길. 국가교통DB는 언제나 평일 열차를 주고(강남에서 사당 2호선, 540번 버스), 공식 시간표(/subweek)는 요일마다 다르다. 시각은 바퀴를 돌려 고른다
+const wheel = async (p, day, h, m) => { await p.tap({ css: '#panel .trat' }); await p.sees('이 시각으로 찾기'); await p.calm(1500); await p.run((v) => [].forEach.call(document.querySelectorAll('#vsheet .atcol'), (c, i) => { c.scrollTop = v[i] * 40; }), [day, h >= 12 ? 1 : 0, (h + 11) % 12, m / 5]); await wait(250); await p.tap('이 시각으로 찾기'); await p.gone({ css: '#vsheet.on' }); await p.calm(2500); };
+const ktdb = async (p) => {
+  await p.until('window.SUBWAY', 9000, '역 자료를 받지 못함'); const P = await p.run(() => ['강남', '교대', '서초', '방배', '사당'].map((n) => { const s = SUBWAY.find((x) => x[2] === n && x[3].some((y) => y[0] === '2호선')); return [s[0] / 1e5, s[1] / 1e5]; })), E = P[4];
+  const w = (q, sec) => ({ m: 'W', sec, d: 200, p: [q, [q[0] + .001, q[1]]] }), hm = (v) => String(Math.floor(v / 60) % 24).padStart(2, 0) + String(v % 60).padStart(2, 0);
+  p.answer('/transit', (q) => { const a = +(q.at || '').slice(8, 10) * 60 + +(q.at || '').slice(10, 12), s = a + 4, r = (m, sec, more) => ({ t: 180 + sec + 240, t1: hm(s - 3), t2: hm(s + sec / 60 + 4), d: 6000, x: 0, f: null, k: m === 'S' ? 'SUBWAY' : 'BUS', s: [w(P[0], 180), { m, sec, d: 6000, p: P, ts: hm(s), sid: 'x_1', rid: 'x_2', ...more }, w(E, 240)] });
+    return { r: [r('S', 540, { n: ['2호선'], v: [], a: '강남', b: '사당', c: 4, ns: ['강남', '교대', '서초', '방배', '사당'] }), r('B', 1500, { n: ['540'], v: ['간선'], a: '예시 앞', b: '예시 뒤', c: 2, ns: ['예시 앞', '예시 가운데', '예시 뒤'] })], st: 'OK', src: 'motis' }; });
+  const day = [], hol = [], out = []; for (let v = 330; v <= 1486; v += 4) day.push(v, 0); hol.push(332, 0, 842, 0, 845, 1, 849, 0, 858, 0, 1406, 0); for (let v = 331; v <= 1435; v += 5) out.push(v, 0);
+  p.answer('/subweek', () => ({ d: 2, w: [[['05:30', '00:46', '성수', '4분'], ['05:32', '23:26', '성수', '9분'], ['05:32', '23:26', '성수', '9분']], [['05:31', '23:55', '성수', '5분'], ['05:31', '23:55', '성수', '5분'], ['05:31', '23:55', '성수', '5분']]], n: ['성수', '서초'], s: [0, 0, 0], t: [[day, 1, hol], [out, 1, out]] }));
+};
+const lines = (p) => p.run(() => [].map.call(document.querySelectorAll('#panel .trrow'), (e) => e.innerText.replace(/\s+/g, ' ').trim()));
 export default function (add) {
+  add('휴일의 시간표 길', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.rtLast': 'transit', 'cafemap.recentRt': [{ f: { name: '강남역', lat: 37.49794, lng: 127.02762 }, t: { name: '사당역', lat: 37.47656, lng: 126.98155 }, at: 1 }] } }), seed, 전체: true }, [
+    ['B1101', '시각을 공휴일 낮으로 정하면 지하철을 타는 시각과 시간표 창이 그날의 공식 시간표로 나옴', async (p) => {
+      await ktdb(p); await route(p, '사당역'); await wheel(p, 2, 14, 0); let l = await lines(p); ok(l.some((x) => /^12분 오후 2:06 출발, 오후 2:18 도착/.test(x)), '서초에서 끝나는 2:05 열차와 반대로 가는 열차를 빼고 2:09 열차를 타야 함: ' + l.join(' / ')); await p.look();
+      await p.tap(/오후 2:06 출발/, { in: '#panel .trrow' }); await p.sees('오후 2:09 출발', { in: '#panel', ms: 6000 }); await p.look(); await p.tap('시간표 보기', { in: '#panel' }); await p.sees({ css: '#vsheet .ttr' }, { ms: 5000 }); await p.calm(1500);
+      same(await p.run(() => [].map.call(document.querySelectorAll('#vsheet .ttm span'), (e) => e.textContent + (e.className ? '*' : '')).join(' ')), '02 09* 18', '시간표 창에 나온 분'); ok(!await p.has(/국가교통DB/, '#vsheet'), '공식 시간표인데 국가교통DB라고 적음'); ok(!p.asked('/stoptimes').length, '평일 시간표를 물음'); await p.look(); await p.home();
+    }, { 길이: 40000 }],
+    ['B1101', '공휴일 밤에 막차가 지난 지하철 길은 운행 종료로 맨 아래에, 새벽은 앞날의 요일로 봄', async (p) => {
+      await ktdb(p); await route(p, '사당역'); for (const [d, h, m, w] of [[2, 23, 30, '성탄절 밤 11시 반'], [3, 0, 10, '성탄절이 지난 새벽']]) { await wheel(p, d, h, m); const l = await lines(p); same(l.length, 2, w + ' 길 수'); ok(/운행 종료/.test(l[1]) && !/출발/.test(l[1]), w + ': 막차가 지난 지하철 길이 운행 종료로 안 나옴: ' + l.join(' / ')); ok(!/운행 종료/.test(l[0]) && /출발/.test(l[0]), w + ': 버스 길까지 운행 종료로 나옴'); } await p.look(); await p.home();
+    }, { 길이: 40000 }],
+    ['B1117', '출발지와 도착지가 역이면 걸리는 시간과 출발, 도착 시각이 서로 맞음', async (p) => {
+      await ktdb(p); await p.tap('[data-tab=route]'); await p.tap(/강남역/, { in: '#panel' }); await p.sees({ css: '.rtseg' }, { ms: 6000 }); await p.calm(2500); await p.tap('대중교통', { in: '.rtseg' }); await p.sees({ css: '#panel .trat' }, { ms: 6000 }); await p.calm(2500); await wheel(p, 1, 14, 0); const l = await lines(p); ok(l.some((x) => /^9분 오후 2:04 출발, 오후 2:13 도착/.test(x)), '9분인데 시각이 9분 차이가 아님: ' + l.join(' / ')); await p.look(); await p.home();
+    }, { 길이: 40000 }],
+    ['B1101', '평일과 평일이 지난 새벽은 전과 같은 시간표로 나오고 요일별 시간표를 묻지 않음', async (p) => {
+      await ktdb(p); await route(p, '사당역'); const n = p.asked('/subweek').length; for (const [d, h, m, t] of [[1, 14, 0, '오후 2:01 출발'], [2, 0, 10, '오전 12:11 출발']]) { await wheel(p, d, h, m); const l = await lines(p); ok(l.length === 2 && l.every((x) => x.includes(t) && !/운행 종료/.test(x)), t + '이 아님: ' + l.join(' / ')); } same(p.asked('/subweek').length, n, '요일별 시간표를 물은 수'); await p.home(); clean(p, '/transit', '/subweek');
+    }, { 길이: 40000 }],
+  ]);
+  add('가는 도중에 다른 정류장이나 역을 열 때', { phone: phone(ME), seed: (db, now, w) => { people(db, now, ME); w.roads = 1; }, 전체: true }, [
+    ['B1103', '찜한 정류장으로 가는 도중에 지도 탭을 누르고 다른 정류장을 열면 뒤로 갈 때 찜이 아니라 지도', async (p) => {
+      await 찜하기(p); await p.tap('[data-tab=want]'); await p.tap(/정류장 번호/, { in: '#panel', calm: 0 }); await wait(200); await p.tap('[data-tab=map]', { calm: 0 }); let q = null;
+      for (let k = 0; k < 60 && !q; k++) { await wait(80); q = await p.run(() => { if (cafeMap.isMoving() || cafeMap.getZoom() < 16.5) return null; const m = cafeMap.getContainer().getBoundingClientRect(); for (const f of cafeMap.queryRenderedFeatures({ layers: ['lm-bus'] })) { const z = cafeMap.project(f.geometry.coordinates); if (z.x > 40 && z.x < 300 && z.y > 130 && z.y < 640) return [z.x + m.left, z.y + m.top]; } return null; }); }
+      ok(q, '정류장까지 날아간 뒤 지도에 정류장이 없음'); await p.tapAt(q[0], q[1]); await p.sees({ css: '#nsheet h2' }, { ms: 3000 }); await wait(500); await p.look(); await p.back(); await wait(500); same(await p.top(), 'map', '지도에서 연 정류장에서 뒤로 가면'); await p.home();
+    }, { 길이: 40000 }],
+    ['B1103', '역으로 가는 도중에 지도의 다른 역을 열면 앞의 역이 늦게 와서 바꿔 놓지 않음', async (p) => {
+      p.world.slow.set('/sub', 5000); await p.tap('#q'); await p.type('총신대입구'); await wait(400); await p.calm(1500); await p.tap(/^총신대입구/, { in: '#panel', calm: 0 }); let q = null;
+      for (let k = 0; k < 90 && !q; k++) { await wait(50); q = await p.run(() => { if (cafeMap.isMoving() || cafeMap.getZoom() < 16) return null; const n = SUBWAY.findIndex((x) => x[2] === '이수'), f = cafeMap.queryRenderedFeatures({ layers: ['lm-station-ic', 'lm-station'] }).find((f) => f.properties.i === n); if (!f) return null; const z = cafeMap.project(f.geometry.coordinates), m = cafeMap.getContainer().getBoundingClientRect(); return [z.x + m.left, z.y + m.top]; }); }
+      ok(q, '총신대입구역까지 날아간 뒤 지도에 이수역이 없음'); await p.tapAt(q[0], q[1]); await p.sees(/^이수/, { in: '#nsheet h2', ms: 1300 }); await wait(2600); const h = await p.text('#nsheet h2'); ok(/^이수/.test(h), '연 역이 앞의 역으로 바뀜: ' + h); await p.look(); clean(p, '/sub'); await p.home();
+    }, { 길이: 40000 }],
+  ]);
   add('링크로 연 역에서 뒤로', { phone: phone(ME), seed, 전체: true }, [
     ['B1061', '지도를 만진 뒤 링크로 역을 열고 노선과 시간표까지 가도 뒤로 가기 한 번에 한 겹씩 닫힘', async (p) => {
       await p.tapAt(188, 120); await p.home(); const h = await p.run(() => { const x = SUBWAY.filter((x) => x[2] === '왕십리')[0]; return '#pl=s' + x[1] + '_' + x[0]; }); await p.run((h) => { location.hash = h; }, h); await p.sees(/성수행/, { in: '#nsheet', ms: 9000 }); await wait(500);
@@ -97,8 +139,14 @@ export default function (add) {
   add('길을 못 받았을 때', { phone: phone(ME, SPOT.판교), seed, 전체: true }, [
     ['B1096', '인터넷이 끊겨 걷는 길과 차 길을 못 받으면 다시 찾기가 나오고, 이어지면 스스로 찾음', async (p) => {
       for (const [m, k] of [['도보', '/walk'], ['자동차', '/drive']]) {
-        p.world.slow.set(k, 'cut'); await route(p, '강남역', m); await p.sees('다시 찾기', { in: '#panel', ms: 6000 }); ok(!/찾지 못했어요/.test(await p.text('#panel')), m + ': 인터넷이 끊겼는데 길이 없다고 함'); await p.look();
-        p.world.slow.delete(k); await p.run('dispatchEvent(new Event("online"))'); await p.sees(/km|\d+m$/, { in: '#panel', ms: 6000 }); ok(!await p.has('다시 찾기', '#panel'), m + ': 이어져도 다시 찾지 않음'); p.errs.length = 0; await p.home();
+        await dead(p, 1); p.world.slow.set(k, 'cut'); await route(p, '강남역', m); await p.sees('다시 찾기', { in: '#panel', ms: 6000 }); ok(!/찾지 못했어요/.test(await p.text('#panel')), m + ': 인터넷이 끊겼는데 길이 없다고 함'); await p.look();
+        await dead(p); p.world.slow.delete(k); await p.run('dispatchEvent(new Event("online"))'); await p.sees(/km|\d+m$/, { in: '#panel', ms: 6000 }); ok(!await p.has('다시 찾기', '#panel'), m + ': 이어져도 다시 찾지 않음'); p.errs.length = 0; await p.home();
+      }
+    }, { 길이: 60000 }],
+    ['B1116', '인터넷은 되고 서버만 답하지 않으면 인터넷 탓을 하지 않고 카카오맵으로 보는 버튼이 나옴', async (p) => {
+      await p.go('');   // 앞 줄에서 받은 걷는 길을 앱이 1분 동안 기억한다
+      for (const [m, k] of [['도보', '/walk'], ['대중교통', '/transit'], ['자동차', '/drive']]) {
+        p.world.slow.set(k, 'cut'); await route(p, '강남역', m); await p.sees(/찾지 못했어요/, { in: '#panel', ms: 6000 }); const t = await p.text('#panel'); ok(!/인터넷을 확인/.test(t), m + ': 인터넷은 되는데 인터넷을 확인하라고 함'); ok(/카카오맵/.test(t), m + ': 카카오맵으로 보는 버튼이 없음'); await p.look(); p.world.slow.delete(k); p.errs.length = 0; await p.home();
       }
     }, { 길이: 60000 }],
     ['B1096', '서버가 길이 없다고 답하면 다시 찾기 대신 카카오맵에서 보기가 나옴', async (p) => {
