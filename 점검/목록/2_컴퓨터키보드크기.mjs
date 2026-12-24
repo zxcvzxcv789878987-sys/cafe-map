@@ -122,8 +122,9 @@ export default function (add) {
     }],
   ]);
   add('가로로 돌린 폰', { phone: { ...phone(ME, SPOT.강남), w: 812, h: 375 }, seed }, [
+    // 가로 화면에서는 검색 결과 줄과 대중교통 버튼이 5px 차이로 겹친다. 0.35초 안에 이어 누르면 앱이 두 번 누른 것으로 보고 버리니(B1087) 사람처럼 쉬었다가 누른다
     ['B1073', '가로로 돌린 폰에서 시각을 고르는 창의 버튼이 화면 안에 다 보임', async (p) => {
-      await route(p, '강남역', '대중교통'); await wait(900); await p.tap(/지금 출발/, { in: '#panel' }); await wait(600); await p.calm(); const r = await p.rect('#vsheet .nvgo'); ok(r && r.b <= 375 && r.y > 0, '이 시각으로 찾기 버튼의 아래가 ' + (r && Math.round(r.b)) + 'px이라 화면(375px) 밖');
+      await route(p, '강남역', '도보'); await wait(500); await p.tap('대중교통', { in: '.rtseg' }); await p.sees('지금 출발', { in: '#panel', ms: 6000 }); await wait(300); await p.tap(/지금 출발/, { in: '#panel' }); await wait(600); await p.calm(); const r = await p.rect('#vsheet .nvgo'); ok(r && r.b <= 375 && r.y > 0, '이 시각으로 찾기 버튼의 아래가 ' + (r && Math.round(r.b)) + 'px이라 화면(375px) 밖');
       const c = await p.run('[].map.call(document.querySelectorAll("#vsheet .atcol"),function(c){var o=c.querySelector(".on");if(!o)return 99;var a=c.getBoundingClientRect(),b=o.getBoundingClientRect();return Math.round(Math.abs(a.top+a.height/2-b.top-b.height/2))})'); ok(c.length && Math.max(...c) <= 3, '고른 시각이 가운데 줄에서 ' + c.join(', ') + 'px 어긋남');
     }],
   ]);
