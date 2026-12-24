@@ -5699,6 +5699,13 @@ body.sfull #panel[data-kind=search] .ph.sgh { display: none; }
   #vsheet .atwh { height: 120px; margin: 8px 0 4px; } #vsheet .atwh::before { top: 40px; } #vsheet .atcol { height: 120px; padding: 40px 0; }
 }
 @media (min-width: 761px) { .rkl .xli.rkempty { flex: none; } }   /* B1072 */
+/* B1119 낮은 화면(가로로 돌린 폰, 크게 키운 컴퓨터 화면)의 전체 랭킹은 순위 칸만 밀지 않고 페이지 전체가 내려간다. 내 순위는 아래에 붙어 있다 */
+@media (min-width: 761px) and (max-height: 520px) {
+  #xinfo.xpage > .xbox.rank { overflow-y: auto; }
+  #xinfo.xpage .xbox.rank > *, #xinfo.xpage .rkmain, #xinfo.xpage .rkmain .xll { flex: none; }
+  #xinfo.xpage .rkmain .xll { overflow: visible; }
+  #xinfo.xpage .xbox.rank > .rkmine { position: sticky; bottom: -14px; z-index: 2; margin-bottom: -14px; padding-bottom: 14px; background: var(--surface); }
+}
 @media (min-width: 761px) { .fcsw:focus-visible, .maplibregl-ctrl-attrib-button:focus-visible { outline: 2px solid var(--c-fr); outline-offset: 2px; } }
 </style>
 </head>
@@ -5707,9 +5714,9 @@ body.sfull #panel[data-kind=search] .ph.sgh { display: none; }
 <script>
 // 시작 화면: 자료를 다 읽었을 때(또는 켜다가 막혔을 때) 부른다. 너무 빨리 끝나도 0.9초는 보여 준다. 혹시 못 불러도 10초 뒤에는 내린다.
 (function () {
-  var t0 = Date.now(), sp = document.getElementById('splash'), done = false;
+  var t0 = Date.now(), sp = document.getElementById('splash'), done = false, gone = false;
   if (/[?&]shot=/.test(location.search)) { sp.remove(); window.cafeSplashDone = function () {}; return; }   // 스토어 그림 찍을 때는 없이
-  if (matchMedia('(pointer: fine)').matches) { sp.remove(); window.cafeSplashDone = function () { if (done) return; done = true; if (window.cafeIntro) window.cafeIntro(); }; setTimeout(window.cafeSplashDone, 10000); return; }   // B237 컴퓨터는 시작 화면 없이, 지도가 확대해 들어가는 것만
+  if (matchMedia('(pointer: fine)').matches) { sp.remove(); window.cafeSplashDone = function () { if (window.cafeIntro) window.cafeIntro(); }; setTimeout(window.cafeSplashDone, 10000); return; }   // B237 컴퓨터는 시작 화면 없이, 지도가 확대해 들어가는 것만
   function open() {   // B773 가운데에서 동그라미가 열리며 지도가 나온다. 움직임을 줄인 폰이나 못 하는 브라우저는 전처럼 서서히 사라진다
     try {
       if (matchMedia('(prefers-reduced-motion: reduce)').matches || !CSS.supports('clip-path', 'path(evenodd, "M0 0H1V1H0Z")')) throw 0;
@@ -5719,9 +5726,11 @@ body.sfull #panel[data-kind=search] .ph.sgh { display: none; }
       sp.animate([{ clipPath: f(1) }, { clipPath: f(R) }], { duration: 320, easing: 'cubic-bezier(.5, 0, .75, .4)', fill: 'forwards' });
     } catch (e) { sp.classList.add('out'); }
   }
+  // B1110 앱의 글이 10초 뒤에 오면 시작 화면은 벌써 내려가 있다. 그때도 처음 움직임은 한다. 전에는 하지 않아서 지도가 한 단계 멀어진 채 동이 골라지지 않고 내 위치 버튼도 먹지 않았다
   window.cafeSplashDone = function () {
-    if (done) return; done = true;
-    setTimeout(function () { open(); if (window.cafeIntro) window.cafeIntro(); setTimeout(function () { sp.remove(); }, 400); }, Math.max(0, 900 - (Date.now() - t0)));   // 걷히면서 지도가 쑥 확대해 들어간다
+    if (done) { if (gone && window.cafeIntro) window.cafeIntro(); return; }
+    done = true;
+    setTimeout(function () { gone = true; open(); if (window.cafeIntro) window.cafeIntro(); setTimeout(function () { sp.remove(); }, 400); }, Math.max(0, 900 - (Date.now() - t0)));   // 걷히면서 지도가 쑥 확대해 들어간다
   };
   setTimeout(window.cafeSplashDone, 10000);
 })();
@@ -15208,10 +15217,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  카카오 주차장과 카카오 승강장은 카카오 자료를 저장하지 않으니(하트도 없음) 이 단추도 두지 않는다.
   function placeKey(p) { return p.k + p.la + '_' + p.ln; }
   function placeOpen(k, la, ln) {
-    var ll = [ln / 1e5, la / 1e5], near = function (a, b) { return Math.abs(a - la) <= 2 && Math.abs(b - ln) <= 2; }, miss = function () { toast('그곳을 찾지 못했어요'); };
+    var ll = [ln / 1e5, la / 1e5], near = function (a, b) { return Math.abs(a - la) <= 2 && Math.abs(b - ln) <= 2; }, miss = function () { toast('그곳을 찾지 못했어요'); }, pv = navPrev(true);
     if (k === 's') {
       var now = subNow(ln, la), st = SUBWAY.filter(function (a) { return near(a[1], a[0]); })[0] || SUBWAY.filter(function (a) { return a[0] === now[0] && a[1] === now[1]; })[0];
-      if (st) subGo(st); else miss();
+      if (st) subGo(st, pv); else miss();
       return;
     }
     var d = .002, keys = busKeys(ll[0] - d, ll[1] - d, ll[0] + d, ll[1] + d);
@@ -15221,7 +15230,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       keys.forEach(function (key) { (tiles[key] || []).forEach(function (s) { if (!hit && near(s[0], s[1])) hit = s; }); });
       if (!hit && k === 't') hit = TAXI_AIR.filter(function (s) { return near(s[0], s[1]); })[0] || null;
       if (!hit) { miss(); return; }
-      busFlyThen(ll, function () { if (k === 'b') busTap(hit); else if (k === 'p') parkTap(hit); else taxiTap(hit); });
+      busFlyThen(ll, function () { if (k === 'b') busTap(hit); else if (k === 'p') parkTap(hit); else taxiTap(hit); }, pv);
     });
   }
   var SHARE_PL = { s: ['share_sub', '이 역의 열차 도착 정보를 볼 수 있어요', '역 보기'], b: ['share_bus', '이 정류장의 버스 도착 정보를 볼 수 있어요', '정류장 보기'], t: ['share_taxi', '택시 승강장 위치와 가는 길을 볼 수 있어요', '승강장 보기'], p: ['share_park', '주차 요금과 운영 시간을 볼 수 있어요', '주차장 보기'] };
@@ -15888,15 +15897,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  NAVG가 바뀌고, 늦게 온 열기는 버린다. 날아가기 자체가 판을 닫으며 생긴 일(길 판으로 돌아가기 등)은 세지 않는다(navQuiet)
   var NAVG = 0, navQuiet = 0;
   function navTok() { var g = NAVG; return function () { return g === NAVG; }; }
-  function busFlyThen(ll, open) {
-    NAVG++; var navOk = navTok(), open1 = open; open = function () { if (navOk()) open1(); };
+  // B1112 창을 닫으면 돌아갈 판. 검색 줄처럼 판을 닫고 자료를 받은 뒤에 창을 여는 곳은 판을 닫기 전에 부른다. 컴퓨터에서는 받는 사이에 왼쪽 칸의 목록이 다시 떠서 검색 결과로 못 돌아갔다.
+  //  out: 목록의 줄이 아니라 받은 링크, 켜 둔 알림, 위젯으로 열 때. 컴퓨터의 왼쪽 칸에 저절로 떠 있는 목록은 돌아갈 판이 아니다(전에는 창을 닫으면 지도가 열기 전 자리로 튀었다)
+  function navPrev(out) {
+    if (out && dockBase()) return null;
     var pk = P.kind ? { k: P.kind, tab: menuTab } : pvShut && Date.now() - pvShut.t < 500 ? pvShut : {};   // B299 뒤로 돌아갈 판
     var pv = pk.k === 'search' && srchQ ? { kind: 'search', q: srchQ } : pk.k === 'menu' && pk.tab === 'route' ? { kind: 'menu', tab: 'route' }
       : pk.k === 'menu' && pk.tab === 'want' ? { kind: 'menu', tab: 'want', want: P.kind ? hereSnap() : pk.v } : null;   // B1094 찜에서 연 것은 보던 찜 목록으로
     if (pk.k === 'search' && srchView === 'here') pv = { kind: 'search', q: '', here: P.kind === 'search' ? hereSnap() : pk.v };   // B628 이 화면 N곳 목록(교통, 주차장)에서 연 것은 그 목록으로. 전에는 지도로, 옛 검색어가 있으면 옛 검색 결과로 갔다
     else if (pk.k === 'search' && srchView === 'guide') pv = { kind: 'search', q: '', guide: true };   // B628 검색 안내 판(기록)에서 연 것은 안내 판으로
+    return pv;
+  }
+  function busFlyThen(ll, open, pv) {
+    NAVG++; var navOk = navTok(), open1 = open; open = function () { if (navOk()) open1(); };
+    if (pv === undefined) pv = navPrev();
     //  B1103 가는 도중에 탭을 누르거나 다른 카드를 열었으면 적지 않는다. 전에는 4초 동안 기다리다 그사이 연 다른 정류장에 적어서, 그 창에서 뒤로 가면 앞에 있던 찜이나 검색이 나왔다
-    if (pv) { var open0 = open; open = function () { if (!navOk()) return; open0(); var tries = 0, ok = navTok(); (function put() { var ns = $('nsheet'); if (ns && !ns._gone) { if (!ns._nsPrev) { ns._nsPrev = pv; queueHist(); } return; } if (ok() && ++tries < 40) setTimeout(put, 100); })(); }; }   // B628 정류장 창은 도착 정보를 받은 뒤에 떠서(busPair) 창이 뜰 때까지 4초까지 기다렸다 적는다
+    if (pv) { var open0 = open; open = function () { if (!navOk()) return; open0(); var tries = 0, ok = navTok(); (function put() { var ns = $('nsheet'); if (ns && !ns._gone) { if (!ns._nsPrev) { ns._nsPrev = pv; queueHist(); } return; } if (ok() && ++tries < 600) setTimeout(put, 100); })(); }; }   // B628 정류장 창은 반대편 정류장을 받은 뒤에 떠서(busPair) 창이 뜰 때까지 기다렸다 적는다. B1112 4초까지만 기다려서 인터넷이 느리면 돌아갈 판을 잊었다. 다른 것을 열지 않은 동안은 1분까지
     var d = .006, keys = busKeys(ll[0] - d, ll[1] - d, ll[0] + d, ll[1] + d), left = 2, started = false;
     var go0 = function () { if (started) return; started = true; if (navOk()) busFlyNow(ll, open); };
     var one = function () { if (--left <= 0) go0(); };
@@ -15968,7 +15984,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  날아가기는 역 좌표로, 카드의 역 표시와 지도 맞추기는 선 위로 맞춘 자리(stSnapAll)로 가서 도착한 뒤 그 차이만큼 다시 옮겼다(강남역은 약 30px).
   //  또 도착 정보를 카드를 연 뒤에야 물어서, 늦게 오는 역(강남역 1.7초)은 다 올라온 카드가 그때 한 번 더 늘었다. 이제 표시와 같은 자리로 날고 날기 전에 미리 묻는다
   //  B635 더(사용자 2026-12-18: 성균관대역도 바텀 시트가 세 번에 걸쳐 올라온다): 카드는 도착 정보를 받은 뒤(늦어도 도착하고 1.5초) 열어서 처음부터 끝 높이로 올라오게 한다
-  function subGo(st) { var q = stSnapAll()[SUBWAY.indexOf(st)], got = subFetch(st); busFlyThen(q ? [q[0], q[1]] : [st[0] / 1e5, st[1] / 1e5], function () { var on = false, ok = navTok(), go = function () { if (on) return; on = true; if (ok()) subSheet(st); }; got.then(go, go); setTimeout(go, 1500); }); }
+  function subGo(st, pv) { var q = stSnapAll()[SUBWAY.indexOf(st)], got = subFetch(st); busFlyThen(q ? [q[0], q[1]] : [st[0] / 1e5, st[1] / 1e5], function () { var on = false, ok = navTok(), go = function () { if (on) return; on = true; if (ok()) subSheet(st); }; got.then(go, go); setTimeout(go, 1500); }, pv); }
   // 한 점에서 가장 가까운 역(maxM 안). 카페 카드 근처 칸에 쓴다. ll: [경도, 위도] → [역, 미터] 또는 null
   function subNearest(ll, maxM) {
     var best = null, bd = maxM;
@@ -26586,6 +26602,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B941 왼쪽 판에 저절로 뜨는 첫 목록(시 밖이면 검색 안내)은 첫 화면의 일부다. 뒤로 칸으로 세지 않고 뒤로로 닫지도 않는다.
   //  전에는 뒤로를 누를 때마다 닫혔다가 바로 다시 열려서 컴퓨터와 가로로 둔 태블릿에서는 뒤로로 앱에서 나갈 수 없었다
   function dockBase(k) { return dock() && (k || P.kind) === 'search' && searchGuide === !inCity(S.reg) && !$('q').value.trim() && !placeOn() && !chainOn() && !frDst && !mypSet; }
+  function pOpen() { return !!P.kind && !dockBase(); }   // B1109 사용자가 연 판이 있는지. 컴퓨터의 왼쪽 칸에 저절로 떠 있는 목록은 세지 않는다. 전에는 그 목록까지 세어 처음 안내, 위치 창, 새 소식 창, 길을 다시 찾을지 묻는 창이 컴퓨터에서 뜨지 않았다
   $('raillogo').addEventListener('click', function () { location.reload(); });   // B140 왼쪽 위 앱 캐릭터를 누르면 새로고침(사용자 2026-12-11)
   function dockSync() {
     var on = dock();
@@ -27516,11 +27533,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
   }
   function busGo(o) {
-    $('q').value = ''; $('qClear').hidden = true; closePanel();
+    var pv = navPrev(); $('q').value = ''; $('qClear').hidden = true; closePanel();
     busAlt(o, function (st) {
       if (!st) { toast('정류장 정보를 불러오지 못했어요. 다시 찾아 주세요'); return; }   // 말없이 끝나던 것(B10 점검 21)
       busFetch(busTuple(st)).catch(function () {});   // B975 날아가는 동안(1.2~2초) 미리 받아, 창이 열리면 바로 보이게
-      busFlyThen([st[1] / 1e5, st[0] / 1e5], function () { busTap(st); });
+      busFlyThen([st[1] / 1e5, st[0] / 1e5], function () { busTap(st); }, pv);
     });
   }
   function busRow(o) {
@@ -27598,7 +27615,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var lx = o.live;
       body.appendChild(parkMeta(['남은 자리 ' + fmt(lx[3]) + '면', (lx[6] === 'seoul' ? '서울시' : '교통안전공단') + ' 자료', parkDistText(lx[0], lx[1])])); row.appendChild(body);
       row.addEventListener('click', function () {
-        $('q').value = ''; $('qClear').hidden = true; closePanel(); parkLiveAll(function () {});
+        var pv = navPrev(); $('q').value = ''; $('qClear').hidden = true; closePanel(); parkLiveAll(function () {});
         var ll = [lx[1] / 1e5, lx[0] / 1e5], d = .004;
         parkLoad(busKeys(ll[0] - d, ll[1] - d, ll[0] + d, ll[1] + d), function () {
           var stem = function (t) { return String(t || '').replace(/\s|공영주차장|공영|주차장|\((시|구)\)/g, ''); }, me = stem(lx[2]), best = null;
@@ -27610,7 +27627,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           });
           busFlyThen(best ? [best.st[1] / 1e5, best.st[0] / 1e5] : ll, function () {
             if (best) parkTap(best.st); else nearSheet(-1, 'p', [lx[2], 0, '', { y: lx[0], x: lx[1] }]);
-          });
+          }, pv);
         });
       });
       return row;
@@ -27620,11 +27637,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 누르면 그 자리로 날아간 뒤 주차장 창을 연다(정류장 검색과 같다).
     row.addEventListener('click', function () {
       // 날아가는 동안 실시간 목록을 미리 받아 둔다(창이 뜰 때 남은 자리가 같이 나오게, 사용자 2026-11-29).
-      $('q').value = ''; $('qClear').hidden = true; closePanel(); parkLiveAll(function () {});
+      var pv = navPrev(); $('q').value = ''; $('qClear').hidden = true; closePanel(); parkLiveAll(function () {});
       var k = o[3], j = o[4];
       parkLoad([k], function () {
         var st = (parkTiles[k] || [])[j]; if (!st) { toast('주차장 정보를 불러오지 못했어요. 다시 찾아 주세요'); return; }   // 말없이 끝나던 것(B10 점검 21)
-        busFlyThen([st[1] / 1e5, st[0] / 1e5], function () { parkTap(st); });
+        busFlyThen([st[1] / 1e5, st[0] / 1e5], function () { parkTap(st); }, pv);
       });
     });
     return row;
@@ -28530,7 +28547,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     $('q').value = ch.name; $('qClear').hidden = false; $('q').blur();
     chain = ch;
     var open = function () {
-      if (chain !== ch || !chainOn() || P.kind) return;
+      if (chain !== ch || !chainOn() || (P.kind && !(dock() && dockAuto && P.kind === 'search'))) return;   // B1109 컴퓨터에서는 지점을 받는 사이에 왼쪽 칸의 목록이 저절로 다시 떠 있다. 전에는 그것 때문에 지점 핀을 찍지 않았다
       if (ch.j < 0) chainPins();
       refilter(); renderChips(); requestDraw();
       hereKind = 'cafe'; searchGuide = false; openPanel('search'); chainFit(4, true);
@@ -29240,7 +29257,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         } else { meRtPut(dest, car, d); if (K) routeInfo.min = K.min; }
       } finally { rtRest = false; }
       rtKept = true; requestDraw(); setTimeout(alDraw, 0); if (lastFix) rtKeepTick(lastFix.p);
-      if (!first || rtRestTch || P.kind || layerDepth() > (andBack && guardOk && !exitArm ? 1 : 0)) return;
+      if (!first || rtRestTch || pOpen() || layerDepth() > (andBack && guardOk && !exitArm ? 1 : 0)) return;
       var b = new maplibregl.LngLatBounds(); (T ? transitCoords(k) : d.c).forEach(function (q) { b.extend(q); });
       setFollow(false); rtPendN = vs.length;
       map.fitBounds(b, { padding: mobile.matches ? { top: rtPadTop(), bottom: Math.round(window.innerHeight * .4), left: 40, right: 60 } : { top: 96, bottom: 70, left: 70, right: 80 }, maxZoom: T ? 16 : car ? 17 : 18, duration: 600 });
@@ -29278,7 +29295,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!rtKeepOut) { rtAwayQ = false; if (x && x._rtaway) x.remove(); return; }
     // B972(사용자 2026-12-23 "길벗어나서 재검색 하게하는 모달은 도보검색만") 대중교통은 가다 보면 다르게 갈 때가 많고, 차는 내비 앱을 쓴다. 둘은 알림 단추에 적힌 다시 찾기로만
     if (!routeInfo || rtModeOf(routeInfo) !== 'walk') return;
-    if (rtAwayQ || x || document.hidden || P.kind || document.querySelector('.omenu')) return;
+    if (rtAwayQ || x || document.hidden || pOpen() || document.querySelector('.omenu')) return;
     rtAwayQ = true;
     askBox('mi_route', '길을 다시 찾을까요?', '길에서 벗어났어요', '다시 찾기', rtKeepAgain);
     x = $('xinfo'); if (x) x._rtaway = true;
@@ -35716,7 +35733,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!br && on('chips')) T = Math.max(T, $('bar').offsetTop - top + $('chips').offsetTop + $('chips').offsetHeight - (parseFloat(getComputedStyle($('chips')).paddingBottom) || 0) + FR_EG);   // 필터 줄의 아래 여백은 빼고 보이는 칩부터
     if ((e = on('rttop'))) { T = Math.max(T, low(e) + FR_EG); var cf = e.querySelector(':scope > .rtcfw'); if (cf && cf.offsetHeight) T = Math.max(T, e.offsetTop - top + cf.offsetTop + cf.offsetHeight + FR_EG); }   // 아래에 매달린 "카페 보기" 단추까지
     if ((e = on('rbar'))) T = Math.max(T, low(e) + FR_EG);
-    if ((e = on('count') || on('nohere')) || (mobile.matches && !br && !bd.contains('tab-hide') && (e = on('tabbar')))) B = Math.min(B, e.offsetTop - top - FR_EG);
+    if ((e = on('count') || on('nohere')) || (!dock() && !br && !bd.contains('tab-hide') && (mobile.matches || !document.querySelector('body > :is(#xinfo.xpage:not(.xpout), #dmap.xpage:not(.out))')) && (e = on('tabbar')))) B = Math.min(B, e.offsetTop - top - FR_EG);
     if (mobile.matches && P.kind && frEgA && frEgA.h === H) B = Math.min(B, frEgA.g.B);   // 시트가 올라오며 "이 화면 OO곳"과 탭 바가 비켜도 풍선이 내려갔다 다시 올라오지 않게
     return { T: T, B: B };
   }
@@ -35732,13 +35749,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B938 지도 위 버튼과 왼쪽에 뜬 판은 풍선보다 위에 그려져서, 그 자리로 온 풍선은 뒤로 들어가 보이지도 눌리지도 않았다. 이제 그 둘레를 33px 띄워 돌아간다(B860과 같은 틈).
   //  버튼과 판은 화면 옆에 붙어 있으니 풍선 높이(y)마다 옆 끝선에서 몇 px 들어와야 하는지만 셈한다. 모서리는 둥글게, 그 위아래는 비스듬히 이어서 지도를 움직여도 자리가 튀지 않는다
   var frEgB = null;
+  //  B1111 길 안내와 승하차 알림의 둥근 버튼, 태블릿에서 왼쪽에 뜨는 창(정류장, 마이의 페이지, 피드)도 비켜 간다. 둥근 버튼은 태블릿에서 왼쪽 판 옆에 서기도 해서 옆에 붙어 있는지 보지 않는다(any)
   function frEdgeBoxes(cr, W) {
-    var r = [], add = function (e, side) {
+    var r = [], ab = $('alfab'), add = function (e, side, any) {
       if (!e || !e.offsetHeight) return;
-      var b = e.getBoundingClientRect(), w = side > 0 ? cr.left + W - b.left : b.right - cr.left; if (w <= 0 || (side > 0 ? cr.left + W - b.right : b.left - cr.left) > FR_EG) return;   // 지도 밖이거나 옆에 붙어 있지 않은 것은 뺀다
+      var b = e.getBoundingClientRect(), w = side > 0 ? cr.left + W - b.left : b.right - cr.left; if (w <= 0 || (!any && (side > 0 ? cr.left + W - b.right : b.left - cr.left) > FR_EG)) return;   // 지도 밖이거나 옆에 붙어 있지 않은 것은 뺀다
       r.push({ s: side, w: Math.round(w), t: Math.round(b.top - cr.top), b: Math.round(b.bottom - cr.top) });
     };
-    if (!mapOnly) { [$('ctrl'), document.querySelector('#nav .npair'), $('north')].forEach(function (e) { add(e, 1); }); if (!mobile.matches) add(panel, -1); }
+    if (!mapOnly) { [$('ctrl'), document.querySelector('#nav .npair'), $('north')].forEach(function (e) { add(e, 1); }); if (!mobile.matches) add(panel, -1); leftWins().forEach(function (e) { add(e, -1); }); }
+    if (ab && !ab.matches('.isl, .drag')) add(ab, ALP.l ? -1 : 1, true);
     r.k = JSON.stringify(r); return r;
   }
   function frEdgeIn2(boxes, side, y) {
@@ -35789,7 +35808,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function frEdgeWake() { if (Object.keys(FR.loc).length || Object.keys(frDstMk).length) { frEgT = performance.now() + 500; frEdgeSoon(); } }
   (function () {
-    var mo = new MutationObserver(frEdgeWake), at = { attributes: true, attributeFilter: ['class', 'style', 'hidden', 'data-snap', 'data-kind'] };
+    var mo = new MutationObserver(function () { var b = $('alfab'); if (b && !b._eg) { b._eg = 1; mo.observe(b, at); } ['nsheet', 'xinfo', 'dmap', 'fdview'].forEach(function (k) { var w = $(k); if (w && !w._eg) { w._eg = 1; mo.observe(w, { attributes: true, attributeFilter: ['class'] }); } }); alAside(b); frEdgeWake(); }), at = { attributes: true, attributeFilter: ['class', 'style', 'hidden', 'data-snap', 'data-kind'] };
     mo.observe(document.body, { attributes: true, attributeFilter: ['class'], childList: true });
     [panel, $('count'), $('nohere'), $('chips'), $('nav'), $('north')].forEach(function (x) { if (x) mo.observe(x, at); });
   })();
@@ -36342,7 +36361,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     map.flyTo({ center: coachCam.c, zoom: coachCam.z, bearing: coachCam.b, pitch: coachCam.p, duration: dur, curve: 1.2 });
   }
   // 말풍선 자리: 폰에서 판 안의 항목은 그 위(지도 쪽)나 아래, 컴퓨터에서는 판 오른쪽.
-  function coachSideAbove() { return mobile.matches ? ['above', 'below'] : ['right', 'below', 'above']; }
+  function coachSideAbove() { return mobile.matches ? ['above', 'below'] : ['right', 'below', 'left', 'above']; }   // B1109 노트북에서는 오른쪽도 아래도 좁아 보너스 카페 판을 덮었다. 그때는 왼쪽에
   function coachSideBelow() { return mobile.matches ? ['below', 'above'] : ['right', 'below', 'above']; }
   // 단계(2026-11-27 사용자: 너무 많다 → 아홉에서 여섯으로). enter 그 화면을 만든다(못 만들면 false, 건너뜀). at 가리킬 곳.
   // chip 같이 밝힐 칩(이 칩을 누르면 열린다는 것을 보이려고). extra 같이 밝힐 단추.
@@ -36614,7 +36633,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         // 지도를 보여 주는 단계: 폰은 아래쪽(카페가 화면 위쪽에 있다), 컴퓨터는 왼쪽 위
         // 폰은 하단 탭 위에 둔다(B262: 탭과 겹쳐 보였다)
         var tbEl = $('tabbar'), tbTop = tbEl && tbEl.getClientRects().length ? tbEl.getBoundingClientRect().top : H - 16;
-        if (s.clear) { x = mobile.matches ? Math.round((W - tw) / 2) : 16; y = mobile.matches ? Math.max(12, Math.round(tbTop - th - 12)) : 76; }
+        if (s.clear) { x = mobile.matches ? Math.round((W - tw) / 2) : dock() ? Math.round(map.getContainer().getBoundingClientRect().left) + 16 : 16; y = mobile.matches ? Math.max(12, Math.round(tbTop - th - 12)) : 76; }
         else { x = Math.round((W - tw) / 2); y = Math.round((H - th) / 2); }
       } else {
         var cx = (r.l + r.r) / 2, cy = (r.t + r.b) / 2, big = (r.b - r.t) > H * .3 || (r.r - r.l) > W * .6;
@@ -36733,7 +36752,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
   }
   function locAskMaybe(n) {
-    var busy = (!TEST && !load('cafemap.coach')) || $('coach') || P.kind || $('xinfo') || dmOpen || popWin() || xpBusy || (loginEl && !loginEl.hidden) || !$('loading').hidden;
+    var busy = (!TEST && !load('cafemap.coach')) || $('coach') || pOpen() || $('xinfo') || dmOpen || popWin() || xpBusy || (loginEl && !loginEl.hidden) || !$('loading').hidden;
     if (busy) { if (n < 120) setTimeout(function () { locAskMaybe(n + 1); }, 1500); return; }
     locState(function (st) { if (st === 'prompt') openLocAsk(); else if (st === 'granted') locGo(); });
   }
@@ -36759,7 +36778,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 앱을 처음 켠 사람에게만. 다른 창(로그인, 축하, 카드 등)이 떠 있으면 비켜 있다가 다시 본다.
   function coachMaybe(n) {
     if (TEST || load('cafemap.coach')) return;
-    var busy = P.kind || $('nsheet') || ((n || 0) < 3 && /[#&](pl|c)=/.test(location.hash)) || $('xinfo') || dmOpen || popWin() || xpBusy || (loginEl && !loginEl.hidden) || !$('loading').hidden;
+    var busy = pOpen() || $('nsheet') || ((n || 0) < 3 && /[#&](pl|c)=/.test(location.hash)) || $('xinfo') || dmOpen || popWin() || xpBusy || (loginEl && !loginEl.hidden) || !$('loading').hidden;
     if (busy) { if ((n || 0) < 20) setTimeout(function () { coachMaybe((n || 0) + 1); }, 3000); return; }
     openCoach();
   }
@@ -36870,7 +36889,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var fresh = L.filter(function (x) { return x.pop && (!seen || x.id > seen); }).slice(0, 3);
     if (!fresh.length) { save('cafemap.news', top); return; }
     // 처음 안내, 카드, 로그인 같은 다른 창이 떠 있으면 비켜 있다가 다시 본다(coachMaybe와 같다).
-    var busy = P.kind || $('xinfo') || $('coach') || dmOpen || popWin() || xpBusy || (loginEl && !loginEl.hidden) || !$('loading').hidden;
+    var busy = pOpen() || $('xinfo') || $('coach') || dmOpen || popWin() || xpBusy || (loginEl && !loginEl.hidden) || !$('loading').hidden;
     if (busy) { if ((n || 0) < 20) setTimeout(function () { newsMaybe((n || 0) + 1); }, 3000); return; }
     save('cafemap.news', top);
     openNews(fresh, true);
@@ -37457,8 +37476,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var go = function () {
       if (WPICK) { widgetPick(); return; }   // 설정 > 홈 화면 위젯
       var g = null; try { g = JSON.parse(decodeURIComponent(WGO[1])); } catch (e) { return; }
-      if (g && g.b) { var f = g.b; busFlyThen([f[1] / 1e5, f[0] / 1e5], function () { busTap(f); }); }
-      else if (g && g.s) { var st = subOf(g.s); if (st) subGo(st); }
+      if (g && g.b) { var f = g.b; busFlyThen([f[1] / 1e5, f[0] / 1e5], function () { busTap(f); }, navPrev(true)); }
+      else if (g && g.s) { var st = subOf(g.s); if (st) subGo(st, navPrev(true)); }
     };
     afterMap(go);
   })();
@@ -37699,6 +37718,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return { S: S, n: n, l: l, c: n - l, off: ride.off + (S && !/역(\([^)]*\))?$/.test(ride.off) ? '역' : '') };
   }
   function alTab() { var t = $('tabbar'), y = t && t.getClientRects().length ? t.getBoundingClientRect().top : 0; return y > window.innerHeight / 2 ? y : window.innerHeight; }   // B920 아래에 있는 탭 바의 윗선. 컴퓨터는 탭이 왼쪽에 세로로 서 있어 화면 끝까지 쓴다
+  // B1111 태블릿에서 왼쪽에 떠 있는 창(정류장, 마이의 페이지, 피드). 컴퓨터는 왼쪽 칸이 지도 밖이라 셀 것이 없다. 창은 문서에 붙은 다음 장면에서야 on이 붙어서 frEdge의 mo가 창의 class도 지켜본다
+  function leftWins() { return mobile.matches || dock() ? [] : [].filter.call(document.querySelectorAll('#nsheet.on, #xinfo.xpage:not(.xpout), #dmap.xpage:not(.out), #fdview.on'), function (e) { return e.offsetHeight; }); }
+  function alLeft() {   // 왼쪽에 둔 둥근 버튼의 자리. 넓은 화면에서는 왼쪽 판이나 창 옆
+    if (mobile.matches) return 10;
+    var x = dock() ? map.getContainer().getBoundingClientRect().left : P.kind && !/^(region|filter|bonus)$/.test(P.kind) && panel.offsetParent ? panel.offsetLeft + panel.offsetWidth : 0;
+    leftWins().forEach(function (e) { x = Math.max(x, e.offsetLeft + e.offsetWidth); });
+    return Math.round(x + 10);
+  }
+  // B1111 태블릿에서 왼쪽 판이 열리고 닫히면 왼쪽에 둔 둥근 버튼이 그 옆으로 비켰다가 돌아온다. 전에는 놓을 때 열려 있던 판만 비켜서, 나중에 연 카드가 버튼을 덮었다
+  function alAside(b) { if (b && ALP.l && !mobile.matches && !b.matches('.isl, .drag')) { var x = alLeft() + 'px'; if (b.style.left !== x) b.style.left = x; } }
   function alPlace(b, anim) {   // 끌어 놓을 때만 벽으로 미끄러지고, 처음 띄울 때와 화면 크기가 바뀔 때는 바로 그 자리에
     var g = alIsl(), was = b.classList.contains('isl');
     if (b._bye && was !== !!g) { alGone(b); return; }   // B856 사라지는 중에 화면을 돌리면 바로 지운다
@@ -37711,11 +37740,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!was && b.animate && !REDUCE) b._in = b.animate([{ clipPath: 'inset(4px ' + Math.round(g.w / 2 - 12) + 'px round 99px)' }, { clipPath: 'inset(0px 0px round 99px)' }], { duration: 300, easing: 'cubic-bezier(.2, .8, .2, 1)' });
       return;
     }
-    var w = 56, vw = window.innerWidth, ch = $('chips'), pn = $('panel');
+    var w = 56, vw = window.innerWidth, ch = $('chips');
     var top0 = (ch && ch.offsetParent ? ch.getBoundingClientRect().bottom : 60) + 12, bot = alTab() - w - 12;
     var y = Math.max(top0, Math.min(bot, ALP.y != null ? ALP.y : top0 + (dock() ? 0 : 66)));
-    var lx = 10; if (!mobile.matches && pn && pn.offsetParent) lx = pn.getBoundingClientRect().right + 10;
-    b.style.left = (ALP.l ? lx : vw - w - 10) + 'px'; b.style.top = Math.round(y) + 'px';
+    b.style.left = (ALP.l ? alLeft() : vw - w - 10) + 'px'; b.style.top = Math.round(y) + 'px';
     if (!anim) { void b.offsetWidth; b.classList.remove('nt'); }
   }
   // B768(사용자 2026-12-22 "카메라 감싸는 안을 못쓰는폰만 플로팅 버튼을 쓰는거잖아") 카메라 구멍이 가운데인 안드로이드 앱에서는 떠 있는 단추 대신 구멍을 감싸는 알약으로 보인다.

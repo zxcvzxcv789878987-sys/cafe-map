@@ -40,7 +40,7 @@ export default function (add) {
       await wait(400); same(await kind(p), 'detail', 'Tab으로 검색 칸에 간 뒤의 판'); await p.cdp('Input.insertText', { text: '스타벅스' }); await p.until('document.getElementById("panel").getAttribute("data-kind")==="search"', 3000, '글자를 쳐도 검색이 열리지 않음');
     }],
     ['B1071', '컴퓨터에서 키보드로 연 창 안에서만 Tab이 돌고, Esc로 닫으면 누르던 버튼으로 돌아옴', async (p) => {
-      await p.home(); await p.run('document.activeElement&&document.activeElement.blur()'); await at(p, ROW); const row = (await foc(p)).n; await key(p, 'Enter'); same(await kind(p), 'detail', '목록 줄에서 Enter를 누른 뒤의 판');
+      await p.home(); await p.until('!!document.querySelector("#panel .hrow")', 15000, '첫 화면에 카페 목록이 안 뜸'); await p.calm(3000, 1); await p.run('document.activeElement&&document.activeElement.blur()'); await at(p, ROW); const row = (await foc(p)).n; await key(p, 'Enter'); same(await kind(p), 'detail', '목록 줄에서 Enter를 누른 뒤의 판');
       await key(p, 'Tab'); let f = await foc(p, '#panel'); ok(f.inn && f.see, '카드가 열린 뒤 첫 Tab이 카드 안의 보이는 버튼이 아니라 "' + f.n + '"(으)로 감');
       await at(p, '원두 걸고 인증 부탁', '#panel'); const was = (await foc(p)).n; await key(p, 'Enter'); const box = await p.run('document.querySelector("#xinfo .xbox")?"#xinfo .xbox":".osh.on:not(#nsheet) .oshbox"'); ok(await p.has({ css: box }), '부탁 창이 안 뜸');
       for (let k = 0; k < 14; k++) { await key(p, 'Tab', k > 9); f = await foc(p, box); ok(f.inn, 'Tab ' + (k + 1) + '번째에 창 밖의 "' + (f.n || '몸통') + '"(으)로 감'); }
@@ -147,7 +147,7 @@ export default function (add) {
   add('마우스를 올렸을 때', { 전체: true, phone: { ...pc, h: 900 }, seed }, [
     ['B1074', '컴퓨터에서 보이는 버튼은 모두 마우스를 올리면 모양이 바뀜', async (p) => {
       const bad = [], see = async (what) => { await p.calm(1500, 1); const r = await dull(p); ok(r.n >= 3, what + '에서 버튼을 못 찾음'); if (r.out.length) bad.push(what + ': ' + r.out.slice(0, 6).join(', ')); };
-      await p.home(); await see('첫 화면'); await openCafe(p); await see('카페 카드'); await p.home(); await p.tap({ css: '#chips [data-act=region]' }); await see('지역 창');
+      await listOn(p); await see('첫 화면'); await openCafe(p); await see('카페 카드'); await p.home(); await p.tap({ css: '#chips [data-act=region]' }); await see('지역 창');
       await p.home(); await search(p, '강남역', /정류장 번호/); await see('정류장 창'); await p.home(); await p.tap('[data-tab=me]'); await see('마이'); await p.tap(/전체 랭킹/, { in: '#panel' }); await see('랭킹'); await p.home(); await settings(p); await see('설정');
       ok(!bad.length, '반응 없는 버튼. ' + bad.join(' / '));
     }],
