@@ -21532,6 +21532,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var x = String(v[u]), s = x.length > 14 ? x.slice(14) : ''; r[u] = x.slice(0, 14);
       if (s) n[u] = old && old[u] && old[u].s === s ? old[u] : { s: s, at: old ? now : 0 };   // 처음 받은 값은 언제 것인지 몰라 보이지 않는다
     });
+    // B1122 나간 사람은 읽음 칸부터 사라지고 그룹에서는 몇 초 뒤에 빠진다. 그사이 그 사람이 읽은 메시지마다 1이 다시 붙었다. 아직 그룹에 있으면 읽었던 데를 그대로 둔다
+    var was = FRC.rd[g] || {}, mb = FR.grp[g] && FR.grp[g].m; Object.keys(was).forEach(function (u) { if (!r[u] && frIn(mb, u)) r[u] = was[u]; });
     FRC.ty[g] = n; return r;
   }
   function frcTyping(g) {   // 지금 쓰고 있는 사람(그룹 사람만, 나와 차단한 사람은 빼고)
@@ -22493,7 +22495,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           flyR = requestAnimationFrame(flyStep);
         };
         var draw2 = function (force) {
-          var ks = frcVis(g), m = FRC.m[g] || {}, sig = ks.join() + '|' + ks.filter(function (k) { return m[k].p; }).join() + '|' + JSON.stringify(FRC.rd[g] || {});
+          var ks = frcVis(g), m = FRC.m[g] || {}, sig = ks.join() + '|' + ks.filter(function (k) { return m[k].p; }).join() + '|' + JSON.stringify(FRC.rd[g] || {}) + '|' + Object.keys(FR.grp[g] && FR.grp[g].m || {}).sort().join();   // B1122 그룹 사람이 바뀌면 안 읽은 수도 다시
           var now = Date.now();
           if (!born) { born = {}; ks.forEach(function (k) { born[k] = 0; }); } else ks.forEach(function (k) { if (born[k] !== undefined) return; born[k] = now; if (sent && m[k].u === who.u) { sent = false; born[k] = 0; fly[k] = { t0: performance.now() }; } });
           if (!force && sig === shown) return;
@@ -22623,7 +22625,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var first = function () {   // B841 처음 받기가 안 되면 3초 뒤에 다시
           Promise.all([frcGet(g), frcRdGet(g).catch(function () {})]).then(function () { got = true; draw2(true); }, function () { if (p.isConnected) setTimeout(first, 3000); });
         };
-        first(); draw2(true);
+        first(); draw2(true); onLive(p, function () { draw2(); });
       });
     };
     var extSheet = function (g) {
@@ -22949,7 +22951,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (focus.req && mode === 'manage') { var rqN = 0, rqGo = function () { if (body.querySelector('.frqrow')) { reqSheet(); if (!frFans().length) toast('이미 처리한 친구 신청이에요'); } else if (++rqN < 250 && $('xinfo') === o) setTimeout(rqGo, 200); }; rqGo(); }   // B601 친구 신청 알림을 누르면 신청 페이지(친구 목록을 받은 뒤)
     if (focus.share) shareSheet(focus.share.u, focus.share);   // B643 약속 장소를 고르고 돌아온 시작 창
     if (focus && focus.g && FR.grp[focus.g]) { if (focus.solo) box.scrollTop = 0; groupSheet(focus.g); if (focus.ext) extSheet(focus.g); if (focus.chat) chatSheet(focus.g); }   // B545 알림의 연장 단추
-    frPull().then(function () { if ($('xinfo') === o && !o.querySelector('.frsh, .frpg') && !o.querySelector('.frmenu') && !q) draw(); });
+    frPull().then(function () { if ($('xinfo') === o && !o.querySelector('.frsh, .frpg') && !o.querySelector('.frmenu') && !q && !(document.activeElement && document.activeElement.tagName === 'INPUT' && body.contains(document.activeElement))) draw(); });   // B1124 위치를 다 받아 다시 그리면 막 누른 닉네임 칸이 풀려 자판이 닫혔다. 칸을 쓰는 중이면 그리지 않는다
   }
   if (TEST) window.testFriends = function () { return FR; };
   // 신고 창: 사유를 고르고(덧붙일 말은 골라서) 보낸다. 운영자의 받은 문의에 "신고"로 들어가고, 그때의 원두와 기록 수를 같이 보낸다.
