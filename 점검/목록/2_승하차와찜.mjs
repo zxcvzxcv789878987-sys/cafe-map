@@ -43,4 +43,13 @@ export default function (add) {
       ok(w[0] > w[1] - 2, '누른 칠의 너비 ' + Math.round(w[0]) + ', 줄 너비 ' + Math.round(w[1])); await p.home();
     }],
   ]);
+  add('하차 알림 문구', { phone: phone(ME, SPOT.판교, { noti: 'granted', store: { 'cafemap.rtLast': 'transit' } }), seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1138', '하차 알림이 "강남역까지 1정거장 남았어요"라고 말함', async (p) => {
+      const A = [127.1106, 37.3941], B = [127.0269, 37.4972], M = [(A[0] + B[0]) / 2 + .004, (A[1] + B[1]) / 2], at = (t) => [M[0] + (B[0] - M[0]) * t, M[1] + (B[1] - M[1]) * t];
+      await p.run(() => { window.__ride = []; Object.defineProperty(navigator.serviceWorker, 'ready', { configurable: true, value: Promise.resolve({ active: { postMessage: (m) => window.__ride.push(m) } }) }); });
+      const 글 = () => p.run(() => window.__ride.filter((m) => m && m.type === 'ride').map((m) => m.title));
+      await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 }); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); await p.move(at(.3), { speed: 10 }); await wait(300); await p.move(at(.88), { speed: 10 });
+      let l = []; for (let k = 0; k < 40 && !l.length; k++) { l = await 글(); await wait(100); } ok(l.length, '한 정거장 전인데 폰 알림을 띄우지 않음'); ok(l.every((t) => /^강남역까지 \d+(역|정거장|분) 남았어요$/.test(t)), '하차 알림 문구가 다름: ' + l.join(' / ')); await p.move(SPOT.판교, { speed: null });
+    }],
+  ]);
 }

@@ -489,4 +489,5 @@ export default [
   ['B1136 어둡게로 바꿔도 빛이 안 나옴', 'B1136', "underColors(); glowMode();", "underColors();"],
   ['B1136 전국 지도에 카페 불빛이 없음', 'B1136', "gl.drawArrays(gl.POINTS, 0, n);", ""],
   ['B1136 그래픽이 끊겼다 돌아오면 불빛이 없음', 'B1136', "map.on('webglcontextlost', function () { gSt = null; });", ""],
+  ['하차 알림에 "내릴 곳"이 붙음(B1138)', 'B1138', `r.off + '까지 ' + (/^m/.test(r.m)`, `'내릴 곳 ' + r.off + '까지 ' + (/^m/.test(r.m)`],
 ];
