@@ -1,5 +1,5 @@
 // 지도 위의 점, 이름, 내 위치. 사용자가 찾았던 버그를 한 줄씩
-import { ok, same, near, alone, see, openCafe, spotOf, INK, inkOn, dots, stacks, icons, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, alone, see, settings, openCafe, spotOf, INK, inkOn, dots, stacks, icons, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람;
 const mid = (p, css) => p.run((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, css);
 // 누르고 있는 동안 버튼 가운데가 움직였는지
@@ -7,6 +7,9 @@ const press = async (p, css) => { const a = await mid(p, css); let m = 0; await 
 // B1044 바탕 지도의 그림판이 지도 칸에 꼭 맞나. 어긋나면 카페 점과 이름이 바탕 지도와 다른 자리에 놓인다
 const 그림판 = (p) => p.run(() => { const c = cafeMap.getCanvas(), e = cafeMap.getContainer(); return { 폭: c.clientWidth - e.clientWidth, 높이: c.clientHeight - e.clientHeight, 점: Math.abs(c.width - e.clientWidth * Math.min(devicePixelRatio, 2)) <= 1, 비율: cafeMap.getPixelRatio(), was: window.__was }; });
 const 맞음 = (r, pr) => { same([r.폭, r.높이].join(), '0,0', '바탕 지도와 지도 칸의 차이(폭, 높이)'); ok(r.점 && r.비율 === pr, '바탕 지도를 그리는 비율 ' + r.비율 + ', 화면 ' + pr); };
+// B1136 어두운 지도의 빛: 보이는 빛 층, 바탕 지도에 찍힌 노란 점의 수(노란 점은 카페 불빛뿐이다)
+const 빛층 = (p) => p.run('cafeMap.getStyle().layers.filter(function(l){return /^g-/.test(l.id)&&(!l.layout||l.layout.visibility!=="none")}).map(function(l){return l.id}).sort().join()');
+const 노란점 = (p) => p.run(() => { const m = cafeMap, c = m.getCanvas(), gl = c.getContext('webgl2') || c.getContext('webgl'), b = new Uint8Array(c.width * c.height * 4); m.redraw(); gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, b); let n = 0; for (let i = 0; i < b.length; i += 4) if (b[i] > 110 && b[i] > b[i + 2] + 25) n++; return n; });
 export default function (add) {
   for (const [nm, o] of [['폰', phone(ME, SPOT.강남)], ['컴퓨터', { ...phone(ME, SPOT.강남), phone: 'pc', w: 1366, h: 768 }]]) add(nm + '의 지도 크기', { phone: o, seed: (db, now) => people(db, now, ME) }, [
     ['B1044 ' + nm, nm + '에서 앱을 여는 순간에 창 크기가 바뀌어도 바탕 지도가 지도 칸에 꼭 맞음', async (p) => {
@@ -84,6 +87,15 @@ export default function (add) {
     ['', '컴퓨터에서도 카페 점과 숫자 점, 택시 승강장 아이콘을 그 자리에서 누를 수 있음', async (p) => {
       await openCafe(p); await p.home(); await see(p, SPOT.강남[0], SPOT.강남[1], 16); const q = await stacks(p); ok(q.length, '숫자가 적힌 점이 화면에 없음'); await p.tapAt(q[0][0], q[0][1]); await p.sees({ css: '.pile' }, { what: '숫자 점(' + q[0].map(Math.round).join() + ')을 눌러도 목록이 안 열림' }); await p.home();
       await see(p, 126.96917, 37.55438, 17); const l = await icons(p, 'lm-taxi'); ok(l.length, '택시 승강장 아이콘이 없음'); await p.tapAt(l[0][0], l[0][1]); await p.sees({ css: '#nsheet .oshbox' }, { ms: 4000, what: '택시 승강장(' + l[0].slice(0, 2).map(Math.round).join() + ')을 눌러도 창이 안 열림' }); await p.look();
+    }],
+  ]);
+  add('어두운 지도의 빛', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME, PAL) }, [
+    ['B1136', '어둡게로 바꾸면 전국 지도부터 해안선과 카페 불빛이 나오고, 다시 밝게로 바꾸면 모두 사라짐', async (p) => {
+      const go = async (t) => { await settings(p); await p.tap(t, { in: '#panel' }); await p.home(); await p.run('cafeTest.go("")'); await wait(500); await see(p, 127.75, 35.95, 5.75); };
+      same(await 빛층(p), '', '밝은 지도의 빛'); ok(!await p.run('!!(cafeMap.getSource("g-haze")||cafeMap.getSource("g-rim"))'), '밝은 지도에서 밤 지도의 자료를 넣음');
+      await go('어둡게'); same(await 빛층(p), 'g-haze,g-rim,g-road,g-road-line', '어두운 지도의 빛'); const n = await 노란점(p); ok(n > 150, '전국 지도에 카페 불빛이 없음(노란 점 ' + n + ')'); await p.look();
+      await p.run('(function(){var g=cafeMap.getCanvas(),x=(g.getContext("webgl2")||g.getContext("webgl")).getExtension("WEBGL_lose_context");x.loseContext();setTimeout(function(){x.restoreContext()},200)})()'); await wait(900); await p.calm(4000, 1); const m = await 노란점(p); ok(m > n * .7, '그래픽이 끊겼다 돌아온 뒤 카페 불빛이 없음(노란 점 ' + n + '에서 ' + m + ')');
+      await go('밝게'); same(await 빛층(p), '', '밝게로 돌아온 지도의 빛'); await p.look();
     }],
   ]);
 }
