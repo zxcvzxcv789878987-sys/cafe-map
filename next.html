@@ -18313,7 +18313,53 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 버스 위치 셈(지도와 노선 창이 같이 쓴다). T = { G: 노선 모양, B: { 차 번호: 버스 } }.
   //  trackUpdate: 새로 받은 위치(v)를 넣는다. trackStep: 지금 시각의 자리(o.pos, 노선 선 위 m)를 셈한다.
-  function trackMake(d) { return { G: routeGeoMake(d), B: {} }; }
+  function trackMake(d) { return { G: routeGeoMake(d), B: {}, sub: d.ic === 'subway' }; }
+  // B1154(사용자 2026-12-26 "나는 지도에 멈춰있는데 노선보기로 버스 보고있으면 버스는 달리고있음. 그 버스를 타고있는데도") 타고 있는 버스는 폰 위치로 그린다. 폰이 서면 버스도 선다.
+  //  공공 자료는 버스가 정류장을 지날 때나 수십 초에 한 번만 와서, 그 사이의 자리는 폰만 안다.
+  //  탄 버스로 보는 때: 폰이 노선 선에서 30m 안이고, 그 버스가 가는 쪽으로 차의 빠르기로 움직였고(3분 안에 150m 넘게, 또는 지금 초속 5m가 넘고 방향이 같음), 받은 버스 자리와 맞는 버스가 하나뿐일 때(같은 노선 버스 두 대가 붙어 다니면 어느 차인지 알 수 없어 받은 자리로 둔다).
+  //  내렸거나 다른 버스로 보는 때: 선에서 60m 넘게 벗어남, 받은 자리가 폰보다 150m 넘게 앞서 감, 1분 동안 새 위치가 없음. 그때부터는 받은 자리로 그린다
+  var busFx = [], busMine = null;   // 최근 3분의 폰 위치, 마지막으로 탄 버스 { k 차 번호, t }
+  function busFix(p) {
+    var c = p.coords, t = Date.now(); if (c.accuracy > 60) return;
+    busFx.push({ t: t, ll: [c.longitude, c.latitude], sp: c.speed, hd: c.heading });
+    while (busFx.length > 400 || t - busFx[0].t > 180000) busFx.shift();
+  }
+  function busOn(T, seq, ll) {   // 이 버스가 있는 정류장 앞뒤에서만 찾는다(오가는 길이 붙어 있어 맞은편에 붙지 않게)
+    var G = T.G, i = G.seqs.indexOf(seq), n = G.seqs.length - 1;
+    return G.proj(ll[0] * G.kx, ll[1] * G.ky, G.seqSeg[G.seqs[Math.max(0, i - 2)]], G.seqSeg[G.seqs[Math.min(n, i + 4)]] + 2);
+  }
+  function busFit(T, b, tgt, keep) {   // 이 버스를 타고 있을 만하면 폰의 선 위 자리(m), 아니면 null. keep: 이미 탄 버스로 보던 차
+    var G = T.G, now = Date.now(), f = busFx[busFx.length - 1]; if (!f || now - f.t > (keep ? 60000 : 20000)) return null;
+    var seq = b[0], r = busOn(T, seq, f.ll), nx = G.nextOf[seq], n2 = nx != null ? G.nextOf[nx] : null, z = nx != null ? G.seqAt[nx] : tgt, gps = !!(b[1] && b[2]);
+    if (r.off > (keep ? 60 : 30)) return null;
+    if (keep) return r.at < tgt - 150 || r.at > (gps ? tgt + 1200 : Math.max(z + 900, n2 != null ? G.seqAt[n2] + 60 : 0)) ? null : r.at;
+    if (gps ? r.at < tgt - 60 || r.at > tgt + 900 || !busFx.some(function (x) { return now - x.t < 75000 && Math.abs(busOn(T, seq, x.ll).at - tgt) < 60; }) : r.at < tgt - 60 || r.at > z + 60) return null;
+    if (busMine && busMine.k === b[3] && now - busMine.t < 600000) return r.at;   // 조금 전까지 타고 있던 버스면 노선을 다시 열어도 바로
+    if (f.sp >= 5 && f.hd != null && !isNaN(f.hd)) {
+      var p0 = G.at(r.at - 10), p1 = G.at(r.at + 10), dg = Math.atan2((p1[0] - p0[0]) * G.kx, (p1[1] - p0[1]) * G.ky) * 180 / Math.PI;
+      if (Math.abs(((f.hd - dg + 540) % 360 + 360) % 360 - 180) < 40) return r.at;
+    }
+    return busFx.some(function (x) { var q = busOn(T, seq, x.ll), d = r.at - q.at; return q.off < 40 && d >= 150 && d / ((f.t - x.t) / 1000) >= 2.5; }) ? r.at : null;
+  }
+  function busLeave(T) { var o = T.B[T.me.k]; T.me = null; if (o) { o.seq = null; o.run = 0; o.from = o.to = o.pos; o.t0 = performance.now(); o.dur = 1; } }
+  function busBoard(T, v, tgtOf, first) {
+    if (T.sub || !busFx.length) return;
+    if (!T.me) {
+      var c = [], near = 0; v.forEach(function (b, k) { var t = tgtOf(b); if (t == null || b[6]) return; var a = busFit(T, b, t); if (busFit(T, b, t, true) != null) near++; if (a != null) c.push([b[3] || 'n' + k, a, b[3]]); });
+      if (c.length > 1 || near > 1) c = c.filter(function (x) { return busMine && x[2] && x[2] === busMine.k && Date.now() - busMine.t < 600000; });
+      if (c.length !== 1 || !T.B[c[0][0]]) return;
+      T.me = { k: c[0][0], pl: c[0][2], snap: first };
+    }
+    if (T.me.pl) busMine = { k: T.me.pl, t: Date.now() };
+  }
+  function busRide(T, o, t) {   // 화면의 내 위치 아이콘 자리를 그대로 쓴다. 아이콘이 미끄러지면 같이 미끄러지고 서면 같이 선다. 처음 붙을 때만 0.9초에 걸쳐 옮긴다
+    var M = T.me, q = busMe(), r = q && busOn(T, o.seq, q);
+    if (r && r.off <= 60) {
+      if (M.t0 == null) { M.t0 = t; M.from = o.pos; }
+      o.pos = M.from + (r.at - M.from) * (M.snap ? 1 : Math.min(1, Math.max(0, (t - M.t0) / 900)));
+    }
+    for (var n = T.G.nextOf[o.seq]; n != null && T.G.seqAt[n] <= o.pos + 20; n = T.G.nextOf[n]) o.seq = n;
+  }
   // B352(사용자 2026-12-15: 노선을 보면 처음에 버스가 부스터 쓰듯 노선을 따라 빨리 간다) 버스는 앞 위치에서 새 위치까지 15초(경기는 2초)에 걸쳐 미끄러진다.
   //  노선 창을 한참 보다 지도로 노선보기를 열면 창을 열 때 받은 옛 위치에서 시작해, 첫 갱신 때 1분 넘게 간 거리를 15초에 가서 5배쯤 빨랐다.
   //  at(위치를 받은 시각)을 주면 앞 자료와 20초 넘게 벌어진 자료는(15초마다 받으니 한 번 건너뛴 것) 미끄러지지 않고 바로 그 자리에 둔다. 갱신(15초마다)만 부드럽게 간다.
@@ -18347,15 +18393,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (T.up) { var tg = now - T.up; if (tg >= 1000 && tg <= 120000) T.gap = T.gap ? (T.gap + tg) / 2 : tg; }   // B538 위치를 받는 간격(버스 15초, 지하철 지도 30초)
     T.up = now;
     if (at) T.at = at;
-    (v || []).forEach(function (b, k) {
+    var first = jump || !Object.keys(T.B).length, tgtOf = function (b) {
       var seq = b[0], base = G.seqAt[seq];
-      if (base == null) return;
-      var gps = !!(b[1] && b[2]), tgt = base;
-      if (gps) {   // GPS 자리를 그 순번 앞뒤 선 위에 비춘다
+      if (base != null && b[1] && b[2]) {   // GPS 자리를 그 순번 앞뒤 선 위에 비춘다
         var s0 = G.seqSeg[seq] || 0, r = G.proj(b[2] / 1e5 * G.kx, b[1] / 1e5 * G.ky, s0 - 60, s0 + 60);
-        if (r.off < 250) tgt = r.at;
+        if (r.off < 250) return r.at;
       }
+      return base;
+    };
+    if (T.me) { var mb = (v || []).filter(function (b, k) { return (b[3] || 'n' + k) === T.me.k; })[0], mt = mb && tgtOf(mb); if (mt == null || busFit(T, mb, mt, true) == null) busLeave(T); }   // B1154
+    (v || []).forEach(function (b, k) {
+      var seq = b[0], tgt = tgtOf(b);
+      if (tgt == null) return;
+      var gps = !!(b[1] && b[2]);
       var key = b[3] || 'n' + k; seen[key] = 1;
+      if (T.me && T.me.k === key) return;   // B1154 타고 있는 버스는 폰 위치로
       var o = T.B[key];
       if (!gps && b[6]) { subPlan(T, key, o, b, seq, now, jump); return; }   // B551 지하철(상태가 찍힌 시각이 있는 자료)
       if (!gps && b[4] != null) { ggPlan(T, key, o, b, seq, tgt, now, jump); return; }   // B1009 경기 버스
@@ -18372,6 +18424,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       o.seq = seq; o.base = tgt;
     });
     Object.keys(T.B).forEach(function (k) { if (!seen[k]) delete T.B[k]; });
+    busBoard(T, v || [], tgtOf, first);
   }
   // B551(사용자 2026-12-17 "그래 그렇게 해줘") 지하철 열차는 받은 상태 사이를 어림으로 이어 간다. 1호선처럼 도착 뒤 다음 역 진입까지 자료가 비어도 역에 서 있지 않게.
   //  상태가 찍힌 시각(tS)부터 시간표를 만든다: 도착이면 그 역에 20초 섰다가 다음 역 바로 앞(0.85)까지, 진입이면 25초에 역에 닿아 20초 서고 그다음 역 바로 앞까지,
@@ -18409,6 +18462,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function trackStep(T, t) {
     Object.keys(T.B).forEach(function (k) {
       var o = T.B[k];
+      if (T.me && T.me.k === k) { busRide(T, o, t); return; }   // B1154
       if (o.w) { o.pos = Math.max(o.hold, subPlanAt(o.w, t) - o.lag * Math.max(0, 1 - (t - o.tu) / o.lt)); return; }   // B551 지하철
       var f = Math.min(1, Math.max(0, (t - o.t0) / o.dur));   // B538 일정한 빠르기로
       o.pos = o.from + (o.to - o.from) * f;
@@ -19582,8 +19636,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 알림 보내기 부탁: 초대, 참여, 팔로우, 댓글, 답장을 저장한 뒤 부른다. 못 보내도 하던 일은 그대로.
   function pushSend(k, b) {
-    if (TEST || !signedIn()) return;
-    token().then(function (t) { b.t = t; b.k = k; return pushPost('send', b); }).catch(function () {});
+    if (TEST || !signedIn()) return Promise.resolve(null);
+    return token().then(function (t) { b.t = t; b.k = k; return pushPost('send', b); }).catch(function () { return null; });
   }
   // 로그아웃: 이 기기 구독을 서버에서 지우고, 이 기기 알림 설정도 비운다(다음에 로그인하는 계정에 이어지지 않게)
   function pushLogout() {
@@ -21892,10 +21946,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     m[k] = { u: who.u, x: x, t: Date.now(), p: 1 };
     // 서버가 거절한 것(권한)과 인터넷이 안 된 것을 나눠 알린다(사용자 2026-12-17: 보내기가 안 되는데 인터넷을 확인하라고만 함)
     if (TEST) { delete m[k].p; return Promise.resolve(); }
+    // B1149(사용자 2026-12-26 "화면에는 왔는데 푸쉬는 그것보다 느림. 동시에") 저장이 끝나기를 기다리지 않고 알림도 같이 부탁한다. 서버는 메시지가 저장된 것을 본 뒤에만 보낸다
+    var pu = pushSend('chat', { g: g, c: k });
     return frNet(15000, null, function (sg) { return token().then(function (t) {
       return fetch(frUrl('lgt/' + g + '/' + k) + '?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ u: who.u, x: x, t: { '.sv': 'timestamp' } }), signal: sg })
         .then(function (r) { if (r.ok) return r.json().then(function (v) { if (v && v.t > 0 && m[k]) m[k].t = v.t; }, function () {}); return r.text().then(function (b) { console.warn('[chat] ' + r.status + ' ' + b); var e = new Error('db'); e.st = r.status; throw e; }); });
-    }); }).then(function () { if (m[k]) delete m[k].p; pushSend('chat', { g: g, c: k }); }, function (er) { delete m[k]; throw er; });   // B565 채팅 알림
+    }); }).then(function () { if (m[k]) delete m[k].p; pu.then(function (r) { if (!r || !r.ok) pushSend('chat', { g: g, c: k }); }); }, function (er) { delete m[k]; throw er; });   // B565 채팅 알림. B1149 서버가 저장되기 전에 찾아서 못 보냈으면 한 번 더
   }
   function frcPollAll() {
     var gs = signedIn() && FR.ok ? frActive() : [];
@@ -36053,6 +36109,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  처음부터 끝까지 같은 픽셀이면 미끄러지지 않고 바로 둔다. 그려지는 자리는 장면마다 전과 같다. meCur는 건너뛴 장면에서도 지금 미끄러지는 자리.
   //  지도가 움직이는 동안에는 지도 엔진이 픽셀을 반올림하지 않고 그리므로 전처럼 매 장면 넣는다(따라가기 중 아이콘이 떨리지 않게)
   var meG = null, meRaf = 0, meRx = 0, meGap = 1000, meCur = null;
+  function busMe() { var c = me && (meG && meCur ? meCur : me.getLngLat()); return c ? [c.lng, c.lat] : null; }   // B1154 지금 화면의 내 위치 아이콘 자리
   function mePx(a, b) { var p = map.project(a), q = map.project(b); return Math.round(p.x) === Math.round(q.x) && Math.round(p.y) === Math.round(q.y); }
   function meGlide(ll) {
     var c = meG && meCur ? meCur : me.getLngLat(), t = performance.now(), d = Math.hypot((c.lng - ll[0]) * 88000, (c.lat - ll[1]) * 111000);
@@ -36308,6 +36365,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (locWait) { var lw = locWait; locWait = null; lw(p); return; }
     lastFix = { p: p, t: Date.now() };
     var ll = [p.coords.longitude, p.coords.latitude], was = meHold && meHold.ll, vl = meSteady(p);   // vl 지도에 보일 자리(B776)
+    busFix(p);   // B1154
     if (me && vl === was) toastDone(/내 위치를 찾는 중/); else meMarker(vl);
     myLoc = { x: (ll[0] + 180) / 360, y: mercY(ll[1]) };
     frPush();   // B263 위치 공유 그룹에 들어 있으면 그룹에 올린다(20초에 한 번이나 20m 넘게 움직였을 때)
