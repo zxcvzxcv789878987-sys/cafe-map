@@ -65,7 +65,7 @@ self.addEventListener('fetch', e => {
 // 폰 알림(B316, 사용자 2026-12-13 C8 1단계): 중계 서버(카페지도-서버 push.js)가 보낸 알림을 띄운다.
 //  누르면 열려 있는 앱을 앞으로 가져와 그 화면(위치 공유, 친구, 댓글, 문의함)을 열고, 앱이 닫혀 있으면 ?nt=로 앱을 연다.
 // B780(사용자 2026-12-22) 하차 알림은 서버(앱에서 나가 있을 때)와 앱(보고 있을 때)이 모두 보낼 수 있다. 마지막으로 띄운 것을 적어 두고 같은 때의 것은 한 번만 띄운다.
-//  one: 한 정거장(역) 남았을 때의 알림, two: 2정거장 전과 1정거장 전을 모두 고름, app: 앱이 띄운 것
+//  now: "지금 내리세요"(B1146), one: 한 정거장(역) 남았을 때의 알림, two: 2정거장 전과 1정거장 전을 모두 고름, app: 앱이 띄운 것
 const VB = [400, 150, 400];   // B804(사용자 2026-12-22) 승차, 하차 알림은 진동 두 번. 안드로이드 8부터 크롬은 폰의 알림 설정을 따르고, 아이폰은 이 값을 읽지 않는다
 const RL = './ride-last';
 const rideGet = () => caches.open(V).then(c => c.match(RL)).then(r => r ? r.json() : null).catch(() => null);
@@ -74,8 +74,8 @@ self.addEventListener('message', e => {
   const d = e.data || {};
   if (d.type !== 'ride') return;
   e.waitUntil(rideGet().then(p => {
-    if (p && p.t > d.t0 && (p.one || !(d.two && d.one))) return;   // 이번에 건 뒤로 이미 왔다(둘 다 골랐으면 1정거장 전은 따로 센다)
-    return ridePut({ t: Date.now(), one: !!d.one, app: 1 }).then(() => self.registration.showNotification(d.title, { tag: 'ride', renotify: true, vibrate: VB, icon: 'icon-192.png', data: { go: 'ride', id: '', t: Date.now() } }));
+    if (p && p.t > d.t0 && (d.now ? p.now : p.one || !(d.two && d.one))) return;   // 이번에 건 뒤로 이미 왔다(둘 다 골랐으면 1정거장 전은 따로 센다)
+    return ridePut({ t: Date.now(), one: !!d.one, now: !!d.now, app: 1 }).then(() => self.registration.showNotification(d.title, { tag: 'ride', renotify: true, vibrate: VB, icon: 'icon-192.png', data: { go: 'ride', id: '', t: Date.now() } }));
   }));
 });
 self.addEventListener('push', e => {
@@ -83,7 +83,8 @@ self.addEventListener('push', e => {
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = {}; }
   // B549(사용자 2026-12-17 "다 고쳐") 앱 안 창으로도 알리는 위치 공유 알림(초대, 참여 요청, 수락, 끝나기 10분 전)은 앱이 화면에 떠 있으면 폰 알림을 띄우지 않는다.
   //  앱이 30초마다 같은 일을 창으로 띄우고, 알림 모아 보기에는 서버가 이미 남겼다. 앱이 화면에 없으면 지금처럼 띄운다
-  const tg = String(d.tag || ''), inApp = /^(inv|req|acc)-/.test(tg) || tg === 'end';
+  //  B1146 "승차하셨나요?", "하차하셨나요?"(q)도 앱 안의 창이 있다
+  const tg = String(d.tag || ''), inApp = /^(inv|req|acc)-/.test(tg) || tg === 'end' || d.q === 1;
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
     const vis = cs.filter(c => c.visibilityState === 'visible');
     vis.forEach(c => c.postMessage({ type: 'live', k: d.k || '' }));   // B644 앱이 떠 있으면 어떤 알림이든 앱에 알려 바로 다시 읽게 한다(전에는 다음 읽기까지 20~40초)
@@ -96,11 +97,14 @@ self.addEventListener('push', e => {
       // B877 웹킷은 뜬 지 30초가 안 된 알림은 닫지 못하게 막는다. 그래서 남은 것은 표시(q)를 보고 앱이 30초 뒤에 닫는다(index.html pnCheck)
     }
     const show = () => self.registration.showNotification(d.title || '카페지도', { body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, vibrate: tg === 'ride' || tg === 'board' ? VB : undefined, icon: 'icon-192.png', actions: d.act === 'ext' ? [{ action: 'ext', title: '연장' }] : [], data: { go: d.go || '', id: d.id || '', t: Date.now() } });   // B545 끝나기 10분 전 알림의 연장 단추
+    // 앱이 먼저 띄운 것과 같은 알림. 아이폰은 푸시마다 알림을 띄워야 해서(B814) 소리 없이 같은 자리에 다시 띄운다
+    const again = () => (/AppleWebKit/.test(self.navigator.userAgent) && !/Chrom(e|ium)\//.test(self.navigator.userAgent) ? self.registration.showNotification(d.title, { tag: tg, silent: true, icon: 'icon-192.png', data: { go: d.go || '', id: '', t: Date.now() } }) : undefined);
     if (tg !== 'ride') return show();
-    const one = /까지 1(역|정거장) |^곧 /.test(d.title || '');
+    const now = d.k === 'riden', one = now || /까지 1(역|정거장) |^곧 /.test(d.title || '');
+    if (d.k === 'rideq') return show();
     return rideGet().then(p => {
-      if (vis.length && p && p.app && Date.now() - p.t < 120000 && (p.one || !one)) return;   // 앱에 막 들어온 사이 앱이 먼저 띄웠다
-      return ridePut({ t: Date.now(), one }).then(show);
+      if (vis.length && p && p.app && Date.now() - p.t < 120000 && (now ? p.now : p.one || !one)) return again();   // 앱에 막 들어온 사이 앱이 먼저 띄웠다
+      return ridePut({ t: Date.now(), one, now }).then(show);
     });
   }));
 });
