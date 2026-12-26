@@ -30537,7 +30537,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var st = rideStops(g);
     if (st) g = Object.assign({}, g, { c: st.n.length - 1 });   // B760 급행도 실제 역 수로
     ride = { k: rideKey(g), g: g, st: st, fr: 0, m: m || 's2', nm: (g.n || [])[0] || (g.m === 'S' ? '지하철' : '버스'), off: g.b || '내리는 곳', left: null, rem: null, hit: false, buzz: false, pre: ridePre(pre) };
-    ride.id = (Math.random().toString(36).slice(2, 10) + '00000000').slice(0, 8) + Date.now().toString(36);   // B879 서버가 늦게 온 요청을 가리는 번호
+    ride.id = rideId();
     rideBox(ride, col);
     rideDraw(); rideMarks();
     rideGap(ride);   // B749
@@ -30554,7 +30554,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B879(사용자 2026-12-23 "하차알림 안오던데") 앱이 새로 열리면(폰이 앱을 정리했거나 새로고침) 하차 알림이 말없이 사라졌다. 이제 적어 두고 이어서 센다
   function rideSave() {
     if (!ride) { save('cafemap.ride', null); return; }
-    var r = ride, o = {}; ['k', 'st', 'fr', 'f1', 'ofs', 'm', 'nm', 'off', 'left', 'rem', 'hit', 'buzz', 'again', 'two', 't0', 'id', 'gap', 'svc', 'post', 'said', 'pre', 'fixT', 'sentT', 'sg', 'nw'].forEach(function (x) { o[x] = r[x]; });
+    var r = ride, o = {}; ['k', 'st', 'fr', 'f1', 'ofs', 'm', 'nm', 'off', 'left', 'rem', 'hit', 'buzz', 'again', 'two', 't0', 'id', 'gap', 'svc', 'post', 'said', 'pre', 'fixT', 'sentT', 'sg', 'nw', 're'].forEach(function (x) { o[x] = r[x]; });
     o.g = Object.assign({}, r.g); delete o.g._rst; save('cafemap.ride', o);
   }
   function rideOver(o) { return !(Date.now() - o.t0 < Math.max((o.g.sec || 0) * 2, 1800) * 1000 + 1200000); }
@@ -30601,7 +30601,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B879(사용자 2026-12-23 "하차알림 안오던데") 앱에서 나가는 순간에만 서버에 걸어서, 그 요청이 끊기거나 켜고 끄는 요청의 차례가 바뀌면 알림이 오지 않았다.
   //  이제 누르는 순간 서버에 걸고(h 1: 앱을 보고 있으니 쉬어라), 보는 동안 1분마다와 남은 정거장이 바뀔 때 지금 자리를 알린다. 나갈 때는 짧은 신호(h 0)만 보낸다.
   //  그 신호마저 끊기면 서버가 2분 반 뒤 스스로 이어받는다. id와 차례(q)로 늦게 온 옛 요청을 서버가 버린다.
-  var rideSrv = 0, rideAt = 0, rideBad = 0, rideRe = 0;   // rideSrv 0 서버에 없음, 1 서버에 있음, 2 거는 중
+  var rideSrv = 0, rideAt = 0, rideBad = 0, rideRe = 0, rideLocT = 0;   // rideSrv 0 서버에 없음, 1 서버에 있음, 2 거는 중
   function rideNo(r, t) { if (ride === r && !document.hidden) toast(rideSvcOk() ? '앱에서 나가면 내릴 때에만 알려 드려요' : t); }
   // B1069 걸 때 인터넷이 끊겼거나 로그인 전이라 서버에 못 건 하차 알림을, 인터넷이 돌아오거나 로그인하거나 앱에 다시 들어오면 말없이 다시 건다
   function rideArmRe() { if (ride && !ride.post && !ride.done && !TEST && pushOk() && signedIn() && Notification.permission === 'granted' && Date.now() - (ride.armT || 0) > 1000) rideArm(ride, true); }
@@ -30640,27 +30640,61 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // B967(사용자 2026-12-23 "경로를 다시 찾아서 알림은 남고 이미 하차는 해서 꼬인건지") 앱에서 나가 있는 동안 서버가 알림을 보내고 끝냈으면 서버는 old로 답한다. 전에는 그 답을 흘려보내서
   //  내린 뒤에 앱에 들어와도 "곧 하차합니다"가 남았다(내려서 온 길 쪽으로 되돌아 걸으면 폰 위치로는 아직 내릴 곳 앞이다). 서버에 언제 보냈는지 묻고, 내릴 때가 한참 지났으면 끈다
+  // B1160(사용자 2026-12-26 "나 카페안에있는데 하차알림 눌러놓고아무것도안했는데 하차알림오고 이 내렸냐모달까지옴") 앱에서 나가 있으면 서버는 탔는지 알 수 없어, 타는 곳을 떠난 버스를 탄 것으로 보고 알린다.
+  //  전에는 앱에 들어왔을 때 그 기록만 보고 하차 알림을 끄고 물었다. 이제 알림이 온 뒤(since)에 받은 폰 위치가 아직 타는 곳 둘레이면 묻지 않고 처음부터 다시 건다.
+  //  1 아직 타는 곳 둘레(600m 안이거나, 내려서 걸어올 수 없을 만큼 내릴 곳에서 먼 곳), -1 아님, 0 알림이 온 뒤에 받은 위치가 없음
+  //  first: 고른 때의 첫 알림. 두 정거장 안쪽을 가는 길이면 타는 곳 가까이에서 오는 것이 맞아 그것만으로는 가리지 않는다
+  function rideYet(r, since, first) {
+    if (first && (r.g.c || r.g.p.length - 1) < 3) return -1;
+    var f = lastFix, now = Date.now(), c = f && f.p.coords; if (!f || now - f.t > 60000 || Math.min(f.t, f.p.timestamp || f.t) <= since || (c.accuracy || 0) > 300) return 0;
+    var P = r.g.p, kx = Math.cos(c.latitude * Math.PI / 180) * 111320, d = function (q) { return Math.hypot((q[0] - c.longitude) * kx, (q[1] - c.latitude) * 110540); }, a = d(P[0]), b = d(P[P.length - 1]);
+    return a < b && b > 300 && (a <= 600 || b > 300 + Math.min(900, Math.max(0, now - since) / 1000) * 1.5) ? 1 : -1;
+  }
+  function rideLoc() { if (navigator.geolocation) navigator.geolocation.getCurrentPosition(onFix, function () {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }); }
+  // 위치를 8초까지 기다려 아직 안 탔으면 다시 걸고, 탔거나 모르면 no를 부른다
+  function rideCheck(r, since, first, no) {
+    r.ckNo = no; if (r.ck) return; r.ck = 1; if (!rideYet(r, since, first)) rideLoc();
+    var n = 0, go = function () {
+      if (ride !== r || document.hidden) { r.ck = 0; return; }   // 나갔으면 다시 들어올 때 묻는다
+      var y = rideYet(r, since, first); if (!y && n++ < 16) { setTimeout(go, 500); return; }
+      r.ck = 0; if (y > 0) rideAgain(r, since); else r.ckNo();
+    };
+    go();
+  }
+  // 하차 알림을 켠 채로 처음부터 다시 건다. 서버에는 새 번호로 걸어 앞에 따라간 차를 잊게 한다. re: 이때까지 온 알림은 앞의 것
+  function rideAgain(r, since) {
+    r.re = since + 1; r.id = rideId(); r.t0 = Date.now(); r.m = r.two ? 's21' : r.m; r.left = r.rem = r.co = r.nearM = r.at1 = r.ofs = null;
+    r.fr = r.f1 = r.sg = r.lv = r.sentT = r.fixT = r.sentF = r.sentL = r.sentG = r.oldT = 0; r.hit = r.buzz = r.again = r.now = r.quiet = r.said = r.back = r.done = false;
+    rideSrv = 0; rideBad = 0; clearTimeout(rideRe); pnDone('ride');
+    r.on0 = true; if (lastFix) rideFix(lastFix.p); if (ride !== r) return; r.on0 = false;
+    rideSave(); rideDraw(); if (r.post) rideSend(r); else rideArmRe();
+  }
+  function rideId() { return (Math.random().toString(36).slice(2, 10) + '00000000').slice(0, 8) + Date.now().toString(36); }   // B879 서버가 늦게 온 요청을 가리는 번호
   function rideOld(r) {
     if (r.oldT) return;
     r.oldT = Date.now();
     token().then(function (t) { return pushPost('ride', { t: t, log: 1 }); }).then(function (j) {
-      var x = ride === r && j && Array.isArray(j.rl) && j.rl.filter(function (l) { return l && l.s >= r.t0 - 60000; })[0];
-      if (!x) return;
-      r.sentT = Math.min(+x.s, r.sentT || Infinity); rideSave();
-      if (x.qt || x.nt && Date.now() > +x.nt + 180000) { rideStop(); ridePassBox(r.off, r.g.m === 'S'); return; }   // B1146 나가 있는 동안 서버가 내릴 곳을 떠난 것까지 봤다
-      if (x.nt && !r.now) rideNowPush(r, true); else rideLate();
+      var x = ride === r && j && Array.isArray(j.rl) && j.rl.filter(function (l) { return l && l.s >= (r.re || r.t0 - 60000); })[0];
+      if (x) rideCheck(r, +x.s, !x.nt && !x.qt, function () {   // B1160
+        r.sentT = Math.min(+x.s, r.sentT || Infinity); rideSave();
+        if (x.qt || x.nt && Date.now() > +x.nt + 180000) { rideStop(); ridePassBox(r.off, r.g.m === 'S'); return; }   // B1146 나가 있는 동안 서버가 내릴 곳을 떠난 것까지 봤다
+        if (x.nt && !r.now) rideNowPush(r, true); else rideLate();
+      });
     }).catch(function () { r.oldT = r.lv = 0; });
   }
   //  알린 때(sentT)부터 내릴 곳까지 걸릴 시간에 4분이나 한 정거장 반을 더 준다. 길이 막혀 늦는 것이면 차가 움직이는 동안이나 두 정거장 넘게 남은 동안은 끄지 않는다
   function rideLate() {
-    var r = ride; if (!r || !r.sentT || document.hidden) return;
+    var r = ride; if (!r || !r.sentT || r.ck || document.hidden) return;
     var c = r.g.c || r.g.p.length - 1, per = r.g.sec && c ? r.g.sec / c : 120, lead = /^m/.test(r.m) ? r.m.slice(1) * 60 : r.m === 's2' ? per * 2 : per;
     if (Date.now() < r.sentT + (lead + Math.max(240, per * 1.5)) * 1000) return;
     if (r.at1 && Date.now() - r.at1[0] < 60000 && r.at1[1] > 150 && (r.at1[2] > 4 || r.left > 2)) return;
+    if (rideYet(r, r.sentT) > 0) { rideAgain(r, r.sentT); return; }   // B1160
     rideStop(); ridePassBox(r.off, r.g.m === 'S');
   }
   // B1146(사용자 2026-12-26 "승하차알림 은 모든 알림 푸쉬도 되게") 서버가 "지금 내리세요"를 보냈다(지하라 폰 위치로는 모른다). late: 나가 있는 동안 온 것이라 다시 울리지 않는다
+  function rideSoon(r, first) { if (!r || rideYet(r, Date.now() - 45000, first) < 1) return false; rideAgain(r, Date.now()); return true; }   // B1160 앱을 보는 동안 알림이 왔는데 폰은 아직 타는 곳에 있다
   function rideNowPush(r, late) {
+    if (!late && rideSoon(r)) return;
     if (!r || r.now || (r.fixT && Date.now() - r.fixT < 45000 && r.left != null && r.left > 1)) return;
     r.now = r.hit = r.buzz = true; r.again = false; r.left = Math.min(r.left == null ? 1 : r.left, 1); r.nearM = null; r.sg = 2; if (late) r.quiet = true; if (!r.sentT) r.sentT = Date.now();
     rideSave(); rideDraw(); if (!late) { if (navigator.vibrate) navigator.vibrate([400, 150, 400]); alNow(); }
@@ -30671,6 +30705,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function rideH(r) { return !document.hidden && r.g.m !== 'S' && r.fixT && Date.now() - r.fixT < 45000 ? 1 : 0; }
   // 앱을 보는 동안 서버가 하차 알림을 보냈다(지하라 폰 위치로는 모른다). 카드와 버튼도 그때로 맞춘다
   function ridePushed() {
+    if (rideSoon(ride, true)) return;
     var r = ride, n = r && (r.m === 's1' ? 1 : 2); if (!r || r.hit || (r.fixT && Date.now() - r.fixT < 60000 && r.left != null && r.left > n + 1)) return;
     var c = r.g.c || r.g.p.length - 1; r.left = Math.min(r.left == null ? c : r.left, n); r.hit = r.buzz = true; if (r.m === 's21') { r.m = 's1'; r.again = true; r.hit = r.left > 1; }
     if (!r.again && !r.sentT) r.sentT = Date.now();   // B967
@@ -30697,7 +30732,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         return token().then(function (t) { return pushPost('ride', Object.assign({ t: t }, up ? { mv: 1 } : Object.assign({ s: x.toJSON(), m: r.m, per: per, sn: r.off, nw: r.svc ? 2 : 1, nq: rdqOn() ? 0 : 1 }, r.post), b)); })
           .then(function (j) {
             if (!j || !j.ok) throw 0;
-            if (ride !== r) return;
+            if (ride !== r || b.id !== r.id) return;   // B1160 그사이 다시 걸었으면 앞의 답은 버린다
             var lv = j.old ? 3 : j.g || 0; if (lv > Math.max(r.sg || 0, r.lv || 0)) { r.lv = lv; r.oldT = 0; rideOld(r); }   // B1146 서버가 이 앱이 아는 것보다 더 알렸다
             if (j.none) { rideSrv = 0; rideSend(r, say); return; }   // 서버에 없다. 처음부터 다시 건다
             rideBad = 0; r.sentH = h; r.sentG = b.sg; r.sentF = last; r.sentL = rideAt; if (up) return;
@@ -30713,7 +30748,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (rideBad < 6) rideRe = setTimeout(function () { rideSend(r, say); }, rideBad * 4000);
       });
   }
-  setInterval(function () { rideLate(); if (ride && !document.hidden && rideOver(ride) && !(ride.fixT && Date.now() - ride.fixT < 300000)) { rideStop(); toast('하차 알림을 껐어요'); } if (ride && !document.hidden && (Date.now() - rideAt > 55000 || (rideSrv === 1 && rideH(ride) !== ride.sentH))) { rideBad = Math.min(rideBad, 4); rideSend(ride); } }, 10000);
+  setInterval(function () { if (ride && !document.hidden && load('cafemap.locOk') !== 0 && Date.now() - Math.max(lastFix ? lastFix.t : 0, rideLocT) > 25000) { rideLocT = Date.now(); rideLoc(); } rideLate();   // B1160 한자리에 있으면 새 위치가 오지 않아 서버가 앞차를 따라갔다. 25초마다 묻는다
+     if (ride && !document.hidden && rideOver(ride) && !(ride.fixT && Date.now() - ride.fixT < 300000)) { rideStop(); toast('하차 알림을 껐어요'); } if (ride && !document.hidden && (Date.now() - rideAt > 55000 || (rideSrv === 1 && rideH(ride) !== ride.sentH))) { rideBad = Math.min(rideBad, 4); rideSend(ride); } }, 10000);
   addEventListener('online', function () { if (ride) ride.armN = 0; rideArmRe(); if (ride) { rideBad = 0; rideSend(ride, !!(ride.said && !ride.done)); } });
   function rideCut() {   // 서버 쪽 하차 알림 끄기(알림을 끄거나, 앱 안에서 먼저 "곧 하차합니다"가 떴을 때)
     var r = ride; if (!r || r.done) return;
@@ -38779,7 +38815,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (NT_FR[go] === 1) setTimeout(function () { ntGo(go, id); }, 300);   // B841 지도 그림을 다 받을 때까지 기다리지 않는다
       else if (go) afterMap(function () { ntGo(go, id); });
     }
-    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { var d = e.data || {}; if (d.type === 'nt') ntGo(d.go, d.id); else if (d.type === 'live') { frLive(); setTimeout(pnTake, 1500); setTimeout(pushFix, 2000); if (d.k === 'board') bdAsk(); if (d.k === 'ride') ridePushed(); if (d.k === 'riden') rideNowPush(ride); if (d.k === 'rideq' && ride && !(ride.fixT && Date.now() - ride.fixT < 45000 && ride.left > 1)) { var rq = ride; rideStop(); ridePassBox(rq.off, rq.g.m === 'S'); } if (d.k === 'boardq') bdAsk(); if (d.k === 'rep' || d.k === 'gone') freshBack(d.k); } });   // B644 폰 알림을 숨긴 위치 공유 알림은 바로 다시 읽는다
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { var d = e.data || {}; if (d.type === 'nt') ntGo(d.go, d.id); else if (d.type === 'live') { frLive(); setTimeout(pnTake, 1500); setTimeout(pushFix, 2000); if (d.k === 'board') bdAsk(); if (d.k === 'ride') ridePushed(); if (d.k === 'riden') rideNowPush(ride); if (d.k === 'rideq' && ride && !rideSoon(ride) && !(ride.fixT && Date.now() - ride.fixT < 45000 && ride.left > 1)) { var rq = ride; rideStop(); ridePassBox(rq.off, rq.g.m === 'S'); } if (d.k === 'boardq') bdAsk(); if (d.k === 'rep' || d.k === 'gone') freshBack(d.k); } });   // B644 폰 알림을 숨긴 위치 공유 알림은 바로 다시 읽는다
   })();
   if (S.start === 'me' && !WGO && !SHIN && !WPICK && !/[#&](pl|c)=/.test(location.hash)) locStart();   // B314 링크로 연 역, 정류장 창 뒤에서 내 위치로 날아가지 않게. B310 더: 카페 링크(#c=)도
   // 위치를 이미 허락해 둔 사람은 시작 위치와 상관없이 내 위치 점을 실시간으로 보여 준다(지도는 옮기지 않는다).
