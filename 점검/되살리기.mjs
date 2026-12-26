@@ -538,6 +538,7 @@ export default [
   ["B1161 구석에서 포개짐", "구석에 몰린 카페도 떠 있는 스티커끼리 포개지지 않음", "for (k = 0; k < 90; k++) for (i = 0; i < n; i++)", "for (k = 0; k < 0; k++) for (i = 0; i < n; i++)"],
   ["B1161 만져도 남음", "떠 있을 때 지도를 만지거나 뒤로 가면 스티커가 사라지고 찜은 남음", "EV = ['pointerdown', 'wheel', 'orientationchange']", "EV = ['orientationchange']"],
   ["B1161 움직임 줄이기를 안 봄", "움직임 줄이기면 스티커 없이 찜함", "if (REDUCE || !ks.length) return null;", "if (!ks.length) return null;"],
+  ["B1163 한 줄이면 아래가 빔", "360 폭에서 원두 내역이 1줄일 때 아래가 비지 않음", "(items.length < 3 ? ' few' : '')", "''"],
   ['B1148 카페 카드에 약속 장소 버튼이 없음', 'B1148', 'var gs = !frDst && signedIn() && FR.ok ? frActive() : [], m', 'var gs = [], m'],
   ['B1148 묻지 않고 약속 장소를 바꿈', 'B1148', "if (q.d) askBox('mi_pin', '약속 장소를 '", "if (q.d && 0) askBox('mi_pin', '약속 장소를 '"],
   ['B1148 친구가 약속 장소를 바꿔도 버튼이 그대로', 'B1148', '    frDstCard();   // B1148', '    // B1148'],
