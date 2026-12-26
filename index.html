@@ -1573,12 +1573,17 @@ body.ytfull #tabbar, body.ytfull #toast { visibility: hidden; }
 #rbar { position: fixed; z-index: 23; left: 50%; transform: translateX(-50%); top: calc(118px + var(--sat, env(safe-area-inset-top, 0px))); display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 6px; border-radius: 14px; background: var(--surface); box-shadow: 0 4px 14px rgba(0, 0, 0, .18); max-width: calc(100% - 32px); box-sizing: border-box; } /* B349(사용자 2026-12-15): 노선 이름 띠는 지도 위에만. 창(z-index 25)과 마이, 길찾기 화면에 가려지게 23 */
 #rbar .rbo { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 4px; }
 #rbar .rbo b { font-size: 14px; font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rbar .rbt { min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; } #rbar:has(small) { width: max-content; } #rbar .rbt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--ink-2); line-height: 1.35; }   /* B1154 */
 #rbar .rbx { flex: none; width: 34px; height: 34px; display: grid; place-items: center; color: var(--ink-2); }
 #rbar .rbx svg.i { width: 18px; height: 18px; }
 /* 지도로 노선보기 동안은 카페 쪽 단추(이 화면 N곳)를 숨긴다(사용자 2026-11-28) */
 body.broute-on #count, body.broute-on #nohere { display: none !important; }
 /* 지도로 노선보기의 버스(실시간 위치) */
 /* position을 주면 안 된다: 지도 표시(.maplibregl-marker)의 position: absolute를 덮어써 버스들이 세로로 쌓이고 확대할 때마다 자리가 바뀐다 */
+#brseg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; will-change: opacity; animation: brseg 1.5s ease-in-out infinite alternate; }   /* B1154 */
+#brseg path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes brseg { from { opacity: .12; } to { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { #brseg { animation: none; opacity: .3; } }
 .rbus { width: 26px; height: 26px; pointer-events: none; }
 .rbusfan { position: absolute; left: -17px; top: -17px; width: 60px; height: 60px; opacity: .32; pointer-events: none; }
 .rbusmk { position: relative; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); box-sizing: border-box; }
@@ -18053,7 +18058,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (routeBusTick) { clearInterval(routeBusTick); routeBusTick = null; }
     if (routeBusRaf) { cancelAnimationFrame(routeBusRaf); routeBusRaf = 0; }
     Object.keys(routeBusMk).forEach(function (k) { routeBusMk[k].m.remove(); }); routeBusMk = {};
-    routeGeo = null;
+    routeGeo = null; if (busSeg) { map.off('move', busSegPaint); busSeg.el.remove(); busSeg = null; }
     if (routeZoomFn) { map.off('zoom', routeZoomFn); routeZoomFn = null; }
     document.body.classList.remove('rbus-lab');
   }
@@ -18372,7 +18377,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 버스 위치 셈(지도와 노선 창이 같이 쓴다). T = { G: 노선 모양, B: { 차 번호: 버스 } }.
   //  trackUpdate: 새로 받은 위치(v)를 넣는다. trackStep: 지금 시각의 자리(o.pos, 노선 선 위 m)를 셈한다.
-  function trackMake(d) { return { G: routeGeoMake(d), B: {}, sub: d.ic === 'subway' }; }
+  function trackMake(d) { var S = {}; (d.s || []).forEach(function (q) { S[q[3]] = q; }); return { G: routeGeoMake(d), B: {}, S: S, sub: d.ic === 'subway' }; }
   // B1154(사용자 2026-12-26 "나는 지도에 멈춰있는데 노선보기로 버스 보고있으면 버스는 달리고있음. 그 버스를 타고있는데도") 타고 있는 버스는 폰 위치로 그린다. 폰이 서면 버스도 선다.
   //  공공 자료는 버스가 정류장을 지날 때나 수십 초에 한 번만 와서, 그 사이의 자리는 폰만 안다.
   //  탄 버스로 보는 때: 폰이 노선 선에서 30m 안이고, 그 버스가 가는 쪽으로 차의 빠르기로 움직였고(3분 안에 150m 넘게, 또는 지금 초속 5m가 넘고 방향이 같음), 받은 버스 자리와 맞는 버스가 하나뿐일 때(같은 노선 버스 두 대가 붙어 다니면 어느 차인지 알 수 없어 받은 자리로 둔다).
@@ -18429,21 +18434,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  경기도와 지하철은 위치가 "몇 번째 정류장(역)에 있다"로만 와서, 그 정류장에 닿은 뒤 다음 정류장 쪽으로 80초에 걸쳐 일정한 속도로 기어가게 지어냈다. 이것을 뺐다.
   //  좌표가 오는 서울과 다른 지역도 새 자리까지 15초(다음 위치를 받을 때까지)에 걸쳐 가서, 버스가 서 있어도 지도에서는 늘 움직였다.
   //  이제는 받은 자리까지만 2~5초에 미끄러지고 그 자리에 선다(B463 작은 거리도 순간이동 없이).
-  // B1009(사용자 2026-12-24 "모든버스 멈춰있엇어 고장이야") 경기 버스는 좌표 없이 정류장 순번만 와서, 다음 정류장에 닿았다는 소식이 올 때까지 1분 넘게 서 있었다.
-  //  자료에 같이 오는 상태(1 도착해 있음, 2 떠남, 0 교차로 지남)를 서버가 b[4]로 넘긴다. 떠난 버스만 다음 정류장 쪽으로 움직이고 정류장에 서 있는 버스는 서 있다.
-  //  구간의 70%까지는 길이로 어림한 빠르기로, 그 뒤 90%까지는 느리게 가서 기다린다. 다음 정류장에 닿았다는 소식이 오면 남은 만큼 이어 간다. 칸이 없는 자료는 전처럼 받은 정류장에 둔다
-  function ggPlan(T, key, o, b, seq, a, now, jump) {
-    var nx = T.G.nextOf[seq], z = nx != null ? T.G.seqAt[nx] : null, run = b[4] !== 1 && z > a, L = z - a;
-    if (!o) o = T.B[key] = { plate: b[3] || '', pos: a, lag: 0, lt: 1, hold: -1e12, tu: now };
-    else if (seq !== o.seq && (jump || a < o.pos - 30 || a - o.pos > 1500)) { o.pos = a; o.run = 0; }
-    if (!run) o.w = [[now, o.pos], [now + Math.min(15000, Math.max(2000, (a - o.pos) * 20)), Math.max(o.pos, a)]];
-    else if (!o.run || seq !== o.seq) {
-      var v = L / (15000 + L * 60), m = Math.max(o.pos, a + L * .7), e = Math.max(m, a + L * .9), t1 = now + (m - o.pos) / v;
-      o.w = [[now, o.pos], [t1, m], [t1 + (e - m) / (v * .35), e]];
-    }
-    o.run = run;
-    o.seq = seq; o.base = a;
-  }
+  // B1154(사용자 2026-12-26 "새로침할때만 버스 위치가 바뀌게 카카오처럼") 경기는 "몇 번째 정류장"만 오고 대구는 좌표가 와도 늘 정류장 자리다. 그 사이를 어림으로 가게 하던 것(B1009)을 빼고, 받은 정류장에 있다가 새 자료가 오면 그 정류장으로 옮긴다.
+  function busAtStop(T, b) { var q = T.S[b[0]]; return !T.sub && (!(b[1] && b[2]) || !!q && Math.abs(q[1] - b[1]) < 3 && Math.abs(q[2] - b[2]) < 3); }
   function trackUpdate(T, v, at) {
     var G = T.G, now = performance.now(), seen = {}, jump = !!T.snap || (!!at && !!T.at && at - T.at > 36000);   // B971 20초에서 36초로. 답을 한 번 놓쳐도(33초) 그만큼 걸려 미끄러지므로(o.dur) 빨라지지 않는다
     // B971(사용자 2026-12-23 "버스 움직임이 고장남. 다 멈춰있음") 공공 자료가 잠깐 답을 못 주면 빈 목록이 와서, 달리던 버스가 한꺼번에 사라졌다가 다음 답에 다른 자리에서 다시 생겼다. 90초까지는 못 받은 것으로 보고 그대로 둔다
@@ -18454,7 +18446,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (at) T.at = at;
     var first = jump || !Object.keys(T.B).length, tgtOf = function (b) {
       var seq = b[0], base = G.seqAt[seq];
-      if (base != null && b[1] && b[2]) {   // GPS 자리를 그 순번 앞뒤 선 위에 비춘다
+      if (base != null && b[1] && b[2] && !busAtStop(T, b)) {   // GPS 자리를 그 순번 앞뒤 선 위에 비춘다
         var s0 = G.seqSeg[seq] || 0, r = G.proj(b[2] / 1e5 * G.kx, b[1] / 1e5 * G.ky, s0 - 60, s0 + 60);
         if (r.off < 250) return r.at;
       }
@@ -18464,19 +18456,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     (v || []).forEach(function (b, k) {
       var seq = b[0], tgt = tgtOf(b);
       if (tgt == null) return;
-      var gps = !!(b[1] && b[2]);
+      var gps = !!(b[1] && b[2]), stop = busAtStop(T, b);
       var key = b[3] || 'n' + k; seen[key] = 1;
       if (T.me && T.me.k === key) return;   // B1154 타고 있는 버스는 폰 위치로
       var o = T.B[key];
       if (!gps && b[6]) { subPlan(T, key, o, b, seq, now, jump); return; }   // B551 지하철(상태가 찍힌 시각이 있는 자료)
-      if (!gps && b[4] != null) { ggPlan(T, key, o, b, seq, tgt, now, jump); return; }   // B1009 경기 버스
       if (!o) { T.B[key] = { plate: b[3] || '', pos: tgt, from: tgt, to: tgt, t0: now, dur: 1, gps: gps, seq: seq, base: tgt, rx: now }; return; }
-      if (jump || (seq !== o.seq && tgt < o.pos - 30 && !gps)) { o.pos = o.from = o.to = tgt; o.t0 = now; o.dur = 1; }   // 회차 등으로 뒤로 크게 바뀌면 그 자리로, 오래된 자리에서 오면(B352) 그 자리로
+      if (jump || (seq !== o.seq && tgt < o.pos - 30 && (!gps || stop))) { o.pos = o.from = o.to = tgt; o.t0 = now; o.dur = 1; }   // 회차 등으로 뒤로 크게 바뀌면 그 자리로, 오래된 자리에서 오면(B352) 그 자리로
       o.gps = gps;
       var dist = Math.abs(tgt - o.pos), moved = Math.abs(tgt - o.to) >= 1;
       if (moved) { var gp = now - (o.rx || 0); if (o.rx && gp >= 1000 && gp <= 120000) o.gap = o.gap ? Math.max(gp, o.gap * .8) : gp; o.rx = now; }   // B538 이 차의 자리가 바뀌는 간격(서울은 자료가 22초마다 바뀌어 15초, 30초로 번갈아 와서 긴 쪽을 따른다)
-      var dur = Math.min(35000, Math.max(2000, o.gap || T.gap || 15000));
-      if (gps ? dist > 400 * Math.max(1, dur / 15000) : dist > 1500) { o.pos = o.from = o.to = tgt; o.t0 = now; o.dur = 1; }   // B575 순번으로만 오는 버스(경기 등)도 1.5km 넘게 가야 하면 바로 그 자리에. B379 15초에 400m(시속 96km)를 넘게 가야 하면 미끄러지지 않고 바로 그 자리에
+      var dur = stop ? 1000 : Math.min(35000, Math.max(2000, o.gap || T.gap || 15000));   // B1154
+      if (gps && !stop ? dist > 400 * Math.max(1, dur / 15000) : dist > 1500) { o.pos = o.from = o.to = tgt; o.t0 = now; o.dur = 1; }   // B575 순번으로만 오는 버스(경기 등)도 1.5km 넘게 가야 하면 바로 그 자리에. B379 15초에 400m(시속 96km)를 넘게 가야 하면 미끄러지지 않고 바로 그 자리에
       else if (moved) { o.from = o.pos; o.t0 = now; o.to = tgt; o.dur = dur; }
       //  B538(사용자 2026-12-17: 뚝뚝 간다) 전에는 받은 자리까지 2~5초에 가서 다음 위치(15~30초 뒤)까지 섰다. 이제 자리가 바뀌는 간격(2~35초)만큼 걸려 일정한 빠르기로 가고,
       //  다음 위치가 오면 그때 자리에서 이어 간다. 받은 자리보다 앞으로 지어내 가지는 않아서(B461) 버스가 서면 지도 버스도 받은 자리에서 선다. 자리가 그대로면 가던 길을 그대로 간다
@@ -18540,9 +18531,32 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (plate) e.appendChild(el('b', 'rbuslb', plate));
     return e;
   }
+  // B1154(사용자 2026-12-26 "이 구간 안에 있다는건 확실하다는거니까 같이할까?", "구간이 천천히 깜박이는 애니") 정류장 자리만 오는 버스가 정류장을 떠났으면 다음 정류장까지가 노선 색으로 천천히 깜박인다. 도착해 있으면(1) 없다.
+  //  지도 층의 색을 바꾸면 지도를 쉬지 않고 다시 그리게 되어, 지도와 버스 그림 사이에 SVG를 얹고 그 투명도만 CSS로 바꾼다. 선은 지도가 움직일 때만 다시 그린다
+  var busSeg = null;   // { el, L: [[경도, 위도]...] 구간마다 }
+  function busSegSet(T, v, col) {
+    var L = v.filter(function (b) { return T.B[b[3]] && busAtStop(T, b) && b[4] !== 1 && !(T.me && T.me.k === b[3]) && T.G.seqAt[T.G.nextOf[b[0]]] > T.G.seqAt[b[0]]; }).map(function (b) {
+      var a = T.G.seqAt[b[0]], z = T.G.seqAt[T.G.nextOf[b[0]]], c = []; for (var m = a; m < z; m += 15) c.push(brSnapPt(T.G.at(m))); c.push(brSnapPt(T.G.at(z)));
+      c.x = Math.min.apply(null, c.map(function (q) { return q[0]; })); c.X = Math.max.apply(null, c.map(function (q) { return q[0]; })); c.y = Math.min.apply(null, c.map(function (q) { return q[1]; })); c.Y = Math.max.apply(null, c.map(function (q) { return q[1]; })); return c;
+    });
+    if (!busSeg) { if (!L.length) return; var e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.id = 'brseg'; map.getCanvas().insertAdjacentElement('afterend', e); busSeg = { el: e }; map.on('move', busSegPaint); }
+    busSeg.L = L; busSeg.a = [T, v, col]; busSeg.el.style.stroke = col; busSegPaint();
+  }
+  function busSegPaint() {
+    if (!busSeg) return;
+    var zz = map.getZoom(), off = zz <= 11 ? 2 : zz <= 14 ? 2 + (zz - 11) / 6 : zz <= 17 ? 2.5 + (zz - 14) / 6 : 3, w = zz <= 11 ? 8 : zz <= 14 ? 8 + (zz - 11) * 5 / 3 : zz <= 17 ? 13 + (zz - 14) * 2 : 19, c = map.getContainer(), W = c.clientWidth, H = c.clientHeight, P = busSeg.el.children, B = map.getBounds(), ex = (B.getEast() - B.getWest()) * .2, ey = (B.getNorth() - B.getSouth()) * .2;
+    busSeg.L.forEach(function (l, i) {
+      var q = [], n = l.length, on = false, see = l.X > B.getWest() - ex && l.x < B.getEast() + ex && l.Y > B.getSouth() - ey && l.y < B.getNorth() + ey;   // 화면 밖 구간은 셈하지 않는다
+      if (see) l.forEach(function (x, k) { var p = map.project(x), z = q[q.length - 1]; if (z && k < n - 1 && Math.abs(p.x - z.x) + Math.abs(p.y - z.y) < 4) return; if (p.x > -40 && p.y > -40 && p.x < W + 40 && p.y < H + 40) on = true; q.push(p); });
+      var d = on ? q.map(function (p, k) { var a = q[Math.max(0, k - 1)], b = q[Math.min(q.length - 1, k + 1)], x = b.x - a.x, y = b.y - a.y, h = Math.hypot(x, y) || 1; return (k ? 'L' : 'M') + (p.x - y / h * off).toFixed(1) + ' ' + (p.y + x / h * off).toFixed(1); }).join('') : '';   // 노선 선처럼 가는 방향 오른쪽으로 비킨다
+      var e = P[i] || busSeg.el.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'path')); if (e._d !== d) { e._d = d; e.setAttribute('d', d); }
+    });
+    while (P.length > busSeg.L.length) P[P.length - 1].remove();
+    busSeg.el.style.strokeWidth = w.toFixed(1);
+  }
   function routeBusDraw(d, v, col, at) {
     var T = routeGeo || (routeGeo = trackMake(d));
-    trackUpdate(T, v, at);
+    trackUpdate(T, v, at); if (v.length) busSegSet(T, v, col);
     Object.keys(T.B).forEach(function (k) {
       if (!routeBusMk[k]) { var be = busMark(col, T.B[k].plate, 'rbus', true, d.ic); routeBusMk[k] = { m: new maplibregl.Marker({ element: be }).setLngLat(T.G.at(T.B[k].pos)).addTo(map), at: -1, fan: be._fan, deg: null }; }
     });
@@ -18623,7 +18637,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 위쪽 띠: 노선 번호와 가는 곳. 누르면 노선 창으로 돌아가고, X로 지도에서 노선을 지운다.
     routeBar = el('div'); routeBar.id = 'rbar';
     var b0 = btn('rbo', null, function () { reopen(); });
-    var no = el('span', 'no', z[0]); no.style.background = col; b0.appendChild(no); b0.appendChild(el('b', null, z.title || (z[5] ? z[5] + '행' : z[0] + '번') + ' 노선'));   // z.title: 지하철 노선(B9)은 방면 이름
+    var no = el('span', 'no', z[0]); no.style.background = col; b0.appendChild(no); var bt = el('span', 'rbt'); bt.appendChild(el('b', null, z.title || (z[5] ? z[5] + '행' : z[0] + '번') + ' 노선')); b0.appendChild(bt);
+    var far = /[?&]c=22&/.test(d.rq || '') ? '대구' : /[?&]c=31\d{3}&/.test(d.rq || '') || (d.v || []).some(function (b) { return !b[1] && b[4] != null; }) ? '경기' : ''; if (far) bt.appendChild(el('small', null, far + ' 버스는 정류장마다 위치가 바뀌어요'));   // B1154(사용자 2026-12-26)
+      // z.title: 지하철 노선(B9)은 방면 이름
     var bx = btn('rbx', null, routeClear); bx.setAttribute('aria-label', '노선 지우기'); bx.appendChild(icon('x'));
     routeBar.appendChild(b0); routeBar.appendChild(bx); document.body.appendChild(routeBar);
     document.body.classList.add('broute-on'); queueHist();
@@ -32015,6 +32031,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: L } });
     var C = .0005, G = {}; for (var i = 1; i < L.length; i++) { var a = L[i - 1], b = L[i]; for (var x = Math.floor(Math.min(a[0], b[0]) / C); x <= Math.floor(Math.max(a[0], b[0]) / C); x++) for (var y = Math.floor(Math.min(a[1], b[1]) / C); y <= Math.floor(Math.max(a[1], b[1]) / C); y++) (G[x + ',' + y] || (G[x + ',' + y] = [])).push([a, b]); }
     brSnapG = { G: G, C: C };
+    if (busSeg && busSeg.a[0] === routeGeo) busSegSet.apply(null, busSeg.a);   // B1154 구간 표시도 붙인 선 위로
   }
   function brSnapPt(q) {   // 버스 자리를 붙인 선 위 가장 가까운 점으로(40m 안)
     if (!brSnapG) return q; var C = brSnapG.C, cx = Math.floor(q[0] / C), cy = Math.floor(q[1] / C), kx = 88300, ky = 110540, best = null;
