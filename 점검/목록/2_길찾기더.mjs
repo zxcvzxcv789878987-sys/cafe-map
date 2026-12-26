@@ -122,20 +122,13 @@ export default function (add) {
       const A = [127.1106, 37.3941], B = [127.0269, 37.4972], M = [(A[0] + B[0]) / 2 + .004, (A[1] + B[1]) / 2]; await p.go(''); await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 }); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); await wait(600);
       const t = await p.run(() => { const r = JSON.parse(localStorage.getItem('cafemap.ride')); r.t0 -= 50 * 6e4; if (r.until) r.until = Math.max(r.until, Date.now() + 36e5); localStorage.setItem('cafemap.ride', JSON.stringify(r)); const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k !== 'cafemap.ride') o.call(this, k, v); }; return Date.now(); });   // 50분 전에 건 것으로
       p.answer('/push/ride', (q, now, b) => b && b.log ? { ok: 1, rl: [{ t: t - 20 * 6e4, c: 2, m: 's1', s: t - 20 * 6e4 }] } : { ok: 1, old: 1 }); await p.run((a) => { sessionStorage.__at = JSON.stringify(a); }, [M[0] + (B[0] - M[0]) * .97, M[1] + (B[1] - M[1]) * .97]); await p.go('', { fly: false });
-      await p.sees(/내리셨나요|하차하셨나요/, { ms: 15000, what: '내린 지 한참인데 하차 알림이 그대로임' }); await p.look(); await p.tap('확인'); ok(!await p.has(/곧 하차합니다/), '곧 하차합니다가 남음'); p.world.answers.delete('/push/ride'); await p.run((a) => { sessionStorage.__at = JSON.stringify(a); }, SPOT.판교);
+      await p.sees('하차 알림을 껐어요', { ms: 15000, what: '내린 지 한참인데 하차 알림이 그대로임' }); await p.look(); ok(!await p.has(/[하승]차하셨나요/), '내렸는지 묻는 창이 뜸'); same(await p.run('JSON.parse(localStorage.getItem("cafemap.ride"))'), null, '남은 하차 알림'); ok(!await p.has(/곧 하차합니다/), '곧 하차합니다가 남음'); p.world.answers.delete('/push/ride'); await p.run((a) => { sessionStorage.__at = JSON.stringify(a); }, SPOT.판교);
     }],
     ['B972', '길에서 벗어나면 걷는 길만 다시 찾을지 묻고 대중교통은 묻지 않음', async (p) => {
       for (const [m, src] of [['도보', 'walk'], ['대중교통', 'transit']]) {
         await p.go(''); await p.move(SPOT.판교); await route(p, '강남역', m); if (m === '대중교통') { await p.tap('.trrow'); await p.calm(1500); } await keep(p); await p.move([SPOT.판교[0] + .00005, SPOT.판교[1]], { speed: 1 }); await wait(400); for (let k = 0; k < 4; k++) { await p.move([SPOT.판교[0] + .02, SPOT.판교[1] - .012 - k * .0004], { speed: 1.2 }); await wait(400); }
                 if (m === '도보') { await p.sees('길을 다시 찾을까요?', { what: '걷는 길인데 묻지 않음' }); await p.tap('취소'); } else { await p.sees('길 벗어남', { what: '대중교통 길에서 벗어난 것을 모름' }); await wait(800); ok(!await p.has('길을 다시 찾을까요?'), '대중교통인데 다시 찾을지 물음'); await p.look(); }
       }
-    }, { 길게: 1 }],
-  ]);
-  add('승차하셨나요 창의 때', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
-    ['B976', '버스가 아직 오는 중이면 묻지 않고, 떠난 뒤에 물음', async (p) => {
-      let z = 95, n = 1; const bus = (q, now) => { const d = RELAY['/bus'](q, now); const x = d.a[1]; x[1] = z; x[2] = n; return d; }; await bell(p); await p.leave(); const at = await p.run('Date.now()') - 31000;
-      p.answer('/push/board', (q, now, b) => b && b.q ? { ok: 1, on: false, bl: { at } } : { ok: 1, k: 'exampleboard01' }); p.answer('/bus', bus); await wait(200); await p.enter(); await wait(2500); ok(!await p.has('승차하셨나요?'), '버스가 아직 안 왔는데 승차했는지 물음');
-      z = 640; n = 6; await p.leave(); await skip(p, 100); await p.enter(); await wait(1500); await p.leave(); await skip(p, 25); await p.enter(); await p.sees('승차하셨나요?', { what: '버스가 떠났는데 묻지 않음' }); await p.look(); await p.tap('끄기'); p.world.answers.delete('/bus'); p.world.answers.delete('/push/board');
     }, { 길게: 1 }],
   ]);
   add('길찾기의 시간과 위치', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'transit' } }), seed, 전체: true }, [
