@@ -490,4 +490,11 @@ export default [
   ['B1136 전국 지도에 카페 불빛이 없음', 'B1136', "gl.drawArrays(gl.POINTS, 0, n);", ""],
   ['B1136 그래픽이 끊겼다 돌아오면 불빛이 없음', 'B1136', "map.on('webglcontextlost', function () { gSt = null; });", ""],
   ['하차 알림에 "내릴 곳"이 붙음(B1138)', 'B1138', `r.off + '까지 ' + (/^m/.test(r.m)`, `'내릴 곳 ' + r.off + '까지 ' + (/^m/.test(r.m)`],
+  ["B1150 되돌아 걷는 길로 건너뜀", "내리기 전에 아직 안 간 길이 회색으로 칠해지지 않고, 내려서 걷는 만큼만 칠해짐", "var n = lineGo(c, p, k0, tol), bk", "var n = lineNear(c, p), bk"],
+  ["B1150 걷는 점을 가장 가까운 길로 가림", "내리기 전에 아직 안 간 길이 회색으로 칠해지지 않고, 내려서 걷는 만큼만 칠해짐", "var g = at && rtSegOf(c.si); if (!g || g[0] >= rtKeepK) return;", "var g = at && [0, 0]; if (!g) return;"],
+  ["B1150 친구 길이 어디까지 왔는지 잊음", "친구가 돌아올 길과 겹치는 곳을 지날 때 아직 안 간 길이 지도에서 없어지지 않음", "lineRest(c, frNowAt(u), gk.k)", "{ c: c.slice(lineNear(c, frNowAt(u)).i), k: 0 }"],
+  ["B1141 길 끝이 시트에 붙음", "폰에서 대중교통 길이 위 카드와 시트 사이의 가운데에 옴", "bottom: g.h - g.b + m, left: l", "bottom: g.h - g.b + 2, left: l"],
+  ["B1141 시트를 내려도 다시 맞추지 않음", "폰에서 자동차 길이 위 카드와 시트 사이의 가운데에 옴", "if (RF) { clearTimeout(rfT); rfT", "if (false) { clearTimeout(rfT); rfT"],
+  ["B1141 손으로 옮긴 지도를 되돌림", "지도를 손으로 옮긴 뒤에는 시트를 내려도 지도가 움직이지 않음", "function rtRefit() { if (RF) {", "function rtRefit() { if (RF) rtRefit.z = RF; if (!RF && rtRefit.z) { RF = rtRefit.z; RF.cam = { center: map.getCenter(), zoom: map.getZoom() }; } if (RF) {"],
+  ["B1153 약속 장소 길찾기를 적지 않음", "약속 장소로 찾은 길이 길찾기의 검색 기록에 남음", "if (wt === waitTok) rtRemember({ me: true }, { name: dest.name, lat", "if (false) rtRemember({ me: true }, { name: dest.name, lat"],
 ];
