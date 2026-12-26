@@ -30529,7 +30529,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var st = rideStops(g);
     if (st) g = Object.assign({}, g, { c: st.n.length - 1 });   // B760 급행도 실제 역 수로
     ride = { k: rideKey(g), g: g, st: st, fr: 0, m: m || 's2', nm: (g.n || [])[0] || (g.m === 'S' ? '지하철' : '버스'), off: g.b || '내리는 곳', left: null, rem: null, hit: false, buzz: false, pre: ridePre(pre) };
-    ride.id = rideId();
+    ride.id = rideId(); if (signedIn()) { ride.rk = rideKeyNew(); ride.u = who.u; }
     rideBox(ride, col);
     rideDraw(); rideMarks();
     rideGap(ride);   // B749
@@ -30546,7 +30546,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B879(사용자 2026-12-23 "하차알림 안오던데") 앱이 새로 열리면(폰이 앱을 정리했거나 새로고침) 하차 알림이 말없이 사라졌다. 이제 적어 두고 이어서 센다
   function rideSave() {
     if (!ride) { save('cafemap.ride', null); return; }
-    var r = ride, o = {}; ['k', 'st', 'fr', 'f1', 'ofs', 'm', 'nm', 'off', 'left', 'rem', 'hit', 'buzz', 'again', 'two', 't0', 'id', 'gap', 'svc', 'post', 'said', 'pre', 'fixT', 'sentT', 'sg', 'nw', 're', 'nt'].forEach(function (x) { o[x] = r[x]; });
+    var r = ride, o = {}; ['k', 'st', 'fr', 'f1', 'ofs', 'm', 'nm', 'off', 'left', 'rem', 'hit', 'buzz', 'again', 'two', 't0', 'id', 'gap', 'svc', 'rk', 'u', 'post', 'said', 'pre', 'fixT', 'sentT', 'sg', 'nw', 're', 'nt'].forEach(function (x) { o[x] = r[x]; });
     o.g = Object.assign({}, r.g); delete o.g._rst; save('cafemap.ride', o);
   }
   function rideOver(o) { return !(Date.now() - o.t0 < Math.max((o.g.sec || 0) * 2, 1800) * 1000 + 1200000); }
@@ -30570,7 +30570,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function rideSvcOk() { return !TEST && +load('cafemap.shellv') >= 5 && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches; }
   function rideSvcUrl(r) {
     var g = r.g, P = (r.st ? r.st.p : g.p).map(function (q) { return [Math.round(q[0] * 1e5) / 1e5, Math.round(q[1] * 1e5) / 1e5]; });
-    return 'intent://ride?do=start&off=' + encodeURIComponent(r.off) + '&m=' + (g.m === 'S' ? 'S' : 'B') + '&c=' + (g.c || P.length - 1) + '&sec=' + Math.round(g.sec || 0) + (r.gap ? '&gap=' + Math.round(r.gap) : '') +
+    return 'intent://ride?do=start&off=' + encodeURIComponent(r.off) + '&m=' + (g.m === 'S' ? 'S' : 'B') + '&c=' + (g.c || P.length - 1) + '&sec=' + Math.round(g.sec || 0) + (r.gap ? '&gap=' + Math.round(r.gap) : '') + (r.rk ? '&rk=' + r.rk + '&u=' + encodeURIComponent(r.u) : '') +
       '&p=' + encodeURIComponent(JSON.stringify(P)) + '#Intent;scheme=cafemap;package=kr.rdh.spot;end';
   }
   // B821 앞 정류장까지의 길이(rideGap)는 정류장 자료를 받은 뒤에야 나온다. 앱이 "지금 내리세요"를 울릴 때를 정하는 데 쓰므로 1초까지만 기다렸다 넘긴다
@@ -30661,6 +30661,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     r.on0 = true; if (lastFix) rideFix(lastFix.p); if (ride !== r) return; r.on0 = false;
     rideSave(); rideDraw(); if (r.post) rideSend(r); else rideArmRe();
   }
+  // B1162(사용자 2026-12-26 "아니그럼 고쳐야지") 안드로이드 앱의 하차 현황 서비스가 앱에서 나가 있는 동안 탔는지와 남은 정거장 수를 서버에 알릴 때 쓰는 열쇠. 이 하차 알림 하나에만 쓴다
+  function rideKeyNew() { return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(24)), function (x) { return (x % 36).toString(36); }).join(''); }
   function rideId() { return (Math.random().toString(36).slice(2, 10) + '00000000').slice(0, 8) + Date.now().toString(36); }   // B879 서버가 늦게 온 요청을 가리는 번호
   function rideOld(r) {
     if (r.oldT) return;
@@ -30721,7 +30723,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!up) rideSrv = 2;
     (up ? Promise.resolve(null) : navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription().then(function (x) { return x || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: ntKey() }); }); }))
       .then(function (x) {
-        return token().then(function (t) { return pushPost('ride', Object.assign({ t: t }, up ? { mv: 1 } : Object.assign({ s: x.toJSON(), m: r.m, per: per, sn: r.off, nw: r.svc ? 2 : 1, nq: 1 }, r.post), b)); })
+        return token().then(function (t) { return pushPost('ride', Object.assign({ t: t }, up ? { mv: 1 } : Object.assign({ s: x.toJSON(), m: r.m, per: per, sn: r.off, rk: rideSvcOk() ? r.rk : undefined, nw: r.svc ? 2 : 1, nq: 1 }, r.post), b)); })
           .then(function (j) {
             if (!j || !j.ok) throw 0;
             if (ride !== r || b.id !== r.id) return;   // B1160 그사이 다시 걸었으면 앞의 답은 버린다
