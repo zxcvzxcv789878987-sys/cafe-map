@@ -348,6 +348,8 @@ export default [
   ['B1155 길찾기 카드가 나침반을 가림', '도보 길의 나침반이 맨 위 카드 아래에 있고, 지도만 보면 보통 지도와 같은 자리로 돌아감', "rt.offsetTop + rt.offsetHeight + 10 : 0;", '0 : 0;'],
   ['B1156 같은 카페를 다시 열면 로드뷰를 새로 받음', '사진 없는 카페의 카드를 닫았다가 다시 열면 로드뷰가 바로 보이고 새로 받지 않음', "if (!L || L.i !== i || $('rvbig')) return false;", 'return false;'],
   ['B1156 카드를 끄는 동안 로드뷰를 만듦', '유튜브 답을 기다리는 동안 로드뷰를 받아 두고, 손가락이 카드에 닿아 있는 동안에는 만들지 않음', "performance.now() < t0 || pnBusy() || $('rvbig')", "performance.now() < t0 || $('rvbig')"],
+  ['B1151 이름이 정류장 아이콘을 비키지 않음', '정류장 바로 위에 있는 건물의 이름이 정류장 아이콘을 덮지 않고 건물 위쪽에 쓰임', "'icon-allow-overlap': true, 'symbol-sort-key': ['+', ['*', 2,", "'icon-ignore-placement': true, 'icon-allow-overlap': true, 'symbol-sort-key': ['+', ['*', 2,"],
+  ['B1151 길 선이 도로 이름 위에 그려짐', '길찾기의 길 선, 도로 이름, 건물 이름, 정류장 아이콘이 이 차례로 위에 그려짐', "map.getLayer('lm-water') ? 'lm-water'", "map.getLayer('lm-kparking') ? 'lm-kparking'"],
   ['B1114 공유 글의 주소를 지점 이름으로 읽음', 'B1114', 'if (H.ad[p] && H.ad[p + w.length - 1])', 'if (0)'],
   ['B1114 우리 앱 주소의 카페를 못 찾음', '우리 앱의 카페 주소를 공유하면 그 카페를 골라 둠', 'var c = own !== undefined && removed[own] !== 1 ?', 'var c = 0 ?'],
   ['B1115 시도 이름을 길게 쓰면 지역이 안 나옴', 'B1115', "if (sd) a.push(sd);", ''],
