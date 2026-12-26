@@ -2215,7 +2215,7 @@ body.egg-tiny-on #count, body.egg-tiny-on #nohere { display: none !important; }
 @media (hover: hover) { .nbtn:hover { background: var(--pri); color: var(--on-pri); } }
 .cbtn { width: 42px; height: 42px; display: grid; place-items: center; background: var(--surface); border-radius: 12px; box-shadow: var(--sh-1); color: var(--ink); }
 .cbtn:hover { background: var(--surface-2); }
-#north { position: absolute; right: 12px; top: 124px; z-index: 15; width: 40px; height: 40px; border-radius: 50%; }
+#north { position: absolute; right: 12px; top: calc(118px + var(--sat, env(safe-area-inset-top, 0px))); z-index: 15; width: 40px; height: 40px; border-radius: 50%; }
 #north[hidden] { display: none; }
 #north svg { width: 26px; height: 26px; }
 .cgroup { display: flex; flex-direction: column; background: var(--surface); border-radius: 12px; box-shadow: var(--sh-1); overflow: hidden; }
@@ -5410,7 +5410,7 @@ button.xlink .xbadge.pic { width: 42px; height: 42px; margin: -4px 10px -4px -2p
 .orvv { position: absolute; inset: 0; transition: opacity .3s cubic-bezier(0, 0, .15, 1); }
 .orv.wait .orvv { opacity: 0; }   /* B150 다 뜰 때까지는 카카오의 회색 판 대신 반짝이는 스켈레톤을 보이고, 뜨면 스르르 */
 .orv.wait::after { z-index: 2; }
-.orv.wait .orvbig { visibility: hidden; }
+.orv.wait .orvbig, .orv.held .orvlab { visibility: hidden; }   /* B1156 held: 사진 자리에 넣을 영상이 있는지 아직 모르는 동안. 그때까지는 사진을 기다리는 회색 칸과 같은 모습 */
 .orv.wait::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(127, 127, 127, .14) 50%, transparent 80%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .ophoto.wait::after, .opc.ld::after, .ophbox .obgc.ld::after, .orv.wait::after { animation: none; } }   /* B149, B150 카드 사진과 로드뷰의 빈칸도 공통 스켈레톤(B151 skelRows)과 같은 회색, 같은 반짝임 */
 .orvlab { position: absolute; left: 10px; top: 10px; z-index: 3; height: 26px; padding: 0 10px; border-radius: 999px; background: rgba(20, 23, 28, .62); color: #fff; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; pointer-events: none; }
@@ -12844,16 +12844,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   (function () {
     var nb = $('north'); if (!nb) return;
     var nd = nb.querySelector('svg');
+    // 칩 줄 바로 아래. B1155(사용자 2026-12-26) 노선보기에서는 검색 줄이 위로 비켜 있고 길찾기에서는 아예 없어서, 보이는 자리로 재면 나침반이 화면 맨 위로 올라가 붙었다.
+    //  비키기 전의 자리(offsetTop)로 재고, 줄이 없으면 CSS의 같은 자리에 둔다. 길찾기의 맨 위 카드가 덮는 동안만 그 아래로 내린다
+    var place = function () {
+      if (nb.hidden) return;
+      var c = $('chips'), rt = $('rttop'), y = 0, e = c;
+      if (c && c.offsetHeight) { for (y = c.offsetHeight + 10; e; e = e.offsetParent) y += e.offsetTop; }
+      var t = rt && !document.body.classList.contains('rtmap') ? rt.offsetTop + rt.offsetHeight + 10 : 0;
+      nb.style.top = t && !y ? 'max(' + t + 'px, calc(118px + var(--sat, env(safe-area-inset-top, 0px))))' : y ? Math.round(Math.max(y, t)) + 'px' : '';
+    };
+    new MutationObserver(place).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     var sync = function () {
       var b = map.getBearing(), was = nb.hidden; nb.hidden = Math.abs(b) < .5; nd.style.transform = 'rotate(' + (-b) + 'deg)'; applyHead();
       if (was !== nb.hidden) navVis();   // 돌아가 있으면 처음부터 단추도 보인다
-      if (was && !nb.hidden) { var c = $('chips'); if (c) nb.style.top = Math.round(c.getBoundingClientRect().bottom + 10) + 'px'; }   // 칩 줄 바로 아래
+      place();
     };
     map.on('rotate', sync); sync();
     // 확대해서 전국 화면에서 벗어나거나 돌아오면 처음부터 단추를 다시 정한다(바뀔 때만).
     var offWas = null;
     map.on('move', function () { var o = offHome(); if (o !== offWas) { offWas = o; navVis(); } });
-    window.addEventListener('resize', function () { homeZ = null; homeC = null; navVis(); });
+    window.addEventListener('resize', function () { homeZ = null; homeC = null; navVis(); place(); });
     nb.addEventListener('click', function () { map.easeTo({ bearing: 0, duration: 400 }); });
   })();
   // 지도 스타일을 받아서 원래 있던 글씨와 기호를 전부 뺀 뒤, 위치를 가늠하는 기준점만 다시 넣는다.
@@ -34506,7 +34516,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return a ? a.map(function (x) { return { s: x[0], i: x[0], u: x[2] || '', t: '', b: PUB_SRC[x[1]] || '', w: 1000, h: 750, pub: 1 }; }) : [];
   }
   setTimeout(function go() { var sc = document.createElement('script'); sc.src = 'photos.js'; sc.async = true; sc.onerror = function () { sc.remove(); netMiss('photos', go); }; document.head.appendChild(sc); }, 1500);
-  function cafeBlog(i, done, late) {   // late: 유튜브 영상만 늦게 왔을 때 한 번 더 부른다(B906)
+  function cafeBlog(i, done, late, bare) {   // late: 유튜브 영상만 늦게 왔을 때 한 번 더 부른다(B906). bare: 블로그와 커뮤니티에 사진이 없는 것을 알자마자 부른다(B1156)
     var c = cidOf(i); if (late && blogLate[c]) blogLate[c].push(late);
     if (blogMem[c]) { done(blogMem[c]); return; }
     if (blogWait[c]) { blogWait[c].push(done); return; }
@@ -34516,6 +34526,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var sh = fetch(SHARE_API + '?c=' + c).then(function (r) { return r.ok ? r.json() : { p: [] }; }).then(function (d) { return d.p || []; }, function () { return []; });
     var cm = commCafePics(i);   // 커뮤니티 사진(B52)
     var cut = false, bl = fetch(BLOG_API + blogQuery(i)).then(function (r) { if (!r.ok) throw new Error('blog'); return r.json(); }).then(function (d) { return d; }, function (e) { cut = e instanceof TypeError; return null; });   // cut: 인터넷이 끊겨 못 받음(B1108)
+    if (bare) Promise.all([bl, cm]).then(function (a) { if (a[0] && blogWait[c] && !pubPics(i).length && !a[1].length && !(Array.isArray(a[0]) ? blogPics(a[0]) : blogPics(a[0].p || [], a[0].i)).pics.length) bare(); });
     // B514 유튜브 영상: 중계 서버가 "카페 이름 + 동네"로 찾아 그 카페 영상만 준다(한 카페는 30일에 한 번 찾는다). 못 받아도 나머지는 그대로.
     var yt = fetch(BLOG_API + blogQuery(i).replace('?v=3', '?v=yt') + '&c=' + encodeURIComponent(c)).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { return (d && d.p) || []; }, function () { return []; });
     // B906 유튜브 답은 나머지가 다 온 뒤 1.5초까지만 기다린다. 전에는 유튜브가 늦으면 사진과 글도 그때까지(길면 25초) 회색 칸이었다
@@ -35248,51 +35259,72 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       new kakao.maps.RoadviewClient().getNearestPanoId(new kakao.maps.LatLng(ll[1], ll[0]), 50, function (pid) { fin(pid || 0); });
     }, function () { fin(-1); });
   }
-  function cafeRoadview(i, box) {
-    var hide = function () { if (box.isConnected) cafeNoPhoto(i, box); if (P.kind === 'detail' && P.cafe === i && snap === 'half' && twoStage()) setSnap('half', true); };   // 로드뷰가 없으면 로고나 캐릭터
-    if (!liveKey) { cafeNoPhoto(i, box); return; }
+  // B1156(사용자 2026-12-26 "로드뷰 로딩너무느리고 렉이심함"): 사진이 없으면 유튜브 영상 답(길면 1.5초 더)을 기다리지 않고 그동안 로드뷰를 회색 칸 뒤에서 받아 둔다(held). 돌려준 함수를 부르면 보인다.
+  //  로드뷰를 만드는 일은 카드가 다 올라오고 손가락이 떨어진 뒤에 한다. 마지막으로 본 로드뷰는 rvLast에 두고, 같은 카페 카드를 다시 열거나 크게 볼 때 그 칸을 그대로 옮겨 쓴다(다시 받지 않는다).
+  var rvLast = null;   // { i: 카페, rv: 카카오 로드뷰, view: 그 칸 }
+  function cafeRoadview(i, box, held) {
+    if (!liveKey) { if (held) return null; cafeNoPhoto(i, box); return null; }
+    var wrap = el('div', 'orv wait' + (held ? ' held' : '')), own = null, ready = false, none = false, t0 = box.isConnected ? 0 : performance.now() + 340;
+    var live = function () { return wrap.isConnected && wrap.parentNode === box; };
+    var show = function () {
+      if (held || !live() && ready !== 2) return;
+      if (none) { cafeNoPhoto(i, box); if (P.kind === 'detail' && P.cafe === i && snap === 'half' && twoStage()) setSnap('half', true); }   // 로드뷰가 없으면 로고나 캐릭터
+      else if (ready) wrap.classList.remove('wait');
+    };
+    var hide = function () { if (!ready) { none = true; show(); } };
+    var calm = function (fn) { setTimeout(function w() { if (!live()) return; if (performance.now() < t0 || pnBusy() || $('rvbig')) { setTimeout(w, 80); return; } fn(); }, 0); };
+    var adopt = function () {
+      var L = rvLast; if (!L || L.i !== i || $('rvbig')) return false;
+      own = L; wrap.insertBefore(L.view, wrap.firstChild); ready = 2; show();
+      setTimeout(function () { if (L.view.isConnected) L.rv.relayout(); }, 0); return true;
+    };
     box.textContent = ''; box.hidden = false;
-    var wrap = el('div', 'orv'), view = el('div', 'orvv');
-    wrap.appendChild(view); wrap.appendChild(el('span', 'orvlab', '로드뷰')); box.appendChild(wrap);
-    // 크게 보기(오른쪽 위, 카카오 로고와 저작권 표시를 가리지 않는 자리). 지금 보던 방향 그대로 화면 전체로 연다.
-    var big = btn('orvbig', null, function () { if (rv) openRoadBig(pano, at, rv.getViewpoint(), D.name[i]); });
+    wrap.appendChild(el('span', 'orvlab', '로드뷰')); box.appendChild(wrap);
+    // 크게 보기(오른쪽 위, 카카오 로고와 저작권 표시를 가리지 않는 자리). 지금 보던 로드뷰를 그대로 화면 전체로 옮긴다.
+    var big = btn('orvbig', null, function () { if (own) openRoadBig(own, D.name[i]); });
     big.setAttribute('aria-label', '로드뷰 크게 보기'); big.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    big.hidden = true; wrap.appendChild(big);
-    var rv = null, pano = 0, at = null;
-    wrap.classList.add('wait');
-    var gave = false, giveUp = setTimeout(function () { if (!gave) { gave = true; hide(); } }, 10000);
-    rvFind(i, function (pid) {
-      if (gave || !wrap.isConnected) return;
-      gave = true; clearTimeout(giveUp);
-      if (pid <= 0) { hide(); return; }
-      var ll = mercToLngLat(mx[i], my[i]); at = new kakao.maps.LatLng(ll[1], ll[0]);
-      (function () {
-        rv = new kakao.maps.Roadview(view); pano = pid; big.hidden = false;
-        rv.setPanoId(pid, at);
-        setTimeout(function () { wrap.classList.remove('wait'); }, 4000);   // 다 그려졌다는 알림이 늦어도 반짝임은 거둔다
-        kakao.maps.event.addListener(rv, 'init', function () {
-          wrap.classList.remove('wait');
-          // 파노라마 자리에서 카페 쪽 방향(북쪽 0도, 시계 방향)
-          var p = rv.getPosition(), y1 = p.getLat() * Math.PI / 180, y2 = ll[1] * Math.PI / 180, dx = (ll[0] - p.getLng()) * Math.PI / 180;
-          var pan = Math.atan2(Math.sin(dx) * Math.cos(y2), Math.cos(y1) * Math.sin(y2) - Math.sin(y1) * Math.cos(y2) * Math.cos(dx)) * 180 / Math.PI;
-          rv.setViewpoint({ pan: (pan + 360) % 360, tilt: 0, zoom: 0 });
+    wrap.appendChild(big);
+    if (!adopt()) calm(function () {
+      if (adopt()) return;
+      var gave = false, giveUp = setTimeout(function () { gave = true; hide(); }, 10000);
+      rvFind(i, function (pid) {
+        if (gave) return;
+        clearTimeout(giveUp);
+        if (pid <= 0) { hide(); return; }
+        calm(function () {
+          var ll = mercToLngLat(mx[i], my[i]), view = el('div', 'orvv');
+          wrap.insertBefore(view, wrap.firstChild); var r = new kakao.maps.Roadview(view);
+          giveUp = setTimeout(function () { gave = true; hide(); }, 15000);   // 끝내 안 오면 카카오의 빈 회색 판 대신 로고
+          kakao.maps.event.addListener(r, 'init', function () {
+            if (gave) return;
+            clearTimeout(giveUp);
+            // 파노라마 자리에서 카페 쪽 방향(북쪽 0도, 시계 방향)
+            var p = r.getPosition(), y1 = p.getLat() * Math.PI / 180, y2 = ll[1] * Math.PI / 180, dx = (ll[0] - p.getLng()) * Math.PI / 180;
+            var pan = Math.atan2(Math.sin(dx) * Math.cos(y2), Math.cos(y1) * Math.sin(y2) - Math.sin(y1) * Math.cos(y2) * Math.cos(dx)) * 180 / Math.PI;
+            r.setViewpoint({ pan: (pan + 360) % 360, tilt: 0, zoom: 0 });
+            own = { i: i, rv: r, view: view }; ready = true; if (live() || !rvLast || rvLast.i !== i) rvLast = own;
+            show();
+          });
+          r.setPanoId(pid, new kakao.maps.LatLng(ll[1], ll[0]));
         });
-      })();
+      });
     });
+    return function () { held = false; wrap.classList.remove('held'); show(); };
   }
   // 로드뷰 크게 보기: 화면 전체 검은 창(사진 크게 보기와 같은 모습). 카카오 로고와 저작권 표시는 그대로.
-  function openRoadBig(pid, at, vp, title) {
+  function openRoadBig(L, title) {
     var old = $('rvbig'); if (old) old.remove();
-    var o = el('div', 'pview rvbig'), hd = el('div', 'pvhd'), stage = el('div', 'rvbigv');
+    var o = el('div', 'pview rvbig'), hd = el('div', 'pvhd'), stage = el('div', 'rvbigv'), home = L.view.parentNode;
     o.id = 'rvbig'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', title + ' 로드뷰');
-    var close = function () { if (REDUCE) { o.remove(); return; } o.classList.add('out'); setTimeout(function () { o.remove(); }, 160); };
+    var close = function () {
+      if (L.view.parentNode === stage) { if (home && home.isConnected) { home.insertBefore(L.view, home.firstChild); L.rv.relayout(); } else L.view.remove(); }   // B1156 보던 방향 그대로 카드로 돌아간다
+      if (REDUCE) { o.remove(); return; } o.classList.add('out'); setTimeout(function () { o.remove(); }, 160);
+    };
     o._close = close;   // 폰 뒤로 단추와 Esc(closeTop)도 이것으로 닫는다
     var x = btn('ib', null, close); x.setAttribute('aria-label', '닫기'); x.appendChild(icon('x'));
     hd.appendChild(x); hd.appendChild(el('b', null, title)); hd.appendChild(el('span', 'pgsp'));
     o.appendChild(hd); o.appendChild(stage); document.body.appendChild(o);
-    var rv = new kakao.maps.Roadview(stage);
-    rv.setPanoId(pid, at);
-    kakao.maps.event.addListener(rv, 'init', function () { if (vp) rv.setViewpoint(vp); });
+    stage.appendChild(L.view); L.rv.relayout();
   }
   // B149(사용자 2026-12-09, 시안 B): 펼친 사진 바둑판 오른쪽 위에 2열, 3열 바꾸기 동그라미. 고른 것은 앱을 켜 둔 동안 기억한다.
   var phTwo = false;
@@ -35907,7 +35939,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var rvw = el('section', 'osec ocmrv'); pRv.appendChild(rvw);
     if (liveKey) rvFind(i, function () {});   // B150 사진이 없을 때를 위해 로드뷰 자리를 미리 찾아 둔다
     var blog = el('section', 'osec oblog wait'); pBlog.appendChild(blog);
-    var picsAgain = function () { cafeBlog(i, function (d) { if (!photo.isConnected || !d) return; if (d.p.length || d.i.length) { photo.hidden = false; photoFill(photo, d.p, d.i, D.name[i]); } blogFill(blog, d.p, d.i, D.name[i], i); }); };
+    // 사진 줄. 사진도 영상도 없으면 로드뷰, 로드뷰도 없으면 로고나 캐릭터(B13-5)
+    var rvGo = null, photoPut = function (d) {
+      if (d && picsWithVids(blogPics(d.p, d.i).pics, d.p).length) { rvGo = null; photo.hidden = false; photoFill(photo, d.p, d.i, D.name[i]); }
+      else if (rvGo) { rvGo(); rvGo = null; }
+      else if (!photo.querySelector('.orv, .onoph')) cafeRoadview(i, photo);
+    };
+    var picsAgain = function () { cafeBlog(i, function (d) { if (!photo.isConnected || !d) return; photoPut(d); blogFill(blog, d.p, d.i, D.name[i], i); }); };
     blog._again = picsAgain;
     commRvFill(rvw, i, picsAgain);
     // B899 늦게 온 링크 부탁과 피드 부탁. 영상을 틀어 둔 채면 다음에 연다
@@ -35923,12 +35961,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     cafeBlog(i, function (d) {
       if (d && d.cut) blogRe();
       // 사진 줄은 블로그 글이 없어도 공공 사진만 있으면 채운다. 블로그 칸은 글이 없어도 네이버 후기 줄 때문에 늘 보인다(B13-4).
-      if (d && (d.p.length || d.i.length)) photoFill(photo, d.p, d.i, D.name[i]); else photo.hidden = true;
+      photoPut(d);
       blogFill(blog, d ? d.p : [], d ? d.i : [], D.name[i], i);
-      // 사진 줄이 없어지면 반만 열린 높이도 다시 맞춘다(영업시간 줄 끝까지).
-      if (photo.hidden) cafeRoadview(i, photo);   // 사진이 없으면 로드뷰, 로드뷰도 없으면 로고나 캐릭터(B13-5)
-      if (photo.hidden && P.kind === 'detail' && snap === 'half' && twoStage()) setSnap('half', true);
-    }, snsRe);
+    }, snsRe, function () { if (photo.isConnected) rvGo = cafeRoadview(i, photo, true); });
     // 근처와 편의: 자료 파일(info/)을 받은 뒤 채운다.
     //  지하철역은 한때 뺐다가(카카오맵이 출구까지 더 정확) 역 창이 생기며 다시 넣었다(사용자 2026-11-28): 가까운 역 한 곳, 다음 열차, 누르면 역 창.
     var near = el('section', 'osec onear'), conv = el('section', 'osec'), nearNone = el('p', 'otnone', '매장 정보가 없어요');
