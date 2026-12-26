@@ -51,6 +51,13 @@ export default function (add) {
         const n = 새(); ok(n, '새 번호로 다시 걸지 않음'); same(n.c === 'sub' ? '지하철' : '버스', 탈것, '본 탈것'); same([n.on, n.sg].join(), '0,0', '다시 건 하차 알림(탐, 알린 것)'); await wait(1500); ok(!await p.has('하차하셨나요?'), '타지 않았는데 하차했는지 물음'); ok(await p.has({ css: '#alfab' }), '하차 알림이 꺼짐'); await p.look();
         const 수 = 물음().length; await p.leave(); await wait(300); await p.enter(); await wait(3000); ok(!await p.has('하차하셨나요?') && await p.has({ css: '#alfab' }), '다시 들어오니 앞의 알림으로 꺼짐'); same(new Set(물음().slice(수).filter((b) => b.id).map((b) => b.id)).size <= 1, true, '들어올 때마다 다시 걺'); p.world.answers.delete('/push/ride');
       }]),
+    ['B1162', '안드로이드 앱에서는 하차 알림마다 다른 열쇠를 서버와 하차 현황 서비스에 같이 주고, 다른 곳에서는 주지 않음', async (p) => {
+      const 물음 = () => p.asked('/push/ride').map((x) => (typeof x.body === 'string' ? JSON.parse(x.body) : x.body) || {}).filter((b) => b.s), 켠것 = () => p.run('JSON.parse(localStorage.getItem("cafemap.ride"))');
+      await ride46(p); for (let k = 0; k < 40 && !물음().length; k++) await wait(100); ok(물음().length, '하차 알림을 서버에 걸지 않음'); ok(!물음().some((b) => b.rk), '안드로이드 앱이 아닌데 열쇠를 보냄');
+      await p.run(() => { localStorage.setItem('cafemap.shellv', '8'); const m = window.matchMedia.bind(window); window.matchMedia = (q) => (/display-mode/.test(q) ? { matches: true, addEventListener() {}, addListener() {} } : m(q)); });
+      const 앞 = 물음().length, 열쇠 = []; for (let i = 0; i < 2; i++) { const n = 물음().length; await p.tap('#alfab'); await p.tap(/끄기$/, { in: '#omenu' }); await p.gone({ css: '#alfab' }); await wait(1200); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); for (let k = 0; k < 60 && 물음().length === n; k++) await wait(100); await wait(1500); const b = 물음().pop(), r = await 켠것(); ok(/^[0-9a-z]{24}$/.test(b.rk || ''), '서버에 열쇠를 주지 않음'); same(r.rk, b.rk, '앱이 적어 둔 열쇠'); same(r.u, await p.run('JSON.parse(localStorage.getItem("cafemap.auth")).u'), '서비스에 주는 계정 번호'); 열쇠.push(b.rk); }
+      ok(물음().length > 앞 && 열쇠[0] !== 열쇠[1], '하차 알림을 새로 받아도 열쇠가 같음'); await p.run(() => localStorage.removeItem('cafemap.shellv')); await p.look(); p.errs = p.errs.filter((x) => !/Failed to launch 'intent:/.test(x));   // 시험용 크롬에는 앱이 없다
+    }],
     ['B1160', '앱을 보는 동안 한자리에 있어 새 위치가 오지 않아도 위치를 다시 물어, 앞차를 보고 온 알림으로 하차 알림을 끄지 않음', async (p) => {
       await ride46(p, 1); await wait(500); await p.run(() => { const o = Date.now; Date.now = () => o() + 6e4; });   // 새 위치 없이 1분이 지난 것으로
       await wait(11500); for (const k of ['ride', 'riden']) { await p.run((k) => { navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'live', k } })); }, k); await wait(700); ok(!await p.has('하차하셨나요?') && !await p.has(/지금 내리세요/), '타지 않았는데 ' + k + ' 알림을 믿음'); }
