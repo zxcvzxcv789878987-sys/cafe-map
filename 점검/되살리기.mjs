@@ -505,6 +505,8 @@ export default [
   ["B1146 앱을 볼 때 지금 내리세요가 폰 알림으로 안 뜸", "앱을 보는 동안에도 \"지금 내리세요\"가 폰 알림으로 한 번 뜨고, 서버의 하차 알림은 꺼지지 않고 이어짐", "ridePush(r, true); rideStep(2); if (document", "rideCut(); if (document"],
   ["B1146 나가 있는 동안 온 하차하셨나요를 앱이 모름", "나가 있는 동안 서버가 \"하차하셨나요?\"까지 보냈으면 앱에 들어왔을 때 바로 그 창이 뜸", "if (x.qt || x.nt && Date.now()", "if (x.nt && Date.now()"],
   ["B1146 승차하셨나요 알림을 눌러도 창이 안 뜸", "\"승차하셨나요?\" 알림을 누르면 버스 시각을 기다리지 않고 바로 그 창이 뜨고, 서버가 다시 묻지 않게 함", "if (BDQ && r.bl.qt && Date.now()", "if (BDQ && r.bl.qx && Date.now()"],
+  ["B1160 타지 않았는데 하차했는지 묻고 끔", "버스 하차 알림이 타기 전에 나가 있는 동안 끝까지 왔으면, 앱에 들어와도 창이 뜨지 않고 켜진 채 서버에 처음부터 다시 걸림", "r.ck = 0; if (y > 0) rideAgain(r, since); else r.ckNo();", "r.ck = 0; r.ckNo();"],
+  ["B1160 한자리에 있으면 위치를 다시 묻지 않음", "앱을 보는 동안 한자리에 있어 새 위치가 오지 않아도 위치를 다시 물어, 앞차를 보고 온 \"하차하셨나요?\"로 하차 알림을 끄지 않음", "{ rideLocT = Date.now(); rideLoc(); } rideLate();", "{ } rideLate();"],
   ["B1143 길찾기의 종이 다른 창에서 끈 것을 모름", "길찾기의 정류장 박스에서 버스마다 승차 알림을 받고, 때를 바꾸고, 끔. 정류장 창의 종도 같이 켜짐", "paint(L); else if (!document.hidden && rn.getClientRects().length) deco();", "paint(L);"],
   ["B1143 받을 수 없는 열차로 승차 알림을 걺", "길찾기의 역 박스에서 내릴 역까지 가는 열차로 승차 알림을 받음", "T.filter(function (x) { return bdCan(x.c); })[0] || T[0] || null;", "T[0] || null;"],
   ["B1150 되돌아 걷는 길로 건너뜀", "내리기 전에 아직 안 간 길이 회색으로 칠해지지 않고, 내려서 걷는 만큼만 칠해짐", "var n = lineGo(c, p, k0, tol), bk", "var n = lineNear(c, p), bk"],

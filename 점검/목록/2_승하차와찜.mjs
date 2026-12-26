@@ -21,7 +21,7 @@ export default function (add) {
       const q = await p.run((b) => { const z = cafeMap.project(b); return [z.x, z.y]; }, B); ok(q[0] > 0 && q[0] < 375 && q[1] > 60 && q[1] < 740, '눌러도 내릴 곳이 화면에 안 들어옴 ' + q.map(Math.round)); await p.home(); await p.tap('#alfab'); await p.tap(/끄기$/, { in: '#omenu' }); await p.move(SPOT.판교, { speed: null });
     }],
   ]);
-  const A46 = [127.1106, 37.3941], B46 = [127.0269, 37.4972], M46 = [(A46[0] + B46[0]) / 2 + .004, (A46[1] + B46[1]) / 2], at46 = (t) => [M46[0] + (B46[0] - M46[0]) * t, M46[1] + (B46[1] - M46[1]) * t], ride46 = async (p) => { await p.move(SPOT.판교, { speed: null }); await p.go(''); if (await p.has({ css: '#alfab' })) { await p.tap('#alfab'); await p.tap(/끄기$/, { in: '#omenu' }); await p.gone({ css: '#alfab' }); } await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 }); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); };
+  const A46 = [127.1106, 37.3941], B46 = [127.0269, 37.4972], M46 = [(A46[0] + B46[0]) / 2 + .004, (A46[1] + B46[1]) / 2], at46 = (t) => [M46[0] + (B46[0] - M46[0]) * t, M46[1] + (B46[1] - M46[1]) * t], ride46 = async (p, nth = 1) => { await p.move(SPOT.판교, { speed: null }); await p.go(''); if (await p.has({ css: '#alfab' })) { await p.tap('#alfab'); await p.tap(/끄기$/, { in: '#omenu' }); await p.gone({ css: '#alfab' }); } await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth }); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); };
   add('승하차 알림을 폰 알림으로', { phone: phone(ME, SPOT.판교, { noti: 'granted', store: { 'cafemap.rtLast': 'transit' } }), seed: (db, now) => people(db, now, ME), 전체: true }, [
     ['B1146', '앱을 보는 동안에도 "지금 내리세요"가 폰 알림으로 한 번 뜨고, 서버의 하차 알림은 꺼지지 않고 이어짐', async (p) => {
       await p.go(''); await p.run(() => { window.__ride = []; Object.defineProperty(navigator.serviceWorker, 'ready', { configurable: true, value: Promise.resolve({ active: { postMessage: (m) => window.__ride.push(m) }, pushManager: { getSubscription: () => Promise.resolve({ endpoint: 'https://x/e', toJSON: () => ({ endpoint: 'https://x/e' }) }) } }) }); });
@@ -32,11 +32,24 @@ export default function (add) {
     }],
     ['B1146', '나가 있는 동안 서버가 "하차하셨나요?"까지 보냈으면 앱에 들어왔을 때 바로 그 창이 뜸', async (p) => {
       await ride46(p); await wait(500); const t = await p.run('Date.now()'); p.answer('/push/ride', (q, now, b) => b && b.log ? { ok: 1, rl: [{ t, c: 'sub', m: 's1', s: now - 6e4, nt: now - 4e4, qt: now - 1e4 }] } : { ok: 1, old: 1 });
-      await p.leave(); await wait(300); await p.enter(); await p.sees('하차하셨나요?', { ms: 15000 }); await p.look(); await p.tap('확인'); ok(!await p.has({ css: '#alfab' }), '하차 알림이 켜진 채로 남음'); p.world.answers.delete('/push/ride');
+      await p.leave(); await wait(300); await p.move(B46, { speed: 0 }); await p.enter(); await p.sees('하차하셨나요?', { ms: 15000 }); await p.look(); await p.tap('확인'); ok(!await p.has({ css: '#alfab' }), '하차 알림이 켜진 채로 남음'); p.world.answers.delete('/push/ride');
     }],
     ['B1146', '"승차하셨나요?" 알림을 누르면 버스 시각을 기다리지 않고 바로 그 창이 뜨고, 서버가 다시 묻지 않게 함', async (p) => {
       const at = await p.run('Date.now()') - 5000; p.answer('/push/board', () => ({ ok: 1, k: 'exampleboard01', qa: 1 })); await bell(p); await wait(300); p.answer('/push/board', (q, now, b) => b && b.q ? { ok: 1, on: false, bl: { at, qt: now - 1000 } } : { ok: 1, k: 'exampleboard01', qa: 1 });
       await p.go('?nt=bdq', { fly: false }); await p.sees('승차하셨나요?', { ms: 9000 }); await p.look(); for (let k = 0; k < 30 && !p.asked('/push/board').some((x) => /"qx"/.test(typeof x.body === 'string' ? x.body : JSON.stringify(x.body))); k++) await wait(100); ok(p.asked('/push/board').some((x) => /"qx"/.test(typeof x.body === 'string' ? x.body : JSON.stringify(x.body))), '앱이 물었는데 서버에 알리지 않음'); await p.tap('끄기'); p.world.answers.delete('/push/board');
+    }],
+    ...['버스', '지하철'].map((탈것) =>
+      ['B1160', 탈것 + ' 하차 알림이 타기 전에 나가 있는 동안 끝까지 왔으면, 앱에 들어와도 창이 뜨지 않고 켜진 채 서버에 처음부터 다시 걸림', async (p) => {
+        for (const nth of [1, 0, 2]) { await ride46(p, nth); if (await p.run('JSON.parse(localStorage.getItem("cafemap.ride")).g.m') === (탈것 === '지하철' ? 'S' : 'B')) break; } await wait(500); const t = await p.run('Date.now()'), 물음 = () => p.asked('/push/ride').map((x) => (typeof x.body === 'string' ? JSON.parse(x.body) : x.body) || {}), 앞 = (물음().filter((b) => b.id && b.s && !b.stop).pop() || {}).id; ok(앞, '하차 알림을 서버에 걸지 않음'); const 처음 = 물음().length;
+        p.answer('/push/ride', (q, now, b) => b && b.log ? { ok: 1, rl: [{ t, c: 탈것 === '지하철' ? 'sub' : 31, m: 's1', s: t + 10, nt: t + 20, qt: t + 30 }] } : b && b.id === 앞 ? { ok: 1, old: 1 } : { ok: 1, nw: 1 });
+        await p.leave(); await wait(300); await p.enter(); const 새 = () => 물음().slice(처음).find((b) => b.id && b.id !== 앞 && b.s && !b.stop); for (let k = 0; k < 120 && !새(); k++) await wait(100);
+        const n = 새(); ok(n, '새 번호로 다시 걸지 않음'); same(n.c === 'sub' ? '지하철' : '버스', 탈것, '본 탈것'); same([n.on, n.sg].join(), '0,0', '다시 건 하차 알림(탐, 알린 것)'); await wait(1500); ok(!await p.has('하차하셨나요?'), '타지 않았는데 하차했는지 물음'); ok(await p.has({ css: '#alfab' }), '하차 알림이 꺼짐'); await p.look();
+        const 수 = 물음().length; await p.leave(); await wait(300); await p.enter(); await wait(3000); ok(!await p.has('하차하셨나요?') && await p.has({ css: '#alfab' }), '다시 들어오니 앞의 알림으로 꺼짐'); same(new Set(물음().slice(수).filter((b) => b.id).map((b) => b.id)).size <= 1, true, '들어올 때마다 다시 걺'); p.world.answers.delete('/push/ride');
+      }]),
+    ['B1160', '앱을 보는 동안 한자리에 있어 새 위치가 오지 않아도 위치를 다시 물어, 앞차를 보고 온 "하차하셨나요?"로 하차 알림을 끄지 않음', async (p) => {
+      await ride46(p, 1); await wait(500); await p.run(() => { const o = Date.now; Date.now = () => o() + 6e4; });   // 새 위치 없이 1분이 지난 것으로
+      await wait(11500); for (const k of ['ride', 'riden', 'rideq']) { await p.run((k) => { navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'live', k } })); }, k); await wait(700); ok(!await p.has('하차하셨나요?') && !await p.has(/지금 내리세요/), '타지 않았는데 ' + k + ' 알림을 믿음'); }
+      ok(await p.has({ css: '#alfab' }), '하차 알림이 꺼짐'); await p.look();
     }],
   ]);
   add('길찾기에서 승차 알림', { phone: phone(ME, SPOT.판교, { noti: 'granted', store: { 'cafemap.rtLast': 'transit' } }), seed: (db, now) => people(db, now, ME), 전체: true }, [
