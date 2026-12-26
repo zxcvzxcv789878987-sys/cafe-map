@@ -87,6 +87,18 @@ export default function (add) {
       await p.before(INK); await p.go(''); await p.sees({ css: '.frmapbtn' }); await 정함(c); await p.tap('.frmapbtn'); await p.tap(/약속 장소/, { in: '#xinfo' }); await p.tap('길찾기', { in: '#xinfo' }); await p.calm(3000); await p.tap('자동차', { in: '.rtseg' }); await p.calm(2500); await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.calm(1500);
       same(await 점(), 0, '별 핀 밑에 그려진 카페 로고의 반지름'); await 정함(판교역); const r = await 점(); ok(r > 12 && r < 19, '약속 장소가 아닌 도착 카페의 로고 반지름이 ' + r); ok(!(await p.run('__ink.names()')).includes(c.n), '도착 카페에 이름표가 붙음'); await p.tap('#alfab'); await p.tap('지우기');
     }, { 전체: true, 길이: 60000 }],
+    ['B1148', '위치 공유 중에는 카페 카드에서 약속 장소를 정하고, 바꿀 때는 먼저 묻고, 친구가 바꾸면 버튼 색도 바뀜', async (p) => {
+      const 연다 = async (q) => { await p.type(q, '#q'); await wait(600); await p.tap(new RegExp('^' + q + '[^]*평'), { in: '#panel' }); await p.calm(4000); await wait(500); }, 이름 = () => (p.world.db.get('v2/lg/' + G + '/d') || {}).n, 켜짐 = (v) => p.until((v) => (document.querySelector('.cbar .frdmt') || {}).ariaPressed === v, 8000, '약속 장소 버튼 상태가 ' + v + '가 아님', v);
+      await p.go(''); await p.sees({ css: '.frmapbtn' }); p.world.db.set('v2/lg/' + G + '/d', null); await p.leave(); await p.enter(); await wait(1500);
+      await 연다('스타벅스 판교'); await 켜짐('false'); await p.look(); await p.tap('.frdmt'); await p.sees('약속 장소를 정했어요'); await 켜짐('true'); ok(/^스타벅스 판교/.test(이름()), '저장된 약속 장소가 ' + 이름());
+      await p.tap('.frdmt'); await p.sees('약속 장소 지우기', { in: '#xinfo' }); await p.back(); await p.home(); await 연다('투썸플레이스 판교'); await 켜짐('false'); await p.tap('.frdmt'); await p.sees(/바꿀까요/); ok(/^스타벅스/.test(이름()), '묻기 전에 바뀜'); await p.tap('바꾸기'); await 켜짐('true'); ok(/^투썸/.test(이름()), '바꾸기를 눌렀는데 ' + 이름());
+      p.world.db.set('v2/lg/' + G + '/d', { ...판교역, u: PAL.u, t: p.net.clock.now() }); await 켜짐('false'); await p.home();
+    }, { 전체: true, 길이: 60000 }],
+    ['B1152', '위치 공유를 시작하며 약속 장소를 고를 때 카페를 누르면 카페 카드가 그대로 열림', async (p) => {
+      await p.go(''); await p.sees({ css: '.frmapbtn' }); await p.tap('.frmapbtn'); await p.tap(/약속 장소/, { in: '#xinfo' }); await p.tap('약속 장소 바꾸기', { in: '#xinfo' }); await wait(600);
+      await p.type('스타벅스 판교', '#q'); await wait(600); await p.tap(/^스타벅스 판교[^]*평/, { in: '#panel' }); await p.calm(3000); await p.sees('약속 장소로 정하기', { in: '.cbar' }); await p.sees(/제보/, { in: '#panel', what: '카페 카드의 영업시간 줄이 없음' }); ok(!await p.has({ css: '.cbar .frdmt' }), '고르는 중에 약속 장소 버튼이 둘'); await p.look();
+      await p.tap('약속 장소로 정하기', { in: '.cbar' }); await p.sees('약속 장소를 정했어요'); ok(/^스타벅스 판교/.test((p.world.db.get('v2/lg/' + G + '/d') || {}).n), '저장되지 않음');
+    }, { 전체: true, 길이: 60000 }],
   ]);
   add('지난 버그: 공유 시작', { phone: phone(ME), seed: 가족 }, [
     ['B865', '시간을 고르고 약속 장소를 정하면 바로 시작, 안 골랐으면 시작 창으로', async (p) => {
