@@ -103,4 +103,12 @@ export default function (add) {
   add('태블릿과 컴퓨터의 화면 모드', { phone: 기기('태블릿'), seed }, [
     ['B1049', '태블릿 설정의 화면 모드에 기기 설정 따라라고 나옴', async (p) => { await settings(p); await p.sees('기기 설정 따라', { in: '#panel' }); ok(!await p.has('폰 설정 따라', '#panel'), '폰 설정 따라가 남음'); }],
   ]);
+  // 안드로이드 앱은 화면 위까지 그리고 시계 줄 높이를 --sat으로 준다
+  for (const k of ['태블릿', '컴퓨터']) add(k + '의 시계 줄', { 전체: true, phone: 기기(k), seed: 공유, start: async (p) => { await p.before("document.addEventListener('DOMContentLoaded',function(){document.documentElement.style.setProperty('--sat','36px')})"); await p.go(''); } }, [
+    ['B1164', k + ' 폭의 안드로이드 앱에서 정류장, 노선, 위치 공유 창의 제목이 검색 칸과 시계 줄에 가리지 않음', async (p) => {
+      const 봄 = async (이름, css) => { await p.calm(2000, 1); const r = await p.run((css) => { const h = document.querySelector(css).getBoundingClientRect(), q = document.querySelector('#bar .search').getBoundingClientRect(), b = document.querySelector('#nsheet .oshbox').getBoundingClientRect(); return { 제목: h.top, 검색: q.bottom, 위: q.top, 창아래: b.bottom, H: innerHeight }; }, css); ok(r.위 >= 36, '검색 칸이 시계 줄에 가림 ' + r.위); ok(r.제목 >= r.검색, 이름 + ' 창의 제목이 검색 칸에 가림 ' + JSON.stringify(r)); ok(r.창아래 <= r.H, 이름 + ' 창이 화면 아래로 나감'); };
+      await search(p, '강남역', /정류장 번호/); await p.sees('지나는 버스', { in: '#nsheet' }); await 봄('정류장', '#nsheet .nshhd'); await p.tap(/^146/, { in: '#nsheet' }); await p.sees('지도로 노선보기'); await 봄('노선', '#nsheet .rshd'); if (k === '태블릿') await p.look({ skip: ['#q'] }); await p.home();
+      await 열기(p); const g = await 자리(p); ok(g.t >= 36, '위치 공유 창이 시계 줄에 가림 ' + g.t); ok(g.b <= g.H, '위치 공유 창이 화면 아래로 나감'); ok(g.tab.length && g.tab.every(Boolean), '탭이 창에 가림');
+    }, { 길이: 40000 }],
+  ]);
 }

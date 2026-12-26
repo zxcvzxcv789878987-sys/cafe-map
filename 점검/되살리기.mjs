@@ -503,6 +503,7 @@ export default [
   ['하차 알림에 "내릴 곳"이 붙음(B1138)', 'B1138', `r.off + '까지 ' + (/^m/.test(r.m)`, `'내릴 곳 ' + r.off + '까지 ' + (/^m/.test(r.m)`],
   ["B1146 앱을 볼 때 지금 내리세요가 폰 알림으로 안 뜸", "앱을 보는 동안에도 \"지금 내리세요\"가 폰 알림으로 한 번 뜨고, 서버의 하차 알림은 꺼지지 않고 이어짐", "ridePush(r, true); rideStep(2); if (document", "rideCut(); if (document"],
   ["B1146 나가 있는 동안 내릴 곳을 떠난 것을 앱이 모름", "나가 있는 동안 버스나 열차가 내릴 곳을 떠났으면 앱에 들어왔을 때 묻지 않고 꺼짐", "if (x.qt || x.nt && Date.now()", "if (x.nt && Date.now()"],
+  ["B1164 정류장 창이 시계 줄만큼 내려가지 않음", "태블릿 폭의 안드로이드 앱에서 정류장", "inset: calc(6px + var(--sat, 0px)) auto auto 6px; width: 416px; max-height", "inset: 6px auto auto 6px; width: 416px; max-height"],
   ["B1162 서버에 열쇠를 주지 않음", "안드로이드 앱에서는 하차 알림마다 다른 열쇠를", "rk: rideSvcOk() ? r.rk : undefined, ", ""],
   ["B1160 서버가 하차했는지 묻는 알림을 보냄", "승차했는지, 하차했는지 묻지 않음. 서버에도 묻지 말라고 하고, 옛 알림을 눌러도 창이 뜨지 않음", "r.svc ? 2 : 1, nq: 1 }", "r.svc ? 2 : 1, nq: 0 }"],
   ["B1160 지금 내리세요 뒤에 하차 알림이 오래 남음", "서버가 \"지금 내리세요\"를 보낸 지 3분이 지나면, 폰 위치를 모르는 지하에서도 하차 알림이 꺼짐", "r.nt ? r.nt + 180000 : Infinity", "Infinity"],
