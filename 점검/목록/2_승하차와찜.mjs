@@ -1,5 +1,6 @@
 // 승하차 알림과 찜. 사용자가 찾았던 버그를 한 줄씩
 import { ok, same, near, openCafe, route, search, wait, 사람 } from '../틀/손.mjs';
+import { RELAY } from '../예시/답.mjs';
 const { ME, SPOT, phone, people } = 사람;
 const bell = async (p) => { await search(p, '강남역', /정류장 번호/); await p.sees('146', { in: '#nsheet' }); await p.tap('승차 알림 받기', { in: '#nsheet', nth: 1 }); await p.sees(/도착 \d+분 전에 알려 드릴게요/, { in: '#nsheet' }); await p.home(); await p.sees({ css: '#alfab' }); };
 export default function (add) {
@@ -36,6 +37,21 @@ export default function (add) {
     ['B1146', '"승차하셨나요?" 알림을 누르면 버스 시각을 기다리지 않고 바로 그 창이 뜨고, 서버가 다시 묻지 않게 함', async (p) => {
       const at = await p.run('Date.now()') - 5000; p.answer('/push/board', () => ({ ok: 1, k: 'exampleboard01', qa: 1 })); await bell(p); await wait(300); p.answer('/push/board', (q, now, b) => b && b.q ? { ok: 1, on: false, bl: { at, qt: now - 1000 } } : { ok: 1, k: 'exampleboard01', qa: 1 });
       await p.go('?nt=bdq', { fly: false }); await p.sees('승차하셨나요?', { ms: 9000 }); await p.look(); for (let k = 0; k < 30 && !p.asked('/push/board').some((x) => /"qx"/.test(typeof x.body === 'string' ? x.body : JSON.stringify(x.body))); k++) await wait(100); ok(p.asked('/push/board').some((x) => /"qx"/.test(typeof x.body === 'string' ? x.body : JSON.stringify(x.body))), '앱이 물었는데 서버에 알리지 않음'); await p.tap('끄기'); p.world.answers.delete('/push/board');
+    }],
+  ]);
+  add('길찾기에서 승차 알림', { phone: phone(ME, SPOT.판교, { noti: 'granted', store: { 'cafemap.rtLast': 'transit' } }), seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1143', '길찾기의 정류장 박스에서 버스마다 승차 알림을 받고, 때를 바꾸고, 끔. 정류장 창의 종도 같이 켜짐', async (p) => {
+      p.answer('/push/board', () => ({ ok: 1, k: 'exampleboard01', qa: 1 })); await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 }); await p.sees({ css: '#panel .trbx .bdb' }); await p.look(); const 종 = () => p.run(() => [...document.querySelectorAll('#panel .trbx .bdb')].map((b) => b.getAttribute('aria-pressed')).join());
+      const 박스 = await p.rect('#panel .trbx'), 단추 = await p.rect('#panel .trbx .bdb'); ok(단추.x >= 박스.x && 단추.x + 단추.w <= 박스.x + 박스.w + .5 && 단추.b <= 박스.b, '종이 정류장 박스 밖으로 나감');
+      await p.tap('승차 알림 받기', { in: '#panel .trbx' }); await p.sees('도착 2분 전에 알려 드릴게요', { in: '#panel .trbx' }); await p.sees({ css: '#alfab' }); await p.look(); const q = p.asked('/push/board').map((x) => (typeof x.body === 'string' ? JSON.parse(x.body) : x.body) || x.b || {}).filter((b) => b.rno).pop(); ok(q && q.m === 'm2' && q.rno === '9404', '서버에 9404번을 2분 전으로 걸지 않음 ' + JSON.stringify(q && [q.rno, q.m]));
+      await p.tap('바꾸기', { in: '#panel .trbx' }); await p.tap('1분 늘리기', { in: '#panel .trbx' }); await p.look(); await p.tap('확인', { in: '#panel .trbx' }); await p.sees('도착 3분 전에 알려 드릴게요', { in: '#panel .trbx' });
+      await p.tap('도착 정보 전체 보기', { in: '#panel' }); await p.until('!!document.querySelector("#nsheet .bdb[aria-pressed=true]")', 6000, '정류장 창의 종이 켜지지 않음'); await p.sees('도착 3분 전에 알려 드릴게요', { in: '#nsheet' }); await p.run(() => document.querySelector('#nsheet .bdb[aria-pressed=true]').scrollIntoView({ block: 'center' })); await p.calm(); await p.tap('승차 알림 끄기', { in: '#nsheet' }); await p.back(); for (let k = 0; k < 30 && /true/.test(await 종()); k++) await wait(100); ok(!/true/.test(await 종()), '정류장 창에서 껐는데 길찾기의 종은 켜진 채로 남음'); ok(!await p.has({ css: '#panel .trbx .bdln' }), '꺼진 뒤에도 알림 줄이 남음');
+      await p.tap('승차 알림 받기', { in: '#panel .trbx' }); await p.sees({ css: '#alfab' }); await p.tap('승차 알림 끄기', { in: '#panel .trbx' }); await p.gone({ css: '#alfab' }); p.world.answers.delete('/push/board');
+    }],
+    ['B1143', '길찾기의 역 박스에서 내릴 역까지 가는 열차로 승차 알림을 받음', async (p) => {
+      p.answer('/sub', (q, now) => { const d = RELAY['/sub'](q, now); d.L.forEach((L) => { if (L.l === '신분당선') { L.g[0].h = '청계산입구 방면'; L.g[0].t = [[60, '신사', '', 0, 0, 0, 'D1001'], [400, '신사', '', 0, 0, 0, 'D1003']]; L.g[0].m = []; } }); return d; }); p.answer('/push/board', () => ({ ok: 1, k: 'exampleboard02', qa: 1 }));
+      await p.go(''); await route(p, '강남역'); await p.tap('.trrow'); await p.tap('승차 알림 받기', { in: '#panel .trbx' }); await p.sees(/신사(행)? 도착 \d분 전에 알려 드릴게요/, { in: '#panel .trbx' }); await p.look(); const q = p.asked('/push/board').map((x) => (typeof x.body === 'string' ? JSON.parse(x.body) : x.body) || x.b || {}).filter((b) => b.rno).pop(); ok(q && q.c === 'sub' && q.rid === 'D1003', '1분 뒤 열차 다음의 열차로 걸지 않음 ' + JSON.stringify(q && [q.c, q.rid]));
+      await p.tap('승차 알림 끄기', { in: '#panel .trbx' }); await p.gone({ css: '#alfab' }); p.world.answers.delete('/sub'); p.world.answers.delete('/push/board');
     }],
   ]);
   add('찜 탭', { phone: phone(ME), seed: (db, now) => people(db, now, ME), 전체: true }, [
