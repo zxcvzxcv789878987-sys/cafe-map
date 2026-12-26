@@ -170,6 +170,15 @@ export default function (add) {
       const l = 지나감(p); await p.go(''); same(l.length, 1, '새 주소를 추가해 열 때 지나간 주소 ' + l.join(' '));
     }, { 길이: 90000 }],
   ]);
+  add('채팅 알림이 메시지와 같이 감', { phone: phone(ME), seed: (db, now) => { 가족(db, now); sharing(db, now, ME, PAL); chat(db, now - 6e4, PAL, '어디야'); } }, [
+    ['B1149', '메시지를 저장하면서 상대에게 갈 알림도 같이 부탁하고, 서버가 저장되기 전이라고 답하면 한 번 더 부탁함', async (p) => {
+      const 부탁 = [], 저장 = () => Object.values(p.world.db.get('v2/lgt/' + G) || {}).filter((x) => x.u === ME.u).length; let 늦음 = 1;
+      p.answer('/push/send', (q, now, b) => { if (b && b.k === 'chat') { 부탁.push(b.c); if (늦음) { 늦음 = 0; return { ok: 0, why: 'late' }; } } return { ok: 1, n: 1 }; });
+      await p.tap('.frmapbtn'); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('어디야', { in: '#xinfo .chls' }); await p.type('가는 중', '#xinfo .chin input'); await p.tap('보내기', { in: '#xinfo' }); await p.sees('가는 중', { in: '#xinfo .chls' });
+      for (let i = 0; i < 60 && 부탁.length < 2; i++) await wait(50); same(부탁.length, 2, '저장되기 전이라는 답을 받은 뒤까지 부탁한 수'); same(부탁[0], 부탁[1], '다시 부탁한 메시지'); same(저장(), 1, '저장된 메시지 수');
+      await p.type('다 왔어', '#xinfo .chin input'); await p.tap('보내기', { in: '#xinfo' }); await p.sees('다 왔어', { in: '#xinfo .chls' }); await wait(900); same(부탁.length, 3, '바로 받아 준 메시지를 부탁한 수'); same(저장(), 2, '저장된 메시지 수'); p.world.answers.delete('/push/send'); await p.home();
+    }],
+  ]);
   add('지난 버그: 안드로이드 앱의 답장', { phone: phone(ME), seed: (db, now) => { 가족(db, now); sharing(db, now, ME, PAL); chat(db, now - 6e4, PAL, '어디야'); }, start: () => {} }, [
     ['B878', '알림에서 답장하면 채팅에 올라가고 읽음도 적힘', async (p) => {
       await p.go('reply.html', { raw: 1 }); await p.until('window.cafeDo', 5000, '답장 페이지가 열리지 않음'); const c = Object.keys(p.world.db.get('v2/lgt/' + G))[0]; same(await p.run((g, c) => cafeDo({ a: 'reply', g, x: '거의 다 왔어', c, n: 1 }), G, c), true, '답장 결과');

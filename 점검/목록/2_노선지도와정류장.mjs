@@ -47,6 +47,17 @@ export default function (add) {
       v = [[2, 0, 0, '경기70바0001', 0], [6, 0, 0, '경기70바0002', 1], [8, 0, 0, '경기70바0003', 2], [11, 0, 0, '경기70바0004']]; const k = 물음; await p.run(() => { const f = Date.now; Date.now = () => f() + 2e4; }); for (let i = 0; i < 500 && 물음 === k; i++) await wait(40); ok(물음 > k, '버스 위치를 다시 묻지 않음');
       const c = await 자리(); await wait(9000); const e = await 자리(), g = 간(c, e); ok(g[0] > 15, '정류장에서 떠난 버스가 가지 않음 ' + g); ok(순번(e[1]) > 5.6 && 순번(e[1]) < 6.1, '다음 정류장에 닿은 버스가 그 정류장으로 가지 않음 ' + 순번(e[1])); ok(g.every((x) => x > -4), '버스가 뒤로 감 ' + g); p.world.answers.delete('/route');
     }, { 길이: 60000 }],
+    ['B1154', '타고 있는 버스는 폰 위치에 그려져 폰이 서면 같이 서고, 내려서 버스가 다음 정류장에 닿으면 폰에서 떨어짐', async (p) => {
+      const 곳 = (i) => { const k = Math.floor(i), f = i - k, a = (n) => [127.0276 + Math.sin(n - 1) * .001, 37.4700 + (n - 1) * .0045], x = a(k), y = a(k + 1); return [x[0] + (y[0] - x[0]) * f, x[1] + (y[1] - x[1]) * f]; };
+      let v = [[5, 0, 0, '경기70바0001', 2], [9, 0, 0, '경기70바0002', 1]], 물음 = 0; p.answer('/route', (q, now) => { if (q.p === '1') 물음++; return { ...RELAY['/route'](q, now), b: [], v }; });
+      const 버스 = () => p.run(() => { const m = cafeMap.getContainer().getBoundingClientRect(), o = {}; for (const e of document.querySelectorAll('.rbus.maplibregl-marker')) { const r = e.querySelector('.rbusmk').getBoundingClientRect(), q = cafeMap.unproject([r.left + r.width / 2 - m.left, r.top + r.height / 2 - m.top]); o[e.querySelector('.rbuslb').textContent.slice(-1)] = [q.lng, q.lat]; } const r = document.querySelector('.me .dot').getBoundingClientRect(), q = cafeMap.unproject([r.left + r.width / 2 - m.left, r.top + r.height / 2 - m.top]); o.나 = [q.lng, q.lat]; return o; });
+      const 새로 = async () => { const k = 물음; await p.run(() => { const f = Date.now; Date.now = () => f() + 2e4; }); await p.move(지금, { speed: 0, acc: 10 }); for (let i = 0; i < 500 && 물음 === k; i++) await wait(40); ok(물음 > k, '버스 위치를 다시 묻지 않음'); await wait(3300); };
+      let 지금; const 감 = async (a, b) => { for (let i = 0; i <= 8; i++) { 지금 = 곳(a + (b - a) * i / 8); await p.move(지금, { speed: 9, acc: 10 }); await wait(130); } };
+      await 노선지도(p); await p.until('document.querySelectorAll(".rbus").length===2', 6000, '노선 지도에 버스 두 대가 없음'); await 감(5.05, 5.5); await p.run((c) => { cafeMap.jumpTo({ center: c, zoom: 16.5 }); }, 지금); await 새로();   // 멀리서 보면 1px이 수십 m라 가까이에서 잰다
+      const a = await 버스(); ok(M(a[1], a.나) < 20, '타고 있는 버스가 내 위치에서 ' + Math.round(M(a[1], a.나)) + 'm 떨어짐'); await wait(4000); const b = await 버스(); ok(M(a[1], b[1]) < 6, '폰이 서 있는데 타고 있는 버스가 ' + Math.round(M(a[1], b[1])) + 'm 감'); await p.look();
+      await 감(5.5, 5.8); await wait(1500); const c = await 버스(); ok(M(c.나, a.나) > 60, '내 위치가 움직이지 않음'); ok(M(c[1], c.나) < 20, '폰이 움직였는데 버스가 ' + Math.round(M(c[1], c.나)) + 'm 떨어짐');
+      v = [[7, 0, 0, '경기70바0001', 1], [9, 0, 0, '경기70바0002', 1]]; await 새로(); const e = await 버스(); ok(M(e[1], e.나) > 100, '버스가 앞 정류장에 닿았는데 내린 사람에게 붙어 있음 ' + Math.round(M(e[1], e.나)) + 'm'); p.world.answers.delete('/route');
+    }, { 길이: 60000 }],
   ]);
   add('길찾기의 정류장', { 전체: true, phone: { ...phone(ME, SPOT.강남, { store: { 'cafemap.v6': { outline: false }, 'cafemap.rtLast': 'transit' } }), w: 375, h: 812 }, seed: (db, now, w) => { people(db, now, ME); w.roads = 1; } }, [
     ['B974', '많이 확대해도 누른 정류장의 커진 아이콘이 지도의 아이콘 위에 있음', async (p) => {
