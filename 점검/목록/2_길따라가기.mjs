@@ -26,8 +26,11 @@ export default function (add) {
     ['B1150', '친구가 돌아올 길과 겹치는 곳을 지날 때 아직 안 간 길이 지도에서 없어지지 않음', async (p) => {
       const 길이 = () => p.run(() => { const s = cafeMap.getSource('frrt'), f = s && s.serialize().data.features[0]; if (!f) return null; const c = f.geometry.coordinates; let m = 0; for (let i = 1; i < c.length; i++) m += Math.abs(c[i][0] - c[i - 1][0]) * 88300; return Math.round(m); });
       for (let k = 0; k < 30 && await 길이() === null; k++) await wait(200); near(await 길이(), 132 + 309 + 309, 50, '처음 남은 길 ');
-      for (const x of [D[0] + .0017]) { p.world.db.set('v2/lgl/exampleshare0001/' + PAL.u, { a: Y + .00008, o: x, t: p.net.clock.now() }); await p.leave(); await p.enter(); await wait(2500); } await p.look(); const m = await 길이(); near(m, 159 + 309, 60, '정류장 160m 앞의 남은 길 ');
-    }, { 전체: true, 길이: 40000 }],
+      // 친구 아이콘은 새 자리까지 1.5~20초(위치를 받은 간격만큼)에 걸쳐 가고, 지나온 길은 3초마다 아이콘 자리까지 지운다. 2.5초 뒤에 재면 아이콘이 가는 중일 수 있어(2026-12-26 전체 점검에서 675) 아이콘이 도착한 것을 자리로 보고, 한 번 더 그릴 만큼 기다린 뒤에 잰다
+      const 아이콘 = () => p.run((x0) => { const e = document.querySelector('.frmk'); if (!e) return null; const r = e.getBoundingClientRect(); return Math.round((cafeMap.unproject([r.left + r.width / 2, r.top + r.height / 2]).lng - x0) * 88300); }, D[0]);
+      p.world.db.set('v2/lgl/exampleshare0001/' + PAL.u, { a: Y + .00008, o: D[0] + .0017, t: p.net.clock.now() }); await p.leave(); await p.enter(); let 자리 = null; for (let k = 0; k < 110 && !(자리 !== null && Math.abs(자리 - 150) <= 3); k++) { await wait(200); 자리 = await 아이콘(); }
+      near(자리, 150, 3, '도착한 친구 아이콘의 자리 '); await wait(4000); await p.look(); near(await 길이(), 159 + 309, 60, '정류장 160m 앞의 남은 길 ');
+    }, { 전체: true, 길이: 60000 }],
   ]);
   for (const [폰, w, h] of [['폰', 375, 812], ['작은 폰', 360, 640]]) add('길을 남은 화면 가운데에, ' + 폰, { phone: { ...phone(ME, SPOT.판교), w, h }, seed }, ['도보', '자동차', '대중교통'].map((m) => ['B1141', 폰 + '에서 ' + m + ' 길이 위 카드와 시트 사이의 가운데에 옴', async (p) => {
     await p.home(); await route(p, m === '도보' ? '판교역' : '강남역', m); if (m === '대중교통') { await p.tap('.trrow'); await p.calm(1500); }
