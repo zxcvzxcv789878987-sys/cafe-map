@@ -44,6 +44,13 @@ export default function (add) {
       await ktdb(p); await route(p, '사당역'); const n = p.asked('/subweek').length; for (const [d, h, m, t] of [[1, 14, 0, '오후 2:01 출발'], [2, 0, 10, '오전 12:11 출발']]) { await wheel(p, d, h, m); const l = await lines(p); ok(l.length === 2 && l.every((x) => x.includes(t) && !/운행 종료/.test(x)), t + '이 아님: ' + l.join(' / ')); } same(p.asked('/subweek').length, n, '요일별 시간표를 물은 수'); await p.home(); clean(p, '/transit', '/subweek');
     }, { 길이: 40000 }],
   ]);
+  // B1120 폰의 시계를 2028년 10월 4일 오후 2시로 돌린다. 5일은 추석 대체공휴일(목), 6일은 평일
+  add('2028년 휴일의 시간표 길', { phone: phone(null, SPOT.강남, { store: { 'cafemap.rtLast': 'transit', 'cafemap.recentRt': [{ f: { name: '강남역', lat: 37.49794, lng: 127.02762 }, t: { name: '사당역', lat: 37.47656, lng: 126.98155 }, at: 1 }] } }), 전체: true, start: async (p) => { await p.before(() => { const D = Date, 더 = D.parse('2028-10-04T14:00:00+09:00') - D.now(); window.Date = new Proxy(D, { construct: (t, a) => (a.length ? new t(...a) : new t(t.now() + 더)), get: (t, k) => (k === 'now' ? () => t.now() + 더 : Reflect.get(t, k)) }); }); await p.go(''); } }, [
+    ['B1120', '2028년 추석 대체공휴일은 휴일 시간표로, 다음 날은 평일 시간표로 나옴', async (p) => {
+      await ktdb(p); same(await p.run(() => new Date().toLocaleDateString('sv')), '2028-10-04', '폰의 날짜'); await route(p, '사당역'); await wheel(p, 1, 14, 0); const a = await lines(p); await p.look(); ok(a.some((x) => /^12분 오후 2:06 출발, 오후 2:18 도착/.test(x)), '대체공휴일인데 휴일 열차가 아님: ' + a.join(' / '));
+      await wheel(p, 2, 14, 0); const b = await lines(p); await p.look(); ok(b.length === 2 && b.every((x) => x.includes('오후 2:01 출발')), '평일인데 평일 열차가 아님: ' + b.join(' / '));
+    }, { 길이: 40000 }],
+  ]);
   // B1130 남한산성입구역 정류장은 경기 자료(5121)와 서울 자료(48048)에 한 번씩 있고, 서울 자료에는 서울 버스만 있다
   add('이웃 도시 자료에 또 든 정류장', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.busfav': [[3745119, 12715946, '남한산성입구역.법원검찰청', 'SEB204000138', '11', '48048']] } }), seed: (db, now) => people(db, now, ME), 전체: true }, [
     ['B1130', '같은 정류장이 도시 이름만 달리 두 줄로 나오지 않고, 있는 곳의 도시로 나옴', async (p) => {

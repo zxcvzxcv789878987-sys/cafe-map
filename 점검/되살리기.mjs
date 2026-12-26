@@ -325,6 +325,7 @@ export default [
   ['B1068 지나간 차를 곧 도착으로 둠', '한참 지난 차가 곧 도착으로 남지 않음', 'return v < -60 ? \'\' :', 'return'],
   ['B1068 지금 떠나는 것으로 셈', '시간표로 찾은 길은 첫차를 기다린 도착 시각이 나옴', 'if (!x._end && x.t1 && x.t2)', 'if (T.at && x.t1 && x.t2)'],
   ['B1101 휴일에도 평일 시간표', 'B1101', 'return trDayFix(dest, d);', 'return d;'],
+  ['B1120 2028년 대체공휴일이 쉬는 날 목록에 없음', 'B1120', ' 20281005 ', ' '],
   ['B1101 새벽을 새 날의 요일로 봄', '공휴일 밤에 막차가 지난 지하철 길은 운행 종료로 맨 아래에, 새벽은 앞날의 요일로 봄', 'var k = Math.floor((p - 180) / 1440)', 'var k = Math.floor(p / 1440)'],
   ['B1101 내릴 역 앞에서 끝나는 열차를 탐', '시각을 공휴일 낮으로 정하면 지하철을 타는 시각과 시간표 창이 그날의 공식 시간표로 나옴', "z !== '성수' && mid.indexOf(z) >= 0", 'false'],
   ['B1116 서버가 멈춘 것을 인터넷 탓으로 봄', 'B1116', 'if (navigator.onLine === false) return Promise.resolve(true);', 'return Promise.resolve(true);'],
