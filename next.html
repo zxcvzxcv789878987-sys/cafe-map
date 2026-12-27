@@ -3924,6 +3924,17 @@ body.hdarw .cone .arw { display: inline; }
 #tabbar button.dot::after { content: ""; position: absolute; top: 6px; left: calc(50% + 9px); width: 8px; height: 8px; border-radius: 50%; background: #ed615e; box-shadow: 0 0 0 2px #fff; }
 #tabbar[hidden] { display: none; }
 body.tab-hide #tabbar { transform: translate(-50%, calc(100% + 24px)); opacity: 0; pointer-events: none; }
+/* B1195(사용자 2026-12-27 시안 1안) 웹으로 들어온 사람에게 앱을 받으라는 안내. 탭 바 위 카드이고, 지도 아래쪽 버튼은 그만큼 올라간다 */
+#apk { position: fixed; z-index: 14; left: 50%; transform: translateX(-50%); bottom: calc(54px + var(--tabBot) + 12px); width: min(420px, calc(100% - 24px)); height: 64px; box-sizing: border-box; padding: 0 4px 0 12px; display: flex; align-items: center; gap: 10px; border-radius: 16px; background: var(--surface); color: var(--ink); box-shadow: 0 4px 16px rgba(0, 0, 0, .16); animation: apkIn .3s cubic-bezier(.03, .4, .1, 1); }
+#apk img { flex: none; width: 40px; height: 40px; border-radius: 10px; }
+#apk .t { flex: 1; min-width: 0; font-size: 14px; line-height: 19px; font-weight: 600; word-break: keep-all; text-wrap: balance; }
+#apk .btn { flex: none; height: 36px; padding: 0 14px; border-radius: 8px; font-size: 14px; white-space: nowrap; }
+#apk .x { flex: none; width: 36px; height: 44px; display: grid; place-items: center; color: var(--ink-2); }
+#apk .x svg.i { width: 16px; height: 16px; }
+@keyframes apkIn { from { opacity: 0; transform: translate(-50%, 16px); } }
+body.apkon { --tabOff: calc(54px + var(--tabBot) + 76px); }
+@media (min-width: 1060px) { #apk { left: calc(var(--leftW) + (100% - var(--leftW)) / 2); bottom: 16px; } body.apkon { --tabOff: 0px; } body.apkon :is(#count, #nohere, .npair, #ctrl) { translate: 0 -70px; } }
+@media (prefers-reduced-motion: reduce) { #apk { animation: none; } }
 @media (min-width: 761px) and (max-width: 1059px) { body:has(> :is(#xinfo.xpage:not(.xpout), #dmap.xpage:not(.out))) #tabbar { transform: translate(-50%, calc(100% + 24px)); opacity: 0; pointer-events: none; } }   /* B937 태블릿에서 마이의 페이지는 판 자리에만 떠서 탐색 바의 반을 가렸다. 폰의 페이지나 카페 카드처럼 페이지가 떠 있는 동안 탐색 바를 숨긴다 */
 @media (max-width: 760px) { body:has(#panel[data-kind="search"][data-snap]:not([hidden])) #tabbar { transform: translateX(-50%); opacity: 1; z-index: 24; } }   /* B244 이 화면 N곳 목록이 열린 동안 탭 바는 제자리에 둔 채 목록 뒤로 보낸다(사용자 2026-12-12: 내리면 탭 바가 떠오른다, 가만히 있어야 함) */
 @media (prefers-reduced-motion: reduce) { #tabbar { transition: none; } }
@@ -26010,6 +26021,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         ['히든 보너스 열림 (50곳 달성 축하)', function () { xpCelebrate([10000, '인증한 카페 50곳 달성'], function () {}); }]
       ]],
       ['묻는 창, 확인 창', [
+        ['앱 받기 안내 (웹으로 들어온 사람)', function () { apkStart(); apkChk(); }],
         ['오늘 인증 여기까지 (하루 3곳)', function () { dayFullBox(); }],
         ['별점 부탁 (인증 3곳 뒤 한 번, 플레이 스토어 앱에서만)', function () { rateShow(); }],
         ['운영 약속 (마이 맨 아래 회색 글씨)', function () { openPromise(); }],
@@ -38028,6 +38040,39 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     openNews(fresh, true);
   }
   setTimeout(newsMaybe, 2500);
+  // B1195(사용자 2026-12-27) 웹 브라우저로 들어온 사람에게 앱을 받으라는 안내. 출시한 날부터, 앱으로 쓰지 않는 사람에게만. 닫거나 누르면 30일 동안 다시 나오지 않는다.
+  //  첫 안내, 위치 묻기, 새 소식과 열린 카드가 모두 닫혀 지도만 3초 보일 때 나오고, 무엇을 열면 바로 숨었다가 닫으면 다시 나온다. 공유 링크로 들어왔으면 그것이 열릴 때까지(15초) 기다린다.
+  //  아이폰은 앱스토어에 앱이 없어 나오지 않는다. 올린 뒤 APK_IOS에 그 주소만 넣으면 아이폰에서도 나오고 앱스토어로 간다. 주소는 https로 연다(인스타그램 안에서는 intent 주소가 막힌다는 글이 있다)
+  var APK_IOS = '', APK_KEY = 'cafemap.apk', apkOn = false, apkCalm = 0, apkT = 0, apkSaw = !/[#&](pl|c)=/.test(location.hash) && !/[?&]lj=/.test(location.search), apkAt = Date.now();
+  function apkUrl() { var ua = navigator.userAgent; return /iPhone|iPad|iPod/.test(ua) ? APK_IOS : /Android/i.test(ua) ? PLAY_URL : ''; }
+  function apkMay() {
+    return !!apkUrl() && !!LAUNCH_T && Date.now() >= LAUNCH_T && !/CafeMapApp/.test(navigator.userAgent) && !fromPlay && !load('cafemap.shell') && navigator.standalone !== true
+      && !matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches && !(Date.now() - (load(APK_KEY) || 0) < 30 * 86400000);
+  }
+  function apkFree() {
+    var c = document.body.classList;
+    return !(pOpen() || layerDepth() > (andBack && guardOk && !exitArm ? 1 : 0) || $('nsheet') || $('xinfo') || $('coach') || popWin() || xpBusy || rtLive() || !$('loading').hidden || c.contains('frdon') || c.contains('osh-on') || c.contains('broute-on'));
+  }
+  function apkOff() { var e = $('apk'); if (e) e.remove(); document.body.classList.remove('apkon'); }
+  function apkDone() { save(APK_KEY, Date.now()); apkOn = false; clearInterval(apkT); apkOff(); }
+  function apkShow() {
+    var w = el('div'), im = el('img'), go = el('a', 'btn pri', '앱 받기'), x = btn('x', null, apkDone);
+    w.id = 'apk'; w.setAttribute('role', 'region'); w.setAttribute('aria-label', '앱 받기 안내');
+    im.src = 'icon-192.png'; im.alt = ''; go.href = apkUrl() || PLAY_URL; go.addEventListener('click', function () { setTimeout(apkDone, 0); });
+    x.setAttribute('aria-label', '닫기'); x.appendChild(icon('x'));
+    w.appendChild(im); w.appendChild(el('span', 't', (/iPhone|iPad|iPod/.test(navigator.userAgent) && APK_IOS ? '앱스토어' : '플레이스토어') + '에서 카페지도 앱을 받을 수 있어요')); w.appendChild(go); w.appendChild(x);
+    document.body.appendChild(w); document.body.classList.add('apkon');
+  }
+  function apkChk() {
+    if (!apkOn) return;
+    if (!apkFree()) { apkCalm = 0; if (!apkSaw && (pOpen() || $('nsheet') || $('xinfo'))) apkSaw = true; apkOff(); return; }
+    if ($('apk') || document.hidden) return;
+    if (!apkSaw && Date.now() - apkAt < 15000) return;
+    if (!TEST && (!load('cafemap.coach') || ++apkCalm < 4)) return;
+    apkShow();
+  }
+  function apkStart() { apkOn = true; clearInterval(apkT); apkT = setInterval(apkChk, 1000); }
+  if (!TEST && apkMay()) apkStart();
   // ----- B91 마이에서 여는 창은 새 페이지로(푸시 화면 전환) -----
   // 마이의 줄을 누른 직후에 뜬 창, 또는 페이지가 다른 창으로 바뀐 것(원두 모으는 법 안의 보너스 표 등)을 페이지로 바꾼다.
   var pgArm = 0, pgGoneAt = 0;   // B934 _pop: 눌러서 연 것이 아니라 저절로 뜬 작은 창. 마이에서 무엇을 누른 직후에 떠도 페이지로 바꾸지 않는다
@@ -38486,6 +38531,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function syncHist() {
     histQ = false; mapOnlyChk(); mpkChk();   // B745, B1145
     if (kbSoon) kbSoon();   // B1071
+    if (apkOn && $('apk') && !apkFree()) apkChk();   // B1195 무엇을 열면 바로 숨는다
     if (histSkip) return;   // 우리가 뺀 칸이 아직 다 빠지지 않았다. 빠지면(popstate) 다시 맞춘다. 그 전에 쌓으면 순서가 꼬인다
     var d = layerDepth(), fw = histFwd; histFwd = false;   // B554 친구 알림 창을 뒤로로 닫았으면 지도 첫 화면 칸도 앞으로 가서 되찾는다
     try {
