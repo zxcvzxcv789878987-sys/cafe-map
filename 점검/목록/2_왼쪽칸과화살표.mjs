@@ -24,7 +24,38 @@ const 빈곳 = (p) => p.run(() => {
   return best;
 });
 const 고른줄 = (p) => p.run('(function(){var l=[].filter.call(document.querySelectorAll("#panel .scroll .row"),function(r){return r.offsetHeight}),e=document.querySelector("#panel .row.ksel");if(!e)return{n:-1,l:l.length};var b=e.getBoundingClientRect(),s=e.closest(".scroll").getBoundingClientRect();return{n:l.indexOf(e),l:l.length,t:(e.querySelector(".name")||e).textContent,see:b.top>=s.top-1&&b.bottom<=s.bottom+1,all:document.querySelectorAll(".row.ksel").length}})()');
+// 위치 공유 중에 약속 장소를 바꾸려고 검색하는 화면까지
+const 고르기 = async (p) => { await 열기(p); await p.tap(/약속 장소/, { in: '#xinfo' }); await p.tap('약속 장소 바꾸기', { in: '#xinfo' }); await wait(700); same(await p.run('document.getElementById("q").placeholder'), '약속 장소 검색', '고르는 동안 검색창 안내 글'); };
+const 안내글 = (p) => p.run('document.getElementById("q").placeholder'), 왼쪽 = (p) => p.run(() => { const e = document.getElementById('panel').querySelector('.ph h2'), r = e && e.getBoundingClientRect(); return !!r && r.width > 0 && document.getElementById('panel').contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2)) && e.textContent.trim(); });
 export default function (add) {
+  add('컴퓨터에서 약속 장소를 고르다 다른 것 누르기', { phone: 기기('컴퓨터'), seed: 공유 }, [
+    ['B1189', '컴퓨터에서 약속 장소를 고르다 필터, 찜, 길찾기를 누르면 그 화면이 보이고, 길찾기나 마이로 가면 고르기가 끝남', async (p) => {
+      const 고름 = async () => { await p.tap('.frdmk'); await p.sees('약속 장소로 정하기', { in: '#frdbar' }); await p.calm(1200, 1); };
+      await 고르기(p); await 고름();
+      await p.tap({ css: '#chips [data-act=filter]' }); await p.calm(900); same(await 왼쪽(p), '필터', '필터를 누르면 보이는 판'); await p.key('Escape'); await p.calm(900);
+      await p.tap('[data-tab=want]'); await p.calm(900); same(await 왼쪽(p), '찜', '찜 탭을 누르면 왼쪽 칸'); await p.look();
+      await p.tap('[data-tab=map]'); await p.calm(900); await 고름();
+      await p.tap('[data-tab=route]'); await p.calm(900); same(await 왼쪽(p), '길찾기', '길찾기 탭을 누르면 왼쪽 칸'); ok(!await p.has({ css: '#frdbar' }), '길찾기에 약속 장소로 정하기가 남음'); same(await 안내글(p), '카페, 장소, 버스 검색', '길찾기로 간 뒤 검색창 안내 글');
+      await p.tap('[data-tab=map]'); await p.calm(900); await 고르기(p); await p.tap('[data-tab=me]'); await p.calm(900); same(await 안내글(p), '카페, 장소, 버스 검색', '마이로 간 뒤 검색창 안내 글');
+      await openCafe(p); ok(!await p.has({ css: '.frdgo' }), '고르기를 그만뒀는데 카페 카드에 약속 장소로 정하기가 있음');
+    }, { 전체: true }],
+  ]);
+  add('컴퓨터에서 메뉴를 연 채 지도 탭 누르기', { phone: 기기('컴퓨터'), seed: 공유 }, [
+    ['B1191', '컴퓨터에서 마이, 찜, 길찾기를 연 채 필터나 지역을 열고 지도 탭을 누르면 지도로 감', async (p) => {
+      for (const [t, c] of [['me', 'filter'], ['want', 'region'], ['route', 'bonus']]) {
+        await p.tap('[data-tab=' + t + ']'); await p.calm(700); await p.tap({ css: '#chips [data-act=' + c + ']' }); await p.calm(700); await p.tap('[data-tab=map]'); await p.calm(900);
+        same(await p.top(), 'map', t + ' 탭에서 ' + c + '를 연 채 지도 탭을 누른 뒤'); same(await p.run('document.querySelector("#tabbar [aria-current=page]").dataset.tab'), 'map', '고른 탭'); ok(await p.has({ css: '#panel .ph' }), '왼쪽 칸이 빔');
+      }
+      await p.tap('[data-tab=me]'); await p.tap({ css: '#chips [data-act=filter]' }); await p.calm(700); await p.key('Escape'); await p.calm(700); same(await 왼쪽(p), '마이', '메뉴만 닫으면 보던 화면'); await p.look();
+    }],
+  ]);
+  add('태블릿 가로에서 검색을 X로 닫기', { phone: { ...phone(ME, SPOT.강남), w: 1024, h: 768 }, seed: 공유 }, [
+    ['B1190', '태블릿에서 검색을 X로 닫으면 친 글자가 지워지고, 약속 장소를 고르던 중이면 고르기도 끝남', async (p) => {
+      const 칸 = () => p.run('document.getElementById("q").value');
+      await p.tap('#q'); await p.type('스타벅스'); await p.sees('검색 결과', { in: '#panel' }); await p.tap('닫기', { in: '#panel' }); await p.calm(900); same(await 칸(), '', 'X로 닫은 뒤 검색창'); await p.look();
+      await 고르기(p); await p.tap('닫기', { in: '#panel' }); await p.calm(900); same(await 안내글(p), '카페, 장소, 버스 검색', '고르다 X로 닫은 뒤 검색창 안내 글');
+    }],
+  ]);
   for (const k of ['컴퓨터', '태블릿', '돌린 폰']) add(k + '의 위치 공유 창', { phone: 기기(k), seed: 공유 }, [
     ['B1049', k + '에서 위치 공유 창이 왼쪽 칸에 뜨고 지도는 어둡지 않게 그대로 쓸 수 있음', async (p) => {
       await 열기(p); const g = await 자리(p);

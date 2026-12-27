@@ -582,4 +582,8 @@ export default [
   ["B1183 메뉴를 연 채 지도 탭을 누르면 길 판으로 돌아감", "보너스 카페, 필터, 지역을 열고 고르고 닫아도 길 판과 길이 그대로이고, 메뉴를 연 채 지도 탭을 누르면 길찾기가 끝남", "if (!mobile.matches) { routeHold = false; rtMenu = null; rtTabBk = false; } if (P.kind)", "if (P.kind)"],
   ["B1182 카페 보기를 켜도 길 칩이 있음", "길만 남으면 둥근 버튼이 없고, 칩을 누르면 그 길이 다시 열리고, 카페 보기를 켜면 칩이 숨고 끄면 나옴", "if (rtKept && routeInfo && !rtCafe) box", "if (rtKept && routeInfo) box"],
   ["B1188 태블릿에서 메뉴를 닫으면 길찾기 칸이 사라짐", "태블릿: 경유지를 넣고 보너스 카페와 필터를 열었다 닫아도 길찾기 칸으로 돌아오고 넣은 곳이 그대로임", "if (rtTabBk && (P.kind", "if (false && (P.kind"],
+  ["B1189 고른 장소 시트가 필터를 가림", "컴퓨터에서 약속 장소를 고르다 필터, 찜, 길찾기를 누르면 그 화면이 보이고, 길찾기나 마이로 가면 고르기가 끝남", "if (placeOn() && (!P.kind || P.kind === 'search') &&", "if (placeOn() && P.kind !== 'route' &&"],
+  ["B1189 길찾기로 가도 고르기가 안 끝남", "컴퓨터에서 약속 장소를 고르다 필터, 찜, 길찾기를 누르면 그 화면이 보이고, 길찾기나 마이로 가면 고르기가 끝남", "if (frDst && t !== 'map' && t !== 'want') frDstEnd();", ""],
+  ["B1190 X로 닫으면 글자가 남음", "태블릿에서 검색을 X로 닫으면 친 글자가 지워지고, 약속 장소를 고르던 중이면 고르기도 끝남", "function closeBtn(go) { var x = btn('ib', null, go || closePanel);", "function closeBtn(go) { var x = btn('ib', null, closePanel);"],
+  ["B1191 지도 탭을 눌러도 마이로 돌아감", "컴퓨터에서 마이, 찜, 길찾기를 연 채 필터나 지역을 열고 지도 탭을 누르면 지도로 감", "if (chipGh()) $('side').textContent = ''; if (P.kind) closePanel(); return; }", "if (P.kind) closePanel(); return; }"],
 ];
