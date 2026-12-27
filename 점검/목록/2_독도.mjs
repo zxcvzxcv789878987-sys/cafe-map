@@ -9,7 +9,7 @@ export default function (add) {
       await p.until(() => cafeMap.loaded() && cafeMap.areTilesLoaded(), 12000, z + '단계 지도를 못 그림');
       const r = await p.run((a, b, z) => { const m = cafeMap, q = m.project(a), w = m.project(b), W = innerWidth, H = innerHeight; if (q.x < 4 || q.x > W - 4 || q.y < 4 || q.y > H - 4) return { out: 1 };
         const f2 = (l, v) => m.queryRenderedFeatures([[v.x - 30, v.y - 30], [v.x + 60, v.y + 90]], { layers: [l] }).length, f = (l, v) => m.getLayer(l) ? m.queryRenderedFeatures([[v.x - 2, v.y - 2], [v.x + 2, v.y + 2]], { layers: [l] }).length : 0, o = { d: f('dokdo-line', q), dd: f('dokdo-line', w), e: f('dokdo', q), nm: f2('lm-dokdo', q), gl: f('dokdo-glow', m.project([131.8671, 37.2409])), sea: z >= 9 ? m.queryRenderedFeatures(q, { layers: ['water'] }).length : 0 }; return o; }, 서도, 동도, z);
-      if (z > 6) ok(!r.out, z + '단계에서 독도가 화면 밖'); if (r.out) continue; ok(z > 11 ? r.e : r.d && r.dd, z + '단계에 독도가 없음 ' + JSON.stringify(r)); same(r.nm, 0, z + '단계에 벌써 이름 "독도"가 나옴(이스터 에그가 열리는 13단계부터여야 함)'); ok(r.gl, z + '단계 독도 둘레의 빛이 섬에 없음'); same(r.sea, 0, z + '단계 바탕 지도에서 독도 자리가 바다');
+      if (z > 6) ok(!r.out, z + '단계에서 독도가 화면 밖'); if (r.out) continue; ok(z > 11 ? r.e : r.d && r.dd, z + '단계에 독도가 없음 ' + JSON.stringify(r)); same(r.nm, 0, z + '단계에 벌써 이름 "독도"가 나옴(이스터 에그가 열리는 13단계부터여야 함)'); same(!!r.gl, z < 9.8, z + '단계 독도 둘레의 빛(다른 섬처럼 9.8단계에서 꺼져야 함)'); same(r.sea, 0, z + '단계 바탕 지도에서 독도 자리가 바다');
     }
     await p.run((c) => cafeMap.jumpTo({ center: c, zoom: 13.1 }), 동도); await p.until(() => cafeMap.queryRenderedFeatures({ layers: ['lm-dokdo'] }).length, 9000, '13단계에 이름 "독도"가 없음');
     ok(await p.run(() => /regions\.js\?v=/.test([...document.scripts].map((x) => x.src).join())), '폰에 넣어 둔 옛 경계 자료를 한 번 더 씀');

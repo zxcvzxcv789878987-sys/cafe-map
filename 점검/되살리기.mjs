@@ -552,6 +552,7 @@ export default [
   ["B1172 찜 칸이 바의 왼쪽 절반만 차지함", "찜 칸이 바를 다 채우고, 오른쪽 절반의 투명 버튼은 보이지 않게 눌림", ".eggseg > button { position: absolute; top: 4px; right: 4px;", ".eggseg > button { top: 4px; right: 4px;"],
   ["B1201 독도를 따로 그리지 않음", "밝은 지도에서 축소해도 확대해도 독도가 제자리에 보임", "roadTidy(st); dokdoStyle(st);", "roadTidy(st);"],
   ["B1201 태극기를 못 그림", "밝은 지도에서 축소해도 확대해도 독도가 제자리에 보임", "if (id === 'ic-taegeukgi') return drawTaegeukgi();", ""],
+  ["B1201 확대해도 독도만 빛남", "밝은 지도에서 축소해도 확대해도 독도가 제자리에 보임", "source: 'dokdo-c', maxzoom: 9.8,", "source: 'dokdo-c', maxzoom: 13,"],
   ["B1201 이름이 축소한 지도에도 나옴", "밝은 지도에서 축소해도 확대해도 독도가 제자리에 보임", "source: 'lm-dokdo', minzoom: 13,", "source: 'lm-dokdo', minzoom: 5,"],
   ["B1201 폰에 넣어 둔 옛 경계를 씀", "밝은 지도에서 축소해도 확대해도 독도가 제자리에 보임", "regions.js?v=1201", "regions.js"],
   ["B1195 아이폰에도 플레이스토어 안내가 나옴", "아이폰에는 앱 받기 안내가 나오지 않음", "var APK_IOS = ''", "var APK_IOS = PLAY_URL"],
