@@ -51,6 +51,19 @@ export default function (add) {
     }],
     ['B580', '지역 경계를 꺼도 지도 배율이 그대로', async (p) => { const z = () => p.run('+cafeMap.getZoom().toFixed(2)'), a = await z(), r = await p.text('#chips .on, #chips button'); await p.tap('지역 경계', { in: '#chips' }); await wait(900); await p.calm(2000, 1); near(await z(), a, .02, '끈 뒤 배율'); await p.tap('지역 경계', { in: '#chips' }); await wait(900); await p.calm(2000, 1); near(await z(), a, .02, '다시 켠 뒤 배율'); same(await p.text('#chips .on, #chips button'), r, '지역 이름'); }],
   ]);
+  add('늦게 오는 정류장과 카페 점', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.v6': { outline: false } } }), seed: (db, now, w) => { people(db, now, ME); w.roads = 1; }, 전체: true }, [
+    ['B1197', '정류장과 길 자료가 늦게 와도 카페 점이 처음 보인 자리에서 움직이지 않음', async (p) => {
+      await inkOn(p); const 늦게 = async (b) => { await wait(700); return b; }; p.world.files.set('bus/*', 늦게); p.world.files.set('taxi/*', 늦게); p.world.slow.set('tiles.openfreemap.org', 400); const out = []; let 옮김 = 0;
+      const 본다 = async (n, js, ...v) => {   // 지도는 한 번에 옮겨 세워 두고, 그 뒤 장면마다 그린 원의 자리를 모은다
+        await p.run(js, ...v); await p.run(() => { const S = window.__S = { all: new Map(), n: 0, on: 1 }, r = (d) => Math.round(d[0]) + ',' + Math.round(d[1]); (function f() { const l = window.__ink.n; if (S.l !== l) { S.l = l; S.n++; } for (const d of l) if (d[2] > 5 && d[2] < 24 && d[0] > 0 && d[1] > 0 && d[0] < innerWidth && d[1] < innerHeight) S.all.set(r(d), d); if (S.on) requestAnimationFrame(f); })(); });
+        await wait(2600); await p.calm(2000, 1); const x = await p.run(() => { const S = window.__S, C = window.CAFES, l = window.__ink.n.filter((d) => d[2] > 6 && d[2] < 24); S.on = 0; const at = []; for (let i = 0; i < C.lng.length; i++) { const q = cafeMap.project([C.lng[i] / 1e5, C.lat[i] / 1e5]); if (q.x > -60 && q.y > -60 && q.x < innerWidth + 60 && q.y < innerHeight + 60) at.push([q.x, q.y]); } const on = l.filter((d) => d[0] > 0 && d[1] > 0 && d[0] < innerWidth && d[1] < innerHeight); return { 원: on.length, 장면: S.n, 옮김: on.filter((d) => !at.some((q) => Math.hypot(q[0] - d[0], q[1] - d[1]) < 1.5)).length, 다름: [...S.all.values()].filter((d) => !l.some((e) => Math.hypot(e[0] - d[0], e[1] - d[1]) < 1.5)).map((d) => d.map(Math.round).join()) }; });
+        ok(x.원 > 5, n + '에 카페 원이 ' + x.원 + '개뿐'); 옮김 += x.옮김; if (x.다름.length) out.push(n + ' ' + x.다름.length + '자리(' + x.다름.slice(0, 3).join(' ') + ')');
+      };
+      const 가기 = (x, y, z) => { cafeMap.jumpTo({ center: [x, y], zoom: z }); };
+      await 본다('평내호평역 16단계', 가기, 127.24435, 37.65315, 16); await 본다('홍대입구역 17단계', 가기, 126.9239, 37.5570, 17); await 본다('옆으로 민 자리', () => { cafeMap.panBy([330, 0], { duration: 0 }); }); await 본다('동대문역사문화공원역 16단계', 가기, 127.0079, 37.5651, 16);
+      ok(옮김 > 2, '아이콘을 비켜 그린 원이 모두 ' + 옮김 + '개뿐'); ok(!out.length, '처음 보인 자리와 멈춘 자리가 다른 원: ' + out.join(' / '));
+    }, { 길이: 60000 }],
+  ]);
   add('카페 이름 보이기', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.v6': { names: 'tap' } } }), seed: (db, now) => people(db, now, ME), start: async (p) => { await p.before(INK); await p.go(''); }, 전체: true }, [
     ['B845', '카페 이름이 누를 때만이면 누른 카페의 이름만 나옴', async (p) => {
       await inkOn(p); await p.run('cafeMap.panBy([3,0],{duration:0})'); await wait(500); const a = await p.run('window.__ink.names()'); same(a.length, 0, '누르기 전에 그린 카페 이름 ' + a.slice(0, 3).join(', ') + ' 수'); await inkOn(p);

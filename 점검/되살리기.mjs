@@ -609,4 +609,6 @@ export default [
   ["B1202 갈아타는 역 이름이 두 번 나옴", "대중교통 길 지도에서 갈아타는 역 이름이 한 번만 나옴", "if (done[ai]) return; done[ai] = 1;", ""],
   ["B1202 갈아타는 정류장 이름이 두 번 나옴", "같은 정류장에서 버스를 갈아타도 정류장 이름이 한 번만 나옴", "bs.push([o.n, at]); put(at, o); return;", "put(at, o); return;"],
   ["B1203 공유한 글이 서비스 이름으로 바뀜", "공유한 글을 서버가 읽지 못해 서비스 이름만 줘도 같이 온 글이 그대로 보임", "d.ok === 1 && !SH_BARE.test(String(d.t || '').trim())", "d.ok === 1"],
+  ["B1197 아이콘 자리를 모르는 채로 원을 먼저 그림", "정류장과 길 자료가 늦게 와도 카페 점이 처음 보인 자리에서 움직이지 않음", "if (icoHeld(i, px, py)) { thinOn[i] = 0; held = true; }", ""],
+  ["B1197 작은 점이던 카페가 원래 자리에서부터 미끄러짐", "정류장과 길 자료가 늦게 와도 카페 점이 처음 보인 자리에서 움직이지 않음", "var was = bigSeen[h[0]] === dotFrame - 1 || h[0] === sel;", "var was = bigSeen[h[0]] === dotFrame - 1 || smallSeen[h[0]] === dotFrame - 1 || h[0] === sel;"],
 ];
