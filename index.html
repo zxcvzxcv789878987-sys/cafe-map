@@ -30373,7 +30373,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function rideMarks() { document.querySelectorAll('.alp.ralert').forEach(rideMark); }
   function rideBtn(g, col, pre) {
-    var b = btn('alp ralert', null, function () { if (ride && ride.k === b._k) { rideStop(); pnDone('ride'); } else { ridePick(g, col, pre); var t = $('toast'), z = b._ln && b._ln.closest('.rtbody'); if (b._ln && / 전에 알려 드릴게요$/.test(t.textContent) && b._ln.getBoundingClientRect().bottom <= Math.min(innerHeight, z ? z.getBoundingClientRect().bottom : 1e9)) t.hidden = true; } });   // 아래 한 줄이 보이면 같은 말을 토스트로 또 하지 않는다
+    var b = btn('alp ralert', null, function () { if (ride && ride.k === b._k) { rideStop(); pnDone('ride'); } else ridePick(g, col, pre, function () { var t = $('toast'), z = b._ln && b._ln.closest('.rtbody'); if (b._ln && / 전에 알려 드릴게요$/.test(t.textContent) && b._ln.getBoundingClientRect().bottom <= Math.min(innerHeight, z ? z.getBoundingClientRect().bottom : 1e9)) t.hidden = true; }); });   // 아래 한 줄이 보이면 같은 말을 토스트로 또 하지 않는다
     b.appendChild(icon('bell')); b.appendChild(el('span', null, '하차')); b._k = rideKey(g);
     var w = el('div', 'offr'); w.appendChild(el('b', 'nm', g.b || '내리는 곳')); w.appendChild(b); return w;
   }
@@ -30505,7 +30505,26 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     for (k = 0; k < up.length; k++) up[k] = up[k] || [];
     return (g._rst = { l: ln, n: r.map(function (n) { return nm[n]; }), at: at, p: ps, up: up, dn: ring ? [] : Object.keys(D.h).filter(function (n) { return !loop(b) || loop(a) || rim(n); }).map(function (n) { return nm[n]; }), ud: ring ? (o > 0 ? 1 : 0) : -1 });
   }
-  function ridePick(g, col, pre) { rideStart(g, col, 's1', pre); }   // B803(사용자 2026-12-22) 하차 알림은 누르면 바로 1개 전
+  // B803(사용자 2026-12-22) 하차 알림은 누르면 바로 1개 전.
+  // B1171(사용자 2026-12-27 "로그인을 유도 시켜야해", "하차 알림은 위치 권한이 있어야만 켜지게") 로그인과 위치 권한이 모두 있을 때만 켠다. 로그인이 없으면 서버가 보낼 폰을 몰라 지하에서 울리지 않고,
+  //  위치를 모르면 서버가 탔는지 알 수 없어 놓친 앞차를 따라가다 일찍 울린다. then은 켜진 뒤에 할 일
+  function ridePick(g, col, pre, then) {
+    var go = function () { rideStart(g, col, 's1', pre); if (then) then(); };
+    if (!g.p || g.p.length < 2) go(); else needLogin(function () { ridePerm(go); }, 'board');
+  }
+  function ridePerm(go) {
+    if (!navigator.geolocation) { toast('이 기기에서는 위치를 확인할 수 없어요'); return; }
+    if (lastFix && Date.now() - lastFix.t < 60000) { go(); return; }
+    var end = false, mine = null, run = function () { if (end) return; end = true; go(); mine = ride; };
+    var no = function () { if (end && (!mine || ride !== mine)) return; end = true; if (mine) rideStop(); save('cafemap.locOk', 0); locDenied('하차 알림을 받으려면'); };
+    // 권한은 있는데 위치를 못 찾은 것(지하, 실내)이면 켠다. 앱 껍데기는 권한이 꺼져 있어도 거절이라고 답하지 않아(B269, B271) 권한을 다시 본다
+    var unsure = function () { if (end) return; if (shellLoc()) locPerm(function (st) { if (st === 'granted') run(); else if (!end) no(); }); else run(); };
+    locPerm(function (st) {
+      if (st === 'denied') { no(); return; }
+      if (locLikely(st)) run(); else if (shellLoc()) setTimeout(unsure, 10000);
+      navigator.geolocation.getCurrentPosition(run, function (e) { if (e && e.code === 1) no(); else unsure(); }, { maximumAge: 600000, timeout: 8000 });
+    });
+  }
   // B879 타는 곳에 닿을 때까지 몇 초(걸어가는 중이거나 앞 구간을 타는 중). 전에는 하차 알림을 걸면 이미 타는 곳에 있는 것으로 보아, 서버가 타기도 전에 지나간 열차를 따라가 미리 알리고 끝났다.
   //  pre: 이 구간 앞의 구간들 [걸리는 초, 길]. 지금 자리가 그 가운데 어디인지 찾아 남은 시간을 더한다. 자리를 모르면(지하) 타는 곳에 있는 것으로 본다
   function ridePre(L) { return (L || []).filter(function (x) { return !x.via; }).map(function (x) { var p = x.p || [], n = Math.ceil(p.length / 40) || 1; return [Math.round(x.sec || 0), p.filter(function (q, i) { return i % n === 0 || i === p.length - 1; }).map(function (q) { return [Math.round(q[0] * 1e5) / 1e5, Math.round(q[1] * 1e5) / 1e5]; })]; }).slice(-12); }
@@ -30596,21 +30615,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var rideSrv = 0, rideAt = 0, rideBad = 0, rideRe = 0, rideLocT = 0;   // rideSrv 0 서버에 없음, 1 서버에 있음, 2 거는 중
   function rideSelf() { return rideSvcOk() && +load('cafemap.shellv') >= 9; }   // B1167 안드로이드 앱 1.2.10부터는 서버에 걸지 못해도 앱이 폰 위치로 1정거장 전에 알린다
   function rideNo(r, t) { if (ride === r && !document.hidden && !rideSelf()) toast(rideSvcOk() ? '앱에서 나가면 내릴 때에만 알려 드려요' : t); }
-  // B1069 걸 때 인터넷이 끊겼거나 로그인 전이라 서버에 못 건 하차 알림을, 인터넷이 돌아오거나 로그인하거나 앱에 다시 들어오면 말없이 다시 건다
+  // B1069 걸 때 인터넷이 끊겨 서버에 못 건 하차 알림을, 인터넷이 돌아오거나 앱에 다시 들어오면 말없이 다시 건다
   function rideArmRe() { if (ride && !ride.post && !ride.done && !TEST && pushOk() && signedIn() && Notification.permission === 'granted' && Date.now() - (ride.armT || 0) > 1000) rideArm(ride, true); }
-  // 서버에 못 걸면 폰 위치로만 알린다. 위치까지 막혀 있으면 알릴 방법이 없으니 끄고 위치 허용을 안내한다(전에는 켜진 것처럼 남았다)
-  function rideNeedLoc(r) {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(function () {}, function (e) { if (ride === r && !r.post && e && e.code === 1) { rideStop(); locDenied('하차 알림을 받으려면'); } }, { maximumAge: 600000, timeout: 20000 });
-  }
   function rideArm(r, quiet) {
     if (TEST) return;
     r.armT = Date.now();
-    var say = function (t, a) { if (!quiet) { if (a || !rideSelf()) toast(t); rideNeedLoc(r); } }, rideNo = function (r2, t) { if (ride === r2 && !document.hidden) say(rideSvcOk() ? '앱에서 나가면 내릴 때에만 알려 드려요' : t); };
+    var say = function (t, a) { if (!quiet && (a || !rideSelf())) toast(t); }, rideNo = function (r2, t) { if (ride === r2 && !document.hidden) say(rideSvcOk() ? '앱에서 나가면 내릴 때에만 알려 드려요' : t); };
     if (!pushOk()) { say('이 화면에서는 앱에서 나가면 하차 알림을 받을 수 없어요'); return; }
     var off = function () { if (ride === r) say('폰 알림이 꺼져 있어 앱에서 나가면 하차 알림을 받을 수 없어요', 1); }, rt = '실시간 정보가 없는 노선이라 앱에서 나가면 하차 알림을 받을 수 없어요';
     if (Notification.permission === 'denied') { off(); return; }
-    if (!signedIn()) { say('로그인하면 앱 밖에서도 하차 알림을 받아요'); return; }
+    if (!signedIn()) return;
     var g = r.g, P = g.p, end = P[P.length - 1], c = g.c || P.length - 1, e5 = function (q) { return [Math.round(q[0] * 1e5), Math.round(q[1] * 1e5)]; };
     var send = function (post) { if (ride !== r || r.done) return; r.post = post; NT.ride = 1; save('cafemap.push', NT); rideSave(); rideSend(r); };   // NT.ride를 먼저 켜야 바로 앞에 끈 알림의 구독 정리(pushBye)가 이 구독을 지우지 않는다
     var go = function () {

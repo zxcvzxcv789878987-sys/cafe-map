@@ -21,6 +21,35 @@ export default function (add) {
       const q = await p.run((b) => { const z = cafeMap.project(b); return [z.x, z.y]; }, B); ok(q[0] > 0 && q[0] < 375 && q[1] > 60 && q[1] < 740, '눌러도 내릴 곳이 화면에 안 들어옴 ' + q.map(Math.round)); await p.home(); await p.tap('#alfab'); await p.tap(/끄기$/, { in: '#omenu' }); await p.move(SPOT.판교, { speed: null });
     }],
   ]);
+  // B1171 하차 알림은 로그인과 위치 권한이 모두 있어야 켜진다
+  const 하차 = async (p) => { await p.go(''); await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 }); await p.sees({ css: '#panel .offr .alp' }); await p.tap('하차 알림', { in: '#panel' }); }, 켬 = (p) => p.run('!!localStorage.getItem("cafemap.ride") && localStorage.getItem("cafemap.ride") !== "null"');
+  add('하차 알림, 로그인 전', { phone: phone(null, SPOT.판교, { store: { 'cafemap.rtLast': 'transit' } }) }, [
+    ['B1171', '로그인하지 않고 하차 알림을 누르면 로그인 창이 뜨고, 로그인하면 이어서 켜짐', async (p) => {
+      await 하차(p); await p.sees('로그인하고 알림 받기', { in: '#login' }); await p.look(); ok(!await 켬(p), '로그인하지 않았는데 하차 알림이 켜짐'); await p.until('!!window.__gsi', 6000, '구글 단추가 안 뜸'); await p.run(() => window.__gsi.callback({ credential: 'example' })); await p.sees({ css: '#alfab' }, { ms: 9000, what: '로그인한 뒤 하차 알림이 이어서 켜지지 않음' }); ok(await 켬(p), '하차 알림이 적히지 않음');
+    }, { 길이: 40000 }],
+  ]);
+  add('하차 알림, 위치 권한', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'transit' } }), seed: (db, now) => people(db, now, ME) }, [
+    ['B1171', '위치 권한이 없으면 하차 알림이 켜지지 않고 위치 켜는 법이 뜨고, 허용하면 켜짐', async (p) => {
+      for (const 전 of [1, 0]) {
+        await p.run((v) => { localStorage.setItem('cafemap.locOk', v); }, 전); await p.run(() => { __geo.mode = 'deny'; }); await p.go('');
+        await p.run(() => { __geo.mode = 'deny'; }); await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 }); await p.run(() => { __geo.mode = 'deny'; const o = Date.now; Date.now = () => o() + 12e4; }); await p.tap('하차 알림', { in: '#panel' }); await p.sees('위치가 막혀 있어요', { ms: 6000 }); await p.sees('하차 알림을 받으려면 위치를 허용해 주세요.'); await p.look(); await wait(300); ok(!await 켬(p) && !await p.has({ css: '#alfab' }), '위치 권한이 없는데 하차 알림이 켜져 있음');
+        await p.tap('확인', { in: '#xinfo' });
+      }
+      await p.run(() => { __geo.mode = 'ok'; }); await p.tap('하차 알림', { in: '#panel' }); await p.sees({ css: '#alfab' }, { what: '위치를 허용했는데 켜지지 않음' }); await p.tap('하차 알림 켜짐', { in: '#panel' }); await p.gone({ css: '#alfab' });
+    }, { 길이: 60000, 전체: true }],
+    ['B1171', '위치 권한은 있는데 폰이 위치를 못 찾으면(지하) 하차 알림이 그대로 켜짐', async (p) => {
+      await p.go(''); await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 }); await p.run(() => { __geo.mode = 'late'; const o = Date.now; Date.now = () => o() + 12e4; }); await p.tap('하차 알림', { in: '#panel' }); await p.sees({ css: '#alfab' }); await wait(700); ok(await 켬(p) && !await p.has('위치가 막혀 있어요'), '권한이 있는데 위치 켜는 법이 뜨거나 꺼짐'); await p.run(() => { __geo.mode = 'ok'; });
+    }, { 길이: 30000 }],
+  ]);
+  add('하차 알림, 앱 껍데기의 위치 권한', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'transit', 'cafemap.shell': 2 } }), seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1171', '앱의 위치 권한이 꺼져 있거나 폰이 10초 동안 답하지 않으면 하차 알림이 켜지지 않고 위치 켜는 법이 뜸', async (p) => {
+      for (const st of ['denied', 'prompt']) {
+        await p.run(() => { __geo.mode = 'ok'; }); await p.go(''); await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 });
+        await p.run((st) => { __geo.mode = 'mute'; navigator.permissions.query = () => Promise.resolve({ state: st, addEventListener() {}, removeEventListener() {} }); const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'cafemap.locOk' ? '0' : g.call(this, k); }; const m = window.matchMedia; window.matchMedia = (q) => /standalone/.test(q) ? { matches: true, addEventListener() {}, removeEventListener() {} } : m.call(window, q); const o = Date.now; Date.now = () => o() + 12e4; }, st);
+        const t = Date.now(); await p.tap('하차 알림', { in: '#panel' }); await p.sees('위치가 막혀 있어요', { ms: 15000 }); ok(st === 'denied' ? Date.now() - t < 5000 : Date.now() - t > 8000, st + '에서 창이 뜬 때가 다름 ' + (Date.now() - t)); await p.sees('하차 알림을 받으려면 위치를 허용해 주세요.'); await p.sees({ css: '#xinfo .two .pri' }); await p.look(); ok(!await 켬(p), '위치 권한이 없는데 하차 알림이 켜짐');
+      }
+    }, { 길이: 70000 }],
+  ]);
   const A46 = [127.1106, 37.3941], B46 = [127.0269, 37.4972], M46 = [(A46[0] + B46[0]) / 2 + .004, (A46[1] + B46[1]) / 2], at46 = (t) => [M46[0] + (B46[0] - M46[0]) * t, M46[1] + (B46[1] - M46[1]) * t], ride46 = async (p, nth = 1) => { await p.move(SPOT.판교, { speed: null }); await p.go(''); if (await p.has('이스터 에그를 찾았어요')) await p.tap('확인'); if (await p.has({ css: '#alfab' })) { await p.tap('#alfab'); await p.tap(/끄기$/, { in: '#omenu' }); await p.gone({ css: '#alfab' }); } await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth }); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); };
   add('승하차 알림을 폰 알림으로', { phone: phone(ME, SPOT.판교, { noti: 'granted', store: { 'cafemap.rtLast': 'transit' } }), seed: (db, now) => people(db, now, ME), 전체: true }, [
     ['B1167', '앱을 보는 동안 하차 알림은 1정거장 전에 폰 알림으로 한 번만 뜨고, 내릴 곳에 닿으면 떨림이나 문구 없이 꺼짐', async (p) => {
