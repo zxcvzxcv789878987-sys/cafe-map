@@ -334,6 +334,8 @@ export default [
   ['B1166 남긴 길이 둥근 버튼에 다시 세어짐', '하차 알림과 남긴 길이 같이 있어도 둥근 버튼에는 하차 알림만 나오고, 길은 칩의 X로 지움', 'var r = [], b = bdLive()', "var r = rtKept ? [{ k: 'rt', ic: 'navi', t: '길', off: rtKeepOff, go: rtKeepOpen }] : [], b = bdLive()"],
   ['B1166 취소해도 자꾸 다시 물음', '걷는 길에서 벗어나면 다시 찾을지 묻고, 취소하면 칩과 길이 그대로이고, 다시 찾기를 누르면 지금 자리에서 찾음', 'rtAwayQ = true;', 'rtAwayQ = false;'],
   ['B1168 거꾸로 걸으면 옆길까지 회색', '갔던 길을 거꾸로 걸어도 아직 안 간 옆길이 회색이 되지 않고, 다시 앞으로 걸으면 이어서 칠해짐', 'if (cur && Math.sqrt(n.d2) + 10 < cur.d', 'if (false && Math.sqrt(n.d2) + 10 < cur.d'],
+  ['B1199 이름 테두리가 검은색', '어두운 모드에서 카페 이름의 크기와 테두리 색이 맞고, 빽빽한 곳에서도 이름끼리 겹치지 않음', "c2.strokeStyle = labHalo();", 'c2.strokeStyle = C.surface;'],
+  ['B1200 자리가 없는 이름을 겹쳐 씀', '어두운 모드에서 카페 이름의 크기와 테두리 색이 맞고, 빽빽한 곳에서도 이름끼리 겹치지 않음', "if (!pick && all && !isSel) { labSpot[ci] = -2; labGen[ci] = layoutGen; continue; }", ''],
   ['B1196 내 위치 테두리가 안 보임', '어두운 모드에서 진한 색을 고르면 내 위치와 친구 아이콘의 테두리가 밝게 보임', "document.body.classList.toggle('mecd', frDeep(S.frc[0])); ", ''],
   ['B1196 친구 테두리가 안 보임', '어두운 모드에서 진한 색을 고르면 내 위치와 친구 아이콘의 테두리가 밝게 보임', " e.classList.toggle('fcd', frDeep(c));", ''],
   ['B1192 어두운 모드의 도착 시간이 어두움', '어두운 모드에서 도착 시간과 회차, 고른 탭, 원두 수가 읽힘 폰', '{ color: #ea7d9f; }', '{ }'],

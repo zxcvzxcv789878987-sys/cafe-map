@@ -23,6 +23,17 @@ export default function (add) {
       else ok(!await p.run(() => /14px 5px|12px 4px/.test(getComputedStyle(document.querySelector('.me .dot')).boxShadow + getComputedStyle(document.querySelector('.frmk .frme .dot')).boxShadow)), '바꾸지 않을 아이콘까지 빛남');
     }],
   ]);
+  // 지도의 카페 이름(B1199 테두리 색, B1200 크기와 겹침). 이름 조각에 쓴 글꼴과 테두리 색, 그 조각을 지도에 찍은 자리를 적는다
+  for (const [이름표, 모드, 색] of [['어두운 모드', 'dark', '#2a3250'], ['밝은 모드', 'light', '#ffffff']]) add('지도의 카페 이름 ' + 이름표, { phone: phone(ME, [126.9262, 37.5575], { store: { 'cafemap.theme': JSON.stringify(모드) } }), seed: (db, now) => people(db, now, ME) }, [
+    ['B1199 B1200', 이름표 + '에서 카페 이름의 크기와 테두리 색이 맞고, 빽빽한 곳에서도 이름끼리 겹치지 않음', async (p) => {
+      await p.before(() => { const C = CanvasRenderingContext2D.prototype, st = C.strokeText, di = C.drawImage; window.__글 = new Map(); window.__찍 = []; let 틀 = 0; (function 돎() { 틀++; requestAnimationFrame(돎); })();
+        C.strokeText = function (t) { if (!this.canvas.isConnected) window.__글.set(this.canvas, [t, this.font, String(this.strokeStyle)]); return st.apply(this, arguments); };
+        C.drawImage = function (im, x, y, w, h) { if (arguments.length === 5 && window.__글.has(im)) { if (window.__틀 !== 틀) { window.__틀 = 틀; window.__찍 = []; } window.__찍.push([...window.__글.get(im), x + 4, y + 2, w - 8]); } return di.apply(this, arguments); }; });
+      await p.go(''); await p.calm(); await p.tap({ css: '.bndsw' }); await p.calm(); await p.run('(cafeMap.jumpTo({center:[126.9240,37.5605],zoom:16.4}),0)'); await p.until(() => window.__찍.length > 40, 9000, '연남동에 카페 이름이 40개 넘게 나오지 않음'); await wait(900); await p.look();
+      const l = await p.run(() => window.__찍); const 다름 = l.filter((v) => !/^600 11px/.test(v[1]) || v[2] !== 색); same(다름.length, 0, '크기나 테두리 색이 다른 이름 ' + JSON.stringify(다름.slice(0, 2)));
+      const 겹 = []; l.forEach((v, i) => l.slice(i + 1).forEach((w) => { if (v[3] < w[3] + w[5] - 1 && w[3] < v[3] + v[5] - 1 && Math.abs(v[4] - w[4]) < 14) 겹.push(v[0] + ' / ' + w[0]); })); same(겹.length, 0, '겹친 이름 ' + 겹.slice(0, 3).join(', '));
+    }],
+  ]);
   add('전에 고른 위치 색', { 전체: true, phone: phone(ME, SPOT.강남, { store: { 'cafemap.v6': { frc: 옛 }, 'cafemap.fcS': '"#16A34A"' } }), seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/xp/' + ME.u + '/seen', { me: { c: '#16A34A', ct: now - 9e6 } }); db.set('v2/rank/' + ME.u + '/fc', '#16A34A'); db.set('v2/rank/' + PAL.u + '/fc', '#0ea5a4'); sharing(db, now, ME, PAL, { at: [127.0290, 37.5000] }); } }, [
     ['B1024', '전에 고른 내 색과 친구 색이 새 색으로 보이고, 친구가 볼 내 색도 새 색으로 올라감', async (p) => {
       same(await 칠(p), '#36611A', '초록을 골랐던 내 색'); await p.sees({ css: '.frmk .frme' }, { ms: 8000 }); same(await p.run(() => getComputedStyle(document.querySelector('.frmk .frme')).getPropertyValue('--fc').trim().toUpperCase()), '#08707A', '청록을 골랐던 친구의 색');
