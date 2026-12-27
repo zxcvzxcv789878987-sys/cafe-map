@@ -12,7 +12,7 @@ const times = (p) => p.run(() => [].map.call(document.querySelectorAll('#panel .
 const later = (p, ms) => p.run('(function () { var f = Date.now; Date.now = function () { return f() + ' + ms + '; }; })()');
 const count = (p, s) => p.run((s) => document.querySelectorAll(s).length, s);
 const clean = (p, ...k) => k.forEach((x) => { p.world.answers.delete(x); p.world.slow.delete(x); });
-const keep = async (p) => { await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.sees({ css: '#alfab' }); };
+const keep = async (p) => { await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.sees({ css: '.rtkc' }); };
 const line = (p) => p.run('(function () { var s = cafeMap.getSource("walk"); return s ? s.serialize().data.geometry.coordinates : null; })()');
 // 인터넷이 모두 끊긴 것처럼. 앱은 우리 사이트의 작은 파일을 HEAD로 불러 보고 인터넷이 끊겼는지 가린다(B1116)
 const dead = (p, on) => p.run((v) => { const f = window.__f = window.__f || window.fetch; window.fetch = v ? (u, o) => o && o.method === 'HEAD' ? Promise.reject(new TypeError('Failed to fetch')) : f.call(window, u, o) : f; }, on ? 1 : 0);
@@ -114,11 +114,11 @@ export default function (add) {
   add('지도에 띄운 길', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
     ['B1065', '띄운 길을 다시 찾다가 못 받으면 보던 길이 그대로 있음', async (p) => {
       await route(p, '강남역', '도보'); await keep(p); const c = await line(p); for (let k = 0; k < 4; k++) { await p.move([SPOT.강남[0] + .003, SPOT.강남[1] - .004 - k * .0003], { speed: 1.2 }); await wait(400); }
-      await p.sees('길을 다시 찾을까요?', { ms: 6000 }); for (const k of ['/walk', 'api.geoapify.com', 'api.heigit.org']) p.world.slow.set(k, 'cut'); await p.tap(/^다시 찾기|^찾기|^확인/); await wait(3500); same(JSON.stringify(await line(p)), JSON.stringify(c), '띄운 길'); ok(await p.has({ css: '#alfab' }), '띄운 길 버튼이 없어짐'); await p.look(); for (const k of ['/walk', 'api.geoapify.com', 'api.heigit.org']) p.world.slow.delete(k); p.errs.length = 0;
+      await p.sees('길을 다시 찾을까요?', { ms: 6000 }); for (const k of ['/walk', 'api.geoapify.com', 'api.heigit.org']) p.world.slow.set(k, 'cut'); await p.tap(/^다시 찾기|^찾기|^확인/); await wait(3500); same(JSON.stringify(await line(p)), JSON.stringify(c), '띄운 길'); ok(await p.has({ css: '.rtkc' }), '띄운 길 칩이 없어짐'); await p.look(); for (const k of ['/walk', 'api.geoapify.com', 'api.heigit.org']) p.world.slow.delete(k); p.errs.length = 0;
     }, { 길이: 40000 }],
     ['B1070', '도착한 뒤 멀어지면 묻지 않고 띄운 길을 거둠', async (p) => {
       await p.move(SPOT.강남); await p.go(''); await wait(1500); if (!await line(p)) { await route(p, '강남역', '도보'); await keep(p); } const c = await line(p), e = c[c.length - 1], n = Math.min(c.length - 1, 12); for (let k = 0; k <= n; k++) { await p.move(c[Math.round(k * (c.length - 1) / n)], { speed: 1.2 }); await wait(250); }
-      await wait(500); ok(await line(p), '도착하자마자 길이 없어짐'); await p.move([e[0] + .002, e[1] + .001], { speed: 1.2 }); await wait(900); ok(!await line(p), '도착한 뒤 200m 멀어졌는데 길이 남음'); ok(!await p.has('길을 다시 찾을까요?'), '도착한 뒤인데 다시 찾을지 물음'); await p.look();
+      await wait(500); ok(await line(p), '도착하자마자 길이 없어짐'); await p.move([e[0] + .002, e[1] + .001], { speed: 1.2 }); await wait(900); ok(!await line(p), '도착한 뒤 200m 멀어졌는데 길이 남음'); ok(!await p.has(/길을 다시 찾을까요/), '도착한 뒤인데 다시 찾을지 물음'); await p.look();
     }, { 길이: 40000 }],
   ]);
   add('역 창의 막차 표시', { phone: { ...phone(ME), w: 320, h: 640 }, seed, 전체: true }, [

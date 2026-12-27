@@ -16,7 +16,7 @@ const 기록 = (p) => p.run('(JSON.parse(localStorage.getItem("cafemap.recentRt"
 export default function (add) {
   add('온 길을 되돌아 걷는 길', { phone: phone(ME, [타는곳[0] - .0005, Y], { store: { 'cafemap.rtLast': 'transit' } }), seed }, [
     ['B1150', '내리기 전에 아직 안 간 길이 회색으로 칠해지지 않고, 내려서 걷는 만큼만 칠해짐', async (p) => {
-      되돌아(p); await route(p, '강남역'); await p.tap('.trrow'); await p.calm(1500); await p.tapAt(188, 200); await p.tap('이 길로 가기'); await p.sees({ css: '#alfab' });
+      되돌아(p); await route(p, '강남역'); await p.tap('.trrow'); await p.calm(1500); await p.tapAt(188, 200); await p.tap('이 길로 가기'); await p.sees({ css: '.rtkc' });
       for (let x = 타는곳[0]; x < D[0] + .0017; x += .0012) await 걸음(p, x); await 걸음(p, D[0] + .0017); await p.look(); let v = await 회색(p), t = JSON.stringify(v); near(v.선, 150, 30, '내리는 정류장 160m 앞에서 회색 선의 끝 ' + t + ' '); same(v.점, 0, '걷기 전 회색 점 ' + t);
       await 걸음(p, D[0] + .0026); await 걸음(p, 내리는곳[0]); v = await 회색(p); near(v.선, 309, 25, '정류장에 섰을 때 회색 선의 끝 ' + JSON.stringify(v) + ' ');
       for (const k of [.003, .0025, .002, .00175]) await 걸음(p, D[0] + k); await p.look(); v = await 회색(p); t = JSON.stringify(v); near(v.점 / v.모두, .5, .15, '반을 걸었을 때 회색 점의 비율 ' + t + ' '); for (const k of [.0012, .0006, .0001]) await 걸음(p, D[0] + k); v = await 회색(p); ok(v.점 >= v.모두 - 1, '다 걸었는데 회색이 아닌 점이 있음 ' + JSON.stringify(v)); p.world.answers.delete('/transit');

@@ -53,7 +53,7 @@ export default function (add) {
       await p.back1({ css: '.trhead' }); await p.back1('도착지 검색'); await p.back1(); same(await p.top(), 'map', '길찾기에서 뒤로 가면');
     }],
     ['', '이 길로 가기를 누르면 지도에 길이 남고 지울 수 있음', async (p) => {
-      await route(p, '강남역'); await p.tap('.trrow'); await p.calm(1500); await p.tapAt(188, 250); await p.tap('이 길로 가기'); same(await p.top(), 'map', '이 길로 가기 뒤'); await p.sees({ css: '#alfab' }); await p.look(); await p.tap('#alfab'); await p.look(); await p.tap('지우기'); await p.gone({ css: '#alfab' });
+      await route(p, '강남역'); await p.tap('.trrow'); await p.calm(1500); await p.tapAt(188, 250); await p.tap('이 길로 가기'); same(await p.top(), 'map', '이 길로 가기 뒤'); await p.sees({ css: '.rtkc' }); ok(!await p.has({ css: '#alfab' }), '길만 남겼는데 둥근 버튼이 뜸'); await p.look(); await p.tap({ css: '.rtkc .sub' }); await p.gone({ css: '.rtkc' });
     }],
     ['', '하차 알림을 받고 끄기', async (p) => {
       await route(p, '강남역'); await p.tap('.trrow'); await p.tap('하차 알림', { in: '#panel' }); await p.calm(1500); await p.sees('하차 알림 켜짐', { in: '#panel' }); await p.look(); ok(p.asked('/push/ride').some((x) => x.b && !x.b.stop), '하차 알림을 서버에 걸지 않음');

@@ -2,8 +2,8 @@
 import { ok, same, near, top, openCafe, route, search, icons, wait, 사람 } from '../틀/손.mjs';
 import { RELAY } from '../예시/답.mjs';
 const { ME, SPOT, phone, people } = 사람;
-const go = async (p) => { await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.sees({ css: '#alfab' }); };
-const off = async (p) => { await p.home(); await p.tap('#alfab'); await p.tap('지우기'); await p.gone({ css: '#alfab' }); };
+const go = async (p) => { await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.sees({ css: '.rtkc' }); };
+const off = async (p) => { await p.home(); await p.tap({ css: '.rtkc .sub' }); await p.gone({ css: '.rtkc' }); };
 export default function (add) {
   add('길찾기 결과', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'transit' } }), seed: (db, now) => people(db, now, ME), 전체: true }, [
     ['B793', '경로 막대에 적힌 분을 더하면 전체 시간', async (p) => {   // 실제 카카오 답처럼 탈 때마다 기다리는 2분이 전체에만 들어 있게 한다
@@ -14,7 +14,7 @@ export default function (add) {
     ['B394 B579', '길을 보다가 지도의 역을 눌러도 역 창이 열리지 않고 판만 비킴', async (p) => {
       await route(p, '강남역', '도보'); const y = await top(p); await p.run(() => { const s = window.SUBWAY.find((x) => /^양재(역)?$/.test(x[2])); cafeMap.jumpTo({ center: [s[0] / 1e5, s[1] / 1e5], zoom: 15.5 }); cafeMap.panBy([0, 150], { duration: 0 }); });   /* 도착 핀이 덮지 않는 가운데 역 */ await wait(600); await p.calm(2500, 1); const c = (await icons(p, 'lm-station-ic')).find((q) => q[1] > 130 && q[1] < y - 30); ok(c, '판 위에 역 아이콘이 없음'); await p.tapAt(c[0], c[1]); await wait(400); await p.calm(1500); ok(await top(p) > y + 100 || !await p.has({ css: '#panel .rtseg' }), '지도를 눌러도 판이 비키지 않음'); ok(!await p.has({ css: '#panel h1.hcopy, #nsheet .oshbox' }), '처음 눌렀는데 창이 열림'); await p.sees('이 길로 가기'); await p.look();
     }],
-    ['B683', '지도에 남긴 길이 앱을 새로 켜도 남음', async (p) => { await route(p, '강남역', '도보'); await go(p); await p.go(''); await p.sees({ css: '#alfab' }, { ms: 6000, what: '새로 켜니 남긴 길이 없어짐' }); await p.until('!!cafeMap.getSource("walk")', 6000, '지도에 길이 없음'); await p.look(); await off(p); }],
+    ['B683', '지도에 남긴 길이 앱을 새로 켜도 남음', async (p) => { await route(p, '강남역', '도보'); await go(p); await p.go(''); await p.sees({ css: '.rtkc' }, { ms: 6000, what: '새로 켜니 남긴 길이 없어짐' }); await p.until('!!cafeMap.getSource("walk")', 6000, '지도에 길이 없음'); await p.look(); await off(p); }],
     ['B758', '한 시간이 넘으면 시간과 분으로 나옴', async (p) => { await route(p, '강남역', '도보'); await p.sees(/\d+시간/, { in: '#panel' }); ok(!await p.run('/(^|[^0-9])\\d{3,}분/.test(document.getElementById("panel").innerText)'), '60분이 넘는데 분으로만 나옴'); await p.tap('자동차', { in: '.rtseg' }); await p.calm(1500); ok(!await p.run('/(^|[^0-9])([7-9]\\d|\\d{3,})분/.test(document.getElementById("panel").innerText)'), '자동차가 분으로만 나옴'); }],
     ['B694 B210', '자동차 길 고르기 줄이 하나이고 화면 안에 다 보임', async (p) => { await route(p, '강남역', '자동차'); await p.look(); const l = await p.run('[].filter.call(document.querySelectorAll("#panel button, #panel select, #panel label"),function(e){return /무료도로/.test(e.textContent)&&e.getClientRects().length}).map(function(e){var r=e.getBoundingClientRect();return [r.left,r.right]})'); ok(l.length <= 1, '무료도로 버튼이 ' + l.length + '개'); if (l.length) ok(l[0][1] <= 375, '무료도로 버튼이 화면 밖 ' + l[0]); }],
     ['B790', '길을 받다 끊기면 스켈레톤 대신 이유와 다시 찾기가 나옴', async (p) => { p.world.slow.set('/transit', 'cut'); await route(p, '강남역'); await p.sees(/다시 찾기|다시 해 주세요/, { in: '#panel', ms: 9000 }); await p.look(); p.world.slow.delete('/transit'); p.errs.length = 0; if (await p.has('다시 찾기', '#panel')) { await p.tap('다시 찾기', { in: '#panel' }); await p.sees({ css: '.trrow' }, { ms: 6000 }); } }],

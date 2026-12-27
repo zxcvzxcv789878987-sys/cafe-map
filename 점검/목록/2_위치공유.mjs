@@ -30,7 +30,7 @@ export default function (add) {
   add('위치 공유에 올리는 길', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'walk', ['cafemap.lgDev.' + ME.u]: { [G]: 1 } } }), seed: (db, now) => { people(db, now, ME, PAL); sharing(db, now, ME, PAL, { at: [127.03, 37.5] }); }, 전체: true }, [
     ['B679 B590 B759 B833', '남긴 길은 바로 친구에게 가고, 지우면 끊겼다 이어져도 없어짐', async (p) => {
       const mine = () => p.world.db.get('v2/lgr/' + G + '/' + ME.u), till = async (f, ms, why) => { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return; await wait(100); } throw new Error(why); };
-      await route(p, '강남역', '도보'); await p.tapAt(188, 250); await p.tap('이 길로 가기'); await till(mine, 6000, '남긴 길이 6초가 지나도 그룹에 없음'); await p.sees({ css: '#alfab' }); await p.tap('#alfab'); p.world.slow.set('/v2/lgr', 4000); await p.tap('지우기'); await wait(400); p.world.slow.delete('/v2/lgr'); await till(() => !mine(), 12000, '길을 지웠는데 친구에게 남음');
+      await route(p, '강남역', '도보'); await p.tapAt(188, 250); await p.tap('이 길로 가기'); await till(mine, 6000, '남긴 길이 6초가 지나도 그룹에 없음'); await p.sees({ css: '.rtkc' }); p.world.slow.set('/v2/lgr', 4000); await p.tap({ css: '.rtkc .sub' }); await wait(400); p.world.slow.delete('/v2/lgr'); await till(() => !mine(), 12000, '길을 지웠는데 친구에게 남음');
     }],
   ]);
   add('채팅', { phone: phone(ME), seed: (db, now) => { people(db, now, ME, PAL); sharing(db, now, ME, PAL, { at: [127.0290, 37.4990] }); for (let k = 0; k < 24; k++) chat(db, now - 4e5, k % 3 ? PAL : ME, '앞 이야기 ' + k, k * 1000); }, 전체: true }, [

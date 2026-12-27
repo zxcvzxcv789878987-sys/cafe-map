@@ -138,7 +138,7 @@ export default function (add) {
       // 신분당선을 타고 양재에서 146번으로 갈아타는 길을 남기고 앱에서 3분 넘게 나갔다 들어온다
       const later = (sec) => p.run('(function () { var f = Date.now; Date.now = function () { return f() + ' + sec * 1000 + '; }; })()'), asked = () => p.asked('/bus').map((x) => x.q.a || x.q.n);
       bus(p, 900); await route(p, '강남역'); const k = await p.run(() => [].findIndex.call(document.querySelectorAll('.trrow'), (r) => /양재역/.test(r.innerText) && /146/.test(r.innerText))); ok(k >= 0, '예시 길이 없음');
-      await p.tap('.trrow', { nth: k }); await p.calm(1500); await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.sees({ css: '#alfab' });
+      await p.tap('.trrow', { nth: k }); await p.calm(1500); await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.sees({ css: '.rtkc' });
       await p.leave(); await later(200); let n = asked().length; await wait(6000); same(asked().length, n, '앱에서 나가 있는 동안 물은 수');
       await p.enter(); for (let i = 0; i < 40 && asked().length === n; i++) await wait(100); const l = [...new Set(asked().slice(n))]; same(l.length, 1, '들어온 뒤 미리 받은 정류장 수');
       bus(p, 95, () => 9000); await later(40); await search(p, l[0], /정류장 번호/); await p.sees({ css: '#nsheet .alist' }, { ms: 5000 }); await wait(300); const t = await p.run(() => { const b = document.querySelector('#nsheet .alist b[data-s]'); return b ? b.textContent : '빈 줄'; }); ok(/^1[34]분/.test(t), '받아 둔 시간 대신 "' + t + '"'); await p.look();

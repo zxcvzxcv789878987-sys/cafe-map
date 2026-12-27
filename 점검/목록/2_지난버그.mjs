@@ -24,12 +24,12 @@ export default function (add) {
       const on = () => p.has({ css: '.rtcf' });
       for (const m of ['대중교통', '도보', '자동차']) {
         await route(p, '강남역', m); ok(!await on(), m + ' 길을 고르는 동안 카페 보기가 보임'); if (m === '대중교통') { await p.tap('.trrow'); await p.calm(1500); ok(!await on(), '고른 길에 카페 보기가 보임'); }
-        await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.sees({ css: '.rtcf' }, { what: m + ' 길로 간 뒤 카페 보기가 없음' }); await p.tap('#alfab'); await p.tap('지우기'); await p.home();
+        await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.sees({ css: '.rtcf' }, { what: m + ' 길로 간 뒤 카페 보기가 없음' }); await p.tap({ css: '.rtkc .sub' }); await p.home();
       }
     }, { 길이: 60000 }],
     ['B872', '카페 보기를 끈 목록에 켜는 버튼이 있음', async (p) => {
       await route(p, '강남역', '도보'); await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.calm(1500); await search(p, '예시빌딩', /^예시빌딩/); await p.sees('카페 보기가 꺼져 있어요', { in: '#panel' }); await p.look(); near((await p.rect('.emptygo .rton')).h, 36, 1, '버튼 높이'); await p.tap('카페 보기 켜기'); await p.sees({ css: '#panel .hrow' }, { what: '켜도 카페가 나오지 않음' });
-      await p.home(); await p.tap('#alfab'); await p.tap('지우기');
+      await p.home(); await p.tap({ css: '.rtkc .sub' });
     }],
     ['B863', '고른 길의 시트는 끌면 내려가고 새로고침은 버튼으로', async (p) => {
       await route(p, '강남역'); await p.tap('.trrow'); await p.sees('하차 알림', { in: '#panel' }); await p.calm(2500); const r = await p.rect('.trrf svg'), b = await p.rect('.trrf'), y = await top(p), n = () => p.asked('/sub').length + p.asked('/bus').length; ok(b && b.x > 300, '새로고침 버튼이 오른쪽에 없음');
@@ -85,7 +85,7 @@ export default function (add) {
       const c = await p.run((c) => { const C = window.CAFES; let b = -1, m = 1e9; for (let i = 0; i < C.lng.length; i++) { const d = Math.hypot(C.lng[i] / 1e5 - c[0], C.lat[i] / 1e5 - c[1]); if (/스타벅스/.test(C.name[i]) && d < m) { m = d; b = i; } } return { n: C.name[b], a: C.lat[b] / 1e5, o: C.lng[b] / 1e5 }; }, PANGYO), 정함 = async (d) => { p.world.db.set('v2/lg/' + G + '/d', { ...d, u: PAL.u, t: p.net.clock.now() }); await p.until((n) => [].some.call(document.querySelectorAll('.frdmk'), (e) => e.getAttribute('aria-label') === '약속 장소 ' + n), 8000, '바뀐 약속 장소가 지도에 없음', d.n); };
       const 점 = async () => { await p.run((c) => { cafeMap.jumpTo({ center: [c.o, c.a], zoom: 16 }); }, c); await p.calm(2000, 1); await wait(500); const q = await p.run((c) => { const z = cafeMap.project([c.o, c.a]), m = cafeMap.getContainer().getBoundingClientRect(); return [z.x + m.left, z.y + m.top]; }, c); return Math.max(0, ...(await dots(p)).filter((a) => Math.hypot(a[0] - q[0], a[1] - q[1]) < 8).map((a) => a[2])); };
       await p.before(INK); await p.go(''); await p.sees({ css: '.frmapbtn' }); await 정함(c); await p.tap('.frmapbtn'); await p.tap(/약속 장소/, { in: '#xinfo' }); await p.tap('길찾기', { in: '#xinfo' }); await p.calm(3000); await p.tap('자동차', { in: '.rtseg' }); await p.calm(2500); await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.calm(1500);
-      same(await 점(), 0, '별 핀 밑에 그려진 카페 로고의 반지름'); await 정함(판교역); const r = await 점(); ok(r > 12 && r < 19, '약속 장소가 아닌 도착 카페의 로고 반지름이 ' + r); ok(!(await p.run('__ink.names()')).includes(c.n), '도착 카페에 이름표가 붙음'); await p.tap('#alfab'); await p.tap('지우기');
+      same(await 점(), 0, '별 핀 밑에 그려진 카페 로고의 반지름'); await 정함(판교역); const r = await 점(); ok(r > 12 && r < 19, '약속 장소가 아닌 도착 카페의 로고 반지름이 ' + r); ok(!(await p.run('__ink.names()')).includes(c.n), '도착 카페에 이름표가 붙음'); await p.tap({ css: '.rtkc .sub' });
     }, { 전체: true, 길이: 60000 }],
     ['B1148', '위치 공유 중에는 카페 카드에서 약속 장소를 정하고, 바꿀 때는 먼저 묻고, 친구가 바꾸면 버튼 색도 바뀜', async (p) => {
       const 연다 = async (q) => { await p.type(q, '#q'); await wait(600); await p.tap(new RegExp('^' + q + '[^]*평'), { in: '#panel' }); await p.calm(4000); await wait(500); }, 이름 = () => (p.world.db.get('v2/lg/' + G + '/d') || {}).n, 켜짐 = (v) => p.until((v) => (document.querySelector('.cbar .frdmt') || {}).ariaPressed === v, 8000, '약속 장소 버튼 상태가 ' + v + '가 아님', v);

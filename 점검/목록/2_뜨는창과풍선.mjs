@@ -7,7 +7,9 @@ const 기기 = (k, o = {}, at = SPOT.강남, who = ME) => ({ ...phone(who, at, o
 const esc = async (p) => { for (const type of ['rawKeyDown', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(700); await p.calm(2500, 1); };
 const 말풍선 = '(function(){var t=document.querySelector("#coach .ctip");return !document.getElementById("coach")||t&&!t.classList.contains("hid")&&+getComputedStyle(t).opacity>.95})()';
 // 찾은 길을 지도에 남긴 채 길찾기를 닫는다(폰은 이 길로 가기, 넓은 화면은 판의 X)
-const 남기기 = async (p) => { if (await p.run('innerWidth<=760')) { await p.tapAt(188, 250); await p.tap('이 길로 가기'); } else await p.tap('닫기', { in: '#panel' }); await p.sees({ css: '#alfab' }, { what: '남긴 길의 둥근 버튼이 없음' }); await p.calm(2000, 1); };
+const 남기기 = async (p) => { if (await p.run('innerWidth<=760')) { await p.tapAt(188, 250); await p.tap('이 길로 가기'); } else await p.tap('닫기', { in: '#panel' }); await p.sees({ css: '.rtkc' }, { what: '남긴 길의 칩이 없음' }); await p.calm(2000, 1); };
+// 승차 알림을 걸어 둥근 버튼을 띄운다(남긴 길은 B1166부터 둥근 버튼에 없다)
+const 종켜기 = async (p) => { await search(p, '강남역', /정류장 번호/); await p.sees('146', { in: '#nsheet' }); await p.tap('승차 알림 받기', { in: '#nsheet', nth: 1 }); await p.sees(/도착 \d+분 전에 알려 드릴게요/, { in: '#nsheet' }); await p.home(); await p.sees({ css: '#alfab' }); await p.calm(2000, 1); };
 // 화면 밖 친구가 그 점들(지도 칸 안의 가로, 세로) 쪽에 있도록 지도를 옮기며 풍선의 자리와 눌리는지를 잰다: [풍선 가로, 세로, 눌림, 가린 것]
 const 훑기 = (p, at, 점) => p.run((at, 점) => new Promise(async (done) => {
   const rest = (k) => new Promise((r) => { const go = () => (k-- ? requestAnimationFrame(go) : r()); go(); }), o = [], m = cafeMap.getContainer().getBoundingClientRect(), cx = m.width / 2, cy = m.height / 2;
@@ -72,8 +74,8 @@ export default function (add) {
     }],
   ]);
   for (const k of ['폰', '컴퓨터', '태블릿']) add(k + '의 둥근 버튼과 풍선', { 전체: k !== '폰', phone: 기기(k), seed: 공유 }, [
-    ['B1111', k + '에서 화면 끝의 친구 풍선이 길 안내의 둥근 버튼에 가려지지 않음', async (p) => {
-      await route(p, '강남역', '도보'); await wait(500); await 남기기(p); const b = await p.rect('#alfab'), m = await p.rect('#map'); const l = await 훑기(p, 멀리, 줄(b.y - m.y - 60, b.y - m.y + 116, 23).map((y) => [m.w - 33, y])); 가림(l, '둥근 버튼 옆에서'); const y = l.map((a) => a[1]); ok(Math.max(...y) - Math.min(...y) > 100, '풍선이 둥근 버튼 옆을 지나가지 않아 재지 못함 ' + Math.min(...y) + '~' + Math.max(...y)); await p.look();
+    ['B1111', k + '에서 화면 끝의 친구 풍선이 승차 알림의 둥근 버튼에 가려지지 않음', async (p) => {
+      await 종켜기(p); const b = await p.rect('#alfab'), m = await p.rect('#map'); const l = await 훑기(p, 멀리, 줄(b.y - m.y - 60, b.y - m.y + 116, 23).map((y) => [m.w - 33, y])); 가림(l, '둥근 버튼 옆에서'); const y = l.map((a) => a[1]); ok(Math.max(...y) - Math.min(...y) > 100, '풍선이 둥근 버튼 옆을 지나가지 않아 재지 못함 ' + Math.min(...y) + '~' + Math.max(...y)); await p.look();
     }],
   ]);
   add('태블릿의 왼쪽 창과 풍선', { 전체: true, phone: 기기('태블릿'), seed: 공유 }, [
@@ -84,7 +86,7 @@ export default function (add) {
   ]);
   add('태블릿에서 왼쪽에 둔 둥근 버튼', { 전체: true, phone: 기기('태블릿', { store: { 'cafemap.alfab': { l: true, y: 420 } } }), seed }, [
     ['B1111', '태블릿에서 왼쪽에 둔 둥근 버튼이 카드나 창을 열면 그 옆으로 비켜서고 닫으면 돌아옴', async (p) => {
-      await route(p, '강남역', '도보'); await wait(500); await 남기기(p); await wait(500); const at = async (w, x) => { await wait(450); const r = await p.run(() => { const f = document.getElementById('alfab'), b = f.getBoundingClientRect(), t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return [Math.round(b.left), t && f.contains(t) ? '' : t ? (t.closest('[id]') || t).id : '화면 밖']; }); ok(!r[1], w + ' 둥근 버튼이 ' + r[1] + '에 가려짐'); near(r[0], x, 3, w + ' 둥근 버튼의 왼쪽'); };
+      await 종켜기(p); await wait(500); const at = async (w, x) => { await wait(450); const r = await p.run(() => { const f = document.getElementById('alfab'), b = f.getBoundingClientRect(), t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return [Math.round(b.left), t && f.contains(t) ? '' : t ? (t.closest('[id]') || t).id : '화면 밖']; }); ok(!r[1], w + ' 둥근 버튼이 ' + r[1] + '에 가려짐'); near(r[0], x, 3, w + ' 둥근 버튼의 왼쪽'); };
       await at('아무것도 안 열었을 때', 10); await search(p, '스타벅스 강남', /스타벅스/); await p.sees({ css: '#panel h1' }, { what: '카드가 없음' }); await at('카드를 열었을 때', 432); await p.look(); await p.home(); await at('카드를 닫은 뒤', 10); await search(p, '강남역', /정류장 번호/); await p.sees({ css: '#nsheet.on .oshbox' }, { ms: 9000 }); await p.calm(1500, 1); await at('정류장 창을 열었을 때', 432); await p.home(); await at('정류장 창을 닫은 뒤', 10); await p.tap('[data-tab=me]'); await p.calm(); await at('마이를 열었을 때', 432); await p.tap(/전체 랭킹/, { in: '#panel' }); await p.calm(2000); await at('마이의 페이지를 열었을 때', 432); await p.look();
     }],
   ]);
