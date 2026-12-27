@@ -40,6 +40,17 @@ export default function (add) {
       await openCafe(p); ok(!await p.has({ css: '.frdgo' }), '고르기를 그만뒀는데 카페 카드에 약속 장소로 정하기가 있음');
     }, { 전체: true }],
   ]);
+  add('컴퓨터에서 약속 장소로 고른 곳의 카드', { phone: { ...기기('컴퓨터'), w: 1280, h: 800 }, seed: 공유 }, [
+    ['B1193', '컴퓨터에서 약속 장소로 고른 정류장의 카드와 근처 카페 목록이 그대로 보이고, 정하기 버튼은 왼쪽 칸 맨 아래에 붙음', async (p) => {
+      const 붙음 = async (판, 말) => { const s = await p.rect('#frdbar'), r = await p.rect(판); near(s.b, 800, 1, 말 + ' 정하기 버튼 칸의 아래 끝'); near(r.b, s.y, 1, 말 + '의 아래 끝과 정하기 버튼 칸의 위 끝'); near(s.x, r.x, 1, 말 + '과 버튼 칸의 왼쪽 끝'); near(s.w, r.w, 1, 말 + '과 버튼 칸의 너비'); };
+      await 고르기(p); await p.tap('.frdmk'); await p.sees('약속 장소로 정하기', { in: '#frdbar' }); await p.calm(2000, 1); await p.sees(/곳/, { in: '#panel .ph', what: '근처 카페 목록이 안 보임' }); await 붙음('#panel', '근처 카페 목록'); await p.look();
+      await p.tap('.frmapbtn'); await p.sees('위치 공유 중', { in: '#xinfo' }); ok(!await p.has({ css: '#frdbar' }), '위치 공유 창 위에 정하기 버튼이 겹침'); await p.key('Escape'); await p.calm(900, 1); await p.sees('약속 장소로 정하기', { in: '#frdbar' });
+      await p.key('Escape'); await p.calm(900, 1); if (await 안내글(p) !== '약속 장소 검색') await 고르기(p);
+      let a = null; for (let n = 0; n < 9 && !a; n++) { a = (await icons(p, 'lm-bus')).filter((q) => q[0] > 520 && q[0] < 1100 && q[1] > 120 && q[1] < 640)[0]; if (!a) { await p.run('cafeMap.panBy([0,110],{duration:0})'); await wait(500); } }
+      ok(a, '누를 정류장이 없음'); await p.tapAt(a[0], a[1]); await p.sees('약속 장소로 정하기', { in: '#frdbar' }); await p.calm(2000, 1); await p.sees(/버스|방면/, { in: '#nsheet', what: '정류장 카드가 안 보임' }); await 붙음('#nsheet', '정류장 카드'); await p.look();
+      await p.tap('도착', { in: '#nsheet' }); await p.calm(1500, 1); ok(!await p.has({ css: '#frdbar' }), '길찾기로 갔는데 정하기 버튼이 남음'); same(await 안내글(p), '카페, 장소, 버스 검색', '길찾기로 간 뒤 검색창 안내 글');
+    }, { 전체: true, 길이: 60000 }],
+  ]);
   add('컴퓨터에서 메뉴를 연 채 지도 탭 누르기', { phone: 기기('컴퓨터'), seed: 공유 }, [
     ['B1191', '컴퓨터에서 마이, 찜, 길찾기를 연 채 필터나 지역을 열고 지도 탭을 누르면 지도로 감', async (p) => {
       for (const [t, c] of [['me', 'filter'], ['want', 'region'], ['route', 'bonus']]) {

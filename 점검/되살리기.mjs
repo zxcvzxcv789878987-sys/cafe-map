@@ -586,4 +586,6 @@ export default [
   ["B1189 길찾기로 가도 고르기가 안 끝남", "컴퓨터에서 약속 장소를 고르다 필터, 찜, 길찾기를 누르면 그 화면이 보이고, 길찾기나 마이로 가면 고르기가 끝남", "if (frDst && t !== 'map' && t !== 'want') frDstEnd();", ""],
   ["B1190 X로 닫으면 글자가 남음", "태블릿에서 검색을 X로 닫으면 친 글자가 지워지고, 약속 장소를 고르던 중이면 고르기도 끝남", "function closeBtn(go) { var x = btn('ib', null, go || closePanel);", "function closeBtn(go) { var x = btn('ib', null, closePanel);"],
   ["B1191 지도 탭을 눌러도 마이로 돌아감", "컴퓨터에서 마이, 찜, 길찾기를 연 채 필터나 지역을 열고 지도 탭을 누르면 지도로 감", "if (chipGh()) $('side').textContent = ''; if (P.kind) closePanel(); return; }", "if (P.kind) closePanel(); return; }"],
+  ["B1193 고르는 동안 카드와 목록을 숨김", "컴퓨터에서 약속 장소로 고른 정류장의 카드와 근처 카페 목록이 그대로 보이고, 정하기 버튼은 왼쪽 칸 맨 아래에 붙음", "@media (max-width: 1059px) { body.frdon #panel, body.frdon #nsheet { visibility: hidden;", "@media (min-width: 0px) { body.frdon #panel, body.frdon #nsheet { visibility: hidden;"],
+  ["B1193 버튼 칸이 목록 아래를 덮음", "컴퓨터에서 약속 장소로 고른 정류장의 카드와 근처 카페 목록이 그대로 보이고, 정하기 버튼은 왼쪽 칸 맨 아래에 붙음", "body.frdon #panel.dock, body.frdon #nsheet { bottom: var(--frdH, 130px); }", ""],
 ];
