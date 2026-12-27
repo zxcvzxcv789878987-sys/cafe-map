@@ -606,4 +606,7 @@ export default [
   ["B1198 설정의 앱 고르는 시트가 끌리지 않음", "설정에서 앱을 고르는 시트 세 가지가 손잡이와 앱 줄 어디를 잡고 내려도 닫히고, 조금만 내리면 제자리로 돌아옴", "frSwipe(sh, function () { o._close(); }, o);", ""],
   ["B1198 시트가 내려가다 사라짐", "앱을 고른 뒤 화면을 다시 그리느라 늦어져도 시트가 화면 아래까지 다 내려간 뒤 사라짐", "requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(go, 210); }); }); setTimeout(go, 1000); }", "setTimeout(go, 230); }"],
   ["B1198 댓글 시트가 끌리지 않음", "피드의 댓글 시트도 손잡이를 끌어내리면 닫히고 보던 피드가 그대로 있음", "frSwipe(box, ask, o);", ""],
+  ["B1202 갈아타는 역 이름이 두 번 나옴", "대중교통 길 지도에서 갈아타는 역 이름이 한 번만 나옴", "if (done[ai]) return; done[ai] = 1;", ""],
+  ["B1202 갈아타는 정류장 이름이 두 번 나옴", "같은 정류장에서 버스를 갈아타도 정류장 이름이 한 번만 나옴", "bs.push([o.n, at]); put(at, o); return;", "put(at, o); return;"],
+  ["B1203 공유한 글이 서비스 이름으로 바뀜", "공유한 글을 서버가 읽지 못해 서비스 이름만 줘도 같이 온 글이 그대로 보임", "d.ok === 1 && !SH_BARE.test(String(d.t || '').trim())", "d.ok === 1"],
 ];

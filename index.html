@@ -32355,15 +32355,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (mk.length && !x.snWait) { x.snWait = 1; busLoad(mk, function () { x.snWait = 0; var T = routeInfo && routeInfo.transit; if (T && T.r[T.sel] === x) { T.snKey = ''; map.fire('idle'); } }); }
   }
   // 타는 곳, 내리는 곳은 아이콘과 이름, 지나는 정류장은 선 안의 흰 점
+  //  B1202 갈아타는 역과 정류장은 내리는 곳이자 타는 곳이라 이름이 위아래로 두 번 나왔다. 역은 한 번만 넣고, 이름이 같은 정류장은 지도에서 44px 넘게 떨어져 보이는 배율(mz)부터 둘째 이름을 쓴다
   function rtsSet(x) {
-    var fs = [], put = function (at, o) { fs.push({ type: 'Feature', properties: o, geometry: { type: 'Point', coordinates: at } }); };
+    var fs = [], done = {}, bs = [], put = function (at, o) { fs.push({ type: 'Feature', properties: o, geometry: { type: 'Point', coordinates: at } }); };
     x.s.forEach(function (g) {
       var p = g.sn || g.pr || g.p; if (g.m !== 'B' && g.m !== 'S' || !p || p.length < 2) return;
       var S = g.m === 'S', c = trSegColor(g), end = function (at, on) {
         var o = { k: 1, s: S ? 1 : 0, n: (on ? g.a : g.b) || '', im: S || on ? trXfImg(c, g) : 'ic-bus' };
-        if (!S) { put(at, o); return; }
+        if (!S) {
+          o.mz = bs.reduce(function (m, q) { return q[0] !== o.n ? m : Math.max(m, Math.min(99, Math.ceil(Math.log2(44 * 62000 / Math.max(1, distM(q[1][1], q[1][0], at[1], at[0])))))); }, 14);
+          bs.push([o.n, at]); put(at, o); return;
+        }
         var a = SUBWAY.filter(function (q) { return String(q[2]).replace(/\([^)]*\)|역$/g, '') === String(on ? g.a : g.b).replace(/\([^)]*\)|역$/g, '') && Math.abs(q[1] / 1e5 - at[1]) < .01; }).sort(function (q, w) { return distM(q[1] / 1e5, q[0] / 1e5, at[1], at[0]) - distM(w[1] / 1e5, w[0] / 1e5, at[1], at[0]); })[0];   // B993 이름이 같은 역이 둘이면(신촌) 가까운 쪽
-        if (a) { var sq = stSnapAll()[SUBWAY.indexOf(a)]; o.im = stImgId(a, 0); o.b = 1; at = sq ? [sq[0], sq[1]] : [a[0] / 1e5, a[1] / 1e5]; }
+        if (a) { var ai = SUBWAY.indexOf(a), sq = stSnapAll()[ai]; if (done[ai]) return; done[ai] = 1; o.im = stImgId(a, 0); o.b = 1; at = sq ? [sq[0], sq[1]] : [a[0] / 1e5, a[1] / 1e5]; }
         put(at, o);   // 지도의 역 아이콘이 나오는 배율에서는 그것이 선 위에 보이니 따로 그리지 않는다
       };
       end(p[0], true); end(p[p.length - 1], false);
@@ -32372,7 +32376,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var d = { type: 'FeatureCollection', features: fs }, o = map.getSource('rts'); if (o) { o.setData(d); return; }
     map.addSource('rts', { type: 'geojson', data: d });
     map.addLayer({ id: 'rts-dot', type: 'circle', source: 'rts', minzoom: 12.5, filter: ['==', ['get', 'k'], 0], paint: { 'circle-radius': 2.6, 'circle-color': '#ffffff' } }, rtBf());
-    map.addLayer({ id: 'rts-bus', type: 'symbol', source: 'rts', filter: ['all', ['==', ['get', 'k'], 1], ['==', ['get', 's'], 0]], layout: { 'icon-image': ['get', 'im'], 'icon-size': ['match', ['get', 'im'], 'ic-bus', 1, .9], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'text-field': ['step', ['zoom'], '', 14, ['get', 'n']], 'text-font': ['Noto Sans Bold'], 'text-size': 12.5, 'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.15, 'text-optional': true, 'text-max-width': 9 }, paint: { 'text-color': dkc('#313a48', '#dfe3e9'), 'text-halo-color': dkc('#ffffff', '#2a3250'), 'text-halo-width': 1.8 } });
+    map.addLayer({ id: 'rts-bus', type: 'symbol', source: 'rts', filter: ['all', ['==', ['get', 'k'], 1], ['==', ['get', 's'], 0]], layout: { 'icon-image': ['get', 'im'], 'icon-size': ['match', ['get', 'im'], 'ic-bus', 1, .9], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'text-field': [14, 15, 16, 17].reduce(function (e, z) { return e.concat([z, ['case', ['<=', ['get', 'mz'], z], ['get', 'n'], '']]); }, ['step', ['zoom'], '']), 'text-font': ['Noto Sans Bold'], 'text-size': 12.5, 'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.15, 'text-optional': true, 'text-max-width': 9 }, paint: { 'text-color': dkc('#313a48', '#dfe3e9'), 'text-halo-color': dkc('#ffffff', '#2a3250'), 'text-halo-width': 1.8 } });
     map.addLayer({ id: 'rts-sub', type: 'symbol', source: 'rts', filter: ['all', ['==', ['get', 'k'], 1], ['==', ['get', 's'], 1]], layout: { 'icon-image': ['step', ['zoom'], ['get', 'im'], 13.5, ['case', ['==', ['get', 'b'], 1], '', ['get', 'im']]], 'icon-size': ['interpolate', ['linear'], ['zoom'], 13.5, .9, 17, 1.1], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'text-field': ['step', ['zoom'], ['get', 'n'], 12.2, ''], 'text-font': ['Noto Sans Bold'], 'text-size': 12.5, 'text-variable-anchor': ['top', 'bottom'], 'text-radial-offset': 1, 'text-optional': true }, paint: { 'text-color': dkc('#313a48', '#dfe3e9'), 'text-halo-color': dkc('#ffffff', '#2a3250'), 'text-halo-width': 1.8 } });
     if (map.getLayer('transit-xf')) map.setLayoutProperty('transit-xf', 'visibility', 'none');
   }
@@ -35315,6 +35319,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var c = maplibregl.LngLat.convert(cam.center), w = 512 * Math.pow(2, cam.zoom), b = map.getBearing() * Math.PI / 180, r = map.getContainer().getBoundingClientRect(), cx = (c.lng + 180) / 360, cy = mercY(c.lat);
     return S.map(function (o) { var x = (mx[o.k] - cx) * w, y = (my[o.k] - cy) * w; return [r.left + r.width / 2 + x * Math.cos(b) + y * Math.sin(b), r.top + r.height / 2 - x * Math.sin(b) + y * Math.cos(b)]; });
   }
+  var SH_BARE = /^(인스타그램|instagram|네이버\s*(블로그|클립)?|naver(\s*(blog|clip))?|카카오\s*숏폼|kakao|티스토리|tistory|유튜브|youtube)$/i;   // B1203 글을 못 읽으면 제목 자리에 서비스 이름만 온다
   function shareIn(s) {
     var all = [s.t, s.x, s.u].join(' '), um = all.match(/https?:\/\/[^\s]+/i), u = um ? um[0] : '', site = u ? shareSite(u) : null;
     var said = ((s.t || '') + ' ' + (s.x || '')).replace(/https?:\/\/[^\s]+/gi, ' ').trim();
@@ -35419,7 +35424,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var got = false, tm = setTimeout(function () { if (!got) { got = true; show(said); } }, 6000);
     fetch(SHARE_API + '?peek=' + encodeURIComponent(u))
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) { if (got) return; got = true; clearTimeout(tm); if (d && d.ok === 1) show(said + ' ' + (d.t || '') + ' ' + (d.d || ''), d.t || ''); else show(said); },
+      .then(function (d) { if (got) return; got = true; clearTimeout(tm); if (d && d.ok === 1 && !SH_BARE.test(String(d.t || '').trim())) show(said + ' ' + (d.t || '') + ' ' + (d.d || ''), d.t || ''); else show(said + (d && d.d ? ' ' + d.d : '')); },
         function () { if (got) return; got = true; clearTimeout(tm); show(said); });
   }
   // B663 공유받은 글을 고른 카페마다 차례로 올린다(후기 링크 올리기와 같은 서버 길: 로그인, 원두, 하루 3건). cb(카페마다 서버 답, 못 받으면 null)
