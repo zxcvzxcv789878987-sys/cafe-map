@@ -20,13 +20,15 @@ export default function (add) {
       const 다시 = async (v, want, what) => { 비우기(p); await 적기(p, v); await p.leave(); await wait(300); await p.enter(); await 온다(p, want, what); };
       await 다시(날(p, -1) + ',', 'b' + 세자리(날(p, -1), 날(p)), '다음 날'); const 지난주 = new Date(Date.parse(월요일(날(p))) - 864e5).toISOString().slice(0, 10); await 다시(지난주 + ',', 'b' + 세자리(지난주, 날(p)), '지난주 일요일 다음에 들어왔을 때'); ok(세자리(지난주, 날(p))[1] === '1', '주가 바뀌지 않음'); await 다시('2026-10-31,', 'b111', '다음 달'); await 다시('이상한 글자', 'b111', '적힌 것이 망가졌을 때');
     }, { 길이: 60000 }],
-    ['B1194 링크', '인스타와 유튜브 링크로 들어온 것을 나눠 보내고 주소창에서 지움. 오늘 이미 센 기기는 링크 수만 올림', async (p) => {
-      const 주소 = () => p.run('location.search+location.hash'); await 지우기(p); 비우기(p); await 켬(p, '?from=insta'); same(await 주소(), '', '주소창'); await 온다(p, 'b111i111', '인스타 링크로 처음'); same(await 적힌(p), 날(p) + ',' + 날(p), '기기에 적은 날');
-      비우기(p); await 켬(p, '?from=youtube'); await wait(500); same(온것(p), '', '같은 날 유튜브 링크로 다시'); await 적기(p, 날(p) + ','); 비우기(p); await 켬(p, '?from=youtube'); await 온다(p, 'b000y111', '이미 센 날 유튜브 링크로 처음');
-      await 적기(p, 날(p, -1) + ',' + 날(p, -1)); 비우기(p); await 켬(p); await 온다(p, 'b' + 세자리(날(p, -1), 날(p)), '다음 날 링크 없이'); await 지우기(p); 비우기(p); await 켬(p, '?from=%EB%82%98%EC%81%9C%EA%B8%80'); same(await 주소(), '', '모르는 값의 주소창'); await 온다(p, 'b111', '모르는 값');
-    }, { 길이: 70000 }],
+    ['B1194 온 곳', '주소는 그대로 두고 인스타와 유튜브에서 온 것을 알아봄. 인스타가 붙인 글자는 주소창에서 지우고, 오늘 이미 센 기기는 온 곳의 수만 올림', async (p) => {
+      const 주소 = () => p.run('location.search+location.hash'), A = 'Mozilla/5.0 (Linux; Android 14; SM-S921N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/139.0.0.0 Mobile Safari/537.36', I = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+      const 온 = async (ref, ua, q) => { await p.cdp('Network.setUserAgentOverride', { userAgent: ua || A }); const { identifier } = await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'Object.defineProperty(Document.prototype,"referrer",{get:function(){return ' + JSON.stringify(ref || '') + '}})' }); 비우기(p); await 켬(p, q); await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }); return 온것(p); };
+      await 지우기(p); same(await 온('', A + ' Instagram 410.0.0.30.115 Android'), 'b111i111', '안드로이드 인스타 앱 안'); await 지우기(p); same(await 온('', I + ' Instagram 410.0.0.30.115 (iPhone16,2; iOS 18_5; ko_KR)'), 'i111i111', '아이폰 인스타 앱 안');
+      await 지우기(p); same(await 온('https://l.instagram.com/', '', '?utm_source=ig&utm_medium=social&utm_content=link_in_bio&fbclid=abc'), 'b111i111', '인스타에서 바깥 브라우저로'); same(await 주소(), '', '인스타가 붙인 글자를 지운 주소창'); same(await 적힌(p), 날(p) + ',' + 날(p), '기기에 적은 날');
+      same(await 온('https://www.youtube.com/'), '', '같은 날 유튜브에서 다시'); await 적기(p, 날(p) + ','); same(await 온('https://m.youtube.com/'), 'b000y111', '이미 센 날 유튜브에서 처음'); await 지우기(p); same(await 온('https://notyoutube.com/'), 'b111', '이름만 비슷한 곳');
+    }, { 길이: 90000 }],
     ['B1194 못 보냄', '방문 수를 보내지 못하면 다음에 들어올 때 다시 보냄', async (p) => {
-      const 하루 = 'b' + 세자리(날(p, -1), 날(p)) + 'i111'; await 적기(p, 날(p, -1) + ','); p.answer('/visit', () => ({ __code: 502, v: { ok: 0 } })); 비우기(p); await 켬(p, '?from=insta'); await 온다(p, 하루, '막혔을 때'); same(await 적힌(p), 날(p, -1) + ',', '막힌 뒤 기기에 적힌 날');
+      const 하루 = 'b' + 세자리(날(p, -1), 날(p)) + 'i111'; await 적기(p, 날(p, -1) + ','); p.answer('/visit', () => ({ __code: 502, v: { ok: 0 } })); 비우기(p); await 켬(p, '?utm_source=ig'); await 온다(p, 하루, '막혔을 때'); same(await 적힌(p), 날(p, -1) + ',', '막힌 뒤 기기에 적힌 날');
       p.world.answers.delete('/visit'); p.errs.length = 0; 비우기(p); await p.leave(); await wait(300); await p.enter(); await 온다(p, 하루, '다시 들어왔을 때'); same(await 적힌(p), 날(p) + ',' + 날(p), '보낸 뒤 기기에 적힌 날');
     }, { 길이: 50000 }],
     ['B1194 기기', '안드로이드 앱, 아이폰, 아이패드, 컴퓨터를 나눠 보내고 검색 로봇과 시험 모드는 보내지 않음', async (p) => {
