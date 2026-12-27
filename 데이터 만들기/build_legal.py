@@ -68,6 +68,46 @@ NAME_FIX = {'43111102': '북문로1가', '43111104': '북문로3가', '43111105'
             '4729025332': '평사리(平沙)', '4729025331': '평사리(坪沙)', '4886032024': '일물리'}
 
 
+# B1201 2026-11-09 zip의 틀린 자리. API 자료는 바르다.
+#  독도(울릉읍, 독도리)가 실제보다 북동쪽으로 22km쯤 어긋나 있다. 다른 원점(동해, 131도)의 좌표를 옮기며 생긴 어긋남이라 모양은 같다.
+#  섬 40개의 가운데를 API와 맞춰 얻은 돌리기와 옮기기를 건다(맞춘 뒤 남은 차이 1.4m 아래).
+#  하동읍, 금남면, 군산 개사동, 완도 관산리에는 100km쯤 떨어진 곳에 엉뚱한 조각이 있어 뺀다.
+DOKDO = (131.8669, 37.2409)
+FAR_M = 80000   # 같은 읍면동과 리의 땅은 80km 안에 모여 있다(가장 먼 흑산면 가거도가 70km쯤)
+
+
+def zip_fix(code, g):
+    import shapely
+    if code[:8] == '47940250':
+        z0, w0, k = complex(638022.274, 548729.896), complex(631855.473, 527017.176), complex(0.99964036, 0.02005257)
+        def move(a):
+            w = k * (a[:, 0] + 1j * a[:, 1] - z0) + w0
+            a = a.copy(); a[:, 0], a[:, 1] = w.real, w.imag
+            return a
+        far = lambda p: p.bounds[0] > 630000 and p.bounds[1] > 540000
+        return shapely.MultiPolygon([shapely.transform(p, move) if far(p) else p for p in shapely.get_parts(g)])
+    ps = list(shapely.get_parts(g))
+    if len(ps) < 2:
+        return g
+    big = max(ps, key=lambda p: p.area)
+    keep = [p for p in ps if p.distance(big) <= FAR_M]
+    return g if len(keep) == len(ps) else shapely.MultiPolygon(keep)
+
+
+def far_parts(code, name, g):
+    """제자리가 아닌 조각이 있으면 그 글. 독도만 더 멀다."""
+    ps = list(g.geoms) if g.geom_type == 'MultiPolygon' else [g]
+    big = max(ps, key=lambda p: p.area)
+    bad = []
+    for p in ps:
+        lo, la = to_lonlat(p.centroid.x, p.centroid.y)
+        if abs(lo - DOKDO[0]) < .02 and abs(la - DOKDO[1]) < .02 and code[:8] == '47940250':
+            continue
+        if p.distance(big) > FAR_M or code == '4794025027':
+            bad.append('%s %s (%.4f, %.4f)' % (code, name, lo, la))
+    return bad
+
+
 def bad_ri(tag, code):
     """리 칸에 잘못 끼어든 면이나 동(리 코드 끝 두 자리가 00). zip에 11개 있고 API에는 없다."""
     return tag == 'LIO' and code.endswith('00')
@@ -140,7 +180,7 @@ class Source:
             if a['A1'] in FIX_GEOM:
                 yield a['A1'], name, shapely.transform(shape(FIX_GEOM[a['A1']]), to_tm_np)
             else:
-                yield a['A1'], name, shape(sr.shape.__geo_interface__)
+                yield a['A1'], name, zip_fix(a['A1'], shape(sr.shape.__geo_interface__))
 
 
 def main(src, out):
@@ -173,9 +213,13 @@ def main(src, out):
                 out.append(flat)
         return out
 
-    def add(name, g, code5, up):
+    wrong = []
+
+    def add(name, g, code, up):
+        code5 = code[:5]
         if g.is_empty:
             return None
+        wrong.extend(far_parts(code, name, g))
         if not g.is_valid:
             g = g.buffer(0)
         rings_all.append(rings_of(g))
@@ -196,13 +240,15 @@ def main(src, out):
         if code in DROP_EMD:
             continue
         # A4는 시 단위 코드(수원시 41110)라 구가 빠진다. 법정동 코드 앞 다섯 자리가 시군구(장안구 41111)다.
-        k = add(name, g, code[:5], -1)
+        k = add(name, g, code, -1)
         if k is not None:
             emd_row[code] = k
     nli = 0
     for code, name, g in S.feats('LIO'):
-        if add(name, g, code[:5], emd_row.get(code[:8], -1)) is not None:
+        if add(name, g, code, emd_row.get(code[:8], -1)) is not None:
             nli += 1
+    if wrong:   # B1201 아무것도 쓰지 않고 멈춘다
+        sys.exit('경계가 제자리가 아닌 조각 %d개. 원본을 확인하고 zip_fix에 바로잡기를 더할 것: %s' % (len(wrong), ', '.join(wrong[:20])))
     # 작게 담기: 이름은 | 로 이은 글자 하나, 숫자는 칸마다 한 줄씩. 네모 범위는 안쪽 점에서 떨어진 거리로 적는다.
     pack = {'src': os.path.basename(os.path.normpath(src)), 'g': groups, 'gc': gcode, 'n': '|'.join(r[0] for r in rows),
             'gi': [r[1] for r in rows], 'up': [r[2] for r in rows],

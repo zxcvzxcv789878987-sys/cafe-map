@@ -13502,6 +13502,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (id === 'landcover_sand') return set('fill-color', '#f2ecd9', '#3d3a2f');
     if (id === 'water') return set('fill-color', '#b8d8ea', '#304b63');
     if (/^waterway_/.test(id)) return set('line-color', '#b8d8ea', '#304b63');
+    if (id === 'dokdo') return set('fill-color', '#c8debb', '#4a6553');   // B1201
+    if (id === 'dokdo-line') return set('line-color', '#86ab78', '#d0ebff');
     if (id === 'aeroway_fill') return set('fill-color', '#eceae6', '#33373e');
     if (/^aeroway_/.test(id)) return set('line-color', '#f9f8f5', '#474c55');
     // B811 습지의 무늬는 그림이라 색을 못 바꾼다. 어두운 지도에서는 흰 빗금이 튀어서 옅게 한다(사용자 2026-12-22)
@@ -13663,13 +13665,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     L.splice(i < 0 ? L.length : i, 0, mk('g-haze', { type: 'raster', source: 'g-haze', maxzoom: 9.8, layout: {} }), mk('g-road', { 'source-layer': 'transportation', filter: ['all', cls, ['!=', ['get', 'brunnel'], 'tunnel']] }));
     var lm = L.findIndex(function (l) { return /^lm-/.test(l.id); }), top = [mk('g-road-line', { 'source-layer': 'transportation', filter: cls, maxzoom: 13.5 }), mk('g-rim', { source: 'g-rim', maxzoom: 10.4 })]; L.splice.apply(L, [lm < 0 ? L.length : lm, 0].concat(top));
   }
+  // B1201(사용자 2026-12-28 "지도에 독도가 안보이는데?"): 바탕 지도 조각은 독도를 9단계부터 담고, 그 뒤로도 작고 옅어 안 보인다. 앱의 경계 자료에 있는 모양을 테두리와 함께 그려
+  //  멀리서는 점으로, 가까이서는 섬 모양으로 보이게 하고, 바탕 지도의 섬이 넉넉히 커지면(12~13단계) 서서히 넘긴다
+  function dokdoStyle(st) {
+    var v = SHAPES['경북 울릉군'], rs = v ? dmRings(v).filter(function (r) { return r[0][0] > 131.5 && r[0][1] < 37.35; }) : [], i = st.layers.findIndex(function (l) { return l.id === 'water'; });
+    if (!rs.length || i < 0) return;
+    st.sources.dokdo = { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: rs.map(function (r) { return [r]; }) } }, tolerance: 0 };
+    st.layers.splice(i + 1, 0, { id: 'dokdo', type: 'fill', source: 'dokdo', maxzoom: 13, paint: { 'fill-opacity': GZ(11, 1, 13, 0) } },
+      { id: 'dokdo-line', type: 'line', source: 'dokdo', maxzoom: 13, layout: { 'line-join': 'round' }, paint: { 'line-width': GZ(5, 1.8, 8, 2.2, 10.5, 1.4), 'line-opacity': GZ(11.5, 1, 13, 0) } });
+  }
   function baseStyle() {
     var get = function (u) { return fetch(u).then(function (r) { if (!r.ok && r.status !== 404) throw 0; return r.ok ? r.json() : null; }).catch(function () { throw { net: 1 }; }); };   // net: 인터넷이 끊겨 못 받았다(B894)
     if (!baseStyleP) baseStyleP = Promise.all([get(styleUrl()), get('bounds.json')]).then(function (a) {
       var st = a[0];
       st.layers = st.layers.filter(function (l) { return l.type !== 'symbol' && l.type !== 'fill-extrusion' && l.type !== 'raster'; });
       officialBounds(st, a[1]);
-      realRoads(st); roadTidy(st);
+      realRoads(st); roadTidy(st); dokdoStyle(st);
       return JSON.stringify(st);
     }).catch(function (e) { baseStyleP = null; throw e; });
     return baseStyleP.then(function (t) { var st = JSON.parse(t); st.layers.forEach(recolor); glowStyle(st); return st; });
