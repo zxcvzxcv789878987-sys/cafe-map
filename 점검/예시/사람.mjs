@@ -12,4 +12,4 @@ export function people(db, now, ...who) {
   for (const w of who) { db.set('v2/ks/' + w.u, w.s); db.set('v2/xp/' + w.u, { xp: 12000, nick: w.n, nickOk: 1, rv: 5 }); db.set('v2/rank/' + w.u, { n: w.n, x: 12000, v: 0, d: 0, o: 0, r: 0, b: 0, s: 0, t: now - 36e5, dx: 12000, dt: now - 36e5, ax: now - 864e5, ad: now - 864e5 }); }
   for (const a of who) for (const b of who) if (a !== b) { db.set('v2/fol/' + a.u + '/' + b.u, now - 864e5); db.set('v2/fan/' + b.u + '/' + a.u, now - 864e5); }
 }
-export const phone = (who, at = SPOT.강남, more = {}) => ({ phone: 'android', uid: who && who.u, store: store(who, { 'cafemap.lastMe': at, ...more.store }), geo: { mode: 'ok', at, acc: 12 }, ...more.o });
+export const phone = (who, at = SPOT.강남, more = {}) => ({ phone: 'android', uid: who && who.u, store: store(who, { 'cafemap.lastMe': at, 'cafemap.apk': 9e15, ...more.store }), geo: { mode: 'ok', at, acc: 12 }, ...more.o });

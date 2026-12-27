@@ -545,6 +545,8 @@ export default [
   ["B1143 길찾기의 종이 다른 창에서 끈 것을 모름", "길찾기의 정류장 박스에서 버스마다 승차 알림을 받고, 때를 바꾸고, 끔. 정류장 창의 종도 같이 켜짐", "paint(L); else if (!document.hidden && rn.getClientRects().length) deco();", "paint(L);"],
   ["B1165 하차 알림을 켜도 언제 알리는지 말하지 않음", "길찾기의 승차와 하차 단추가 같은 모양으로 오른쪽 끝에 맞고, 하차를 누르면 언제 알리는지 한 번만 말하고, 끄면 사라짐", "ln = on && !ride.hit && (ride.left", "ln = false && (ride.left"],
   ["B1172 찜 칸이 바의 왼쪽 절반만 차지함", "찜 칸이 바를 다 채우고, 오른쪽 절반의 투명 버튼은 보이지 않게 눌림", ".eggseg > button { position: absolute; top: 4px; right: 4px;", ".eggseg > button { top: 4px; right: 4px;"],
+  ["B1195 아이폰에도 플레이스토어 안내가 나옴", "아이폰에는 앱 받기 안내가 나오지 않음", "var APK_IOS = ''", "var APK_IOS = PLAY_URL"],
+  ["B1195 카드가 다른 버튼을 덮음", "폭 320에서 앱 받기 안내가 다른 버튼과 겹치지 않음", "body.apkon { --tabOff: calc(54px + var(--tabBot) + 76px); }", ""],
   ["B1143 받을 수 없는 열차로 승차 알림을 걺", "길찾기의 역 박스에서 내릴 역까지 가는 열차로 승차 알림을 받음", "T.filter(function (x) { return bdCan(x.c); })[0] || T[0] || null;", "T[0] || null;"],
   ["B1150 되돌아 걷는 길로 건너뜀", "내리기 전에 아직 안 간 길이 회색으로 칠해지지 않고, 내려서 걷는 만큼만 칠해짐", "var n = lineGo(c, p, k0, tol), bk", "var n = lineNear(c, p), bk"],
   ["B1150 걷는 점을 가장 가까운 길로 가림", "내리기 전에 아직 안 간 길이 회색으로 칠해지지 않고, 내려서 걷는 만큼만 칠해짐", "var g = at && rtSegOf(c.si); if (!g || g[0] >= rtKeepK) return;", "var g = at && [0, 0]; if (!g) return;"],
