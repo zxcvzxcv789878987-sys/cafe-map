@@ -57,7 +57,7 @@ export default function (add) {
       const nm = await openCafe(p); await p.tap('도착', { in: '#panel' }); await p.sees({ css: '.rtseg' }); await p.calm(2500); await p.back1({ css: '#panel h1.hcopy' }); same(await p.text('#panel h1.hcopy'), nm, '돌아온 카드'); await p.tap('도착', { in: '#panel' }); await p.calm(2500); await p.tap('닫기', { in: '#rttop' }); same(await p.top(), 'map', 'X를 누르면'); same(await p.run('document.querySelector("#tabbar [aria-current],#tabbar .on").dataset.tab'), 'map', '켜진 탭');
     }],
     ['B646', '약속 장소 검색에서 뒤로 나가면 고르기가 끝남', async (p) => {
-      await p.tap('.frmapbtn'); await p.tap(/^약속 장소/, { in: '#xinfo' }); await p.sees({ css: '#q[placeholder="약속 장소 검색"]' }); await p.look(); await p.home(); ok(await p.run('document.getElementById("q").placeholder') !== '약속 장소 검색', '뒤로 나갔는데 검색창이 약속 장소 검색으로 남음'); await openCafe(p); ok(!await p.has('약속 장소로 정하기'), '고르기가 끝났는데 약속 장소로 정하기가 뜸');
+      await p.tap('.frmapbtn'); await p.tap(/^약속 장소/, { in: '#xinfo' }); await p.sees({ css: '#q[placeholder="약속 장소 검색"]' }); await p.look(); await p.home(); ok(await p.run('document.getElementById("q").placeholder') !== '약속 장소 검색', '뒤로 나갔는데 검색창이 약속 장소 검색으로 남음'); await openCafe(p); ok(!await p.has(/약속 장소로 정하기/), '고르기가 끝났는데 약속 장소로 정하기가 뜸');
     }],
     ['B554', '초대 창은 뒤로 한 번에 닫히고 거절되지 않음', async (p) => {
       const now = p.net.clock.now(), g = 'exampleshare0002', k = 'examplekey000002'; p.world.db.set('v2/lg/' + g, { o: PAL.u, e: now + 36e5, t: now, k, m: { [PAL.u]: k }, i: { [ME.u]: now } }); p.world.db.set('v2/lgi/' + ME.u + '/' + g, { f: PAL.u, e: now + 36e5, k, t: now });

@@ -1,5 +1,6 @@
 // 다른 방이 바꾼 화면을 훑다가 찾은 버그(2026-12-24)
 import { ok, near, top, search, route, wait, 사람 } from '../틀/손.mjs';
+import { RELAY } from '../예시/답.mjs';
 const { ME, SPOT, phone, people } = 사람;
 const 버스 = { 'cafemap.rtLast': 'transit' }, seed = (db, now) => people(db, now, ME);
 const 가운데 = (p, css) => p.run((c) => { const r = document.querySelector(c).getBoundingClientRect(), b = document.querySelector('.rvl').getBoundingClientRect(); return Math.round(r.top + r.height / 2 - b.top - b.height / 2); }, css);
@@ -16,8 +17,9 @@ export default function (add) {
       y = await top(p); await p.drag(180, y + 20, 180, y + 320, 220); await p.calm(1500); const v = await p.run('document.querySelector("#panel .rtbody").scrollTop'); ok(v < 1, '반으로 내린 뒤에도 내용이 ' + v + 'px 내려가 있음'); await p.look(); await p.home();
     }],
     ['B1038', '하차 알림의 토스트와 동그란 버튼이 겹치지 않음', async (p) => {
+      p.answer('/transit', (q) => { const d = RELAY['/transit'](q); d.r.forEach((x) => x.s.forEach((g) => { if (g.m === 'B') { g.c = 1; g.ns = [g.a, g.b]; } })); return d; }); await p.size(812, 375);
       await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 }); await p.calm(1500); await p.tap('하차 알림', { in: '#panel', calm: 0 }); await p.sees({ css: '#toast' }); await p.sees({ css: '#alfab' }); await wait(500); const a = await p.rect('#toast'), b = await p.rect('#alfab'); ok(a.b <= b.y || a.r <= b.x, '토스트가 버튼을 덮음 ' + JSON.stringify([a, b]));
-      await p.home(); await p.tap('#alfab'); await p.tap(/끄기$/, { in: '#omenu' });
+      await p.home(); await p.tap('#alfab'); await p.tap(/끄기$/, { in: '#omenu' }); p.world.answers.delete('/transit'); await p.size();
     }],
   ]);
   add('컴퓨터의 길 목록', { 전체: true, phone: { ...phone(ME, SPOT.판교, { store: 버스 }), phone: 'pc', w: 1366, h: 768 }, seed }, [

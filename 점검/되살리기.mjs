@@ -511,6 +511,7 @@ export default [
   ["B1160 타지 않았는데 끔", "버스 하차 알림이 타기 전에 나가 있는 동안 끝까지 왔으면, 앱에 들어와도 창이 뜨지 않고 켜진 채 서버에 처음부터 다시 걸림", "r.ck = 0; if (y > 0) rideAgain(r, since); else r.ckNo();", "r.ck = 0; r.ckNo();"],
   ["B1160 한자리에 있으면 위치를 다시 묻지 않음", "앱을 보는 동안 한자리에 있어 새 위치가 오지 않아도 위치를 다시 물어, 앞차를 보고 온 알림으로 하차 알림을 끄지 않음", "{ rideLocT = Date.now(); rideLoc(); } rideLate();", "{ } rideLate();"],
   ["B1143 길찾기의 종이 다른 창에서 끈 것을 모름", "길찾기의 정류장 박스에서 버스마다 승차 알림을 받고, 때를 바꾸고, 끔. 정류장 창의 종도 같이 켜짐", "paint(L); else if (!document.hidden && rn.getClientRects().length) deco();", "paint(L);"],
+  ["B1165 하차 알림을 켜도 언제 알리는지 말하지 않음", "길찾기의 승차와 하차 단추가 같은 모양으로 오른쪽 끝에 맞고, 하차를 누르면 언제 알리는지 한 번만 말하고, 끄면 사라짐", "ln = on && !ride.hit && (ride.left", "ln = false && (ride.left"],
   ["B1143 받을 수 없는 열차로 승차 알림을 걺", "길찾기의 역 박스에서 내릴 역까지 가는 열차로 승차 알림을 받음", "T.filter(function (x) { return bdCan(x.c); })[0] || T[0] || null;", "T[0] || null;"],
   ["B1150 되돌아 걷는 길로 건너뜀", "내리기 전에 아직 안 간 길이 회색으로 칠해지지 않고, 내려서 걷는 만큼만 칠해짐", "var n = lineGo(c, p, k0, tol), bk", "var n = lineNear(c, p), bk"],
   ["B1150 걷는 점을 가장 가까운 길로 가림", "내리기 전에 아직 안 간 길이 회색으로 칠해지지 않고, 내려서 걷는 만큼만 칠해짐", "var g = at && rtSegOf(c.si); if (!g || g[0] >= rtKeepK) return;", "var g = at && [0, 0]; if (!g) return;"],

@@ -123,7 +123,7 @@
     [].forEach.call(root.querySelectorAll('input,textarea'), function (e) { var b = J.box(e); if (b && !b.out) o.push(norm(e.value || e.placeholder)); });
     return o.join(' ');
   };
-  J.has = function (q, inn) { if (q.css) return [].some.call((inn ? document.querySelector(inn) || document : document).querySelectorAll(q.css), function (e) { var b = J.box(e); return b && !b.out; }); var s = J.seen(inn); return q.re ? new RegExp(q.re).test(s) : s.indexOf(norm(q.text)) >= 0; };
+  J.has = function (q, inn) { if (q.css) return [].some.call((inn ? document.querySelector(inn) || document : document).querySelectorAll(q.css), function (e) { var b = J.box(e); return b && !b.out; }); var s = J.seen(inn); if (q.re) return new RegExp(q.re).test(s); var w = norm(q.text); return s.indexOf(w) >= 0 || [].some.call((inn ? document.querySelector(inn) || document : document).querySelectorAll('button[aria-label]'), function (e) { var t = norm(e.textContent); if (norm(e.getAttribute('aria-label')) !== w || !t || w.indexOf(t) < 0) return false; var b = J.box(e); return b && !b.out && !J.hit(e, b.x + b.w / 2, b.y + b.h / 2); }); };   // 보이는 글자가 짧은 단추("하차")는 이름표("하차 알림")로도. 글자가 없는 아이콘 단추는 찾지 않는다
   // 아직 움직이는 중인가. 움직이면 무엇 때문인지 글로, 다 멎었으면 ''. 판이나 창처럼 큰 것만 본다(반짝임, 아이콘, 탭의 알약 같은 꾸밈은 기다리지 않는다. 누를 단추가 움직이는지는 tap이 따로 본다)
   J.busy = function (map) {
     if (map && window.cafeMap && cafeMap.isMoving()) return '지도 움직임'; if (!document.getAnimations) return '';
