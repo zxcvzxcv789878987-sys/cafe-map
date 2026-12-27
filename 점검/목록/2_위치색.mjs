@@ -13,6 +13,16 @@ export default function (add) {
       await p.tap('초기화', { in: '#panel' }); await wait(900); same(await 이름(p), '다홍', '초기화한 뒤의 색'); await p.look();
     }],
   ]);
+  // 테두리(첫 그림자)를 어두운 지도 바탕(#2a3250) 위에 겹친 색과 그 바탕의 명도 대비
+  const 테두리 = (p, css, nth = 0) => p.run((c, n) => { const e = document.querySelector(c); if (!e) return -1; const l = getComputedStyle(e).boxShadow.match(/(?:color|rgba?)\([^)]*\)/g) || [], cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), px = (x) => { cv.fillStyle = '#2a3250'; cv.fillRect(0, 0, 1, 1); if (x) { cv.fillStyle = x; cv.fillRect(0, 0, 1, 1); } return [...cv.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0); }; return +((px(l[n]) + .05) / (px() + .05)).toFixed(2); }, css, nth);
+  for (const [이름표, 색, 모드] of [['진한 색', '#33389A', 'dark'], ['밝은 색', '#8FA2FF', 'dark'], ['밝은 모드의 진한 색', '#33389A', 'light']]) add('어두운 지도의 위치 테두리 ' + 이름표, { phone: phone(ME, SPOT.강남, { store: { 'cafemap.theme': JSON.stringify(모드) } }), seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/xp/' + ME.u + '/seen', { me: { c: 색, ct: now - 9e6 } }); db.set('v2/rank/' + ME.u + '/fc', 색); db.set('v2/rank/' + PAL.u + '/fc', 색); sharing(db, now, ME, PAL, { at: [127.0290, 37.4990] }); } }, [
+    ['B1196', 이름표 === '진한 색' ? '어두운 모드에서 진한 색을 고르면 내 위치와 친구 아이콘의 테두리가 밝게 보임' : 이름표 + '은 전과 같은 테두리', async (p) => {
+      await p.sees({ css: '.frmk .frme' }, { ms: 8000 }); await p.until((c) => document.body.style.getPropertyValue('--mec').trim().toUpperCase() === c, 8000, '내 색이 ' + 색 + '이 아님', 색); await p.until((c) => document.querySelector('.frmk .frme').style.getPropertyValue('--fc').trim().toUpperCase() === c, 8000, '친구 색이 ' + 색 + '이 아님', 색); await wait(400);
+      const 나 = await 테두리(p, '.me .dot'), 친구 = await 테두리(p, '.frmk .frme .dot'); await p.look();
+      if (이름표 === '진한 색') { ok(나 >= 2, '내 위치 테두리와 지도의 대비 ' + 나 + '배'); ok(친구 >= 3, '친구 테두리와 지도의 대비 ' + 친구 + '배'); await p.run('(cafeMap.jumpTo({center:[127.06,37.52],zoom:15}),0)'); await p.sees({ css: '.fredge' }, { ms: 6000 }); const 풍선 = await 테두리(p, '.fredge'); ok(풍선 >= 2, '화면 밖 친구 풍선의 빛과 지도의 대비 ' + 풍선 + '배'); await p.look(); }
+      else ok(!await p.run(() => /14px 5px|12px 4px/.test(getComputedStyle(document.querySelector('.me .dot')).boxShadow + getComputedStyle(document.querySelector('.frmk .frme .dot')).boxShadow)), '바꾸지 않을 아이콘까지 빛남');
+    }],
+  ]);
   add('전에 고른 위치 색', { 전체: true, phone: phone(ME, SPOT.강남, { store: { 'cafemap.v6': { frc: 옛 }, 'cafemap.fcS': '"#16A34A"' } }), seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/xp/' + ME.u + '/seen', { me: { c: '#16A34A', ct: now - 9e6 } }); db.set('v2/rank/' + ME.u + '/fc', '#16A34A'); db.set('v2/rank/' + PAL.u + '/fc', '#0ea5a4'); sharing(db, now, ME, PAL, { at: [127.0290, 37.5000] }); } }, [
     ['B1024', '전에 고른 내 색과 친구 색이 새 색으로 보이고, 친구가 볼 내 색도 새 색으로 올라감', async (p) => {
       same(await 칠(p), '#36611A', '초록을 골랐던 내 색'); await p.sees({ css: '.frmk .frme' }, { ms: 8000 }); same(await p.run(() => getComputedStyle(document.querySelector('.frmk .frme')).getPropertyValue('--fc').trim().toUpperCase()), '#08707A', '청록을 골랐던 친구의 색');
