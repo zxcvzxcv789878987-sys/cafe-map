@@ -552,4 +552,6 @@ export default [
   ['B1148 카페 카드에 약속 장소 버튼이 없음', 'B1148', 'var gs = !frDst && signedIn() && FR.ok ? frActive() : [], m', 'var gs = [], m'],
   ['B1148 묻지 않고 약속 장소를 바꿈', 'B1148', "if (q.d) askBox('mi_pin', '약속 장소를 '", "if (q.d && 0) askBox('mi_pin', '약속 장소를 '"],
   ['B1148 친구가 약속 장소를 바꿔도 버튼이 그대로', 'B1148', '    frDstCard();   // B1148', '    // B1148'],
+  ['B1173 길찾기 탭에 X가 있음', '컴퓨터의 길찾기, 찜, 마이와 그 안의 페이지에 X가 없고, 지도 탭과 뒤로와 Esc로 나갈 수 있음', "      h.appendChild(shr);\n    }\n    panel.appendChild(h);", "      h.appendChild(shr);\n    }\n    h.appendChild(closeBtn()); panel.appendChild(h);"],
+  ['B1173 알림함의 톱니바퀴가 왼쪽으로 붙음', '세로 태블릿의 길찾기, 찜, 마이와 그 안의 페이지에 X가 없고, 지도 탭과 뒤로와 Esc로 나갈 수 있음', '#panel .ph.nbh > .mset { margin-left: auto; }', '#panel .ph.nbh > .mset { margin-left: 0; }'],
 ];
