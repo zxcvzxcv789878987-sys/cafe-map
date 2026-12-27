@@ -114,6 +114,13 @@ window.CAFE_SV = 'https://cafemap-' + (CAFE_NEXT ? 'next' : 'blog') + '.rdh0811.
   var rest = q.toString(), h = c && /^[0-9a-z]{1,16}$/.test(c) ? '#c=' + c : pl && /^[sbtp][0-9]{1,8}_[0-9]{1,9}$/.test(pl) ? '#pl=' + pl : location.hash;
   try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + h); } catch (e) { /* 그대로 */ }
 })();
+// B1194 인스타와 유튜브 프로필의 링크는 ?from=insta, ?from=youtube다. 정한 두 값만 기억하고 주소창에서는 지운다(이 주소를 친구에게 보내도 인스타로 세지 않게). 세고 나면 잊는다(visitTick)
+(function () {
+  var q = new URLSearchParams(location.search), f = q.get('from'); if (f === null) return;
+  q.delete('from'); var rest = q.toString();
+  try { if (f === 'insta' || f === 'youtube') sessionStorage.setItem('cafemap.from', f === 'insta' ? 'i' : 'y'); } catch (e) { /* 그대로 */ }
+  try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (e) { /* 그대로 */ }
+})();
 // B676 화면 파일이 앞부분에서 끊기면 오류도 안 나고 뼈대 화면만 남는다. 다 불러왔는데 켜지지도(로딩 표시를 내림) 막혔다고 하지도 않았으면 다시 불러온다(1분에 한 번까지)
 addEventListener('load', function () {
   var ld = document.getElementById('loading');
@@ -3040,6 +3047,20 @@ body:has(#testbar) #nextbtn { bottom: calc(132px + var(--tabOff)); }
 .qdash .qdt span { display: flex; align-items: center; gap: 2px; font-size: 14px; font-weight: 650; color: var(--ink-2); }
 .qdash .qdt span.bad { color: #cb466e; }
 .qdash .qdt svg { width: 16px; height: 16px; }
+/* B1194 운영자만 보는 방문자 수 */
+.vsum { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 12px; padding: 2px 0 12px; }
+.vsum span { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.vsum b { display: block; margin-top: 2px; font-size: 20px; font-weight: 750; color: var(--ink); }
+.vday { margin: 14px 0 0; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.vday b { display: block; font-size: 28px; font-weight: 750; line-height: 1.25; color: var(--ink); }
+.vplot { position: relative; margin-top: 22px; }
+.vmax { position: absolute; right: 0; top: -18px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.vbars { display: flex; height: 120px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line-2); }
+.vbars button { flex: 1; min-width: 0; height: 100%; padding: 0 1px; border: 0; background: none; display: flex; align-items: flex-end; justify-content: center; }
+.vbars i { display: block; width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--pri); opacity: .38; }
+.vbars button.on i { opacity: 1; }
+.xbox .vgrp { margin-top: 14px; }
+.vax { display: flex; justify-content: space-between; margin: 6px 0 8px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .qdash .srcn { margin: 4px 0 8px; font-size: 13px; color: var(--ink-2); }
 .qdash .ql small { display: block; margin-top: 1px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .xbox p.srcn { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
@@ -7654,6 +7675,102 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
   }
   if (TEST) window.testQdash = function (on, d) { QD_TEST = on !== false; if (d) { QD.d = d; QD.t = Date.now(); } renderPanel(); };
+  // B1194(사용자 2026-12-27 "ㅇㅇ해", "일주일은?", "전해줘") 하루, 일주일, 한 달에 몇 명이 어디서 들어왔는지. 이 기기가 오늘 처음 들어왔을 때 한 번만 기기 종류와 이번 주, 이번 달에 처음인지를 중계 서버로 보내고, 서버는 숫자만 올린다(카페지도-서버/src/visit.js).
+  //  계정, 기기 번호는 보내지 않는다. 날짜는 한국 시각, 한 주는 월요일부터. 보낸 날은 이 기기의 cafemap.vs에만 "마지막으로 센 날,마지막으로 인스타나 유튜브 링크로 센 날"로 적는다. 저장이 막힌 브라우저는 들어올 때마다 새 사람이 되므로 세지 않는다.
+  //  오늘 이미 센 기기가 인스타나 유튜브 링크로 다시 들어오면 전체 수는 그대로 두고 그 링크의 수만 올린다(화면의 그 밖은 전체에서 두 링크를 뺀 수). 두 링크로 다 들어왔으면 먼저 들어온 링크로 센다.
+  //  시험 모드, 검증판, 검색 로봇, 자동으로 움직이는 크롬은 뺀다. 운영자 계정으로 로그인한 적이 있는 기기는 로그아웃해도 뺀다(cafemap.vsMe). 로그인 상태(who)는 이 기기에 적힌 것이라 켤 때 바로 안다. 보내지 못하면 다음에 다시 볼 때 보낸다.
+  var VS_K = 'cafemap.vs', VS_BOT = /(^|[^u])bot|crawl|spider|slurp|yeti|headless|lighthouse|inspectiontool|facebookexternalhit|scrap|electron/i, VS_API = '/visit', vsBusy = false;
+  var VS_KIND = [['a', '안드로이드 앱'], ['i', '아이폰, 아이패드'], ['b', '안드로이드 브라우저'], ['p', '컴퓨터']];
+  var VS_FROM = [['i', '인스타그램'], ['y', '유튜브'], ['e', '그 밖']];
+  function visitKind() {
+    var u = navigator.userAgent;
+    if (/Android/i.test(u)) return /CafeMapApp\//.test(u) ? 'a' : 'b';
+    return /iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'i' : 'p';
+  }
+  function vsWeek(d) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - (t.getUTCDay() + 6) % 7); return t.toISOString().slice(0, 10); }   // 그 주 월요일
+  function vsNew(v, d) { return !v ? '111' : v === d ? '000' : '1' + (vsWeek(v) === vsWeek(d) ? 0 : 1) + (v.slice(0, 7) === d.slice(0, 7) ? 0 : 1); }
+  function visitTick() {
+    if (vsBusy || TEST || window.CAFE_NEXT || document.hidden || !/^(cafemap\.kr|zxcvzxcv789878987-sys\.github\.io)$/.test(location.hostname) || navigator.webdriver || VS_BOT.test(navigator.userAgent)) return;
+    if (isAdmin()) { save('cafemap.vsMe', 1); return; }
+    if (load('cafemap.vsMe')) return;
+    var d = new Date(Date.now() + 32400000).toISOString().slice(0, 10), raw, v, f = '', a, b, now;
+    try {
+      raw = localStorage.getItem(VS_K); v = (raw || '').split(',').map(function (x) { return /^\d{4}-\d\d-\d\d$/.test(x) ? x : ''; }); f = sessionStorage.getItem('cafemap.from') || '';
+      a = vsNew(v[0], d); b = f ? vsNew(v[1], d) : '000'; if (a === '000' && b === '000') { sessionStorage.removeItem('cafemap.from'); return; }
+      now = d + ',' + (b === '000' ? v[1] || '' : d); localStorage.setItem(VS_K, now); if (localStorage.getItem(VS_K) !== now) return;
+    } catch (e) { return; }
+    var back = function () { vsBusy = false; try { if (raw) localStorage.setItem(VS_K, raw); else localStorage.removeItem(VS_K); } catch (e) { /* 그대로 */ } };
+    vsBusy = true;
+    fetch(BLOG_API.replace(/\/blog$/, VS_API), { method: 'POST', body: visitKind() + a + (b === '000' ? '' : f + b), keepalive: true }).then(function (r) { if (!r.ok) return back(); vsBusy = false; try { sessionStorage.removeItem('cafemap.from'); } catch (e) { /* 그대로 */ } }, back);
+  }
+  setTimeout(visitTick, 5000); document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(visitTick, 3000); });   // 지도가 뜨는 것을 늦추지 않게 뒤에서
+  // 운영자만 보는 방문자 수. 마이 맨 아래 운영자 묶음에 오늘, 이번 주, 이번 달. 누르면 날마다, 주마다, 달마다
+  var VS = { t: 0, d: null }, VS_TEST = false;
+  function visitGet() {
+    if (VS.d && (VS_TEST || Date.now() - VS.t < 60000)) return Promise.resolve(VS.d);
+    return token().then(function (t) { return fetch(BLOG_API.replace(/\/blog$/, VS_API + '/get'), { method: 'POST', body: JSON.stringify({ t: t }) }); }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+      .then(function (d) { if (d && d.m) { VS.d = d; VS.t = Date.now(); } return d && d.m ? d : null; });
+  }
+  function visitSum(d, q) {   // q: 날 '2026-12-27', 주 'w2026-12-21'(월요일), 달 '2026-12'
+    var w = q.charAt(0) === 'w', x = w ? q.slice(1) : q, m = d.m[x.slice(0, 7)] || {}, p = (w ? 'w' : '') + (x.length > 7 ? x.slice(8) : 'm'), o = { n: 0, k: {}, s: {} };
+    VS_KIND.forEach(function (k) { var c = m[p + '|' + k[0]] || 0; o.k[k[0]] = c; o.n += c; });
+    o.s.i = m[p + '@i'] || 0; o.s.y = m[p + '@y'] || 0; o.s.e = Math.max(0, o.n - o.s.i - o.s.y); return o;
+  }
+  function visitBox(sc) {
+    if (!(isAdmin() && !TEST) && !VS_TEST) return;
+    var b = el('div', 'mbox qdash'), tt = el('div', 'qdt'), st = el('span'), body = el('div');
+    b.setAttribute('role', 'button'); b.tabIndex = 0; b.setAttribute('aria-label', '방문자 자세히 보기');
+    b.addEventListener('click', openVisit);
+    b.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openVisit(); } });
+    tt.appendChild(el('b', null, '방문자')); st.appendChild(icon('right')); tt.appendChild(st); b.appendChild(tt); b.appendChild(body); sc.appendChild(b);
+    var draw = function (d) {
+      body.textContent = '';
+      if (!d) { body.appendChild(el('p', 'srcn', '서버에서 받지 못했어요')); return; }
+      var g = el('div', 'vsum');
+      [['오늘', d.d], ['이번 주', 'w' + vsWeek(d.d)], ['이번 달', d.d.slice(0, 7)]].forEach(function (x) { var c = el('span', null, x[0]); c.appendChild(el('b', null, fmt(visitSum(d, x[1]).n) + '명')); g.appendChild(c); });
+      body.appendChild(g);
+    };
+    if (VS.d) draw(VS.d); else body.appendChild(skelRows(1, { k: 'q' }));
+    visitGet().then(function (d) { draw(d || VS.d); });
+  }
+  function openVisit() {
+    var old = $('xinfo'); if (old) old.remove();
+    var o = el('div'), box = el('div', 'xbox srcs quota'), seg = el('div', 'otseg'), body = el('div'), mode = 0, tb;
+    o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '방문자');
+    o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+    box.appendChild(el('h2', null, '방문자'));
+    tb = ['하루', '일주일', '한 달'].map(function (n, k) { var b = btn(k ? '' : 'on', n, function () { mode = k; tb.forEach(function (x, q) { x.classList.toggle('on', q === k); x.setAttribute('aria-pressed', String(q === k)); }); if (VS.d) draw(VS.d); }); b.setAttribute('aria-pressed', String(!k)); seg.appendChild(b); return b; });
+    box.appendChild(seg); box.appendChild(body); box.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
+    o.appendChild(box); document.body.appendChild(o);
+    body.appendChild(skelRows(4, { k: 'q' })); fitVisible(o);
+    visitGet().then(function (d) { if (d || VS.d) draw(d || VS.d); else { body.textContent = ''; body.appendChild(el('p', 'srcn', '서버에서 받지 못했어요')); } });
+    function draw(d) {
+      var t = d.d.split('-').map(Number), ds = [], k, x;
+      if (mode === 1) for (k = 11; k >= 0; k--) { x = new Date(vsWeek(d.d) + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() - 7 * k); ds.push('w' + x.toISOString().slice(0, 10)); }
+      else if (mode) for (k = 11; k >= 0; k--) { x = new Date(Date.UTC(t[0], t[1] - 1 - k, 1)); ds.push(x.toISOString().slice(0, 7)); }
+      else for (k = 29; k >= 0; k--) { x = new Date(Date.UTC(t[0], t[1] - 1, t[2] - k)); ds.push(x.toISOString().slice(0, 10)); }
+      var all = ds.map(function (q) { return visitSum(d, q); }), top = Math.max.apply(null, all.map(function (q) { return q.n; }));
+      var name = function (q, s) {
+        var p = q.replace('w', '').split('-').map(Number), md = function (n) { var t = new Date(Date.UTC(p[0], p[1] - 1, p[2] + n)); return (t.getUTCMonth() + 1) + '월 ' + t.getUTCDate() + '일'; };
+        if (mode === 2) return (s ? '' : p[0] + '년 ') + p[1] + '월';
+        return s ? md(0) : mode ? md(0) + '부터 ' + md(6) + '까지' : md(0) + ' ' + '일월화수목금토'.charAt(new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()) + '요일';
+      };
+      body.textContent = '';
+      var head = el('p', 'vday'), plot = el('div', 'vplot'), bars = el('div', 'vbars'), ax = el('div', 'vax'), rows = el('div'), bs;
+      head.setAttribute('aria-live', 'polite'); if (top) plot.appendChild(el('span', 'vmax', fmt(top) + '명'));
+      bs = ds.map(function (q, i) { var b = btn('', null, function () { pick(i); }), v = el('i'); b.setAttribute('aria-label', name(q) + ' ' + fmt(all[i].n) + '명'); v.style.height = top ? all[i].n / top * 100 + '%' : 0; b.appendChild(v); bars.appendChild(b); return b; });
+      ax.appendChild(el('span', null, name(ds[0], 1))); ax.appendChild(el('span', null, ['오늘', '이번 주', '이번 달'][mode]));
+      plot.appendChild(bars); plot.appendChild(ax); body.appendChild(head); body.appendChild(plot); body.appendChild(rows); pick(ds.length - 1);
+      function pick(i) {
+        bs.forEach(function (b, q) { b.classList.toggle('on', q === i); }); head.textContent = name(ds[i]); head.appendChild(el('b', null, fmt(all[i].n) + '명')); rows.textContent = '';
+        [['들어온 곳', VS_FROM, 's'], ['기기', VS_KIND, 'k']].forEach(function (g) {
+          rows.appendChild(el('div', 'xgrp vgrp', g[0])); var l = el('div'); rows.appendChild(l);
+          g[1].forEach(function (x) { var w = el('div', 'qrow'); w.appendChild(el('span', 'ql', x[1])); w.appendChild(el('span', 'qr', fmt(all[i][g[2]][x[0]]) + '명')); l.appendChild(w); });
+        });
+      }
+    }
+  }
+  if (TEST) window.testVisit = function (d) { VS_TEST = !!d; VS.d = d || null; renderPanel(); };
   // 내 기록 공개 창: 위에 큰 스위치(켜면 셋 다, 끄면 셋 다), 아래 체크 줄 셋. 줄을 하나 고르면 큰 스위치도 켜지고, 다 빼면 꺼진다.
   function openPubSet() {
     var old = $('xinfo'); if (old) old.remove();
@@ -19638,7 +19755,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     gub.appendChild(fxStill('mi_guide')); gur.appendChild(gub); gur.appendChild(el('span', null, '사용법')); gur.appendChild(icon('right'));
     mBox(sc, '도움말', [gur, fr]);
     // 운영자(나만 보임)
-    mBox(sc, '운영자', fbRows); qDash(sc);   // B111 운영자만 맨 아래 시험 모드 아래 오늘 한도(사용자 2026-12-06: 운영자 부분이니까)
+    mBox(sc, '운영자', fbRows); visitBox(sc); qDash(sc);   // B111 운영자만 맨 아래 시험 모드 아래 오늘 한도(사용자 2026-12-06: 운영자 부분이니까)
     // 배경 지도 출처는 지도 구석으로 옮겼다(B107, 사용자 2026-12-06). 설정 맨 아래의 지도 자료에도 있다.
   }
   // B65 마이와 설정의 상자: 위에 묶음 이름, 둥근 흰 네모 안에 줄, 줄 사이 가로선. 줄이 하나도 없으면 상자도 이름도 없다.
