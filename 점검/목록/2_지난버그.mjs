@@ -2,7 +2,7 @@
 import { APP, OLD } from '../틀/서버.mjs';
 import { ok, same, near, top, openCafe, search, route, settings, sharing, chat, INK, dots, G, wait, 사람 } from '../틀/손.mjs';
 import { RELAY, PANGYO } from '../예시/답.mjs';
-const { ME, PAL, SPOT, phone, people } = 사람, 가족 = (db, now) => people(db, now, ME, PAL), 지금 = /지금 .*내리세요!/;
+const { ME, PAL, SPOT, phone, people } = 사람, 가족 = (db, now) => people(db, now, ME, PAL), 지금 = /지금 .*내리세요/;
 const 화살 = (p, id, 층, 선, zs) => p.run((id, 층, 선, zs) => { const m = cafeMap, im = m.style.getImage(id), W = im.data.width, H = im.data.height, D = im.data.data; let a = H, b = -1; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (D[(y * W + x) * 4 + 3] > 40) { a = Math.min(a, y); b = Math.max(b, y); } const at = (e, z) => { if (typeof e === 'number') return e; const s = e.slice(3); for (let i = 2; i < s.length; i += 2) if (z <= s[i]) return s[i - 1] + (s[i + 1] - s[i - 1]) * (z - s[i - 2]) / (s[i] - s[i - 2]); return s[s.length - 1]; }; return zs.map((z) => [+((b - a + 1) / im.pixelRatio * at(m.getLayoutProperty(층, 'icon-size') || 1, z)).toFixed(2), at(m.getPaintProperty(선, 'line-width'), z)]); }, id, 층, 선, zs);   // [화살표 폭, 선 굵기]
 export default function (add) {
   add('지난 버그: 검색과 창 높이', { phone: phone(ME), seed: 가족 }, [
@@ -43,13 +43,13 @@ export default function (add) {
       await route(p, '강남역'); await p.tap('.trrow'); await p.tap('하차 알림', { in: '#panel', calm: 0 }); for (let k = 0; k < 20 && !p.asked('/push/ride').length; k++) await wait(50); ok(p.asked('/push/ride').length, '누른 뒤 1초가 지나도 서버에 걸지 않음'); await p.sees('하차 알림 켜짐', { in: '#panel' });
       await p.go(''); await p.sees({ css: '#alfab' }, { what: '새로 켜니 하차 알림이 없어짐' }); await p.tap('#alfab'); await p.look(); await p.tap('끄기');
     }],
-    ['B749', '한 정거장 전에 알리고, 내릴 곳 앞에서 지금 내리세요, 지나면 묻지 않고 꺼짐', async (p) => {
+    ['B1167', '한 정거장 전에 한 번 알리고, 내릴 곳 앞에서는 더 알리지 않고, 지나면 말없이 꺼짐', async (p) => {
       const A = [127.1106, 37.3941], B = [127.0269, 37.4972], M = [(A[0] + B[0]) / 2 + .004, (A[1] + B[1]) / 2], at = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], buzz = () => p.run('window.__did.buzz');
       await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 }); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); await p.move(at(M, B, .3), { speed: 10 }); await wait(300); const b0 = await buzz(); ok(!await p.has(지금), '아직 멀었는데 내리라고 함');
-      await p.move(at(M, B, .88), { speed: 10 }); await wait(500); ok(await buzz() > b0, '한 정거장 전인데 알리지 않음'); ok(!await p.has(지금), '한 정거장 전인데 지금 내리라고 함'); await p.move(at(M, B, .981), { speed: 9 }); await p.sees(지금, { what: '내릴 곳 앞에서 지금 내리세요가 없음' }); await p.look(); await p.move(at(M, B, .995), { speed: 5 }); await p.move([B[0] - .004, B[1] + .002], { speed: 5 }); await p.sees('하차 알림을 껐어요'); await p.look(); ok(!await p.has(/[하승]차하셨나요/), '내렸는지 묻는 창이 뜸'); same(await p.run('JSON.parse(localStorage.getItem("cafemap.ride"))'), null, '남은 하차 알림'); await p.move(SPOT.판교, { speed: null });
+      await p.move(at(M, B, .88), { speed: 10 }); await wait(500); const b1 = await buzz(); ok(b1 > b0, '한 정거장 전인데 알리지 않음'); await p.move(at(M, B, .981), { speed: 9 }); await wait(600); await p.look(); await p.move(at(M, B, .995), { speed: 5 }); await wait(300); ok(!await p.has(지금), '내릴 곳 앞에서 지금 내리라고 함'); await p.move([B[0] - .004, B[1] + .002], { speed: 5 }); await p.until('!JSON.parse(localStorage.getItem("cafemap.ride")||"null")', 6000, '지났는데 하차 알림이 켜져 있음'); await wait(300); ok(!await p.has(/하차 알림을 껐|지금 .*내리세요|[하승]차하셨나요/), '끄면서 말함'); same(await buzz(), b1, '한 정거장 전 뒤의 진동'); await p.look(); await p.move(SPOT.판교, { speed: null });
     }],
     ['B769 B882', '내린 뒤에 앱에 들어가면 울리지도 묻지도 않고 꺼짐', async (p) => {
-      await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 }); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); await p.move([127.05, 37.45], { speed: 10 }); await wait(400); await p.run((a) => { sessionStorage.__at = JSON.stringify(a); }, [127.0252, 37.4982]); await p.go('', { fly: false }); await p.sees('하차 알림을 껐어요', { ms: 6000 }); ok(!await p.has(/[하승]차하셨나요/), '내렸는지 묻는 창이 뜸'); same(await p.run('JSON.parse(localStorage.getItem("cafemap.ride"))'), null, '남은 하차 알림'); same(await p.run('window.__did.buzz'), 0, '진동'); ok(!await p.has(지금), '이미 내렸는데 지금 내리세요가 뜸');
+      await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 }); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); await p.move([127.05, 37.45], { speed: 10 }); await wait(400); await p.run((a) => { sessionStorage.__at = JSON.stringify(a); }, [127.0252, 37.4982]); await p.go('', { fly: false }); await p.until('!JSON.parse(localStorage.getItem("cafemap.ride")||"null")', 6000, '내렸는데 하차 알림이 남음'); await wait(300); ok(!await p.has(/하차 알림을 껐|지금 .*내리세요|[하승]차하셨나요/), '끄면서 말함'); same(await p.run('window.__did.buzz'), 0, '진동'); ok(!await p.has(지금), '이미 내렸는데 지금 내리세요가 뜸');
     }],
   ]);
   const 북 = [127.0300, 37.5600], 판교역 = { n: '판교역', a: PANGYO[1], o: PANGYO[0] }, 길 = [[127.0400, 37.4700], [127.0550, 37.4470], [127.0800, 37.4200], PANGYO];
