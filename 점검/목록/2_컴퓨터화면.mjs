@@ -43,6 +43,16 @@ export default function (add) {
       const q = () => p.run('document.getElementById("q").placeholder'), a = await q(); await p.tap('[data-tab=route]'); await p.calm(); await p.tap('집', { in: '#panel' }); await p.calm(); ok(/집의 주소/.test(await q()), '집 등록이 열리지 않음'); await p.tap('[data-tab=want]'); await p.calm(); same(await q(), a, '찜 탭의 검색창 글'); await p.home();
     }],
   ]);
+  // 글자와 그 뒤 바탕의 밝기 차이(명도 대비). 4.5배가 넘어야 읽기 쉽다. 바탕은 비치는 색까지 겹쳐 셈한다
+  const 대비 = (p, css) => p.run('(' + ((c) => { const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), px = (l) => { cv.clearRect(0, 0, 1, 1); l.forEach((x) => { cv.fillStyle = x; cv.fillRect(0, 0, 1, 1); }); return [...cv.getImageData(0, 0, 1, 1).data]; }, lum = (v) => v.slice(0, 3).map((x) => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((s, x, i) => s + x * [.2126, .7152, .0722][i], 0); const e = [...document.querySelectorAll(c)].find((x) => x.getClientRects().length); if (!e) return 0; const st = []; for (let n = e; n; n = n.parentElement) st.unshift(getComputedStyle(n).backgroundColor); const x = lum(px(['#000', ...st])), y = lum(px(['#000', ...st, getComputedStyle(e).color])); return +((Math.max(x, y) + .05) / (Math.min(x, y) + .05)).toFixed(2); }).toString() + ')(' + JSON.stringify(css) + ')');
+  for (const [기기, 크기] of [['폰', {}], ['컴퓨터', { phone: 'pc', w: 1366, h: 768 }]]) add('어두운 모드의 글자 ' + 기기, { phone: { ...phone(ME, SPOT.강남, { store: { 'cafemap.theme': '"dark"', 'cafemap.rtLast': 'transit' } }), ...크기 }, seed }, [
+    ['B1192', '어두운 모드에서 도착 시간과 회차, 고른 탭, 원두 수가 읽힘 ' + 기기, async (p) => {
+      const 봄 = async (이름, css) => { await p.sees({ css }, { ms: 9000 }); const v = await 대비(p, css); ok(v >= 4.5, 이름 + ' 글자의 명도 대비가 ' + v + '배(4.5배가 넘어야 함)'); };
+      await search(p, '강남역', /정류장 번호/); await 봄('정류장의 도착 시간', '#nsheet .nsharr .tm b'); await p.tap(/^146/, { in: '#nsheet', ms: 9000 }); await 봄('노선의 회차', '.rvl .rs .nm em'); await p.home();
+      await route(p, '역삼역', '대중교통'); await 봄('길찾기의 도착 시간', '.trst .tm > span:first-child, .trst .nx .p > span, .tl .trno .tm'); await p.home();
+      if (기기 === '컴퓨터') { await openCafe(p); await 봄('버튼 안의 원두 수', '.omgo .omgoc'); await p.home(); } await p.tap('[data-tab=me]'); await p.tap('전체 랭킹', { in: '#panel' }); await 봄('고른 탭', '.rktabs button.on'); await p.look(); await p.home();
+    }, { 전체: true }],
+  ]);
   add('컴퓨터의 왼쪽 칸과 줄', { 전체: true, phone: pc, seed }, [
     ['B887', '컴퓨터에서 길찾기 결과를 보는 동안 왼쪽 줄은 길찾기가 고른 칸', async (p) => { await openCafe(p); await p.tap('도착', { in: '#panel' }); await p.sees({ css: '#panel[data-kind=route]' }, { ms: 9000 }); await p.calm(1500); same(await on(p), 'route', '왼쪽 줄에서 고른 칸'); await p.look(); await p.home(); }],
     ['B887', '컴퓨터에서 필터의 칩이 잘리지 않고 다 보임', async (p) => { await p.tap({ css: '#chips [data-act=filter]' }); await p.calm(); const r = await p.run('(function(){var e=document.querySelector("#panel .fchips");return e?[e.scrollWidth-e.clientWidth,e.children.length]:null})()'); ok(r && r[1] > 2, '칩 줄이 없음'); ok(r[0] <= 1, '칩 줄이 ' + r[0] + 'px 잘림'); await p.look(); await p.back(); }],
