@@ -7319,7 +7319,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       return get('').then(function (srv) {
         if (!srv || typeof srv.xp !== 'number' || !who || who.u !== u0) return;
         var rv0 = srv.rv || 0; delete srv.t;
-        XP = xpNorm(xpMerge(srv, XP)); XP.rv = rv0; xpFixUp(); save(xpKey(), XP); xpSeatHeal(true); setSync(); meShow(); rtrSync();
+        XP = xpNorm(xpMerge(srv, XP)); XP.rv = rv0; xpFixUp(); save(xpKey(), XP); xpSeatHeal(true); setSync(); meShow(); nbShow(); rtrSync();
         if (P.kind === 'menu') renderLate();
       });
     });
@@ -7385,6 +7385,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (m.pubs && typeof m.pubs === 'object') m.pub = m.pubs.l || m.pubs.d || m.pubs.b ? 1 : 0;   // B831 큰 쪽을 남기면 다른 기기에서 끈 공개가 다시 켜진다
     if (mePt(loc) > mePt(srv)) { if (loc.pp) m.pp = loc.pp; else delete m.pp; }   // B831 사진은 나중에 바꾼 쪽
     if ((srv.seen && srv.seen.me) || (loc.seen && loc.seen.me)) { m.seen = m.seen || {}; m.seen.me = meMix(srv.seen && srv.seen.me, loc.seen && loc.seen.me); }
+    if ((srv.seen && srv.seen.nb) || (loc.seen && loc.seen.nb)) { m.seen = m.seen || {}; m.seen.nb = nbMix(srv.seen && srv.seen.nb, loc.seen && loc.seen.nb); }   // B1175
     var ls = loc.seen && loc.seen.set, ms = m.seen && m.seen.set;
     if (ls && ms) for (q in ls) if (ls[q] && !(ms[q] && ms[q].t >= ls[q].t)) ms[q] = ls[q];   // B831 설정마다 나중에 고른 쪽
     if (srv.rtr || loc.rtr) m.rtr = rtrMix(srv.rtr, loc.rtr, m.del || {});   // B1064
@@ -7768,7 +7769,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         xpReady = true; if (fbLast) cafeReward(fbLast); goneReward(); hrsReward(); xpSeatHeal(); seatU(); if (xpFixUp() | xpRetime()) xpSave();   // B417   // 반영된 제보의 원두(B371 영업시간 제보도)
         seenSync();   // B203 본 기록을 계정과 합치고 빨간 점을 다시 센다
         rideArmRe();   // B1069
-        setSync(); meSync(fromLogin);   // B831 설정, 내 위치 색과 캐릭터. setSync가 먼저(meSync의 persist가 막 받은 값을 고른 것으로 보지 않게)
+        setSync(); meSync(fromLogin); nbSync();   // B831 설정, 내 위치 색과 캐릭터. setSync가 먼저(meSync의 persist가 막 받은 값을 고른 것으로 보지 않게)
         rtrSync();   // B211 최근 길찾기
         if (P.kind === 'menu') renderLate(); else detLate();
         eggPull(); setTimeout(eggAnnounce, 1500); setTimeout(nickResetCheck, 2500); setTimeout(attendTick, 3000); setTimeout(weekReward, 3500);
@@ -9986,37 +9987,76 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function nbGot() { var o = []; NB_CAT.forEach(function (c) { if (nbCatOn(c)) nbSteps(c).forEach(function (n, t) { if (nbHave(c) >= n) o.push(c[0] + (t + 1)); }); }); return o; }
   // 받침이 있으면 a, 없으면 b(ㄹ받침은 로를 위해 b로 본다: 으로/로)
   function nbJo(w, a, b, rIsB) { var c = (w || '').charCodeAt(w.length - 1) - 0xAC00; if (c < 0 || c > 11171) return b; var j = c % 28; return j === 0 || (rIsB && j === 8) ? b : a; }
-  // 대표 이름표와 이미 알린 이름표는 이 기기에 둔다(cafemap.nb.사용자). 대표는 랭킹 칸(v2/rank/사용자/nb)에도 올려 다른 사람 랭킹에 보인다.
+  // B1175(사용자 2026-12-27 "내 칭호가 자꾸 설정해놓은게 풀리는데") 대표 칭호와 이미 알린 칭호를 계정에 둔다: XP.seen.nb = { r 대표(뺐으면 ''), t 고른 시각, s 알린 것 }. 나중에 고른 것을 쓴다.
+  //  전에는 이 기기(cafemap.nb.사용자)에만 있어, 정한 적 없는 기기로 들어가면 그 기기가 랭킹 칸(v2/rank/사용자/nb, 다른 사람에게 보인다)에 빈 값을 올려 지웠다.
+  //  이 기기에는 계정을 못 받았을 때 고른 것을 올릴 때까지 같은 모양으로 둔다. 한 번도 고르지 않았으면(t 없음) 랭킹 칸을 건드리지 않는다
   function nbKey() { return signedIn() && who.u ? 'cafemap.nb.' + who.u : ''; }
   function nbMem() { var v = nbKey() ? load(nbKey()) : null; return v && typeof v === 'object' ? v : null; }
-  function nbRep() { var m = nbMem(); return m && nbOk(m.r) ? m.r : ''; }
-  var nbSent = null;
+  function nbMix(a, b) {
+    var o = {}; [a, b].forEach(function (m) {
+      if (!m || typeof m !== 'object') return;
+      if (m.t > (o.t || 0) && (!m.r || nbInfo(m.r))) { o.r = m.r || ''; o.t = m.t; }
+      for (var k in m.s || {}) if (nbInfo(k)) { o.s = o.s || {}; o.s[k] = 1; }
+    });
+    return o;
+  }
+  function nbNow() { return nbMix(XP.seen && XP.seen.nb, nbMem()); }
+  function nbPut(m) {   // 계정에 없는 것이 있을 때만 올린다
+    var a = XP.seen && XP.seen.nb, o = nbMix(a, m), k, ch = (o.t || 0) > (a && a.t || 0);
+    for (k in o.s || {}) if (!(a && a.s && a.s[k])) ch = true;
+    if (!ch) return;
+    XP.seen = XP.seen || {}; XP.seen.nb = o; xpSave(); if (TEST) save('cafemap.testSrvSeen', XP.seen);
+  }
+  function nbRep() { var r = nbNow().r; return r && nbOk(r) ? r : ''; }
+  var nbSent = '', nbDone = '';   // nbSent 이 기기가 랭킹 칸에 올린 것(계정과 함께), nbDone 계정과 맞춘 사용자
   function nbPush() {
     if (!loginOn || !signedIn() || !XP.nick || !XP.nickOk || !SHARE.db) return;
-    var r = nbRep(); if (r === nbSent) return;
+    if (!xpReady || nbDone !== who.u || !nbNow().t) return;
+    var r = nbRep(), id = who.u + '|' + r; if (id === nbSent) return;
     token().then(function (t) {
-      return fetch(SHARE.db + '/v2/rank/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nb: r || null }) });
-    }).then(function (res) { if (res.ok) nbSent = r; }).catch(function () { /* 다음에 다시 올린다 */ });
+      return fetch(SHARE.db + '/v2/rank/' + id.split('|')[0] + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nb: r || null }) });
+    }).then(function (res) { if (res.ok) nbSent = id; }).catch(function () { /* 다음에 다시 올린다 */ });
+  }
+  var nbLast = '';
+  function nbShow() {   // 다른 기기에서 바꾼 것을 랭킹 칸과 열려 있는 마이에
+    nbPush(); var r = nbRep(); if (r === nbLast) return;
+    nbLast = r; if (P.kind === 'menu') renderLate();
+  }
+  function nbSync() {   // 계정 자료를 받은 뒤
+    if (!signedIn() || !xpReady) return;
+    var u = who.u, m = nbMem() || {};
+    var end = function () { nbPut(nbMem()); nbDone = u; nbShow(); nbCheck(); };
+    if (nbNow().t || m.ok) { end(); return; }
+    // 시각 없이 쓰던 사람: 랭킹 칸에 올라가 있는 것이 첫 값, 거기 없으면 이 기기에서 정한 것(시각 1이라 그 뒤에 고른 것이 늘 이긴다). 두 기기가 다르면 랭킹 칸에 있는 것이 나중에 쓴 기기의 것이다
+    fetch(SHARE.db + '/v2/rank/' + u + '/nb.json').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }).then(function (v) {
+      if (!signedIn() || who.u !== u) return;
+      var r = nbInfo(v) ? v : nbInfo(m.r) ? m.r : '', n = nbMem();
+      if (r && !nbNow().t) nbPut({ r: r, t: 1 });
+      if (n) { n.ok = 1; save(nbKey(), n); }
+      end();
+    }).catch(function () { /* 다음에 들어올 때 다시 */ });
   }
   function nbSet(k) {
-    var m = nbMem() || { s: {} }; m.r = k || ''; save(nbKey(), m); nbPush();
+    var m = nbMem() || { s: {} }; m.t = Math.max(Date.now(), (nbNow().t || 0) + 1); m.r = nbLast = k || ''; save(nbKey(), m);
+    if (xpReady) { nbPut(m); nbDone = who.u; }   // 못 받았으면 받은 뒤 nbSync가 올린다
+    nbPush();
     nbOnPic(panel && panel.querySelector('.xtierw'), m.r);   // 마이 프로필 사진에 바로 반영
     toast(k ? '대표 칭호를 ' + nbInfo(k).name + nbJo(nbInfo(k).name, '으로', '로', true) + ' 정했어요' : '대표 칭호를 뺐어요');
   }
-  // 새로 받은 이름표 알리기: 원두를 저장할 때마다(xpSave) 조금 뒤에 본다. 처음 쓰는 기기에서는 이미 받은 것을 조용히 적어 두기만 한다.
+  // 새로 받은 이름표 알리기: 원두를 저장할 때마다(xpSave) 조금 뒤에 본다. 어느 기기에서도 알린 적이 없으면 이미 받은 것을 조용히 적어 두기만 한다.
   //  다른 창(랭킹, 레벨 축하 등)이 떠 있으면 닫힐 때까지 기다린다. 한 번에 여럿이면 하나씩.
   var nbTimer = 0;
   function nbCheck(wait) {
     clearTimeout(nbTimer);
     nbTimer = setTimeout(function () {
-      if (!XP_ON || !nbKey()) return;
-      var m = nbMem(), got = nbGot();
-      if (!m) { m = { s: {}, r: '' }; got.forEach(function (k) { m.s[k] = 1; }); save(nbKey(), m); return; }
-      m.s = m.s || {};
+      if (!XP_ON || !nbKey() || !xpReady) return;   // 계정을 받기 전에는 다른 기기에서 알렸는지 모른다. 받으면 nbSync가 다시 부른다
+      var m = nbMem(), got = nbGot(), all = nbNow().s;
+      if (!m) { m = { s: {}, r: '' }; if (all) for (var q in all) m.s[q] = 1; else got.forEach(function (k) { m.s[k] = 1; }); save(nbKey(), m); if (!all) { nbPut(m); return; } }
+      m.s = Object.assign(m.s || {}, all);
       var fresh = got.filter(function (k) { return !m.s[k]; });
       if (!fresh.length) return;
       if ($('xinfo') || popWin() || xpBusy) { nbCheck(1500); return; }
-      m.s[fresh[0]] = 1; save(nbKey(), m);
+      m.s[fresh[0]] = 1; save(nbKey(), m); nbPut(m);
       nbPop(fresh[0], true, fresh.length > 1 ? function () { nbCheck(600); } : null);
     }, wait === undefined ? 2500 : wait);
   }
@@ -20005,7 +20045,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (meOk !== u) { meSync(); return; }
     // B1001 주가 바뀌었으면 지난주 랭킹 보상도 본다. 다른 기기에서 이미 받았을 수 있어 서버 것과 합친 뒤에
     if (load('cafemap.xpDirty') === u) xpPush().then(function (ok) { if (ok && signedIn() && who.u === u) weekReward(); });   // 올리기 전에 서버 것과 합친다
-    else token().then(function (t) { return xpCatch(t, u); }).then(function () { if (signedIn() && who.u === u) { meShow(); weekReward(); } }).catch(function () { /* 다음에 다시 */ });
+    else token().then(function (t) { return xpCatch(t, u); }).then(function () { if (signedIn() && who.u === u) { meShow(); weekReward(); if (nbDone !== u) nbSync(); } }).catch(function () { /* 다음에 다시 */ });
     miPush(); fcPush(); freshBack();
   }
   // B1001(2026-12-24) 앱이 꺼지지 않고 남아 있다가 돌아왔을 때도 그사이 온 문의 답변, 반영된 제보, 부탁한 카페에 올라온 인증을 본다. 전에는 앱이 새로 뜰 때만 봐서
