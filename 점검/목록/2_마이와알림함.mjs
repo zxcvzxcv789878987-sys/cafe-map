@@ -29,6 +29,43 @@ export default function (add) {
       ok(!await p.has('한 번 더 누르면 종료돼요'), '창을 닫지 않고 종료 안내가 뜸'); await 없음(p, '#nbpop', '새 칭호 창이 남음');
     }, { 길이: 25000 }],
   ]);
+  // B1175 대표 칭호는 계정의 것이다. 한 화면에서 저장소를 바꿔 끼워 폰과 컴퓨터를 흉내 낸다. 칸: 폰, 컴퓨터가 처음에 들고 있는 cafemap.nb, 랭킹 칸
+  const 칸 = 'cafemap.nb.' + ME.u, 기기것 = ['cafemap.nb.', 'cafemap.xp.', 'cafemap.sets', 'cafemap.mePick', 'cafemap.meR', 'cafemap.xpDirty'], 줄 = 'v2/rank/' + ME.u, 상자 = {};
+  const 바꿔 = async (p, 이제, 다음, 처음) => { await wait(1500); 상자[이제] = await p.run((ks) => { const o = {}; for (const k of Object.keys(localStorage)) if (ks.some((x) => k.indexOf(x) === 0)) { o[k] = localStorage[k]; localStorage.removeItem(k); } return o; }, 기기것); await p.run((o) => { for (const k in o) localStorage[k] = o[k]; }, 처음 ? { [칸]: JSON.stringify(처음) } : 상자[다음] || {}); await p.go(''); await wait(2500); };
+  const 시작 = async (p, 폰, 랭킹) => { for (const k in 상자) delete 상자[k]; const db = p.world.db, v = { ...db.get('v2/xp/' + ME.u) }; delete v.seen; v.rv = (v.rv || 0) + 1; db.set('v2/xp/' + ME.u, v); db.set(줄 + '/nb', 랭킹 || null); await 바꿔(p, '전', '폰', 폰); };
+  const 대표 = async (p) => { await p.tap('[data-tab=me]'); await p.tap(/^내 칭호/, { in: '#panel' }); await p.sees({ css: '#xinfo .nbtop b' }); const t = await p.run('document.querySelector("#xinfo .nbtop b").textContent'); await p.home(); return t; }, 칭호 = (p) => p.world.db.get(줄 + '/nb') || '';
+  const 고름 = async (p, 이름, 단추) => { await p.tap('[data-tab=me]'); await p.tap(/^내 칭호/, { in: '#panel' }); await p.run((n) => { [...document.querySelectorAll('#xinfo .nbcell')].filter((c) => c.textContent.indexOf(n) >= 0)[0].click(); }, 이름); await p.tap(단추, { in: '#nbpop' }); await p.home(); }, 다봄 = { link1: 1, link2: 1, link3: 1, link4: 1 };
+  const 칭호둘 = () => ({ phone: phone(ME, SPOT.강남), 전체: true, seed: (db, now) => { people(db, now, ME); db.set('v2/xp/' + ME.u, { ...db.get('v2/xp/' + ME.u), ml: 60, pp: null }); } });
+  add('대표 칭호를 여러 기기에서', 칭호둘(), [
+    ['B1175', '폰에서 정한 대표 칭호가 컴퓨터로 들어가도 그대로이고, 컴퓨터에서 빼면 폰에서도 빠짐', async (p) => {
+      await 시작(p, { s: 다봄, r: '' }); await 고름(p, '링크 배달부', '대표로 쓰기'); await wait(1500); same(칭호(p), 'link1', '정한 뒤 랭킹 칸'); await 바꿔(p, '폰', '컴퓨터'); same(칭호(p), 'link1', '컴퓨터로 들어간 뒤 랭킹 칸'); same(await 대표(p), '링크 배달부', '컴퓨터의 대표 칭호'); await p.look();
+      await 고름(p, '링크 배달부', '대표 빼기'); await 바꿔(p, '컴퓨터', '폰'); same(칭호(p), '', '컴퓨터에서 뺀 뒤 랭킹 칸'); same(await 대표(p), '받은 칭호를 눌러 골라요', '컴퓨터에서 뺀 뒤 폰의 대표 칭호'); await 고름(p, '소문 수집가', '대표로 쓰기'); await 바꿔(p, '폰', '컴퓨터'); same(await 대표(p), '소문 수집가', '폰에서 새로 고른 뒤 컴퓨터의 대표 칭호'); same(칭호(p), 'link2', '새로 고른 뒤 랭킹 칸');
+    }, { 길이: 90000 }],
+  ]);
+  add('대표 칭호를 계정으로 옮기기', 칭호둘(), [
+    ['B1175', '전에 이 기기에 정해 둔 대표 칭호를 잃지 않고 계정으로 옮김', async (p) => {
+      await 시작(p, { s: 다봄, r: 'link1' }); same(칭호(p), 'link1', '랭킹 칸이 지워져 있던 폰'); await 바꿔(p, '폰', '컴퓨터'); same(await 대표(p), '링크 배달부', '폰에서 옮긴 뒤 컴퓨터');
+    }, { 길이: 60000 }],
+    ['B1175', '정한 적 없는 기기로 먼저 들어와도 랭킹 칸의 대표 칭호를 지우지 않고 계정으로 옮김', async (p) => {
+      await 시작(p, null, 'link2'); same(칭호(p), 'link2', '정한 적 없는 기기로 먼저 들어온 뒤 랭킹 칸'); same(await 대표(p), '소문 수집가', '랭킹 칸에서 옮긴 대표 칭호');
+    }, { 길이: 60000 }],
+  ]);
+  add('대표 칭호를 받아 오지 못한 기기', 칭호둘(), [
+    ['B1175', '정한 적 없는 기기가 랭킹 칸을 읽지 못해도 대표 칭호를 지우지 않고, 다시 들어오면 옮김', async (p) => {
+      p.world.slow.set('/v2/rank/' + ME.u + '/nb.json', 'cut'); try { await 시작(p, null, 'link2'); await wait(2500); same(칭호(p), 'link2', '읽지 못한 뒤 랭킹 칸'); } finally { p.world.slow.delete('/v2/rank/' + ME.u + '/nb.json'); }
+      await p.go(''); await wait(2500); same(await 대표(p), '소문 수집가', '다시 들어온 뒤 대표 칭호');
+    }, { 길이: 60000 }],
+  ]);
+  add('두 기기에 다른 대표 칭호가 있을 때', 칭호둘(), [
+    ['B1175', '두 기기에 정해 둔 대표 칭호가 다르면 랭킹 칸에 있던 것으로 같아짐', async (p) => {
+      await 시작(p, { s: 다봄, r: 'link1' }, 'link2'); same(await 대표(p), '소문 수집가', '기기와 랭킹 칸이 다르면'); await 바꿔(p, '폰', '컴퓨터', { s: 다봄, r: 'link1' }); same(await 대표(p), '소문 수집가', '다른 것을 들고 있던 컴퓨터'); same(칭호(p), 'link2', '다른 것을 들고 있던 컴퓨터로 들어간 뒤 랭킹 칸');
+    }, { 길이: 90000 }],
+  ]);
+  add('새 칭호 창을 여러 기기에서', 칭호둘(), [
+    ['B1175', '한 기기에서 본 새 칭호 창이 다른 기기에서 또 뜨지 않음', async (p) => {
+      await 시작(p, { s: { link1: 1 }, r: '' }); const 닫음 = async () => { let n = 0; for (let k = 0; k < 24; k++) { if (await p.has({ css: '#nbpop' })) { n++; await p.run('document.getElementById("nbpop")._close()'); } await wait(250); } return n; }; await p.until('!!document.getElementById("nbpop")', 15000, '시험 준비: 폰에서 새 칭호 창이 뜨지 않음'); await 닫음(); await wait(1500); p.world.db.set('v2/xp/' + ME.u + '/adk', 1); await 바꿔(p, '폰', '컴퓨터', { s: { link1: 1 }, r: '' }); same(await 닫음(), 0, '컴퓨터에서 또 뜬 새 칭호 창');
+    }, { 길이: 60000 }],
+  ]);
   add('컴퓨터의 Esc', { 전체: true, phone: { ...phone(ME), phone: 'pc', w: 1366, h: 768 }, seed: (db, now) => people(db, now, ME, PAL) }, [
     ['B903', '댓글 시트 위 신고 창에서 Esc는 한 번에 하나씩 닫음', async (p) => {
       await openCafe(p); await 피드(p); await p.tap('올리기', { in: '.fdw' }); await p.sees('창가 자리가 넓고 조용해요', { in: '#panel' }); 댓글(p);
