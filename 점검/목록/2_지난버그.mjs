@@ -29,7 +29,7 @@ export default function (add) {
     }, { 길이: 60000 }],
     ['B872', '카페 보기를 끈 목록에 켜는 버튼이 있음', async (p) => {
       await route(p, '강남역', '도보'); await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.calm(1500); await search(p, '예시빌딩', /^예시빌딩/); await p.sees('카페 보기가 꺼져 있어요', { in: '#panel' }); await p.look(); near((await p.rect('.emptygo .rton')).h, 36, 1, '버튼 높이'); await p.tap('카페 보기 켜기'); await p.sees({ css: '#panel .hrow' }, { what: '켜도 카페가 나오지 않음' });
-      await p.home(); await p.tap({ css: '.rtkc .sub' });
+      await p.home(); await p.tap('.rtcf'); await p.tap({ css: '.rtkc .sub' });
     }],
     ['B863', '고른 길의 시트는 끌면 내려가고 새로고침은 버튼으로', async (p) => {
       await route(p, '강남역'); await p.tap('.trrow'); await p.sees('하차 알림', { in: '#panel' }); await p.calm(2500); const r = await p.rect('.trrf svg'), b = await p.rect('.trrf'), y = await top(p), n = () => p.asked('/sub').length + p.asked('/bus').length; ok(b && b.x > 300, '새로고침 버튼이 오른쪽에 없음');

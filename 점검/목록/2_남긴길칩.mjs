@@ -13,9 +13,9 @@ export default function (add) {
       same(await 칩(p), '강남역까지', '길 칩'); await 보임(p, '폰'); const t = await p.text('#alfab'); ok(/^\d+\/\d+$/.test(t.trim()), '둥근 버튼의 글자가 ' + t); await p.look(); await p.tap('#alfab'); await p.sees('하차 알림 끄기', { in: '.alfd' }); ok(!await p.has(/가는 길|모두 끄기/, '.alfd'), '알림 목록에 길이 있음'); await p.look(); await p.back();
       await p.tap(X); await p.gone({ css: '.rtkc' }); ok(!await p.run("!!cafeMap.getLayer('transit-line')"), '지웠는데 지도에 길이 남음'); ok(await p.has({ css: '#alfab' }), '길을 지우니 하차 알림까지 꺼짐'); await p.tap('#alfab'); await p.tap('하차 알림 끄기', { in: '.alfd' }); await p.gone({ css: '#alfab' });
     }, { 길이: 40000 }],
-    ['B1166', '길만 남으면 둥근 버튼이 없고, 칩을 누르면 그 길이 다시 열리고 뒤로 가면 칩이 돌아옴', async (p) => {
+    ['B1166', '길만 남으면 둥근 버튼이 없고, 칩을 누르면 그 길이 다시 열리고, 카페 보기를 켜면 칩이 숨고 끄면 나옴', async (p) => {
       await p.go(''); await route(p, '강남역', '도보'); await 남김(p); ok(!await p.has({ css: '#alfab' }), '길만 남겼는데 둥근 버튼이 뜸'); await p.tap('.rtkc'); await p.sees({ css: '#rttop' }); await p.calm(1500); ok(!await p.has({ css: '.rtkc' }), '길 판을 연 동안 칩이 남음'); await p.back(); await p.sees({ css: '.rtkc' }, { what: '뒤로 가니 남긴 길이 없어짐' }); await p.calm(1500);
-      await p.tap('.rtcf'); await wait(900); await 보임(p, '카페 보기를 켠'); await p.look(); await p.tap(X); await p.gone({ css: '.rtkc' });
+      await p.tap('.rtcf'); await wait(900); ok(!await p.has({ css: '.rtkc' }), '카페 보기를 켰는데 길 칩이 보임(B1182)'); ok(await p.run("!!cafeMap.getSource('walk')"), '카페 보기를 켜니 길이 사라짐'); await p.look(); await p.tap('.rtcf'); await p.sees({ css: '.rtkc' }, { what: '카페 보기를 껐는데 길 칩이 안 나옴' }); await wait(500); await 보임(p, '카페 보기를 끈'); await p.tap(X); await p.gone({ css: '.rtkc' });
     }, { 길이: 40000 }],
   ]);
   add('걷는 길에서 벗어났을 때', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'transit' } }), seed }, [
@@ -44,7 +44,8 @@ export default function (add) {
       ok(!await p.has(/길을 다시 찾을까요/), '길 위에서 거꾸로 걷는데 벗어났는지 물음'); await 걷기(150, 390, 3); near(await 회색(), 390, 25, '다시 앞으로 걸은 뒤 회색 길이'); await 걷기(390, 240, 22); await p.look(); near(await 회색(), 585, 30, '옆길로 들어선 뒤 회색 길이'); p.world.answers.delete('/walk');
     }, { 길이: 60000 }],
   ]);
-  for (const [k, o] of [['컴퓨터', { phone: 'pc', w: 1366, h: 768 }], ['태블릿', { w: 820, h: 1180 }]]) add(k + '의 남긴 길 칩', { 전체: true, phone: { ...phone(ME, SPOT.강남), ...o }, seed }, [
+  // 컴퓨터는 길 판을 떠나면 길찾기가 끝난다(B1183, 2_컴퓨터길찾기칩.mjs)
+  for (const [k, o] of [['태블릿', { w: 820, h: 1180 }]]) add(k + '의 남긴 길 칩', { 전체: true, phone: { ...phone(ME, SPOT.강남), ...o }, seed }, [
     ['B1166', k + '에서도 남긴 길이 칩으로 나오고 X로 지워짐', async (p) => {
       await route(p, '서울역', '도보'); await wait(500); await 남김(p); same(await 칩(p), '서울역까지', '길 칩'); await 보임(p, k); ok(!await p.has({ css: '#alfab' }), '둥근 버튼이 뜸'); await p.look(); await p.tap(X); await p.gone({ css: '.rtkc' });
     }, { 길이: 40000 }],
