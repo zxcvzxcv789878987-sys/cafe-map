@@ -1,5 +1,5 @@
 // B887 컴퓨터 화면 다듬기(사용자 2026-12-24 "시안대로"). 컴퓨터와 가로로 둔 태블릿에서 창이 왼쪽 칸이나 가운데에 뜬다
-import { ok, same, near, openCafe, search, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, openCafe, route, search, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람;
 const seed = (db, now) => people(db, now, ME, PAL);
 const pc = { ...phone(ME, SPOT.강남), phone: 'pc', w: 1366, h: 768 }, pad = { ...phone(ME, SPOT.강남), w: 1024, h: 768 };
@@ -27,6 +27,20 @@ export default function (add) {
       const t = await p.run('document.getElementById("panel").innerText'); ok(!/카페가 없어요/.test(t) && !/(^|\s)0곳/.test(t), '카페가 있는 화면인데 없다고 나옴: ' + t.slice(0, 80).replace(/\n/g, ' '));
       const c = +((/([\d,]+)곳/.exec(t) || [])[1] || '0').replace(/,/g, ''); ok(c > 100, '목록의 카페 수가 ' + c);
       await p.tap({ css: '#rbar button:last-child' }); await p.gone({ css: '#rbar' }); await wait(700); ok(!/카페가 없어요/.test(await p.run('document.getElementById("panel").innerText')), '노선을 닫은 뒤 목록이 빔');
+    }],
+  ]);
+  add('컴퓨터에서 노선 지도를 보다가', { phone: { ...phone(ME, SPOT.강남, { store: { 'cafemap.rtLast': 'walk' } }), phone: 'pc', w: 1366, h: 768 }, seed }, [
+    ['B1187', '노선을 닫으면 왼쪽 목록의 카페 수가 지도에 보이는 카페 수로 바뀜', async (p) => {
+      await search(p, '강남역', /정류장 번호/); await p.tap(/^146/, { in: '#nsheet', ms: 9000 }); await p.tap('지도로 노선보기', { ms: 6000 }); await p.sees({ css: '#rbar' }, { ms: 6000 }); await p.calm(2500, 1); await wait(900);
+      const c = () => p.run('+((/([\\d,]+)곳/.exec(document.getElementById("panel").innerText)||[])[1]||"0").replace(/,/g,"")'); const a = await c(); ok(a > 1000, '노선을 보는 동안의 카페 수 ' + a);
+      await p.tap({ css: '#rbar .rbx' }); await p.gone({ css: '#rbar' }); await wait(700); const b = await c(); await p.run('(cafeMap.panBy([1,0],{duration:0}),0)'); await wait(700); const d = await c(); ok(b > 0 && Math.abs(b - d) <= 3, '노선을 닫은 뒤 ' + b + '곳, 지도를 조금 옮기면 ' + d + '곳'); await p.look(); await p.home();
+    }],
+    ['B1187', '노선 지도에서 길찾기를 하면 버스 노선 선과 위쪽 띠가 없어지고 길만 남음', async (p) => {
+      await search(p, '강남역', /정류장 번호/); await p.tap(/^146/, { in: '#nsheet', ms: 9000 }); await p.tap('지도로 노선보기', { ms: 6000 }); await p.sees({ css: '#rbar' }, { ms: 6000 }); await p.calm(2500, 1);
+      await route(p, '역삼역', '도보'); await p.sees({ css: '#panel[data-kind=route]' }, { ms: 9000 }); await p.gone({ css: '#rbar' }); ok(!await p.run('!!cafeMap.getLayer("br-line")'), '버스 노선 선이 남음'); ok(await p.run('!!cafeMap.getLayer("walk")'), '걷는 길이 없음'); await p.look(); await p.home();
+    }],
+    ['B1187', '길찾기에서 집 등록을 시작했다가 찜 탭을 누르면 검색창이 원래 글로 돌아옴', async (p) => {
+      const q = () => p.run('document.getElementById("q").placeholder'), a = await q(); await p.tap('[data-tab=route]'); await p.calm(); await p.tap('집', { in: '#panel' }); await p.calm(); ok(/집의 주소/.test(await q()), '집 등록이 열리지 않음'); await p.tap('[data-tab=want]'); await p.calm(); same(await q(), a, '찜 탭의 검색창 글'); await p.home();
     }],
   ]);
   add('컴퓨터의 왼쪽 칸과 줄', { 전체: true, phone: pc, seed }, [
