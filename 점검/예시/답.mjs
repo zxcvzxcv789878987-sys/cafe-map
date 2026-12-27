@@ -27,6 +27,7 @@ export const RELAY = {
   '/sub': (q, now) => ({ ts: now, day: '01', hol: 0, hd: 1, L: (q.l || '').split('|').filter(Boolean).map((w, n) => { const l = w.split('~')[0], e = LINES[l] || ['상행 종점', '하행 종점']; return { l, rt: 1, ag: 5, g: ['U', 'D'].map((k, i) => ({ k, h: e[i] + ' 방면', t: train(now, k, e[i], 2000 + n * 100), m: [[1200, e[i], 0, 0], [1680, e[i], 0, 0], [2400, e[i], 0, 0]], f: '05:30', e: '00:20', et: e[i] })) }; }) }),
   '/subpos': (q, now) => ({ ts: now, age: 3, t: [], off: 0 }),
   '/subweek': () => ({ w: [] }),
+  '/visit': () => ({ ok: 1, n: 1 }), '/visit/get': () => ({ __code: 403, v: { ok: 0, why: 'no' } }),
   '/route': (q, now) => { const s = Array.from({ length: 14 }, (_, i) => ['예시 정류장 ' + (i + 1), Math.round((37.4700 + i * .0045) * 1e5), Math.round((127.0276 + Math.sin(i) * .001) * 1e5), i + 1, i === 9 ? 1 : 0]); return q.p === '1' ? { b: [3, 8], v: [], me: 7 } : { s, b: [3, 8], l: s.map((x) => [x[2], x[1]]), me: 7, f: '04:00', e: '23:00', lp: 1 }; },
   '/routes': (q) => ({ r: /^\d/.test(q.q || '') ? [[q.q, '100100022', '간선', '상계주공7단지', '강남역', '서울', '11']] : [] }),
   '/legline': () => ({}),
