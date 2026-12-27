@@ -599,4 +599,7 @@ export default [
   ["B1191 지도 탭을 눌러도 마이로 돌아감", "컴퓨터에서 마이, 찜, 길찾기를 연 채 필터나 지역을 열고 지도 탭을 누르면 지도로 감", "if (chipGh()) $('side').textContent = ''; if (P.kind) closePanel(); return; }", "if (P.kind) closePanel(); return; }"],
   ["B1193 고르는 동안 카드와 목록을 숨김", "컴퓨터에서 약속 장소로 고른 정류장의 카드와 근처 카페 목록이 그대로 보이고, 정하기 버튼은 왼쪽 칸 맨 아래에 붙음", "@media (max-width: 1059px) { body.frdon #panel, body.frdon #nsheet { visibility: hidden;", "@media (min-width: 0px) { body.frdon #panel, body.frdon #nsheet { visibility: hidden;"],
   ["B1193 버튼 칸이 목록 아래를 덮음", "컴퓨터에서 약속 장소로 고른 정류장의 카드와 근처 카페 목록이 그대로 보이고, 정하기 버튼은 왼쪽 칸 맨 아래에 붙음", "body.frdon #panel.dock, body.frdon #nsheet { bottom: var(--frdH, 130px); }", ""],
+  ["B1198 설정의 앱 고르는 시트가 끌리지 않음", "설정에서 앱을 고르는 시트 세 가지가 손잡이와 앱 줄 어디를 잡고 내려도 닫히고, 조금만 내리면 제자리로 돌아옴", "frSwipe(sh, function () { o._close(); }, o);", ""],
+  ["B1198 시트가 내려가다 사라짐", "앱을 고른 뒤 화면을 다시 그리느라 늦어져도 시트가 화면 아래까지 다 내려간 뒤 사라짐", "requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(go, 210); }); }); setTimeout(go, 1000); }", "setTimeout(go, 230); }"],
+  ["B1198 댓글 시트가 끌리지 않음", "피드의 댓글 시트도 손잡이를 끌어내리면 닫히고 보던 피드가 그대로 있음", "frSwipe(box, ask, o);", ""],
 ];
