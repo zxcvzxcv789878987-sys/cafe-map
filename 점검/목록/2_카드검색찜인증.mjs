@@ -24,6 +24,21 @@ const png = (b64) => {
 // 화면 맨 위 h px에서, 그대로 찍은 그림과 잘라 찍은 그림이 다른 점의 수. 크롬이 그리지 않고 건너뛴 자리는 잘라 찍으면 다시 그려진다
 const holes = async (p, W, h) => { const o = { format: 'png' }, a = png((await p.cdp('Page.captureScreenshot', o, 8000)).data), b = png((await p.cdp('Page.captureScreenshot', { ...o, clip: { x: 0, y: 0, width: W, height: h, scale: 1 } }, 8000)).data); let n = 0; for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) { const i = a.at(x, y), j = b.at(x, y); if (Math.abs(i[0] - j[0]) + Math.abs(i[1] - j[1]) + Math.abs(i[2] - j[2]) > 9) n++; } return n; };
 export default function (add) {
+  // B1172 투명 버튼 에그를 열기 전 찜 화면
+  const 투명 = async (p) => {
+    await p.tap('[data-tab=want]'); await p.sees('찜 0', { in: '#panel .eggseg' }); await p.look(); const q = await p.run(() => { const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }, g = document.querySelector('#panel .eggseg'), t = document.createRange(); t.selectNodeContents(g.querySelector('b')); return { g: r(g), b: r(g.querySelector('b')), t: r(t) }; });
+    same(await p.run(() => document.querySelector('#panel .mycafe .empty').innerText.trim()), '하트를 눌러 찜해보세요!', '찜이 없을 때의 문구'); near(q.b[0] - q.g[0], q.g[2] - q.b[2], .5, '찜 칸의 왼쪽과 오른쪽 틈'); ok(q.b[2] - q.b[0] > q.g[2] - q.g[0] - 12, '찜 칸이 바를 다 채우지 않음 ' + JSON.stringify(q)); near((q.t[0] + q.t[2]) / 2, (q.g[0] + q.g[2]) / 2, 1, '찜 글자의 가운데');
+    const y = (q.g[1] + q.g[3]) / 2, x = (k) => q.g[0] + (q.g[2] - q.g[0]) * k, 띠 = async () => (await p.cdp('Page.captureScreenshot', { format: 'png', clip: { x: q.g[0], y: q.g[1], width: q.g[2] - q.g[0], height: q.g[3] - q.g[1], scale: 1 } }, 8000)).data, 손 = (k) => p.run((x, y) => getComputedStyle(document.elementFromPoint(x, y)).cursor, x(k), y);
+    const 다름 = async (what) => { const A = png(앞), B = png(await 띠()), d = []; for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const u = A.at(x, y), v = B.at(x, y), m = Math.max(...u.map((c, i) => Math.abs(c - v[i]))); if (m) d.push([x, y, m]); } const big = d.filter((e) => e[2] > 3), r = (l) => l.length + '점, 가로 ' + Math.min(...l.map((e) => e[0])) + '~' + Math.max(...l.map((e) => e[0])) + ', 세로 ' + Math.min(...l.map((e) => e[1])) + '~' + Math.max(...l.map((e) => e[1])) + ', 가장 큰 차이 ' + Math.max(...l.map((e) => e[2])); if (d.length) console.error('B1172 달라진 점', what, r(d)); ok(!big.length, what + ' 투명 버튼 자리가 드러남' + (big.length ? ' (' + r(big) + ')' : '')); };
+    const 앞 = await 띠(); same(await 손(.8), await 손(.2), '투명 버튼 위의 마우스 모양'); if (p.pc) { await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x(.8), y }); await wait(300); await 다름('마우스를 올리면'); }
+    ok(!await p.run(() => document.querySelector('#panel .eggseg > button:focus')), '시험 준비'); const 눌 = (t) => p.pc ? p.cdp('Input.dispatchMouseEvent', { type: t ? 'mousePressed' : 'mouseReleased', x: x(.8), y, button: 'left', buttons: t, clickCount: 1 }) : p.touch(t ? 'touchStart' : 'touchEnd', t ? [[x(.8), y]] : []);
+    await 눌(1); await wait(200); await 다름('누르는 동안'); await 눌(0); await wait(400); await 다름('누른 뒤'); for (let k = 0; k < 60 && !(p.world.db.get('v2/xp/' + ME.u + '/egg') || {}).qmark2; k++) await wait(100); ok((p.world.db.get('v2/xp/' + ME.u + '/egg') || {}).qmark2, '바의 오른쪽 절반을 눌러도 이스터 에그가 기록되지 않음');
+    return q;
+  };
+  add('투명 버튼을 열기 전 찜 화면', { 전체: true, phone: phone(ME), seed }, [['B1172', '찜 칸이 바를 다 채우고, 오른쪽 절반의 투명 버튼은 보이지 않게 눌림', async (p) => {
+    const q = await 투명(p); p.world.db.set('v2/xp/' + ME.u + '/egs', { qmark2: ago(p, 0) - 9e5 }); await p.go(''); await p.tap('[data-tab=want]'); await p.sees('메모 0', { in: '#panel .mcseg' }); const g = await p.rect('#panel .mcseg'); near(g.y, q.g[1], .5, '연 뒤 탭 바의 자리'); near(g.h, q.g[3] - q.g[1], .5, '연 뒤 탭 바의 높이');
+  }]]);
+  add('컴퓨터에서 투명 버튼을 열기 전 찜 화면', { 전체: true, phone: { ...phone(ME), phone: 'pc', w: 1366, h: 768 }, seed }, [['B1172', '컴퓨터: 마우스를 올리거나 눌러도 투명 버튼 자리가 드러나지 않음', async (p) => { await 투명(p); }]]);
   add('카드보다 늦게 온 자료', { phone: phone(ME), seed }, [
     ['B899', '링크로 연 카드에 늦게 온 인증, 제보, 찜이 바로 나옴', async (p) => {
       await openCafe(p); const id = await cid(p), db = p.world.db, t = ago(p, 1); await p.home();
