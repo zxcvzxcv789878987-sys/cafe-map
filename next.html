@@ -13050,6 +13050,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (id === 'ic-heart-sm') return drawHeartSm();
     if (id === 'ic-exit') return drawExit();   // B345
     if (id === 'ic-isleway') return drawIsleWay();   // B744
+    if (id === 'ic-taegeukgi') return drawTaegeukgi();   // B1201
     if (/^st:/.test(id)) return drawStation(id);
     if (id === 'ic-parking-fav') return drawIconFav(ICONS.parking[0], ICONS.parking[1], true);
     if (id === 'ic-parking' || id === 'ic-kparking') return drawIcon(ICONS[id.slice(3)][0], ICONS[id.slice(3)][1], true);   // B43(사용자 2026-12-05): 주차장 P도 정류장처럼 둥근 네모
@@ -13060,7 +13061,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   map.on('styleimagemissing', function (e) {
     var im = map.hasImage(e.id) ? null : icImg(e.id);
-    if (im) map.addImage(e.id, im, { pixelRatio: 2 });
+    if (im) map.addImage(e.id, im, { pixelRatio: im.pr || 2 });
   });
   // 두 손가락으로 돌린다. 확대하다가 조금 돌아간 것(5도 안)은 손을 떼면 북쪽으로 되돌린다.
   //  되돌리기는 끝났다는 알림 안에서 바로 시작하지 않고, 지도가 완전히 멈춘 다음에 한다(그 안에서 새 움직임을 시작하면 지도가 멈춘 채 남을 수 있다).
@@ -13250,6 +13251,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // sq: 둥근 네모(버스 정류장, 2026-12-05 사용자: 카카오처럼 네모로. 주차장 P, 택시 승강장도 같은 날 네모로). 그 밖은 동그라미.
   //  px: 그림 판 크기. 지도는 44(배율 2로 넣음), 화면 글 사이에 넣는 작은 아이콘은 자리 × 화면 배율로 넘긴다(B320, 배율 3 폰에서 흐렸다)
   // B345 출구 번호 바탕: 정류장 아이콘(둥근 네모 19.2/22)에 꽉 차는 동그라미. 바깥 테두리는 숫자와 같은 검은색, 안은 노란색.
+  // B1201(사용자 2026-12-28 "독도 글자 오른쪽에 태극기 하나그려줘") 국기법 시행령의 비율 그대로: 가로 3 세로 2, 태극 지름은 세로의 절반, 괘는 태극에서 지름의 1/4 떨어진 대각선 위
+  function drawTaegeukgi() {
+    var K = 4, H = 13, w = H * 1.5 * K, h = H * K, L = 3 * K, c = document.createElement('canvas'); c.width = L + w; c.height = h;
+    var g = c.getContext('2d', { willReadFrequently: true }), R = h / 4, t = Math.atan(2 / 3), P = Math.PI;
+    g.fillStyle = '#ffffff'; g.fillRect(L, 0, w, h); g.translate(L + w / 2, h / 2);
+    g.save(); g.rotate(t); g.fillStyle = '#cd2e3a'; g.beginPath(); g.arc(0, 0, R, 0, 2 * P); g.fill();
+    g.fillStyle = '#0047a0'; g.beginPath(); g.arc(0, 0, R, 0, P); g.arc(-R / 2, 0, R / 2, P, 0, true); g.arc(R / 2, 0, R / 2, P, 0); g.fill(); g.restore();
+    // 건(왼쪽 위), 곤(오른쪽 아래), 감(오른쪽 위), 리(왼쪽 아래). 1은 이어진 막대, 0은 끊어진 막대
+    g.fillStyle = '#000000';
+    [[P + t, '111'], [t, '000'], [-t, '010'], [P - t, '101']].forEach(function (a) {
+      g.save(); g.rotate(a[0]);
+      for (var k = 0; k < 3; k++) { var x = R * (1.5 + k / 4); if (a[1][k] === '1') g.fillRect(x, -R / 2, R / 6, R); else { g.fillRect(x, -R / 2, R / 6, R * 11 / 24); g.fillRect(x, R / 24, R / 6, R * 11 / 24); } }
+      g.restore();
+    });
+    g.setTransform(1, 0, 0, 1, 0, 0); g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 3; g.strokeRect(L, 0, w, h);
+    return { width: L + w, height: h, data: g.getImageData(0, 0, L + w, h).data, pr: K };   // L: 글자와 태극기 사이
+  }
   function drawIsleWay() {   // B744 승강장 위 화살표(위쪽을 보게 그리고 지도가 가는 쪽으로 돌린다)
     var c = document.createElement('canvas'); c.width = c.height = 24;
     var g = c.getContext('2d', { willReadFrequently: true }); g.scale(2, 2);
@@ -13362,6 +13380,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       'lm-apts': { type: 'geojson', data: points(LM.apts, function (a) { return { name: a[2] }; }) },
       // 버스정류장: 공공데이터 정류장 목록을 화면에 보이는 칸만 받아 채운다(busRefresh).
       'lm-busstops': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+      'lm-dokdo': { type: 'geojson', data: points([[13186710, 3723810]], function () { return {}; }) },   // B1201 이름 "독도"의 자리(섬 바로 아래)
       'lm-isle': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },   // B744 도로 가운데 정류장의 승강장(isleLoad가 채운다)
       // B345(사용자 2026-12-15): 지하철 출구 번호. OpenStreetMap 출구(subway_exits.js)를 16단계 가까이 확대하면 그때 받아 채운다(exitLoad).
       'lm-exits': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
@@ -13403,7 +13422,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       // B1151(사용자 2026-12-26) 물, 산, 도로, 건물 이름은 정류장, 택시, 출구, 주차장 아이콘 아래 층. 위 층이 자리를 먼저 잡아서, 이름이 아이콘을 덮지 않고 같은 길의 빈 자리에 놓인다. 놓일 자리가 모자라지 않게 큰길은 140px마다 놓아 본다
       text('lm-water', 'water_name', 9, ['match', CLS, ['river', 'lake', 'bay', 'strait', 'sea'], true, false], { 'text-size': 12, 'text-letter-spacing': .08 }, { 'text-color': dkc('#588fc1', '#77a5ce') }),
       text('lm-river', 'waterway', 11, ['==', CLS, 'river'], { 'symbol-placement': 'line', 'text-size': 12, 'text-letter-spacing': .08 }, { 'text-color': dkc('#588fc1', '#77a5ce') }),
-      text('lm-peak', 'mountain_peak', 10.5, ['all', ['==', CLS, 'peak'], ['<=', RANK, 1]], {}, { 'text-color': dkc('#64885c', '#8bb081') }),
+      text('lm-peak', 'mountain_peak', 10.5, ['all', ['==', CLS, 'peak'], ['<=', RANK, 1], ['any', ['!=', KO, '대한봉'], ['>=', ['zoom'], 13]]], {}, { 'text-color': dkc('#64885c', '#8bb081') }),   // B1201 독도의 봉우리는 섬이 크게 보일 때부터
+      { id: 'lm-dokdo', type: 'symbol', source: 'lm-dokdo', minzoom: 5, layout: { 'text-field': ['format', '독도 ', {}, ['image', 'ic-taegeukgi'], {}], 'text-font': ['Noto Sans Bold'], 'text-size': z(5, 11, 12, 14), 'text-anchor': 'top', 'text-offset': [0, .35], 'text-allow-overlap': true }, paint: Object.assign({}, HALO, { 'text-color': dkc('#3f6b46', '#b9d8b0') }) },
       text('lm-road-small', 'transportation_name', 16.2, ['all', ['match', CLS, ['tertiary', 'minor'], true, false], ['!', ['has', 'subclass']]], { 'symbol-placement': 'line', 'text-padding': 1, 'text-size': 11 }, { 'text-color': dkc('#a2a8b3', '#7d8490') }),
       text('lm-road', 'transportation_name', 12.5, ['all', ['match', CLS, ['motorway', 'trunk', 'primary', 'secondary'], true, false], ['!', ['has', 'subclass']]], { 'symbol-placement': 'line', 'symbol-spacing': 140, 'text-padding': 1, 'text-size': 12.5 }, { 'text-color': dkc('#606771', '#aab1bc') }),   // B587 큰 길 이름은 12.5단계부터 진하게
       // 자료에 건물 안 열람실이나 어린이집 같은 자잘한 곳까지 들어 있어서, 종류와 중요도 순위(rank)로 큰 곳만 고른다.
