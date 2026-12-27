@@ -114,12 +114,16 @@ window.CAFE_SV = 'https://cafemap-' + (CAFE_NEXT ? 'next' : 'blog') + '.rdh0811.
   var rest = q.toString(), h = c && /^[0-9a-z]{1,16}$/.test(c) ? '#c=' + c : pl && /^[sbtp][0-9]{1,8}_[0-9]{1,9}$/.test(pl) ? '#pl=' + pl : location.hash;
   try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + h); } catch (e) { /* 그대로 */ }
 })();
-// B1194 인스타와 유튜브 프로필의 링크는 ?from=insta, ?from=youtube다. 정한 두 값만 기억하고 주소창에서는 지운다(이 주소를 친구에게 보내도 인스타로 세지 않게). 세고 나면 잊는다(visitTick)
+// B1194(사용자 2026-12-28 "kr 로 끝나야 깔끔한데") 프로필의 링크는 cafemap.kr 그대로 두고, 인스타와 유튜브에서 온 것을 스스로 알아본다. 세고 나면 잊는다(visitTick)
+//  인스타는 앱 안 브라우저가 스스로 밝히는 이름(Instagram), 인스타가 주소 뒤에 붙이는 utm_source=ig, 바로 앞 페이지의 주소로. 유튜브는 바로 앞 페이지의 주소로만 안다(앱이 알려 주지 않으면 그 밖으로 센다)
+//  인스타가 붙인 글자는 주소창에서 지운다(이 주소를 친구에게 보내도 인스타로 세지 않게).
 (function () {
-  var q = new URLSearchParams(location.search), f = q.get('from'); if (f === null) return;
-  q.delete('from'); var rest = q.toString();
-  try { if (f === 'insta' || f === 'youtube') sessionStorage.setItem('cafemap.from', f === 'insta' ? 'i' : 'y'); } catch (e) { /* 그대로 */ }
-  try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (e) { /* 그대로 */ }
+  var q = new URLSearchParams(location.search), ref = document.referrer, had = false;
+  var f = /Instagram/.test(navigator.userAgent) || /^ig(_|$)/.test(q.get('utm_source') || '') || /^https?:\/\/([a-z]+\.)?instagram\.com(\/|$)|^android-app:\/\/com\.instagram\./.test(ref) ? 'i'
+    : /^https?:\/\/(([a-z]+\.)?youtube\.com|youtu\.be)(\/|$)|^android-app:\/\/com\.google\.android\.youtube/.test(ref) ? 'y' : '';
+  try { if (f) sessionStorage.setItem('cafemap.from', f); } catch (e) { /* 그대로 */ }
+  ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'fbclid', 'igsh', 'igshid'].forEach(function (k) { if (q.has(k)) { q.delete(k); had = true; } }); if (!had) return;
+  var rest = q.toString(); try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (e) { /* 그대로 */ }
 })();
 // B676 화면 파일이 앞부분에서 끊기면 오류도 안 나고 뼈대 화면만 남는다. 다 불러왔는데 켜지지도(로딩 표시를 내림) 막혔다고 하지도 않았으면 다시 불러온다(1분에 한 번까지)
 addEventListener('load', function () {
@@ -7687,10 +7691,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   if (TEST) window.testQdash = function (on, d) { QD_TEST = on !== false; if (d) { QD.d = d; QD.t = Date.now(); } renderPanel(); };
   // B1194(사용자 2026-12-27 "ㅇㅇ해", "일주일은?", "전해줘") 하루, 일주일, 한 달에 몇 명이 어디서 들어왔는지. 이 기기가 오늘 처음 들어왔을 때 한 번만 기기 종류와 이번 주, 이번 달에 처음인지를 중계 서버로 보내고, 서버는 숫자만 올린다(카페지도-서버/src/visit.js).
-  //  계정, 기기 번호는 보내지 않는다. 날짜는 한국 시각, 한 주는 월요일부터. 보낸 날은 이 기기의 cafemap.vs에만 "마지막으로 센 날,마지막으로 인스타나 유튜브 링크로 센 날"로 적는다. 저장이 막힌 브라우저는 들어올 때마다 새 사람이 되므로 세지 않는다.
-  //  오늘 이미 센 기기가 인스타나 유튜브 링크로 다시 들어오면 전체 수는 그대로 두고 그 링크의 수만 올린다(화면의 그 밖은 전체에서 두 링크를 뺀 수). 두 링크로 다 들어왔으면 먼저 들어온 링크로 센다.
+  //  계정, 기기 번호는 보내지 않는다. 날짜는 한국 시각, 한 주는 월요일부터. 보낸 날은 이 기기의 cafemap.vs에만 "마지막으로 센 날,마지막으로 인스타나 유튜브에서 온 것으로 센 날"로 적는다. 저장이 막힌 브라우저는 들어올 때마다 새 사람이 되므로 세지 않는다.
+  //  오늘 이미 센 기기가 인스타나 유튜브에서 다시 들어오면 전체 수는 그대로 두고 그곳의 수만 올린다(화면의 그 밖은 전체에서 두 곳을 뺀 수). 두 곳에서 다 들어왔으면 먼저 들어온 곳으로 센다.
   //  시험 모드, 검증판, 검색 로봇, 자동으로 움직이는 크롬은 뺀다. 운영자 계정으로 로그인한 적이 있는 기기는 로그아웃해도 뺀다(cafemap.vsMe). 로그인 상태(who)는 이 기기에 적힌 것이라 켤 때 바로 안다. 보내지 못하면 다음에 다시 볼 때 보낸다.
-  var VS_K = 'cafemap.vs', VS_BOT = /(^|[^u])bot|crawl|spider|slurp|yeti|headless|lighthouse|inspectiontool|facebookexternalhit|scrap|electron/i, VS_API = '/visit', vsBusy = false;
+  var VS_K = 'cafemap.vs', VS_BOT = /(^|[^u])bot|crawl|spider|slurp|yeti|headless|lighthouse|inspectiontool|facebookexternalhit|scrap|electron|claude/i, VS_API = '/visit', vsBusy = false;
   var VS_KIND = [['a', '안드로이드 앱'], ['i', '아이폰, 아이패드'], ['b', '안드로이드 브라우저'], ['p', '컴퓨터']];
   var VS_FROM = [['i', '인스타그램'], ['y', '유튜브'], ['e', '그 밖']];
   function visitKind() {
