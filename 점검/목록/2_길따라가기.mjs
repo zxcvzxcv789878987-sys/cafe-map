@@ -10,8 +10,24 @@ const 되돌아 = (p) => p.answer('/transit', () => ({ r: [{ t: 1200, d: 1900, x
 const 회색 = (p) => p.run((x0) => { const g = (id) => { const s = cafeMap.getSource(id); return s ? s.serialize().data.features : []; }, m = (x) => (x - x0) * 88300, L = g('rtk-done').flatMap((f) => f.geometry.coordinates), P = g('walk-dots').filter((f) => f.geometry.coordinates[0] > x0 - .0002); return { 선: L.length ? Math.round(m(Math.max(...L.map((q) => q[0])))) : null, 점: P.filter((f) => f.properties && f.properties.g).length, 모두: P.length }; }, D[0]);
 const 걸음 = async (p, x) => { await p.move([x, Y + .00008], { speed: 6 }); await wait(260); };
 // 길의 칸과 남은 칸: 위 카드 아래 끝, 시트 위 끝, 길의 위아래와 양옆(핀까지)
-const 칸 = (p) => p.run(() => { const q = (s) => { const e = document.querySelector(s); return e && !e.hidden && e.getClientRects().length ? e.getBoundingClientRect() : null; }, s = cafeMap.getSource('walk').serialize().data, c = (s.geometry || s).coordinates.map((v) => cafeMap.project(v)), y = c.map((v) => v.y), x = c.map((v) => v.x), pins = [...document.querySelectorAll('.rtpin')].map((e) => e.getBoundingClientRect().top), a = q('#rttop'), b = q('#rttop > .rtcfw'), pn = q('#panel'); return { 위: Math.max(a ? a.bottom : 0, b ? b.bottom : 0), 아래: pn.top, 길위: Math.min(...y, ...pins), 길아래: Math.max(...y) + 5, 왼: Math.min(...x), 오른: innerWidth - Math.max(...x) }; });
-const 가운데 = async (p, w) => { await wait(900); await p.calm(2500, 1); const v = await 칸(p), a = v.길위 - v.위, b = v.아래 - v.길아래; await p.look(); const t = w + ' ' + JSON.stringify(v, (k, z) => typeof z === 'number' ? Math.round(z) : z); ok(a >= 14 && b >= 14, '길이 위 카드나 시트에 붙거나 가림: ' + t); near(a, b, 14, t + ' 위아래로 비운 곳'); near(v.왼, v.오른, 14, t + ' 양옆으로 비운 곳'); };
+// 길이 놓인 칸과 보이는 것의 끝. 길 선, 핀, 도착 카페의 원, 역과 정류장 이름표(지도가 실제로 그린 자리를 2px씩 훑는다)까지 잰다. 상태 표시줄(--sat)만 있고 위 카드가 없는 화면은 화면 맨 위부터(B1212)
+const 칸 = (p) => p.run(() => { const m = cafeMap, W = innerWidth, q = (s) => { const e = document.querySelector(s); return e && !e.hidden && e.getClientRects().length ? e.getBoundingClientRect() : null; }, s = m.getSource('walk').serialize().data, c = (s.geometry || s).coordinates.map((v) => m.project(v)), b = q('#rttop > .rtcfw'), a = document.body.classList.contains('trmap') ? null : q('#rttop'), 아래 = q('#panel').top, R = c.map((v) => [v.x - 5, v.y - 5, v.x + 5, v.y + 5]);
+  const 핀 = [...document.querySelectorAll('.rtpin')].filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => e.getBoundingClientRect()); 핀.forEach((e) => R.push([e.left, e.top, e.right, e.bottom])); if (핀.length < 2) { const e = c[c.length - 1]; R.push([e.x - 17, e.y - 17, e.x + 17, e.y + 17]); }
+  const 층 = ['rts-sub', 'rts-bus'].filter((l) => m.getLayer(l)), 이름 = {}; if (층.length) { m.getSource('rts').serialize().data.features.forEach((f) => { if (f.properties.n) 이름[f.properties.n.replace(/역$/, '')] = 1; });
+    const 있 = (x0, y0, x1, y1) => m.queryRenderedFeatures([[x0, y0], [x1, y1]], { layers: 층.concat(m.getLayer('lm-station') ? ['lm-station'] : []) }).some((f) => f.layer.id !== 'lm-station' ? f.properties.k === 1 : 이름[String(f.properties.name).replace(/역$/, '')]);
+    let x0 = W, x1 = 0, y0 = 아래, y1 = 0; for (let y = 0; y < innerHeight; y += 2) if (있(0, y, W, y + 1)) { y0 = Math.min(y0, y); y1 = y + 2; } for (let x = 0; x < W; x += 2) if (있(x, 0, x + 1, innerHeight)) { x0 = Math.min(x0, x); x1 = x + 2; } if (y1) R.push([x0, y0, x1, y1]); }
+  const 끝 = (k, f) => f(...R.map((v) => v[k])); return { 위: Math.max(a ? a.bottom : 0, b ? b.bottom : 0), 아래, 길위: 끝(1, Math.min), 길아래: 끝(3, Math.max), 왼: 끝(0, Math.min), 오른: W - 끝(2, Math.max), 배율: +m.getZoom().toFixed(1) * 10 }; });
+const 가운데 = async (p, w) => { await wait(900); await p.calm(2500, 1); let v = await 칸(p); for (let k = 0; k < 8 && Math.abs((v.길위 - v.위) - (v.아래 - v.길아래)) > 14; k++) { await wait(500); v = await 칸(p); } const a = v.길위 - v.위, b = v.아래 - v.길아래; await p.look(); const t = w + ' ' + JSON.stringify(v, (k, z) => typeof z === 'number' ? Math.round(z) : z); ok(a >= 14 && b >= 14, '길이 위 카드나 시트에 붙거나 가림: ' + t); near(a, b, 14, t + ' 위아래로 비운 곳'); near(v.왼, v.오른, 14, t + ' 양옆으로 비운 곳'); return v; };
+// B1212 답으로 줄 대중교통 길. 구간: ['S'|'B', 노선, [역이나 정류장 이름], [자리]]
+const 구간 = (m, n, ns, p) => ({ m, sec: 600, d: 4000, p, n: [n], v: [m === 'S' ? '일반' : '간선'], a: ns[0], b: ns[ns.length - 1], c: ns.length - 1, a2: ns[1], b0: ns[ns.length - 2], ns });
+const 걷 = (a, b) => ({ m: 'W', sec: 60, d: 20, p: [a, b || [a[0] + .0001, a[1]]] });
+const 길답 = (l) => ({ r: [{ t: 1860, d: 9000, x: l.length - 1, f: 1650, k: 'SUBWAY', o: 0, s: l.flatMap((g, i) => [걷(g.p[0]), g].concat(i === l.length - 1 ? [걷(g.p[g.p.length - 1])] : [])) }], st: 'OK', src: 'kakao' });
+const 길셋 = {
+  '아래쪽에서 갈아타는 지하철': ['서울역', async (p) => 길답([구간('S', '2호선', ['강남', '교대', '서초', '방배', '사당'], await 역자리(p, ['강남', '교대', '서초', '방배', '사당'])), 구간('S', '4호선', ['사당', '동작', '삼각지', '서울역'], await 역자리(p, ['사당', '동작', '삼각지', '서울']))])],
+  '두 역만 가는 지하철': ['양재역', async (p) => 길답([구간('S', '신분당선', ['강남', '양재'], await 역자리(p, ['강남', '양재']))])],
+  '짧은 버스': ['양재역', async () => 길답([구간('B', '146', ['예시 출발 앞', '예시 가운데', '예시 도착 앞'], [[127.0286, 37.4972], [127.0312, 37.4914], [127.0341, 37.4851]])])],
+};
+const 역자리 = (p, l) => p.run((q) => q.map((n) => { const s = SUBWAY.find((x) => x[2].replace(/\([^)]*\)|역$/g, '') === n && x[1] > 372e4 && x[0] < 1273e4); return [s[0] / 1e5, s[1] / 1e5]; }), l);
 const 기록 = (p) => p.run('(JSON.parse(localStorage.getItem("cafemap.recentRt")||"[]")||[]).map(function(x){return x.t.name})');
 export default function (add) {
   add('온 길을 되돌아 걷는 길', { phone: phone(ME, [타는곳[0] - .0005, Y], { store: { 'cafemap.rtLast': 'transit' } }), seed }, [
@@ -38,6 +54,10 @@ export default function (add) {
   }, { 길이: 40000, ...(폰 === '폰' ? {} : { 전체: true }) }]).concat(폰 === '폰' ? [['B1141', '지도를 손으로 옮긴 뒤에는 시트를 내려도 지도가 움직이지 않음', async (p) => {
     await p.home(); await route(p, '강남역', '자동차'); await wait(900); await p.drag(180, 330, 240, 360); await p.calm(2500, 1); const c = () => p.run('(function(){var c=cafeMap.getCenter();return [c.lng.toFixed(5),c.lat.toFixed(5),cafeMap.getZoom().toFixed(2)].join()})()'), a = await c(); const y = await p.run('document.querySelector("#panel").getBoundingClientRect().top+14'); await p.drag(188, y, 188, y + 170); await wait(1200); same(await c(), a, '시트를 내린 뒤 지도의 자리');
   }, { 전체: true, 길이: 40000 }]] : []));
+  for (const [폰, w, h, sat] of [['폰', 390, 748, 28], ['위가 높은 폰', 375, 812, 54], ['작은 폰', 360, 640, 20]]) add('역 이름표까지 남은 화면 가운데에, ' + 폰, { phone: { ...phone(ME, SPOT.강남), w, h }, seed }, Object.keys(길셋).filter((n, i) => 폰 !== '위가 높은 폰' || !i).map((n, i) => ['B1212', 폰 + '에서 ' + n + ' 길의 핀과 이름표가 모두 화면 맨 위와 시트 사이의 가운데에 옴', async (p) => {
+    await p.until('window.SUBWAY', 9000, '역 자료를 받지 못함'); await p.run((v) => document.documentElement.style.setProperty('--sat', v + 'px'), sat); const [끝, 답] = 길셋[n], d = await 답(p); p.answer('/transit', () => d);
+    try { await route(p, 끝); await p.tap('.trrow'); await p.calm(1500); const v = await 가운데(p, n); ok(v.길위 >= sat, '도착 핀이 상태 표시줄에 가림 ' + JSON.stringify(v)); } finally { p.world.answers.delete('/transit'); }
+  }, { 길이: 40000, 전체: true }]));
   const 약속 = { n: '판교역', a: 37.39478, o: 127.11117 };
   add('약속 장소 길찾기의 기록', { phone: phone(ME, SPOT.강남), seed: (db, now) => { people(db, now, ME, PAL); sharing(db, now, ME, PAL, { at: SPOT.판교, d: 약속 }); } }, [
     ['B1153', '약속 장소로 찾은 길이 길찾기의 검색 기록에 남음', async (p) => {

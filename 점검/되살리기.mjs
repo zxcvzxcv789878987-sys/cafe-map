@@ -568,7 +568,7 @@ export default [
   ["B1150 되돌아 걷는 길로 건너뜀", "내리기 전에 아직 안 간 길이 회색으로 칠해지지 않고, 내려서 걷는 만큼만 칠해짐", "var n = lineGo(c, p, k0, tol), bk", "var n = lineNear(c, p), bk"],
   ["B1150 걷는 점을 가장 가까운 길로 가림", "내리기 전에 아직 안 간 길이 회색으로 칠해지지 않고, 내려서 걷는 만큼만 칠해짐", "var g = at && rtSegOf(c.si); if (!g || g[0] >= rtKeepK) return;", "var g = at && [0, 0]; if (!g) return;"],
   ["B1150 친구 길이 어디까지 왔는지 잊음", "친구가 돌아올 길과 겹치는 곳을 지날 때 아직 안 간 길이 지도에서 없어지지 않음", "lineRest(c, frNowAt(u), gk.k)", "{ c: c.slice(lineNear(c, frNowAt(u)).i), k: 0 }"],
-  ["B1141 길 끝이 시트에 붙음", "폰에서 대중교통 길이 위 카드와 시트 사이의 가운데에 옴", "bottom: g.h - g.b + m, left: l", "bottom: g.h - g.b + 2, left: l"],
+  ["B1141 길 끝이 시트에 붙음", "폰에서 대중교통 길이 위 카드와 시트 사이의 가운데에 옴", "bottom: g.h - g.b + m + o[3]", "bottom: g.h - g.b + 2 + o[3]"],
   ["B1141 시트를 내려도 다시 맞추지 않음", "폰에서 자동차 길이 위 카드와 시트 사이의 가운데에 옴", "if (RF) { clearTimeout(rfT); rfT", "if (false) { clearTimeout(rfT); rfT"],
   ["B1141 손으로 옮긴 지도를 되돌림", "지도를 손으로 옮긴 뒤에는 시트를 내려도 지도가 움직이지 않음", "function rtRefit() { if (RF) {", "function rtRefit() { if (RF) rtRefit.z = RF; if (!RF && rtRefit.z) { RF = rtRefit.z; RF.cam = { center: map.getCenter(), zoom: map.getZoom() }; } if (RF) {"],
   ["B1153 약속 장소 길찾기를 적지 않음", "약속 장소로 찾은 길이 길찾기의 검색 기록에 남음", "if (wt === waitTok) rtRemember({ me: true }, { name: dest.name, lat", "if (false) rtRemember({ me: true }, { name: dest.name, lat"],
@@ -633,4 +633,6 @@ export default [
   ["B1207 지도 중심을 골라도 내 위치에서 잼", "위치를 허용한 사람도 지도 중심과 내 위치 중심을 골라 볼 수 있음", "cx = mine ? myLoc.x : (ct.lng + 180) / 360, cy = mine ? myLoc.y", "cx = myLoc ? myLoc.x : (ct.lng + 180) / 360, cy = myLoc ? myLoc.y"],
   ["B1207 내 위치 중심을 고르면 지도가 내 위치로 날아감", "위치 없이 보던 목록에서 내 위치 중심을 고르면 위치를 묻고, 허용하면 지도는 그대로 두고 내 위치에서 가까운 순으로 바뀜", "locateMe(function () { if (P.kind === 'search' && srchView === 'here') renderPanel(); }, false, false, '내 위치 중심으로 보려면');", "locateMe();"],
   ["B1207 지도 중심을 목록에 가려진 화면 가운데로 잼", "폰에서 지도 중심을 고르면 보이는 지도의 가운데에 점이 있고, 그 점에서 가까운 카페부터 나오고, 점을 누르면 이름이 나옴", "? S.hsort : 'near', ct = map.unproject(hereXY());", "? S.hsort : 'near', ct = map.getCenter();"],
+  ["B1212 역 이름표를 세지 않아 시트에 닿음", "폰에서 아래쪽에서 갈아타는 지하철 길의 핀과 이름표가 모두 화면 맨 위와 시트 사이의 가운데에 옴", "if (map.getSource('rts')) rtsBx.forEach(", "if (map.getSource('rts')) [].forEach("],
+  ["B1212 상태 표시줄 아래부터 재어 길이 아래로 치우침", "위가 높은 폰에서 아래쪽에서 갈아타는 지하철 길의 핀과 이름표가 모두 화면 맨 위와 시트 사이의 가운데에 옴", "c.offsetHeight)) { s = a; a = 0; }", "c.offsetHeight)) { s = 0; }"],
 ];

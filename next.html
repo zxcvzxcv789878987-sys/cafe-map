@@ -30338,7 +30338,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var rtStartMk = null, rtPendN = 0;   // rtPendN: 이번에 찾는 길의 경유지 수
   function rtPin(k, t) { var d = el('div', 'rtpin ' + k); d.appendChild(el('span', null, t)); return d; }   // B183 핀
   // B1141(사용자 2026-12-26 "바텀시트랑 길경로가 너무 붙어있어서 다시 바텀시트를 제외한 남은화면에 중앙정렬되게") 폰에서 길이 보이는 칸: 위 카드 아래부터 시트 위까지. 시트가 움직이는 중이면 멈출 자리로 셈한다.
-  //  위아래로 같은 만큼(36px) 비우고, 위는 핀 키(42px)만큼 더 비운다. 전에는 아래를 24px만 비워 길 끝이 시트에 붙었다
+  //  길 선만이 아니라 핀과 역 이름표까지 보이는 것 전부를 위아래 36px, 양옆 29px 안에 둔다(B1212). 전에는 이름표를 세지 않아 길 아래의 역 이름이 시트에 닿았다
   var RF = null, rfT = 0, rtMinY = 0;
   function rtHole() {
     var H = map.getContainer().clientHeight || window.innerHeight, t = $('rttop'), a, b, c;
@@ -30347,12 +30347,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (P.kind !== 'route' || panel.hidden || !panel.offsetHeight) { c = $('tabbar'); b = rtKept && c && c.offsetHeight ? c.getBoundingClientRect().top : H * .64; }
     else if (trMapOn() && !rtMin) b = window.innerHeight - halfPx();
     else b = rtMin && !panel.classList.contains('rtmin') && rtMinY ? rtMinY : panel.offsetTop;
+    var s = 0; if (trMapOn() && !(c && c.classList.contains('rtcfw') && c.offsetHeight)) { s = a; a = 0; }   // B1212 위 카드가 없는 화면은 지도가 상태 표시줄(s) 뒤까지 보여 화면 맨 위부터 센다
     if (b - a < 140) b = Math.max(b, Math.min(H, a + 140));
-    return { t: Math.round(a), b: Math.round(b), h: H };
+    return { t: Math.round(a), b: Math.round(b), h: H, s: s };
   }
-  function rtPads(l, r) { var g = rtHole(), m = g.b - g.t >= 230 ? 36 : 16; return { top: g.t + m + 42, bottom: g.h - g.b + m, left: l, right: r }; }
+  // B1212 길 위에 떠 있는 것들: [자리, 왼쪽, 위, 오른쪽, 아래로 나온 px]. z는 지금 셈하는 배율(버스 정류장 이름은 14단계부터 나온다)
+  function rtBoxes(z) {
+    var B = [], put = function (at, x0, y0, x1, y1) { B.push([at, x0, y0, x1, y1]); }, i = routeInfo ? routeInfo.i : -1;
+    [rtStartMk, nearMk].concat(viaMk).forEach(function (m) { if (m) { var l = m.getLngLat(); put([l.lng, l.lat], 19, 42, 19, 0); } });
+    if (placeMk && place && !place.my) { var t = placeMk.getElement(), w = t.offsetWidth / 2; put([place.lng, place.lat], w, t.offsetHeight - 7, w, 7); }
+    if (!nearMk && i >= 0 && routeLine) put(routeLine[routeLine.length - 1], 17, 17, 17, 17);   // 도착 카페
+    if (map.getSource('rts')) rtsBx.forEach(function (q) { var n = q[3] <= z ? Math.min(56, q[2].length * 6.3 + 2) : 0, w = Math.max(q[1], n); put(q[0], w, 11, w, !n ? 11 : !q[3] && z >= 12.2 ? 24 : 29); });   // 12.2단계부터 역 이름은 바탕 지도의 것이라 아이콘에 더 가깝고, 자리가 없으면 위에 뜬다
+    return B;
+  }
+  function rtPads(l, r, b, mz) {
+    var g = rtHole(), m = Math.max(g.b - g.t >= 230 ? 36 : 16, g.s ? Math.round(g.s) + 8 : 0), o = [5, 5, 5, 5], q, k, c, s, mx = function (x) { return (x + 180) / 360; }, my = function (y) { return (1 - Math.asinh(Math.tan(y * Math.PI / 180)) / Math.PI) / 2; };
+    if (nearMk && !nearMk.getElement().querySelector('.rtpin')) return { top: g.t + m + 42, bottom: g.h - g.b + m, left: l, right: r };   // 이름이 옆에 달린 주차장과 정류장 핀은 부르는 곳에서 그만큼 비운다
+    b = maplibregl.LngLatBounds.convert(b);
+    var x0 = mx(b.getWest()), x1 = mx(b.getEast()), y0 = my(b.getNorth()), y1 = my(b.getSouth());
+    for (k = 0; k < 5; k++) {   // 비울 만큼이 배율에 따라 달라서 몇 번 되풀이해 맞춘다
+      q = { top: g.t + m + o[1], bottom: g.h - g.b + m + o[3], left: l - 19 + o[0], right: r - 19 + o[2] };
+      c = map.cameraForBounds(b, { padding: q, maxZoom: mz }); if (!c) break;
+      s = 512 * Math.pow(2, c.zoom);
+      var n = rtBoxes(c.zoom).reduce(function (a, e) { var x = mx(e[0][0]), y = my(e[0][1]); return [Math.max(a[0], (x0 - x) * s + e[1]), Math.max(a[1], (y0 - y) * s + e[2]), Math.max(a[2], (x - x1) * s + e[3]), Math.max(a[3], (y - y1) * s + e[4])]; }, [5, 5, 5, 5]).map(function (v) { return Math.min(80, Math.round(v)); });
+      if (String(n) === String(o)) break; o = n;
+    }
+    return q;
+  }
   function rtFitTo(b, mz, l, r, wide, ms) {
-    var q = mobile.matches ? rtPads(l, r) : wide, cam = map.cameraForBounds(b, { padding: q, maxZoom: mz });
+    var q = mobile.matches ? rtPads(l, r, b, mz) : wide, cam = map.cameraForBounds(b, { padding: q, maxZoom: mz });
     RF = mobile.matches && cam ? { b: b, mz: mz, l: l, r: r, g: rtHole(), cam: cam, t: Date.now() + (ms == null ? 600 : ms) } : null;
     map.fitBounds(b, { padding: q, maxZoom: mz, duration: ms == null ? 600 : ms });
   }
@@ -32577,7 +32600,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 타는 곳, 내리는 곳은 아이콘과 이름, 지나는 정류장은 선 안의 흰 점
   //  B1202 갈아타는 역과 정류장은 내리는 곳이자 타는 곳이라 이름이 위아래로 두 번 나왔다. 역은 한 번만 넣고, 이름이 같은 정류장은 지도에서 44px 넘게 떨어져 보이는 배율(mz)부터 둘째 이름을 쓴다
+  var rtsBx = [];   // B1212 길에 뜬 역과 정류장 이름표: [자리, 그림 폭의 절반, 이름, 이름이 나오는 배율]
   function rtsSet(x) {
+    rtsBx = [];
     var fs = [], done = {}, bs = [], put = function (at, o) { fs.push({ type: 'Feature', properties: o, geometry: { type: 'Point', coordinates: at } }); };
     x.s.forEach(function (g) {
       var p = g.sn || g.pr || g.p; if (g.m !== 'B' && g.m !== 'S' || !p || p.length < 2) return;
@@ -32585,11 +32610,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var o = { k: 1, s: S ? 1 : 0, n: (on ? g.a : g.b) || '', im: S || on ? trXfImg(c, g) : 'ic-bus' };
         if (!S) {
           o.mz = bs.reduce(function (m, q) { return q[0] !== o.n ? m : Math.max(m, Math.min(99, Math.ceil(Math.log2(44 * 62000 / Math.max(1, distM(q[1][1], q[1][0], at[1], at[0])))))); }, 14);
-          bs.push([o.n, at]); put(at, o); return;
+          bs.push([o.n, at]); rtsBx.push([at, 11, o.n, o.mz]); put(at, o); return;
         }
         var a = SUBWAY.filter(function (q) { return String(q[2]).replace(/\([^)]*\)|역$/g, '') === String(on ? g.a : g.b).replace(/\([^)]*\)|역$/g, '') && Math.abs(q[1] / 1e5 - at[1]) < .01; }).sort(function (q, w) { return distM(q[1] / 1e5, q[0] / 1e5, at[1], at[0]) - distM(w[1] / 1e5, w[0] / 1e5, at[1], at[0]); })[0];   // B993 이름이 같은 역이 둘이면(신촌) 가까운 쪽
         if (a) { var ai = SUBWAY.indexOf(a), sq = stSnapAll()[ai]; if (done[ai]) return; done[ai] = 1; o.im = stImgId(a, 0); o.b = 1; at = sq ? [sq[0], sq[1]] : [a[0] / 1e5, a[1] / 1e5]; }
-        put(at, o);   // 지도의 역 아이콘이 나오는 배율에서는 그것이 선 위에 보이니 따로 그리지 않는다
+        rtsBx.push([at, /^st:/.test(o.im) ? stParts(o.im.replace(/^st:|:f$/g, '')).W / 2 : 11, o.n, 0]); put(at, o);   // 지도의 역 아이콘이 나오는 배율에서는 그것이 선 위에 보이니 따로 그리지 않는다
       };
       end(p[0], true); end(p[p.length - 1], false);
       if (!S && g.p && g.c && g.p.length === g.c + 1) g.p.slice(1, -1).forEach(function (q) { var k = rtNearK(p, q), i = Math.floor(k), t = k - i; put(i + 1 < p.length ? [p[i][0] + (p[i + 1][0] - p[i][0]) * t, p[i][1] + (p[i + 1][1] - p[i][1]) * t] : q, { k: 0 }); });
@@ -38938,7 +38963,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     renderPanel(); if (trMapOn()) setSnap('half', false);
     setTimeout(function () {   // 지도가 새 크기를 안 다음에. 길 전체를 보던 중이면 새 자리에 맞추고, 크게 보던 중이면 배율을 두고 판이 가리는 만큼만 민다
       if (P.kind !== 'route' || !routeOn || !routeLine || routeLine.length < 2) return; map.resize();
-      var b = bbOf(routeLine), pad = mobile.matches ? rtPads(48, 48) : rtPadW(60), mz = rtMaxZ(), c = map.cameraForBounds(b, { padding: pad, maxZoom: mz });
+      var b = bbOf(routeLine), mz = rtMaxZ(), pad = mobile.matches ? rtPads(48, 48, b, mz) : rtPadW(60), c = map.cameraForBounds(b, { padding: pad, maxZoom: mz });
       if (pg || !c || map.getZoom() <= c.zoom + 1) rtFitTo(b, mz, 48, 48, pad, 0); else if (!dock()) map.panBy([mobile.matches ? 211 : -211, 0], { duration: 0 });
     }, 60);
   }
