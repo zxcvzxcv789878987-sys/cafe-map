@@ -132,6 +132,19 @@ export default function (add) {
       await p.tap({ css: '#chips .bndsw' }); await wait(700); await p.calm(2500, 1); const e = await 안팎(p, '장안구'); ok(e.밖.점 < .1 && (!dk || e.안.불빛 > .5 && e.밖.불빛 < .05), '다시 켠 뒤 ' + 말(e));
     }],
   ]);
+  // B1226 점 캔버스에 쓴 동 이름표의 글자와 자리, 로고의 자리를 적어 둔다
+  const 표적기 = () => { if (window.__pl) return; const P = CanvasRenderingContext2D.prototype, f = P.fillText, c = P.clearRect; window.__pl = []; P.clearRect = function (x, y, w) { if (this.canvas.id === 'dots' || w > innerWidth) window.__pl = []; return c.apply(this, arguments); }; P.fillText = function (t, x, y) { if (/^600 12\.5px/.test(this.font)) window.__pl.push([t, x, y]); return f.apply(this, arguments); }; };
+  for (const [nm, o] of [['폰', {}], ['태블릿', { w: 820, h: 1180 }], ['컴퓨터', { phone: 'pc', w: 1366, h: 768 }]]) add(nm + '에서 끈 구의 동 이름표', { phone: { ...phone(ME, SPOT.강남), ...o }, seed: (db, now) => people(db, now, ME), start: async (p) => { await p.before(표적기); await p.go(''); } }, [
+    ['B1226', nm + ': 구에서 지역 경계를 꺼도 동 이름표가 켰을 때와 똑같이 나오고, 확대해도 남고, 누르면 그 동으로 감', async (p) => {
+      const 표 = async () => { await p.calm(3000, 1); await p.run('(cafeMap.panBy([1,0],{duration:0}),0)'); await wait(350); return p.run(() => window.__pl.map((a) => a[0]).sort().join()); };
+      await wait(1500); await p.calm(3000, 1); await 지역(p, '경기 수원시 장안구'); const a = await 표(); ok(a.split(',').length > 6, '켰을 때 동 이름표가 적음 ' + a);
+      await p.tap({ css: '#chips .bndsw' }); await wait(700); same(await 표(), a, '껐을 때의 동 이름표'); await p.look();
+      const 겹 = await p.run(() => { const h = window.testThin().big.map((i) => cafeMap.project([CAFES.lng[i] / 1e5, CAFES.lat[i] / 1e5])); return window.__pl.filter((a) => h.some((q) => q.x > a[1] - 8 && q.x < a[1] + 36 && Math.abs(q.y - a[2]) < 12)).map((a) => a[0]).join(); }); same(겹, '', '로고와 겹친 동 이름표');
+      const z = await p.run('cafeMap.getZoom()'); if (z > 12.6) { const n = await p.run(() => { const f = cafeMap.queryRenderedFeatures({ layers: ['lm-lgdong'] }).map((x) => x.properties); return [f.filter((x) => x.g === cafeTest.cur()).length, f.length]; }); ok(n[0] === 0 && n[1] > 0, '바탕의 동 이름 ' + n); }
+      await p.run('(cafeMap.jumpTo({zoom:13.4}),0)'); await wait(400); ok((await 표()).split(',').length > 3, '확대하면 동 이름표가 없음');
+      const t = await p.run(() => { const r = cafeMap.getContainer().getBoundingClientRect(), g = window.__pl.filter((a) => a[1] > 60 && a[1] < r.width - 100 && a[2] > 160 && a[2] < r.height - 200)[0]; return g && [r.left + g[1] + 14, r.top + g[2], g[0]]; }); ok(t, '누를 이름표가 없음'); await p.tapAt(t[0], t[1]); await wait(1500); await p.calm(3000, 1); ok((await p.run('document.querySelector("#chips").textContent')).includes(t[2]), t[2] + ' 이름표를 눌러도 그 동으로 가지 않음');
+    }],
+  ]);
   add('어두운 지도의 빛', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME, PAL) }, [
     ['B1136', '어둡게로 바꾸면 전국 지도부터 해안선과 카페 불빛이 나오고, 다시 밝게로 바꾸면 모두 사라짐', async (p) => {
       const go = async (t) => { await settings(p); await p.tap(t, { in: '#panel' }); await p.home(); await p.run('cafeTest.go("")'); await wait(500); await see(p, 127.75, 35.95, 5.75); };
