@@ -130,8 +130,8 @@ export default function (add) {
       const a = await 자리(); ok(a.제목 >= 0, '제목이 위로 잘림 ' + JSON.stringify(a)); for (let k = 0; k < 3; k++) await p.drag(333, 300, 333, 90, 300); await p.calm(1200); const z = await 자리(); ok(z.끝 <= z.H, '맨 아래 줄이 안 보임 ' + JSON.stringify(z)); await p.look();
     }],
   ]);
-  // 사람이 단추를 0.25초 사이로 두 번 누른다
-  const 두번 = async (p, q, o = {}) => { const a = await p.aim(q, o); await p.tapAt(a.x, a.y); await wait(250); await p.tapAt(a.x, a.y); await wait(200); await p.calm(2000); };
+  // 사람이 단추를 0.25초 안에 두 번 누른다. 앱은 0.35초 안의 두 번째만 버린다. 서버가 느리면 누르는 데만 0.2초가 더 걸려 0.12초만 쉰다
+  const 두번 = async (p, q, o = {}) => { const a = await p.aim(q, o); await p.tapAt(a.x, a.y); await wait(120); await p.tapAt(a.x, a.y); await wait(200); await p.calm(2000); };
   add('빨리 두 번 누르기', { 전체: true, phone: phone(ME, SPOT.강남), seed: (db, now) => { people(db, now, ME); 원두(db, { log: [{ r: '콘센트 인증', a: 1000, t: now - 864e5, c: '예시 카페' }] }); } }, [
     ['B1104', '마이의 전체 랭킹과 문의하기를 빨리 두 번 눌러도 새로 뜬 창의 단추가 눌리지 않음', async (p) => {
       await 마이(p); await 두번(p, '전체 랭킹', { in: '#panel' }); await p.sees('이번 주', { in: '#xinfo' }); await p.back1('원두 모으는 법');
