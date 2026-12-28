@@ -22,6 +22,7 @@ const cut = (p) => p.run(() => {
 const fab = (p) => p.run(() => { const b = document.getElementById('alfab'); return b ? [].map.call(b.children, (e) => e.textContent).join(' ') : ''; });
 // 지하철 한 번으로 가는 길 하나만 답으로 준다. names: 타는 역부터 내리는 역까지 차례대로
 const train = async (p, ln, names) => { await p.until('window.SUBWAY', 9000, '역 자료를 받지 못함'); const P = await p.run((q) => q[1].map((n) => { const s = SUBWAY.find((x) => x[2] === n && x[3].some((y) => y[0] === q[0])); return [s[0] / 1e5, s[1] / 1e5]; }), [ln, names]), e = P[P.length - 1], n = names.length - 1, w = (q) => ({ m: 'W', sec: 120, d: 100, p: [q, [q[0] + .0005, q[1]]] }); p.answer('/transit', () => ({ r: [{ t: 240 + n * 180, d: n * 2000, x: 0, f: 1550, k: 'SUBWAY', o: 0, s: [w(P[0]), { m: 'S', sec: n * 180, d: n * 2000, p: P, n: [ln], v: ['일반'], a: names[0], b: names[n], c: n, a2: names[1], b0: names[n - 1], ns: names }, w(e)] }], st: 'OK', src: 'kakao' })); };
+const later = (p, sec) => p.run('(function () { var f = Date.now; Date.now = function () { return f() + ' + sec * 1000 + '; }; })()');
 const doors = (p) => p.run(() => [].map.call(document.querySelectorAll('#panel .fastxs .fastx'), (e) => e.getAttribute('aria-label')).join(' / '));
 export default function (add) {
   add('지하철 노선 창과 시간표', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
@@ -181,12 +182,12 @@ export default function (add) {
   ]);
   add('승차 알림의 남은 시간', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
     ['B969', '승차 알림을 건 버스의 번호와 남은 시간이 지도 위 버튼에 보이고, 서버가 알려 준 시간으로 고쳐지고, 알림이 온 뒤에도 버스가 올 때까지 남음', async (p) => {
-      let on = true, far = 0; const L = 'exampleboard01'; p.answer('/push/board', (q, now, b) => (b && b.q ? { ok: 1, on, k: on ? L : '', at: on && far ? now + 725e3 : 0, n: on && far ? 7 : -1, bl: on ? null : { t: now, at: now + 1e5, k: L } } : { ok: 1, k: L }));
+      let on = true, far = 0; const L = 'exampleboard01'; p.answer('/push/board', (q, now, b) => (b && b.q ? { ok: 1, on, k: on ? L : '', at: on && far ? now + 725e3 : 0, n: on && far ? 7 : -1, bl: on ? null : { t: now, at: now + 15e4, k: L } } : { ok: 1, k: L }));
       await search(p, '강남역', /정류장 번호/); await p.sees('360', { in: '#nsheet' }); await p.tap('승차 알림 받기', { in: '#nsheet', nth: 1 }); await p.sees(/도착 \d+분 전에 알려 드릴게요/, { in: '#nsheet' }); await p.home(); await p.sees({ css: '#alfab' });
-      same(await fab(p), '360 ' + (/ 2분/.test(await fab(p)) ? 2 : 3) + '분', '건 직후의 버튼'); far = 1; await p.leave(); await wait(300); await p.enter(); await p.until('/12분/.test(document.querySelector("#alfab").textContent)', 6000, '서버가 알려 준 시간으로 바뀌지 않음'); same(await p.run('document.querySelector("#alfab").getAttribute("aria-label")'), '승차 알림, 360번 12분 뒤 도착', '화면 읽기 이름');
-      await p.tap('#alfab'); await p.sees('360번이 12분 뒤에 도착해요', { in: '#omenu' }); await p.sees(/도착하기 \d+분 전에 알려 드려요/, { in: '#omenu' }); await p.look(); await p.tap('접기', { in: '#omenu' });
-      on = false; await p.leave(); await wait(300); await p.enter(); await p.until('/1분/.test((document.querySelector("#alfab")||{}).textContent) && !/12분/.test(document.querySelector("#alfab").textContent)', 6000, '알림이 온 뒤 남은 시간이 없음'); same(await fab(p), '360 1분', '알림이 온 뒤의 버튼');
-      await p.tap('#alfab'); await p.sees('360번이 1분 뒤에 도착해요', { in: '#omenu' }); await p.tap('끄기', { in: '#omenu' }); await p.gone({ css: '#alfab' }); p.world.answers.delete('/push/board');
+      ok(/^360 [23]분 \d+초$/.test(await fab(p)), '건 직후의 버튼이 ' + await fab(p)); far = 1; await later(p, 50); await p.leave(); await wait(300); await p.enter(); await p.until('/1[12]분/.test(document.querySelector("#alfab").textContent)', 6000, '서버가 알려 준 시간으로 바뀌지 않음'); same(await p.run('document.querySelector("#alfab").getAttribute("aria-label")'), '승차 알림, 360번 ' + (await fab(p)).match(/1[12]/)[0] + '분 뒤 도착', '화면 읽기 이름');
+      await p.tap('#alfab'); await p.sees(/360번이 1[12]분 (\d+초 )?뒤에 도착해요/, { in: '#omenu' }); await p.sees(/도착하기 \d+분 전에 알려 드려요/, { in: '#omenu' }); await p.look(); await p.tap('접기', { in: '#omenu' });
+      on = false; await p.leave(); await wait(300); await p.enter(); await p.until('/^360 ?1분/.test((document.querySelector("#alfab")||{}).textContent)', 6000, '알림이 온 뒤 남은 시간이 없음'); ok(/^360 1분 \d+초$/.test(await fab(p)), '알림이 온 뒤의 버튼이 ' + await fab(p));
+      await p.tap('#alfab'); await p.sees(/360번이 1분 \d+초 뒤에 도착해요/, { in: '#omenu' }); await p.tap('끄기', { in: '#omenu' }); await p.gone({ css: '#alfab' }); p.world.answers.delete('/push/board');
     }, { 전체: true }],
   ]);
   add('빠른 하차', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
