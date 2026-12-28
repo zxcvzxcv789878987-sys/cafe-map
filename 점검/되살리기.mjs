@@ -614,7 +614,9 @@ export default [
   ["B1203 공유한 글이 서비스 이름으로 바뀜", "공유한 글을 서버가 읽지 못해 서비스 이름만 줘도 같이 온 글이 그대로 보임", "d.ok === 1 && !SH_BARE.test(String(d.t || '').trim())", "d.ok === 1"],
   ["B1197 아이콘 자리를 모르는 채로 원을 먼저 그림", "정류장과 길 자료가 늦게 와도 카페 점이 처음 보인 자리에서 움직이지 않음", "if (icoHeld(i, px, py)) { thinOn[i] = 0; held = true; }", ""],
   ["B1197 작은 점이던 카페가 원래 자리에서부터 미끄러짐", "정류장과 길 자료가 늦게 와도 카페 점이 처음 보인 자리에서 움직이지 않음", "var was = bigSeen[h[0]] === dotFrame - 1 || h[0] === sel;", "var was = bigSeen[h[0]] === dotFrame - 1 || smallSeen[h[0]] === dotFrame - 1 || h[0] === sel;"],
-  ["B1204 카페 카드 길찾기가 위치를 두 번 물음", "위치를 받지 못하면 카페 카드와 약속 장소의 길찾기가 위치를 다시 묻지 않고 바로 알림", "if (wt === waitTok) locFail(er, '길을 보려면'); });   // B1204 시간", "if (wt === waitTok) openRoute(i); });   // B1204 시간"],
-  ["B1204 약속 장소 길찾기가 위치를 두 번 물음", "위치를 받지 못하면 카페 카드와 약속 장소의 길찾기가 위치를 다시 묻지 않고 바로 알림", "function (er) { if (wt === waitTok) locFail(er, '길을 보려면'); });   // B1204\n", "function () { if (wt === waitTok) meRouteTo(dest, 'walk'); });   // B1204\n"],
-  ["B1204 앱에서 위치 답이 없으면 끝없이 기다림", "앱의 위치 권한이 꺼져 있으면 길찾기가 끝없이 기다리지 않고 위치 켜는 법이 뜸", "else if (shellLoc()) no({ code: 1 });", ""],
+  ["B1204 카페 카드 길찾기가 위치를 두 번 물음", "위치를 받지 못하면 카페 카드와 약속 장소의 길찾기가 위치를 다시 묻지 않고 출발지를 고르게 함", "if (wt === waitTok) rtNoMe({ name: D.name[i]", "if (wt === waitTok) openRoute(i); else if (0) rtNoMe({ name: D.name[i]"],
+  ["B1204 약속 장소 길찾기가 위치를 두 번 물음", "위치를 받지 못하면 카페 카드와 약속 장소의 길찾기가 위치를 다시 묻지 않고 출발지를 고르게 함", "function () { if (wt === waitTok) rtNoMe({ name: dest.name, lat: dest.to[1], lng: dest.to[0] }); });   // B1204\n", "function () { if (wt === waitTok) meRouteTo(dest, 'walk'); });   // B1204\n"],
+  ["B1204 길찾기 탭과 역 창에서 위치를 못 받으면 알림만 뜸", "위치를 거부한 채 역 창과 길찾기 탭에서 도착지를 고르면 출발지를 고르게 하고, 내 위치 아이콘을 누르면 켜는 법이 뜸", "{ rtNoMe(t, vs); return; }", "{ }"],
+  ["B1204 알림이 도착지 칸을 가림", "위치를 받지 못하면 카페 카드와 약속 장소의 길찾기가 위치를 다시 묻지 않고 출발지를 고르게 함", "#toast:not(.xp):not(.top) { top: var(--rtTo, 201px); }", "#toast.x0 { top: 0; }"],
+  ["B1204 앱에서 위치 답이 없으면 끝없이 기다림", "앱의 위치 권한이 꺼져 답이 없어도 길찾기가 끝없이 기다리지 않음", "else if (shellLoc()) no({ code: 1 });", ""],
 ];

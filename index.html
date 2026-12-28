@@ -3910,6 +3910,7 @@ body.hdarw .cone .arw { display: inline; }
   .maplibregl-ctrl-bottom-left .maplibregl-compact-show .maplibregl-ctrl-attrib-inner::after { content: ""; position: absolute; left: calc(100% - 6px); top: 5px; width: 15px; height: 13px; background: var(--surface); clip-path: path('M0 3 L5.5 3 Q9 5.5 13.5 8 Q8 11 1.5 11.8 Z'); }   /* 꼬리: 말풍선 오른쪽 둥근 끝 아래에서 휘어 나가 끝이 (i) 가운데 높이를 가리킨다 */
   .maplibregl-ctrl-bottom-left .maplibregl-compact-show .maplibregl-ctrl-attrib-inner a { color: var(--ink-2); }
   #toast { bottom: auto; top: calc(122px + var(--sat, env(safe-area-inset-top, 0px))); }
+  body:has(#panel:not([hidden]) .rtpage) #toast:not(.xp):not(.top) { top: var(--rtTo, 201px); }   /* B1204 */
   #toast.xp { top: auto; }
 }
 /* 아래 탭 바(B28, 사용자 2026-12-04: 당근, 배민, 토스처럼 바닥에서 살짝 띄운 투명한 캡슐). 높이 54px(B611 58에서 줄임), 바닥에서 12px.
@@ -30677,7 +30678,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (wt !== waitTok) return;
         if (pm === 'car') cafeCar(i, 'park'); else if (pm === 'transit') transitTo(cafeDest(i)); else openRoute(i);   // B400 대중교통
       });
-    }, function (er) { if (wt === waitTok) locFail(er, '길을 보려면'); });   // B1204 시간 초과도 다시 묻지 않고 바로 알린다. 전에는 10초를 기다린 뒤 걷는 길로 다시 물어 20초가 걸렸다
+    }, function (er) { if (wt === waitTok) rtNoMe({ name: D.name[i], lat: D.lat[i] / 1e5, lng: D.lng[i] / 1e5 }); });   // B1204 시간 초과도 다시 묻지 않고 바로 출발지를 고르게 한다. 전에는 10초를 기다린 뒤 걷는 길로 다시 물어 20초가 걸렸다
   }
   function openRoute(i) {
     startHeading('route');   // 길찾기 동안 보는 방향(아이폰은 누른 순간에만 허용을 물을 수 있다)
@@ -30748,7 +30749,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }, function (er) {
       if (tok !== meTok) return;
       if (!routeInfo) rtPinOff();
-      rtUnSkel(); locFail(er, car ? '차 길을 보려면' : '걷는 길을 보려면');   // 위치를 못 받은 것(길 실패는 위에서 못 찾음 판)
+      rtUnSkel(); if (!routeInfo && !(dest.vias || []).length) { rtNoMe({ name: dest.name, lat: dest.to[1], lng: dest.to[0] }); return; }   // B1204 주차장 창의 도착
+      locFail(er, car ? '차 길을 보려면' : '걷는 길을 보려면');   // 위치를 못 받은 것(길 실패는 위에서 못 찾음 판)
     });
   }
   // 목적지 표시(정류장, 역, 주차장). 카페는 지도에 카페 점이 크게 그려지므로 따로 두지 않는다.
@@ -33052,7 +33054,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     startHeading('route');   // 아이폰은 누른 순간에만 방향 허용을 물을 수 있다
     toastBusy(true, '길을 찾고 있어요'); var wt = waitTok;   // B751
     myFix().then(function (me) { if (wt === waitTok) rtRemember({ me: true }, { name: dest.name, lat: dest.to[1], lng: dest.to[0] }, [], me);   // B1153
-      pickMode(me, dest.to).then(function (m) { if (wt === waitTok) meRouteTo(dest, m); }); }, function (er) { if (wt === waitTok) locFail(er, '길을 보려면'); });   // B1204
+      pickMode(me, dest.to).then(function (m) { if (wt === waitTok) meRouteTo(dest, m); }); }, function () { if (wt === waitTok) rtNoMe({ name: dest.name, lat: dest.to[1], lng: dest.to[0] }); });   // B1204
   }
   // ----- 길찾기 칸(D4, 2026-12-05 사용자: 탭 바 길찾기, 출발과 도착을 아무 곳이나, 시안 그대로) -----
   //  출발과 도착 칸(처음 출발은 내 위치), 바꾸기 단추, 내 장소, 최근 길찾기(이 기기에만, 검색 기록 저장을 끄면 남기지 않음).
@@ -33226,6 +33228,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B778(사용자 2026-12-22 "시작은 자동내위치 도착은 항상 비우기") 길찾기 첫 화면을 열 때마다 출발은 내 위치, 도착과 경유지는 비운다. 칸을 고치러 온 때(RT.pick)는 그대로
   function rtReset() { RT.from = { me: true }; RT.to = null; RT.vias = []; RT.pick = ''; rtQ = { q: '', list: [] }; }
   function rtHome() { rtReset(); rtOpen(); }
+  // B1204(사용자 2026-12-28 시안 A) 위치를 못 받으면 도착지를 채운 길찾기 화면에서 출발지를 고르게 한다
+  function rtNoMe(to, vias) {
+    if (frDst) frDstEnd();
+    RT.from = null; RT.to = to; RT.vias = vias || []; RT.pick = 'from'; rtQ = { q: '', list: [] }; rtOpen();
+    toast('위치를 받지 못했어요. 출발지를 골라 주세요');
+  }
+  var rtMeTap = false, rtMeNo = false;   // B1204 내 위치 아이콘을 눌러서 찾는 중인가, 그러다 위치를 못 받았는가
   function rtOpen() { menuTab = 'route'; P.prev = null; if (P.kind === 'menu') renderPanel(); else openPanel('menu'); }
   function renderRtPage() {
     var pick = RT.pick;
@@ -33242,7 +33251,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     panel.appendChild(h);
     var sc = el('div', 'scroll rtpage'); panel.appendChild(sc);
     sc.appendChild(rtBox(RT, function (k) {
-      if (k === 'mfrom' || k === 'mto') { var mk = k.slice(1), me0 = rtGet(RT, mk); if (me0 && me0.me) { rtSet(RT, mk, null); RT.pick = mk; rtQ = { q: '', list: [] }; renderPanel(); return; } RT.pick = mk; rtPut({ me: true }); return; }   // B598(사용자 2026-12-18) 이미 내 위치인 칸의 아이콘을 다시 누르면 그 칸을 비우고 검색 입력으로 되돌린다   // B594 칸의 내 위치 아이콘(다른 칸이 내 위치였으면 rtPut이 그 칸을 비우고 그 칸을 찾게 한다)
+      if (k === 'mfrom' || k === 'mto') { var mk = k.slice(1), me0 = rtGet(RT, mk); if (me0 && me0.me && !rtMeNo) { rtSet(RT, mk, null); RT.pick = mk; rtQ = { q: '', list: [] }; renderPanel(); return; } RT.pick = mk; rtMeNo = false; rtMeTap = true; rtPut({ me: true }); rtMeTap = false; return; }   // B598(사용자 2026-12-18) 이미 내 위치인 칸의 아이콘을 다시 누르면 그 칸을 비우고 검색 입력으로 되돌린다   // B594 칸의 내 위치 아이콘(다른 칸이 내 위치였으면 rtPut이 그 칸을 비우고 그 칸을 찾게 한다)
       if (k.charAt(0) === 'x') {
         var was = k !== 'xvnew' ? RT.vias.splice(+k.slice(2), 1)[0] : null; RT.pick = ''; rtQ = { q: '', list: [] };
         if (!was && rtFull()) rtGo(); else renderPanel();   // B204 빈 칸을 빼서 다 찼으면 찾는다
@@ -33261,6 +33270,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var acts = el('div', 'rtacts'), mb = btn('rtvia', null, function () { mpkOpen(pick || rtKeys(RT, '').filter(function (k) { return k !== 'from' && !rtGet(RT, k); })[0] || (RT.from ? 'to' : 'from')); });   // B1145
     mb.appendChild(icon('map')); mb.appendChild(document.createTextNode('지도에서 선택'));
     if (av) acts.appendChild(av); acts.appendChild(mb); sc.appendChild(acts);
+    document.body.style.setProperty('--rtTo', sc.offsetTop + acts.offsetTop - (acts.offsetParent === sc ? 0 : sc.offsetTop) + acts.offsetHeight + 12 + 'px');   // B1204 토스트가 출발지, 도착지 칸을 가리지 않게 그 아래로
     var list = el('div', 'rtlist'); sc.appendChild(list);
     var recBox = el('div', 'rtrec');
     if (pick) {
@@ -33475,9 +33485,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       rtRemember(f, t, vs, me);   // B435 me: 이번에 받은 내 자리(내 위치 칸이 없으면 null)
       (mode ? Promise.resolve(mode) : pickMode(a, to, vias)).then(function (m) { if (wt !== waitTok) return; if (m === 'transit') transitTo(dest); else meRouteTo(dest, m); });   // B415 pickMode는 Promise
     };
-    RT.pick = ''; toastBusy(true, '길을 찾고 있어요'); var wt = waitTok;   // B751
+    RT.pick = ''; toastBusy(true, '길을 찾고 있어요'); var wt = waitTok, tap = rtMeTap; rtMeNo = false;   // B751
     // 새 위치를 못 받으면(터널, 시간 초과) 지도에 떠 있는 내 위치 점으로 찾는다. 그것도 없으면 위치 안내.
-    if (f.me || t.me || vs.some(function (v) { return v.me; })) { startHeading('route'); myFix().then(run, function (er) { if (myLoc) { var q = myLonLat(); run([q.lng, q.lat], true); } else if (wt === waitTok) locFail(er, '길을 보려면'); }); }
+    if (f.me || t.me || vs.some(function (v) { return v.me; })) { startHeading('route'); myFix().then(run, function (er) { if (myLoc) { var q = myLonLat(); run([q.lng, q.lat], true); } else if (wt === waitTok) {
+      if (f.me && !t.me && !tap && !vs.some(function (v) { return v.me; })) { rtNoMe(t, vs); return; }   // B1204
+      rtMeNo = true; locFail(er, '길을 보려면');   // 내 위치 아이콘을 눌렀으면 위치 켜는 법. 켜고 돌아와 다시 누르면 칸을 비우지 않고 다시 찾는다
+    } }); }
     else run(null);
   }
   // 길 판의 출발 도착(D4). 내 위치나 고른 출발지에서 가는 길, 카페까지 가는 길이면 두 칸, 아니면(카페에서 역까지 등) null.
