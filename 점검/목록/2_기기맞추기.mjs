@@ -48,4 +48,39 @@ export default function (add) {
       const c = await cast.phone(둘째); await c.go(''); await wait(1500); same(await 종(c), '1', '다른 기기에서 처음 고른 분'); await c.look();
     }, { 길이: 60000 }],
   ]);
+  // B1225(사용자 2026-12-28 "컴퓨터에서 알림함 빨간점있어서 확인했는데 안사라지고 새로고침하니까 그제서야사라짐. 그리고 이건 폰에서 이미 본것으로 알고있어서 고쳐야해")
+  const 종점 = (p) => p.run('!!document.querySelector("#nbBell .nbdot")'), 마이로 = async (p) => { await p.home(); await p.tap('[data-tab=me]'); await p.sees({ css: '#nbBell' }); }, 새알림 = (w, now) => { w.inbox = [{ t: now - 6e4, k: 'cmt', ti: '보리 님이 내 글에 댓글을 남겼어요', bo: '창가 자리가 좋아요', id: 'n1' }]; w.inboxSeen = now - 36e5; };
+  for (const [기기, 폭] of [['폰', 둘째], ['태블릿', { ...둘째, w: 820, h: 1180 }], ['컴퓨터', PC]]) add('늦게 온 알림함 답, ' + 기기, { phone: 폭, 전체: true, seed: (db, now, w) => { people(db, now, ME, PAL); 새알림(w, now); } }, [
+    ['B1225', 기기 + ': 알림함을 보면 앞서 물은 답이 늦게 와도 종의 빨간 점이 다시 생기지 않음', async (p) => {
+      let n = 0; const 옛 = p.net.clock.now() - 36e5; p.answer('/push/inbox', async (q, now, b, w) => { if (b && b.seen) w.inboxSeen = now; const r = { ok: 1, l: w.inbox, s: w.inboxSeen }; if (!(b && b.seen) && ++n === 1) { await wait(3000); r.s = 옛; } return r; });
+      try {
+        await p.go(''); await p.tap('[data-tab=me]', { calm: 0 }); await p.tap('#nbBell', { calm: 0 }); await p.sees('창가 자리가 좋아요', { in: '#panel' }); await p.back(); await p.sees({ css: '#nbBell' }); same(await 종점(p), false, '보고 나온 바로 뒤의 빨간 점'); await p.run(() => { window.__점 = 0; new MutationObserver(() => { if (document.querySelector('#nbBell .nbdot')) window.__점 = 1; }).observe(document.body, { childList: true, subtree: true }); }); await wait(3600); same(await p.run('window.__점'), 0, '앞서 물은 답이 늦게 온 뒤에 생긴 빨간 점');
+        await p.tap('[data-tab=want]'); await 마이로(p); same(await 종점(p), false, '다른 탭에 다녀온 뒤의 빨간 점'); await p.look();
+      } finally { p.world.answers.delete('/push/inbox'); }
+    }, { 길이: 40000 }],
+  ]);
+  add('알림함을 두 기기에서', { phone: 둘째, 전체: true, seed: (db, now, w) => { people(db, now, ME, PAL); 새알림(w, now); } }, [
+    ['B1225', '폰에서 본 알림의 빨간 점이 켜 둔 컴퓨터에서 없어지고, 컴퓨터에서 본 것도 폰에서 없어짐', async (p, cast) => {
+      const c = await cast.phone(PC), 본다 = async (q) => { await q.tap('#nbBell'); await q.sees('창가 자리가 좋아요', { in: '#panel' }); await wait(600); }; await p.go(''); await c.go('');
+      for (const [한, 다른, 이름] of [[p, c, '컴퓨터'], [c, p, '폰']]) {
+        새알림(p.world, p.net.clock.now()); await 한.go(''); await 다른.go(''); await 마이로(다른); await 되면(() => 종점(다른), true, '보기 전 ' + 이름 + '의 빨간 점'); await 다른.leave(); await 마이로(한); await 본다(한); await wait(3100); await 다른.enter(); await 되면(() => 종점(다른), false, '다른 기기에서 본 뒤 돌아온 ' + 이름 + '의 빨간 점', 6000);
+      }
+    }, { 길이: 60000 }],
+  ]);
+  add('알림함을 켜 둔 컴퓨터', { phone: 둘째, 전체: true, seed: (db, now, w) => { people(db, now, ME, PAL); 새알림(w, now); } }, [
+    ['B1225', '폰에서 본 알림의 빨간 점이 건드리지 않은 컴퓨터에서도 없어지고, 점이 없으면 더 묻지 않음', async (p, cast) => {
+      const c = await cast.phone(PC), 본다 = async (q) => { await q.tap('#nbBell'); await q.sees('창가 자리가 좋아요', { in: '#panel' }); await wait(600); };
+      await p.go(''); await c.go(''); await 마이로(c); await 되면(() => 종점(c), true, '보기 전 컴퓨터의 빨간 점'); await 마이로(p); await 본다(p); const n = c.asked('/push/inbox').length; await 되면(() => 종점(c), false, '그대로 켜 둔 컴퓨터의 빨간 점', 34000);
+      const m = c.asked('/push/inbox').length; ok(m - n <= 2, '알림함을 ' + (m - n) + '번이나 물음'); await wait(33000); same(c.asked('/push/inbox').length, m, '빨간 점이 없는데 또 물은 수'); await c.look();
+    }, { 길이: 95000 }],
+  ]);
+  add('문의 답변을 두 기기에서', { phone: 둘째, 전체: true, seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/feedback/fbx1', { k: 'idea', m: '지도 글씨를 크게 해 주세요', t: now - 3 * 864e5, u: ME.u }); db.set('v2/feedback/fbx2', { k: 'idea', m: '필터를 저장하고 싶어요', t: now - 4 * 864e5, u: ME.u }); } }, [
+    ['B1225', '폰에서 본 문의 답변의 빨간 점이 켜 둔 컴퓨터의 마이 탭과 줄에서 없어지고, 반대로도 같음', async (p, cast) => {
+      const c = await cast.phone(PC), 답 = (k, x) => p.world.db.set('v2/fbreply/' + k, { m: x, ok: 0, t: p.net.clock.now() - 6e4 }), 줄점 = (q) => q.run('!!document.querySelector("#panel .fbdot")'), 본다 = async (q, 글) => { await 마이로(q); await q.tap(/^문의와 제보/, { in: '#panel' }); await q.tap(/^내 문의/, { in: '#xinfo' }); await q.tap(글, { in: '#xinfo' }); await q.sees('운영자 답변', { in: '#xinfo' }); await 되면(() => 점(q), false, '본 기기의 마이 탭 빨간 점'); };
+      for (const [한, 다른, 이름, k, 글] of [[p, c, '컴퓨터', 'fbx1', /지도 글씨를 크게/], [c, p, '폰', 'fbx2', /필터를 저장하고/]]) {
+        답(k, '다음에 넣을게요'); await 한.go(''); await 다른.go(''); await 되면(() => 점(다른), true, '보기 전 ' + 이름 + '의 마이 탭 빨간 점'); await 마이로(다른); await 되면(() => 줄점(다른), true, '보기 전 ' + 이름 + '의 문의와 제보 빨간 점'); await 다른.leave(); await 본다(한, 글); await wait(3100); await 다른.enter();
+        await 되면(() => 점(다른), false, '다른 기기에서 본 뒤 돌아온 ' + 이름 + '의 마이 탭 빨간 점', 6000); await 되면(() => 줄점(다른), false, '돌아온 ' + 이름 + '의 문의와 제보 빨간 점', 3000); await 다른.look();
+      }
+    }, { 길이: 90000 }],
+  ]);
 }

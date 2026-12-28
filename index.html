@@ -7090,6 +7090,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     a = a.seen || {}; b = b.seen || {};
     Object.keys(ACM).forEach(function (n) { if (a[n] || b[n]) { m.seen = m.seen || {}; m.seen[n] = Object.assign({}, a[n], b[n]); } });
     if (a.rvw || b.rvw) { m.seen = m.seen || {}; m.seen.rvw = rvwMix(a.rvw, b.rvw); }
+    // B1225 문의 답, 수정 제안 결과, 부탁 알림을 본 때와 도감, 에그를 마지막으로 연 때는 나중 것. 전에는 서버 것만 남아 이 기기에서 방금 본 것이 계정에 안 올라갔다
+    Object.keys(SEEN_N).forEach(function (key) { var n = SEEN_N[key], k, o; if (!b[n]) return; m.seen = m.seen || {}; o = m.seen[n] = Object.assign({}, a[n]); for (k in b[n]) if (!(o[k] >= b[n][k])) o[k] = b[n][k]; });
+    ['dex', 'egv'].forEach(function (n) { if (b[n] > (a[n] || 0)) { m.seen = m.seen || {}; m.seen[n] = b[n]; } });
   }
   var saved = load(STORE) || {};
   // 화면 모드(D16): 'auto' 폰 설정 따라, 'light' 밝게, 'dark' 어둡게. 그리기 전에 <head>의 짧은 코드가 같은 값을 읽어 둔다.
@@ -7457,7 +7460,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       return get('').then(function (srv) {
         if (!srv || typeof srv.xp !== 'number' || !who || who.u !== u0) return;
         var rv0 = srv.rv || 0; delete srv.t;
-        XP = xpNorm(xpMerge(srv, XP)); XP.rv = rv0; xpFixUp(); save(xpKey(), XP); xpSeatHeal(true); setSync(); meShow(); nbShow(); rtrSync(); menuDot();
+        XP = xpNorm(xpMerge(srv, XP)); XP.rv = rv0; xpFixUp(); save(xpKey(), XP); xpSeatHeal(true); setSync(); meShow(); nbShow(); rtrSync(); seenCount();
         if (P.kind === 'menu') renderLate();
       });
     });
@@ -20231,13 +20234,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var u = who.u;
     return token().then(function (t) { return pushPost('inbox', { t: t }); }).then(function (r) {
       NB.bad = !(r && r.ok); if (NB.bad) NB.at = 0;   // B904 못 받았으면 30초를 기다리지 않는다
-      if (r && r.ok && NB.u === u) { NB.l = (Array.isArray(r.l) ? r.l : []).filter(function (x) { return x && x.k !== 'ride' && x.k !== 'board' && !NB.rm[x.t + x.k]; }); NB.s = +r.s || 0; }   // B671 승하차는 알림함에 두지 않는다
+      if (r && r.ok && NB.u === u) { NB.l = (Array.isArray(r.l) ? r.l : []).filter(function (x) { return x && x.k !== 'ride' && x.k !== 'board' && !NB.rm[x.t + x.k]; }); NB.s = Math.max(NB.s, +r.s || 0); }   // B1225 보기 전에 물은 답이 늦게 와도 본 때가 뒤로 가지 않게   // B671 승하차는 알림함에 두지 않는다
       nbDotSync();
     }).catch(function () { NB.bad = true; NB.at = 0; nbDotSync(); });
   }
   function nbSeen() {   // 목록을 봤다. 이번에 보는 동안은 새 알림 표시를 그대로 두고, 종의 점만 지운다
     if (!nbNew()) return;
-    NB.s = NB.l.reduce(function (m, x) { return Math.max(m, x.t); }, Date.now()); nbDotSync();   // B904 폰 시계가 늦으면 방금 온 알림이 앞날의 것이 되어, 봐도 빨간 점이 남았다
+    NB.s = NB.l.reduce(function (m, x) { return Math.max(m, x.t); }, NB.s); nbDotSync();   // B904 폰 시계가 늦으면 방금 온 알림이 앞날의 것이 되어, 봐도 빨간 점이 남았다
     if (!TEST && signedIn()) token().then(function (t) { return pushPost('inbox', { t: t, seen: 1 }); }).catch(function () {});
   }
   function nbAgo(t) {
@@ -20491,6 +20494,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     for (k in hrsAll) if (!hw[k] && hrsAll[k] && hrsAll[k][myK(k)]) { pullHrs(); break; }
   }
   document.addEventListener('visibilitychange', meBack);
+  // B1225(사용자 2026-12-28 "이건 폰에서 이미 본것으로 알고있어서 고쳐야해") 다른 기기에서 본 알림이면 켜 둔 화면의 빨간 점도 없앤다. 창으로 돌아올 때와, 빨간 점이 보이는 동안 30초마다(5분이 지나면 5분마다) 묻는다. 점이 없으면 묻지 않는다
+  var dotAt = 0, dotN = 0;
+  function dotAsk(back) {
+    if (TEST || document.hidden || !loginOn || !signedIn() || navigator.onLine === false) return;
+    if (back) dotN = 0;
+    var now = Date.now(), mb = document.querySelector('#tabbar [data-tab=me]'), bell = $('nbBell') && nbNew(), me = mb && mb.classList.contains('dot') && xpReady, u = who.u;
+    if (back && $('nbBell') && !bell) nbLoad();
+    if (!bell && !me || now - dotAt < (back ? 3000 : dotN < 10 ? 29000 : 299000)) return;
+    dotAt = now; dotN++;
+    if (bell) nbLoad(true);
+    if (me && now - meAt >= 3000) token().then(function (t) { return xpCatch(t, u); }).catch(function () { /* 다음에 다시 */ });   // 방금 meBack이 물었으면 두 번 묻지 않는다
+  }
+  document.addEventListener('visibilitychange', function () { dotAsk(true); }); window.addEventListener('focus', function () { dotAsk(true); }); setInterval(dotAsk, 5000);
   window.addEventListener('online', function () { meAt = 0; if (!xpReady && Date.now() - xpPullAt > 900) xpPullAt = 0; meBack(); });   // 방금 netMiss가 다시 받기 시작했으면(B912) 두 번 받지 않는다
   // B831 넓힘(사용자 2026-12-22 "아니 모든설정 다 부채꼴 화살표 길찾기 앱설정 등등등 다", "화면모드 뺴고 다면 될거같은데") 설정 화면의 모든 설정을 같은 계정의 기기에서 같게.
   //  계정 XP.seen.set = { 이름: { v 값(JSON 글자), t 고른 시각 } }. 설정마다 시각이 따로라 한 기기에서 길찾기 앱을 바꿔도 다른 기기에서 고른 것은 그대로다.
@@ -24690,8 +24706,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function seenSync() {
     for (var key in SEEN_N) seenPut(key, seenOf(key));
     seenAtPut('dex', load(DEX_SEEN)); seenAtPut('egv', load(EGG_VIEW));
-    goneNewCount(); if (fbLast) fbCount(fbLast);
+    seenCount();
   }
+  function seenCount() { goneNewCount(); if (fbLast) fbCount(fbLast); }   // B1225 다른 기기에서 본 것을 받은 뒤에도 다시 센다. 전에는 처음 센 수가 남아 새로고침해야 마이 탭의 빨간 점이 없어졌다
   function seenReset(key) { save(key, {}); if (XP.seen) { XP.seen[SEEN_N[key]] = {}; if (TEST) save('cafemap.testSrvSeen', XP.seen); } }   // 시험 메뉴에서 빨간 점을 다시 볼 때
   // 내 문의 목록: 이 기기 것과, 로그인했으면 계정에 연결된 것을 합친다. 답변도 같이 받아 온다.
   function fbLoad() {
