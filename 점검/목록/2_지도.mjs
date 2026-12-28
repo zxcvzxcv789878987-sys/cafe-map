@@ -88,6 +88,18 @@ export default function (add) {
     }],
     ['B503', '권한이 있는데 위치를 못 찾으면 설정 창 대신 알림만', async (p) => { await p.before('if(window.__geo&&sessionStorage.__late)window.__geo.mode="late"'); await p.run('sessionStorage.__late=1'); await p.go('', { fly: false }); await p.calm(1500, 1); await p.run('sessionStorage.removeItem("__late")'); await p.tap('#locate', { calm: 0 }); await p.sees(/지난 위치를 보여 드려요|찾지 못했어요/, { ms: 6000 }); ok(!await p.has({ css: '#xinfo' }), '위치 켜는 법 창이 뜸'); }],
   ]);
+  for (const [nm, o] of [['폰', {}], ['컴퓨터', { phone: 'pc', w: 1366, h: 768 }]]) add(nm + '에서 내 위치 뒤에 홈', { phone: { ...phone(ME, SPOT.강남), ...o }, seed: (db, now) => people(db, now, ME) }, [
+    ['B1220', nm + ': 내 위치를 누르고 바로 홈을 눌러도, 확대하다 홈을 눌러도 전국으로 돌아와 시도 이름과 불빛이 나옴', async (p) => {
+      const 눌러 = (s) => p.run((s) => { document.querySelector(s).click(); }, s), 전국 = async (n) => { await wait(2300); await p.calm(3000, 1); const r = await p.run(() => [cafeTest.cur(), cafeMap.getZoom()]); ok(r[0] === -1 && r[1] < 8, n + ' 홈을 눌렀는데 고른 지역이 ' + r[0] + ', 배율 ' + r[1].toFixed(1)); };
+      const 가기 = async () => { await 눌러('#locate'); await wait(2300); await p.calm(3000, 1); }; await wait(1500); await 가기(); ok(await p.run('cafeTest.cur()>=0'), '내 위치로 가도 동이 골라지지 않음');
+      await 눌러('#locate'); await 눌러('#navHome'); await 전국('내 위치를 누르고 바로'); await p.look(); await 눌러('#locate'); await wait(600); await 눌러('#navHome'); await 전국('내 위치로 가는 중에'); await 가기(); await 눌러('#zin'); await wait(60); await 눌러('#navHome'); await 전국('확대하다');
+    }],
+  ]);
+  add('늦게 온 위치', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B1220', '앱에 들어오자마자 홈을 누르면 늦게 온 위치가 지도를 다시 끌고 가지 않음', async (p) => {
+      await p.before('if(window.__geo)window.__geo.wait=4000'); await p.go('', { fly: false }); await p.run(() => { document.querySelector('#navHome').click(); }); await wait(5500); await p.calm(3000, 1); const r = await p.run(() => [cafeTest.cur(), cafeMap.getZoom()]); ok(r[0] === -1 && r[1] < 8, '고른 지역 ' + r[0] + ', 배율 ' + r[1].toFixed(1)); ok(await p.has({ css: '.me' }), '늦게 온 내 위치 아이콘이 없음');
+    }],
+  ]);
   add('위치 권한이 없는 앱', { phone: { ...phone(ME, SPOT.강남, { store: { 'cafemap.shell': 2, 'cafemap.locOk': 0 } }), geo: { mode: 'off', at: SPOT.강남 }, noPerm: true }, seed: (db, now) => people(db, now, ME), 전체: true }, [
     ['B271', '앱에서 위치를 못 받으면 위치 켜는 법 창이 뜨고 설정으로 갈 수 있음', async (p) => { await p.tap('#locate', { calm: 0 }); await p.sees({ css: '#xinfo' }, { ms: 5000, what: '위치 켜는 법 창이 뜨지 않음' }); await p.look(); ok(/설정/.test(await p.text('#xinfo')), '설정 버튼이 없음'); await p.back1(); same(await p.top(), 'map', '뒤로 가면'); }],
   ]);
@@ -115,7 +127,8 @@ export default function (add) {
       const 말 = (r) => JSON.stringify(r), dk = th === 'dark'; await wait(1500); await p.calm(3000, 1);
       if (dk) { await 지역(p, '경기 수원시'); const c = await 안팎(p, '수원시'); ok(c.안.수 > 500 && c.안.불빛 > .4 && c.밖.불빛 < .05, '수원시 밖의 불빛 ' + 말(c)); }
       await 지역(p, '경기 수원시 장안구'); const a = await 안팎(p, '장안구'); ok(a.안.수 > 200 && a.밖.수 > 200, '화면에 카페가 적음 ' + 말(a)); ok(a.밖.점 < .1, '켰는데 구 밖에 카페 점이 있음 ' + 말(a)); if (dk) ok(a.안.불빛 > .5 && a.밖.불빛 < .05, '켰을 때의 불빛 ' + 말(a)); await p.look();
-      await p.tap({ css: '#chips .bndsw' }); await wait(700); await p.calm(2500, 1); const b = await 안팎(p, '장안구'); ok(b.안.점 > .9 && b.밖.점 > .9, '껐는데 카페 점이 없음 ' + 말(b)); near(b.배율, a.배율, .02, '끈 뒤 배율'); await p.look();
+      await p.tap({ css: '#chips .bndsw' }); await wait(700); await p.calm(2500, 1); const b = await 안팎(p, '장안구'), 큼 = dk ? '불빛' : '점', 선 = dk ? .5 : .9; ok(b.안[큼] > 선 && b.밖[큼] > 선, '껐는데 카페 ' + 큼 + '이 없음 ' + 말(b));
+      await inkOn(p); await p.run('(cafeMap.panBy([1,0],{duration:0}),0)'); await wait(500); const s = (await p.run('window.__ink.n.map(function(d){return d[2]}).filter(function(r){return r<4})')).sort((x, y) => x - y); /* B1221 작은 점의 크기 */ if (dk) ok(s.length < 60, '불빛 위에 점을 또 그림 ' + s.length + '개'); else ok(s.length > 300 && s[s.length >> 1] < 1.5, '작은 점 ' + s.length + '개의 반지름 ' + s[s.length >> 1]); near(b.배율, a.배율, .02, '끈 뒤 배율'); await p.look();
       await p.tap({ css: '#chips .bndsw' }); await wait(700); await p.calm(2500, 1); const e = await 안팎(p, '장안구'); ok(e.밖.점 < .1 && (!dk || e.안.불빛 > .5 && e.밖.불빛 < .05), '다시 켠 뒤 ' + 말(e));
     }],
   ]);
