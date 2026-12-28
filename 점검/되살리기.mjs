@@ -638,4 +638,5 @@ export default [
   ["B1214 길에 뜬 역 이름이 아이콘 위로 감", "길 목록에서 머문 뒤 열어도, 거듭 열어도 역 이름이 모두 아이콘 아래에 있어 도착 핀에 가리지 않음", "'text-anchor': ['case', ['==', ['get', 'u'], 1], 'bottom', 'top'], 'text-offset': ['case', ['==', ['get', 'u'], 1], ['literal', [0, -.75]], ['literal', [0, .75]]]", "'text-variable-anchor': ['bottom', 'top'], 'text-radial-offset': 1"],
   ["B1214 핀이 선 역도 지도의 역 이름을 그대로 둠", "도보와 자동차 길도 도착 핀이 선 역의 이름이 아이콘 아래에 한 번만 있고, 길을 닫으면 지도의 역 이름으로 돌아옴", "  function rtStSet() {\n", "  function rtStSet() {\n    return;\n"],
   ["B1214 붙어 있는 역의 이름을 둘 다 아래에 씀", "핀이 없는 역은 바로 아래에 길의 다른 역이 붙어 있으면 이름을 위에 써서 두 이름이 부딪히지 않음", "y > 0 && y < 40; }) ? 1 : 0;", "y > 0 && y < 40; }) ? 0 : 0;"],
+  ['B1217 도감에 없는 브랜드의 로고를 눌러도 아무 일 없음', '폰: 도감에 없는 브랜드의 로고를 누르면 이유가 뜨고, 도감에 있거나 모은 브랜드는 도감이 열리고, 개인 카페는 그대로임', 'if (D.brand[i] >= 0 && XP_ON) { var inDex', 'if (D.brand[i] >= 0 && XP_ON && (dexIn(D.brand[i]) || dexGot(D.brand[i]))) { var inDex'],
 ];
