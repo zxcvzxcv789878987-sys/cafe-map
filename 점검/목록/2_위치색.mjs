@@ -22,6 +22,21 @@ export default function (add) {
       const 선 = await 테두리(p, '.me .dot', 0, 모드 === 'dark' ? '#2a3250' : 색 === '#33389A' ? 색 : '#e9e9e9'), 적어도 = 3; ok(선 >= 적어도, '테두리와 바탕(밝은 모드의 진한 색은 아이콘)의 대비가 ' + 적어도 + '배보다 낮음 ' + 선 + '배'); same(/ 0px 0px 0px 3px,/.test(나), 모드 === 'light' && 색 === '#33389A', '바깥의 가는 선이 있는지 ' + 나);
     }],
   ]);
+  // 레벨 캐릭터는 고른 색 테두리만 있고 덧붙인 선과 빛이 없다(B1213). 그림자는 아래로 1px 하나뿐
+  const 얼굴 = (p, css) => p.run((c) => { const e = document.querySelector(c); if (!e) return '없음'; const s = getComputedStyle(e), v = document.createElement('canvas').getContext('2d'); v.fillStyle = s.borderTopColor; return [v.fillStyle.toUpperCase(), Math.floor(parseFloat(s.borderTopWidth)), s.boxShadow].join(' '); }, css);
+  for (const [이름표, 색, 모드] of [['어두운 모드의 진한 색', '#33389A', 'dark'], ['어두운 모드의 밝은 색', '#8FA2FF', 'dark'], ['밝은 모드의 진한 색', '#33389A', 'light'], ['밝은 모드의 밝은 색', '#8FA2FF', 'light']]) add('레벨 캐릭터 테두리 ' + 이름표, { phone: phone(ME, SPOT.강남, { store: { 'cafemap.theme': JSON.stringify(모드) } }), seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/xp/' + ME.u + '/seen', { me: { c: 색, ct: now - 9e6, i: 'lv', it: now - 9e6 } }); for (const u of [ME.u, PAL.u]) { db.set('v2/rank/' + u + '/fc', 색); db.set('v2/rank/' + u + '/mi', 'l'); } sharing(db, now, ME, PAL, { at: [127.0290, 37.4990] }); } }, [
+    ['B1213', 이름표 + '에서 레벨 캐릭터인 내 위치와 친구 아이콘, 설정의 미리 보기가 고른 색 테두리만 있음', async (p) => {
+      await p.sees({ css: '.frmk .frme.face' }, { ms: 8000 }); await p.sees({ css: '.me.face' }, { ms: 8000 }); await p.until((c) => document.querySelector('.frmk .frme').style.getPropertyValue('--fc').trim().toUpperCase() === c, 8000, '친구 색이 ' + 색 + '이 아님', 색); await wait(400); await p.look();
+      const 맞음 = 색 + ' 2 rgba(0, 0, 0, 0.3) 0px 1px 4px 0px'; same(await 얼굴(p, '.me .dot'), 맞음, '내 위치 아이콘'); same(await 얼굴(p, '.frmk .frme .dot'), 맞음, '친구 아이콘');
+      await settings(p); await p.tap('내 위치 아이콘', { in: '#panel' }); await p.sees({ css: '.mipv .me.face' }, { ms: 4000 }); await p.calm(); same(await 얼굴(p, '.mipv .me .dot'), 맞음, '설정의 미리 보기'); await p.look();
+    }],
+  ]);
+  add('레벨 캐릭터인 화면 밖 친구', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.theme': '"dark"' } }), seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/rank/' + PAL.u + '/mi', 'l'); sharing(db, now, ME, PAL, { at: [127.0290, 37.4990] }); } }, [
+    ['B1213', '어두운 모드에서 레벨 캐릭터인 화면 밖 친구 말풍선에 빛이 없음', async (p) => {
+      await p.sees({ css: '.frmk .frme.face' }, { ms: 8000 }); await p.run('(cafeMap.jumpTo({center:[127.05,37.499],zoom:15}),0)'); await p.sees({ css: '.fredge.face' }, { ms: 6000 }); await wait(500); await p.look();
+      same(await p.run(() => getComputedStyle(document.querySelector('.fredge.face')).boxShadow), 'rgba(0, 0, 0, 0.22) 0px 2px 6px 0px', '말풍선의 그림자');
+    }],
+  ]);
   // 지도의 카페 이름(B1199 테두리 색, B1200 크기와 겹침). 이름 조각에 쓴 글꼴과 테두리 색, 그 조각을 지도에 찍은 자리를 적는다
   for (const [이름표, 모드, 색] of [['어두운 모드', 'dark', '#2a3250'], ['밝은 모드', 'light', '#ffffff']]) add('지도의 카페 이름 ' + 이름표, { phone: phone(ME, [126.9262, 37.5575], { store: { 'cafemap.theme': JSON.stringify(모드) } }), seed: (db, now) => people(db, now, ME) }, [
     ['B1199 B1200', 이름표 + '에서 카페 이름의 크기와 테두리 색이 맞고, 빽빽한 곳에서도 이름끼리 겹치지 않음', async (p) => {
