@@ -302,6 +302,16 @@ export default function (add) {
       const r = await p.run(() => { const e = document.querySelector('#xinfo .rkmine'), b = e.getBoundingClientRect(); return { 잘린: e.scrollHeight - e.clientHeight, 아래: Math.round(innerHeight - b.bottom), 높이: Math.round(b.height) }; }); ok(r.잘린 <= 1 && r.아래 >= 0 && r.높이 > 40, '내 순위 줄이 잘림 ' + JSON.stringify(r));
     }],
   ]);
+  // B1209(사용자 2026-12-28) 사람이 적으면 빈 줄이 높이 없이 눌려 구분선만 촘촘히 몰렸다. 빠른 점검은 누적만, 전체 점검은 세 기간 모두. 칸 높이가 바뀐 뒤에도 본다
+  for (const [모드, 이름] of [['dark', '어두운'], ['light', '밝은']]) add(이름 + ' 모드에서 사람이 적은 랭킹', { 전체: 모드 === 'light', phone: phone(ME, SPOT.강남, { store: { 'cafemap.theme': JSON.stringify(모드) } }), seed: (db, now) => { people(db, now, ME, PAL); for (let k = 0; k < 3; k++) db.set('v2/rank/u-ex' + k, { n: '사람' + k, x: 40 - k, b: 0, d: 0, t: now }); const w = Math.floor((now - 3132e5) / 6048e5) - 1; for (const [x, v] of [[PAL, 3000], [ME, 5000]]) db.set('v2/week/' + w + '/' + x.u, { n: x.n, k: w, x: v, b: 1, d: 1, t: now - 5 * 864e5 }); } }, [
+    ['B1209', 이름 + ' 모드의 폰에서 사람이 적은 랭킹의 빈 줄이 다른 줄처럼 벌어지고 내 순위 줄이 그대로 보임', async (p) => {
+      const 재기 = async (말) => { await wait(350); const r = await p.run(() => { const q = (x) => [...document.querySelectorAll('#xinfo ' + x)], l = q('.xll.rkl')[0], b = l.getBoundingClientRect(), m = q('.rkmine')[0], c = m.getBoundingClientRect(), e = q('.rkempty').map((x) => x.getBoundingClientRect()); return { 높이: [...new Set(e.map((x) => Math.round(x.height)))], 수: e.length, 남음: e.length ? Math.round(b.bottom - e[e.length - 1].bottom) : 0, 넘침: l.scrollHeight - l.clientHeight, 내줄: Math.round(c.height), 잘림: m.scrollHeight - m.clientHeight, 아래: Math.round(innerHeight - c.bottom), 줄: q('.xll.rkl .xli:not(.rkempty)').length }; });
+        const s = 말 + ' ' + JSON.stringify(r); ok(r.줄 > 0, '순위 줄이 없음 ' + s); ok(r.높이.every((h) => h === 49), '빈 줄이 눌림 ' + s); ok(!r.수 || r.넘침 <= 1, '빈 줄 때문에 목록이 밀림 ' + s); if (r.수) ok(r.남음 >= 0 && r.남음 < 60, '빈 줄이 칸 끝까지 차지 않음 ' + s); if (r.내줄) ok(r.내줄 > 40 && r.잘림 <= 1 && r.아래 >= 0, '내 순위 줄이 눌리거나 밀림 ' + s); return r.수; };
+      await p.tap('[data-tab=me]'); await p.tap('전체 랭킹', { in: '#panel' });
+      for (const 탭 of ['원두', '브랜드 도감', '새 동네 지도']) { await p.tap(탭, { in: '#xinfo' }); for (const 기간 of 모드 === 'dark' ? ['누적'] : ['이번 주', '지난주', '누적']) { await p.tap(기간, { in: '.rkper' }); await p.until('!document.querySelector("#xinfo .rkl .skl")', 5000, 탭 + ' ' + 기간 + '이 안 나옴'); const c = await 재기(탭 + ' ' + 기간); ok(c > 0, 탭 + ' ' + 기간 + '에 빈 줄이 없음'); } }
+      await p.look(); await p.size(375, 740); await wait(400); const a = await 재기('화면이 낮아진 뒤'); await p.size(375, 920); await wait(400); const b = await 재기('화면이 높아진 뒤'); ok(b > a, '높아진 칸이 빈 줄로 안 참 ' + a + ' ' + b);
+    }, { 길이: 60000 }],
+  ]);
   add('앱 정보의 약관', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
     ['B960', '약관을 받는 동안 회색 줄이 나오고, 못 받으면 알린 뒤 이어지면 스스로 나옴', async (p) => {
       const 열기 = async (t) => { await p.home(); await settings(p); await p.tap('앱 정보', { in: '#panel' }); await p.tap(t, { in: '#xinfo' }); }, 나옴 = (ms, 말) => p.until('(function(){var f=document.querySelector("#xinfo iframe");return f&&!f.hidden&&f.contentDocument&&/시행일/.test(f.contentDocument.body.innerText)&&!document.querySelector("#xinfo .skl")})()', ms, 말), F = p.world.files;
