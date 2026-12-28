@@ -9438,6 +9438,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 위치를 못 받았을 때 까닭에 맞춰 알린다(B10 점검 12, 13). 1 권한 막힘은 켜는 법 창, 2 위치(GPS) 꺼짐이나 못 찾음, 그 밖(시간 초과 등)은 다시 눌러 달라고.
   function locFail(er, why) {
     if (er && er.code === 1) { locDenied(why); return; }
+    if (!navigator.geolocation) { toast('이 기기에서는 위치를 확인할 수 없어요'); return; }
+    // B1204 앱 껍데기는 위치 권한이 꺼져 있어도 못 찾음이나 시간 초과로 답한다(B271). 권한을 다시 보고, 허용이 아니면 켜는 법 창
+    if (shellLoc()) { locPerm(function (st) { if (st === 'granted') toast(LOC_NOFIX_TX); else locDenied(why); }); return; }
     toast(er && er.code === 2 ? '위치를 찾지 못했어요. 폰 설정에서 위치가 켜져 있는지 확인해 주세요' : '위치를 받지 못했어요. 폰 설정에서 위치를 켜고 다시 눌러 주세요');
   }
   function shellLoc() { return /Android/i.test(navigator.userAgent) && !/iPhone|iPad|iPod/.test(navigator.userAgent) && load('cafemap.shell') === 2; }   // 설정 바로가기가 있는 안드로이드 앱 껍데기
@@ -30663,7 +30666,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (d > 1000) return Promise.resolve(far);
     return rtLegs(walkFetch, me, to, vias).then(function (r) { return r.dist <= 1000 ? 'walk' : far; }, function () { return d <= 800 ? 'walk' : far; });
   }
-  // 카페 카드와 카페 창의 길찾기 단추. 내 위치를 먼저 받아 거리로 걷는 길이나 차 길을 고른다. 위치를 못 받으면 예전처럼 걷는 길(위치 안내는 그쪽이 한다).
+  // 카페 카드와 카페 창의 길찾기 단추. 내 위치를 먼저 받아 거리로 걷는 길이나 차 길을 고른다. 위치를 못 받으면 바로 알린다.
   function startCafeRoute(i) {
     startHeading('route');   // 아이폰은 누른 순간에만 방향 허용을 물을 수 있다
     toastBusy(true, '길을 찾고 있어요');   // B925 위치가 있어도 걷는 길의 답(pickMode)을 기다리는 동안 띄운다. 0.3초 안에 끝나면 뜨지 않는다
@@ -30674,7 +30677,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (wt !== waitTok) return;
         if (pm === 'car') cafeCar(i, 'park'); else if (pm === 'transit') transitTo(cafeDest(i)); else openRoute(i);   // B400 대중교통
       });
-    }, function (er) { if (wt !== waitTok) return; if (er && (er.code === 1 || er.code === 2)) locFail(er, '길을 보려면'); else openRoute(i); });   // 막힘, 꺼짐은 다시 물어도 같아서 바로 알린다
+    }, function (er) { if (wt === waitTok) locFail(er, '길을 보려면'); });   // B1204 시간 초과도 다시 묻지 않고 바로 알린다. 전에는 10초를 기다린 뒤 걷는 길로 다시 물어 20초가 걸렸다
   }
   function openRoute(i) {
     startHeading('route');   // 길찾기 동안 보는 방향(아이폰은 누른 순간에만 허용을 물을 수 있다)
@@ -33044,12 +33047,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var b = btn('rtfee', null, to.open), more = el('em', null, '자세히'); more.appendChild(icon('right'));
     b.appendChild(el('span', null, to.fee ? '주차 요금' : '주차장')); b.appendChild(el('b', null, to.fee || to.name)); b.appendChild(more); return b;
   }
-  // 내 위치에서 dest까지, 처음 보일 탭은 거리로 고른다(pickMode). 위치를 못 받으면 걷는 길(위치 안내는 meRouteTo가 한다)
+  // 내 위치에서 dest까지, 처음 보일 탭은 거리로 고른다(pickMode). 위치를 못 받으면 바로 알린다
   function meRouteAuto(dest) {
     startHeading('route');   // 아이폰은 누른 순간에만 방향 허용을 물을 수 있다
     toastBusy(true, '길을 찾고 있어요'); var wt = waitTok;   // B751
     myFix().then(function (me) { if (wt === waitTok) rtRemember({ me: true }, { name: dest.name, lat: dest.to[1], lng: dest.to[0] }, [], me);   // B1153
-      pickMode(me, dest.to).then(function (m) { if (wt === waitTok) meRouteTo(dest, m); }); }, function () { if (wt === waitTok) meRouteTo(dest, 'walk'); });
+      pickMode(me, dest.to).then(function (m) { if (wt === waitTok) meRouteTo(dest, m); }); }, function (er) { if (wt === waitTok) locFail(er, '길을 보려면'); });   // B1204
   }
   // ----- 길찾기 칸(D4, 2026-12-05 사용자: 탭 바 길찾기, 출발과 도착을 아무 곳이나, 시안 그대로) -----
   //  출발과 도착 칸(처음 출발은 내 위치), 바꾸기 단추, 내 장소, 최근 길찾기(이 기기에만, 검색 기록 저장을 끄면 남기지 않음).
@@ -34961,6 +34964,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (lastFix && (Date.now() - lastFix.t < 60000 || meWatch !== null && lastFix.t >= meWatchT && Date.now() - lastFix.t < 600000)) { ok([lastFix.p.coords.longitude, lastFix.p.coords.latitude]); return; }
       if (meHeld && Date.now() - meHeld.t < 60000) { ok(meHeld.p); return; }
       if (!navigator.geolocation) { no(new Error('geo')); return; }
+      // B1204 앱의 위치 권한이 꺼져 있으면 폰이 성공도 실패도 답하지 않아(B269) 기다리는 화면이 끝나지 않았다. 앱 껍데기에서 10초 동안 답이 없고 권한이 허용이 아니면 막힘으로 본다
+      //  허용인데도 답이 없으면 15초에 그만둔다. 브라우저에서는 허용 묻는 창을 보고 있을 수 있어 그대로 기다린다
+      setTimeout(function () { locPerm(function (st) { if (st === 'granted') setTimeout(no, 5000, { code: 3 }); else if (shellLoc()) no({ code: 1 }); }); }, 10000);
       navigator.geolocation.getCurrentPosition(function (p) { lastFix = { p: p, t: Date.now() }; ok([p.coords.longitude, p.coords.latitude]); }, function (er) {
         if (!myLoc || !er || er.code === 1) { no(er); return; }
         var q = myLonLat(); meHeld = { p: [q.lng, q.lat], t: Date.now() }; ok(meHeld.p);
