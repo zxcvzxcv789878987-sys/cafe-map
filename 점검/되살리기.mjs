@@ -584,8 +584,9 @@ export default [
   ["B1141 손으로 옮긴 지도를 되돌림", "지도를 손으로 옮긴 뒤에는 시트를 내려도 지도가 움직이지 않음", "function rtRefit() { if (RF) {", "function rtRefit() { if (RF) rtRefit.z = RF; if (!RF && rtRefit.z) { RF = rtRefit.z; RF.cam = { center: map.getCenter(), zoom: map.getZoom() }; } if (RF) {"],
   ["B1153 약속 장소 길찾기를 적지 않음", "약속 장소로 찾은 길이 길찾기의 검색 기록에 남음", "if (wt === waitTok) rtRemember({ me: true }, { name: dest.name, lat", "if (false) rtRemember({ me: true }, { name: dest.name, lat"],
   ['B1147 약속 장소 핀을 눌러도 커지기만 함', 'B1147', 'e.stopPropagation(); if (w._d) frDstOpen(w._d); });', "e.stopPropagation(); w.classList.toggle('tag'); });"],
-  ['B1144 약속 장소인 도착 카페의 로고가 펼쳐짐', 'B1144', 'stB = frDstAt(big); if (stB) big = -1;', 'stB = false;'],
-  ['B1144 도착 카페의 로고가 너무 큼', 'B1144', 'var bo = 17, bi = bo;', 'var bo = big === sel ? 17 : 23, bi = bo;'],
+  ['B1144 약속 장소인 도착 카페의 로고가 펼쳐짐', 'B1144', 'stB = frDstAt(big) || rtPinAt(big); if (stB) big = -1;', 'stB = false;'],
+  ['B1223 도착 핀 밑에 카페 로고가 커짐', 'B1144', 'frDstAt(big) || rtPinAt(big); if', 'frDstAt(big); if'],
+  ['B1223 걸어서 가는 카페에 도착 핀이 없음', '폰에서 카페로 가는 길은 걷기, 대중교통, 자동차 모두 카페 자리에 도착 핀이 하나 서고, 누르면 그 카페가 열림', 'drawRoute(c, from); cafePin(i, to);', 'drawRoute(c, from);'],
   ["B1157 알림이 내 위치 색을 따르지 않음", "내 위치 색이 진한 색이면 버튼이 그 색에 흰 글자", "document.body.style.setProperty('--mec', S.frc[0]); alTint();", "document.body.style.setProperty('--mec', S.frc[0]);"],
   ["B1157 밝은 색 위에 흰 글자", "내 위치 색이 밝은 색이면 카메라를 감싸는 알림이 그 색에 검은 글자", "> .2 ? '#14171c' : '#ffffff'", "> 2 ? '#14171c' : '#ffffff'"],
   ["B1157 처음 색도 입힘", "내 위치 색이 처음 색이면 흰 버튼", " && c.toUpperCase() !== FRC_DEF[0]; }", "; }"],
@@ -662,4 +663,6 @@ export default [
   ['B1225 돌아와도 종의 점을 다시 묻지 않음', '폰에서 본 알림의 빨간 점이 켜 둔 컴퓨터에서 없어지고, 컴퓨터에서 본 것도 폰에서 없어짐', 'if (bell) nbLoad(true);', ''],
   ['B1225 켜 둔 화면이 다시 묻지 않음', '폰에서 본 알림의 빨간 점이 건드리지 않은 컴퓨터에서도 없어지고, 점이 없으면 더 묻지 않음', 'setInterval(dotAsk, 5000);', ''],
   ['B1225 받은 뒤 마이 탭의 점을 다시 세지 않음', '폰에서 본 문의 답변의 빨간 점이 켜 둔 컴퓨터의 마이 탭과 줄에서 없어지고, 반대로도 같음', 'rtrSync(); seenCount();', 'rtrSync(); menuDot();'],
+  ['B1224 내 다른 기기에서 띄운 길을 그리지 않음', '컴퓨터에서 내 폰의 길이 보이고, 여기서 다른 길을 찾는 동안에는 그 길만 보이고, 닫아도 폰의 길이 지워지지 않음', 'if (u === who.u && (routeOn || frIn(ups, g))) return;', 'if (u === who.u) return;'],
+  ['B1224 여기서 길을 닫으면 폰의 길까지 지움', '컴퓨터에서 내 폰의 길이 보이고, 여기서 다른 길을 찾는 동안에는 그 길만 보이고, 닫아도 폰의 길이 지워지지 않음', 'if (!o || !frIn(ups || {}, g) && !frHere(g)) return;', 'if (!o) return;'],
 ];

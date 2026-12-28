@@ -1,5 +1,5 @@
 // 위치 공유와 채팅. 사용자가 찾았던 버그를 한 줄씩. 친구가 하는 일은 자료실에 바로 써서 흉내 낸다
-import { ok, same, near, route, sharing, chat, appKb, seen, see, poly, G, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, route, search, sharing, chat, appKb, seen, see, poly, G, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, PAL2, SPOT, phone, people } = 사람;
 const KEY = 'examplekey000001', hour = 36e5;
 const open = async (p, chatting) => { await p.tap('.frmapbtn'); await p.sees('위치 공유 중', { in: '#xinfo' }); if (chatting) { await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees({ css: '#xinfo .chls' }); await p.calm(); } };
@@ -52,6 +52,25 @@ export default function (add) {
         db.set(lgr + PAL2.u, { ...내길, t: now(p) }); await p.leave(); await p.enter(); await 될때(async () => await 도착수(p) === 0, 25000, '셋이 같은 곳에 가는데 도착 글자가 또 나옴');
         await p.go(''); await 될때(() => p.run('!!cafeMap.getSource("frrt")'), 25000, '다시 들어온 뒤 친구 길이 없음'); await p.run('(typeof cafeMap.getSource("walk"))'); if (!await p.run('!!cafeMap.getSource("walk")')) { await see(p, 127.0341, 37.4853, 16.5); same(await 도착수(p), 1, '나는 길을 띄우지 않고 친구 둘이 같은 곳에 갈 때 도착 글자 수'); }
       } finally { p.world.answers.delete('/transit'); }
+    }, { 길이: 90000 }],
+  ]);
+  // B1224 내 폰에서 띄운 길을 내 컴퓨터에서 본다. 폰이 올린 길과 위치는 자료실에 바로 넣는다
+  for (const [기기, 폰] of [['컴퓨터', { phone: 'pc', w: 1280, h: 800 }], ['다른 폰', {}]]) add('내 다른 기기에서 띄운 길, ' + 기기, { phone: { ...phone(ME, SPOT.판교), ...폰 }, seed: (db, now) => { people(db, now, ME, PAL); sharing(db, now, PAL, ME, { at: [127.0290, 37.4990], way: [[127.0290, 37.4990], [127.0310, 37.4950], [127.0341, 37.4851]] }); db.set('v2/lgl/' + G + '/' + ME.u + '/d', 'other-device-1'); }, 전체: true }, [
+    ['B1224', 기기 + '에서 내 폰의 길이 보이고, 여기서 다른 길을 찾는 동안에는 그 길만 보이고, 닫아도 폰의 길이 지워지지 않음', async (p) => {
+      const lgr = 'v2/lgr/' + G + '/' + ME.u, 길 = () => p.run(() => { const s = cafeMap.getSource('frrt'); return s ? s.serialize().data.features.length : 0; }); ok(p.world.db.get(lgr), '넣어 둔 길이 없음');
+      await 될때(async () => await 길() === 1, 25000, '내 폰에서 띄운 길이 보이지 않음'); await see(p, 127.0310, 37.4930, 14.5); await p.look(); same(await 도착수(p), 1, '내 폰 길의 도착 글자 수');
+      await route(p, '강남역', '도보'); await 될때(async () => await 길() === 0, 9000, '여기서 찾은 길과 폰의 길이 같이 그려짐'); await p.home(); if (await p.run('!!cafeMap.getSource("walk")')) await p.tap({ css: '.rtkc .sub' }); await wait(6000); ok(p.world.db.get(lgr), '여기서 길을 닫았더니 폰에서 띄운 길이 서버에서 지워짐'); await 될때(async () => await 길() === 1, 25000, '길을 닫은 뒤 폰의 길이 다시 보이지 않음'); p.world.db.set(lgr, null); await 될때(async () => await 길() === 0, 25000, '폰에서 길을 껐는데 여기에 남음');
+    }, { 길이: 90000 }],
+  ]);
+  // B1223 카페 카드에서 찾은 길도 길찾기에서 고른 곳처럼 빨간 도착 핀 하나
+  for (const [기기, 폰, 색] of [['폰', {}], ['어두운 모드의 폰', {}, '"dark"'], ['태블릿', { w: 800, h: 1180 }], ['컴퓨터', { phone: 'pc', w: 1280, h: 800 }]]) add('카페로 가는 길의 도착 핀, ' + 기기, { phone: { ...phone(ME, SPOT.판교, 색 ? { store: { 'cafemap.theme': 색 } } : {}), ...폰 }, seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1223', 기기 + '에서 카페로 가는 길은 걷기, 대중교통, 자동차 모두 카페 자리에 도착 핀이 하나 서고, 누르면 그 카페가 열림', async (p) => {
+      await search(p, '스타벅스 판교', /^스타벅스 판교[^]*평/); await p.calm(1500); await p.tap('도착', { in: '#panel' }); await p.calm(3000);
+      for (const m of ['도보', '자동차', '대중교통']) {
+        await p.tap(m, { in: '.rtseg' }); await p.calm(3000, 1); await wait(700); if (m === '대중교통' && await p.run('!!document.querySelector(".trrow")')) { await p.tap('.trrow'); await p.calm(2500, 1); } await p.look();
+        const v = await p.run(() => [].filter.call(document.querySelectorAll('.rtpin.en'), (e) => getComputedStyle(e).visibility !== 'hidden').map((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.bottom, e.parentNode.getAttribute('aria-label')]; })); same(v.length, 1, m + ' 길의 도착 핀 수'); ok(/^스타벅스 .*카페 보기$/.test(v[0][2]), m + ' 길의 핀 이름이 ' + v[0][2]);
+      }
+      await p.tap({ css: '.nearpin' }); await p.calm(2000); await p.sees('카카오맵 보기', { in: '#panel', ms: 6000, what: '도착 핀을 눌러도 카페가 열리지 않음' });
     }, { 길이: 90000 }],
   ]);
   add('채팅', { phone: phone(ME), seed: (db, now) => { people(db, now, ME, PAL); sharing(db, now, ME, PAL, { at: [127.0290, 37.4990] }); for (let k = 0; k < 24; k++) chat(db, now - 4e5, k % 3 ? PAL : ME, '앞 이야기 ' + k, k * 1000); }, 전체: true }, [
