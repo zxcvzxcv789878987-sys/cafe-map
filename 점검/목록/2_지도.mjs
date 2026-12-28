@@ -10,6 +10,14 @@ const 맞음 = (r, pr) => { same([r.폭, r.높이].join(), '0,0', '바탕 지도
 // B1136 어두운 지도의 빛: 보이는 빛 층, 바탕 지도에 찍힌 노란 점의 수(노란 점은 카페 불빛뿐이다)
 const 빛층 = (p) => p.run('cafeMap.getStyle().layers.filter(function(l){return /^g-/.test(l.id)&&(!l.layout||l.layout.visibility!=="none")}).map(function(l){return l.id}).sort().join()');
 const 노란점 = (p) => p.run(() => { const m = cafeMap, c = m.getCanvas(), gl = c.getContext('webgl2') || c.getContext('webgl'), b = new Uint8Array(c.width * c.height * 4); m.redraw(); gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, b); let n = 0; for (let i = 0; i < b.length; i += 4) if (b[i] > 110 && b[i] > b[i + 2] + 25) n++; return n; });
+// B1218 화면에 든 카페를 고른 지역의 안과 밖으로 나누어, 점(점 캔버스)과 불빛(바탕 지도)이 있는 비율을 잰다
+const 안팎 = (p, reg) => p.run((reg) => {
+  const m = cafeMap, C = window.CAFES, c = m.getCanvas(), gl = c.getContext('webgl2') || c.getContext('webgl'), d = document.getElementById('dots'); m.redraw(); const w = c.width, h = c.height, b = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b);
+  const e = d.getContext('2d').getImageData(0, 0, d.width, d.height).data, r = m.getContainer().getBoundingClientRect(), q = d.getBoundingClientRect(), k = d.width / q.width, kc = w / r.width, o = { 안: [0, 0, 0], 밖: [0, 0, 0] };
+  for (let i = 0; i < C.lng.length; i++) { const z = m.project([C.lng[i] / 1e5, C.lat[i] / 1e5]); if (z.x < 5 || z.y < 5 || z.x > r.width - 5 || z.y > r.height - 5) continue; const t = o[C.sgg[C.dong[C.dongOf[i]][1]][0].split(' ').includes(reg) ? '안' : '밖'], a = ((h - 1 - Math.round(z.y * kc)) * w + Math.round(z.x * kc)) * 4; t[0]++; if (e[(Math.round((z.y + r.top - q.top) * k) * d.width + Math.round((z.x + r.left - q.left) * k)) * 4 + 3] > 20) t[1]++; if (b[a] > 90 && b[a] > b[a + 2] + 25) t[2]++; }
+  const f = (t) => ({ 수: t[0], 점: t[1] / t[0], 불빛: t[2] / t[0] }); return { 안: f(o.안), 밖: f(o.밖), 배율: +m.getZoom().toFixed(2) };
+}, reg);
+const 지역 = async (p, path) => { const r = await p.run((s) => cafeTest.go(s), path); ok(r !== null, path + ' 없음'); await p.until((r) => cafeTest.cur() === r && !cafeMap.isMoving(), 6000, path + '에 가지 않음', r); await wait(700); await p.calm(3000, 1); };
 export default function (add) {
   for (const [nm, o] of [['폰', phone(ME, SPOT.강남)], ['컴퓨터', { ...phone(ME, SPOT.강남), phone: 'pc', w: 1366, h: 768 }]]) add(nm + '의 지도 크기', { phone: o, seed: (db, now) => people(db, now, ME) }, [
     ['B1044 ' + nm, nm + '에서 앱을 여는 순간에 창 크기가 바뀌어도 바탕 지도가 지도 칸에 꼭 맞음', async (p) => {
@@ -100,6 +108,15 @@ export default function (add) {
     ['', '컴퓨터에서도 카페 점과 숫자 점, 택시 승강장 아이콘을 그 자리에서 누를 수 있음', async (p) => {
       await openCafe(p); await p.home(); await see(p, SPOT.강남[0], SPOT.강남[1], 16); const q = await stacks(p); ok(q.length, '숫자가 적힌 점이 화면에 없음'); await p.tapAt(q[0][0], q[0][1]); await p.sees({ css: '.pile' }, { what: '숫자 점(' + q[0].map(Math.round).join() + ')을 눌러도 목록이 안 열림' }); await p.home();
       await see(p, 126.96917, 37.55438, 17); const l = await icons(p, 'lm-taxi'); ok(l.length, '택시 승강장 아이콘이 없음'); await p.tapAt(l[0][0], l[0][1]); await p.sees({ css: '#nsheet .oshbox' }, { ms: 4000, what: '택시 승강장(' + l[0].slice(0, 2).map(Math.round).join() + ')을 눌러도 창이 안 열림' }); await p.look();
+    }],
+  ]);
+  for (const [nm, th, 켬] of [['어두운', 'dark', '동 이름과 그 구의 불빛만'], ['밝은', 'light', '동 이름만']]) add(nm + ' 모드의 지역 경계', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.theme': JSON.stringify(th) } }), seed: (db, now) => people(db, now, ME) }, [
+    ['B1218', nm + ' 모드: 구에서 지역 경계를 켜면 ' + 켬 + ', 끄면 구 밖의 카페도 모두 점으로 나오고 배율은 그대로', async (p) => {
+      const 말 = (r) => JSON.stringify(r), dk = th === 'dark'; await wait(1500); await p.calm(3000, 1);
+      if (dk) { await 지역(p, '경기 수원시'); const c = await 안팎(p, '수원시'); ok(c.안.수 > 500 && c.안.불빛 > .4 && c.밖.불빛 < .05, '수원시 밖의 불빛 ' + 말(c)); }
+      await 지역(p, '경기 수원시 장안구'); const a = await 안팎(p, '장안구'); ok(a.안.수 > 200 && a.밖.수 > 200, '화면에 카페가 적음 ' + 말(a)); ok(a.밖.점 < .1, '켰는데 구 밖에 카페 점이 있음 ' + 말(a)); if (dk) ok(a.안.불빛 > .5 && a.밖.불빛 < .05, '켰을 때의 불빛 ' + 말(a)); await p.look();
+      await p.tap({ css: '#chips .bndsw' }); await wait(700); await p.calm(2500, 1); const b = await 안팎(p, '장안구'); ok(b.안.점 > .9 && b.밖.점 > .9, '껐는데 카페 점이 없음 ' + 말(b)); near(b.배율, a.배율, .02, '끈 뒤 배율'); await p.look();
+      await p.tap({ css: '#chips .bndsw' }); await wait(700); await p.calm(2500, 1); const e = await 안팎(p, '장안구'); ok(e.밖.점 < .1 && (!dk || e.안.불빛 > .5 && e.밖.불빛 < .05), '다시 켠 뒤 ' + 말(e));
     }],
   ]);
   add('어두운 지도의 빛', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME, PAL) }, [

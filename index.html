@@ -12809,7 +12809,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     ['old', '오랜만의 인증을 기다리는 카페만', '오랜만의 인증', 'cal', 500, '오랜만의 인증']
   ].filter(function (x) { return OLD_STAGE || x[0] !== 'old'; });   // 오랜만의 기록은 출시 5개월부터 줄이 보이고, 6개월까지는 renderBonus에서 COMING SOON으로 잠근다(B98)
   function bonusOpt() { for (var n = 0; n < BONUS_OPT.length; n++) if (BONUS_OPT[n][0] === S.bonus) return BONUS_OPT[n]; return null; }   // 하나만 켰을 때만 그 줄(둘 이상이면 null)
-  var regMask = new Uint8Array(D.dong.length), totalPass = 0;
+  var regMask = new Uint8Array(D.dong.length), regCut = false, totalPass = 0;   // regCut: 고른 지역 밖의 카페를 뺐는가
   // fast: 지도를 미는 도중 지역만 바뀌었을 때(followView). 조건 거르기(fpass)는 지난번 것을 그대로 쓰고 지역 칸만 다시 맞춘다.
   //  다 멈추면 followView가 한 번 더 전부 거른다(regionLazy). (B2, 2026-12-03: 밀다 다른 동네로 넘어갈 때마다 전국 카페를 다시 걸러
   //  폰 속도로 늦춘 크롬에서 20~30ms 멈췄다.)
@@ -12818,11 +12818,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var k, i, r;
     lgDongVis();   // B587
     // 고른 지역 안에 있는 동만 통과시킨다.
-    //  B580 경계를 꺼도 동보다 큰 지역은 그 안만 통과시킨다(경계선을 그린다).
-    // 환경설정에서 지역 경계를 껐으면 지역으로 자르지 않는다(보이지 않는 선 밖의 카페가 사라지면 이상하다).
+    // 지역 경계를 껐으면 지역으로 자르지 않는다. B1218(사용자 2026-12-28 "끄면 전체 카페점이 보여야") 동보다 큰 지역도 같다. 스위치가 없는 시 단위 이상은 늘 그 안만
     // 장소 근처 카페 찾기(A35) 중에는 동 경계로 자르지 않는다(경계에 걸친 장소는 길 건너 카페가 빠졌다, 사용자 2026-12-03).
     var chJ = chainOn() ? chain.j : -1, nearAll = !!place && $('q').value === place.name || chainOn();   // B797 브랜드 지점은 지역으로 자르지 않는다
-    for (k = 0; k < regMask.length; k++) { regMask[k] = S.reg < 0 || (!S.outline && rLeaf[S.reg]) || nearAll ? 1 : 0; for (r = dongReg[k]; r >= 0 && !regMask[k]; r = rParent[r]) if (r === S.reg) regMask[k] = 1; }
+    regCut = S.reg >= 0 && bndOn() && !nearAll;
+    for (k = 0; k < regMask.length; k++) { regMask[k] = regCut ? 0 : 1; for (r = dongReg[k]; r >= 0 && !regMask[k]; r = rParent[r]) if (r === S.reg) regMask[k] = 1; }
     if (fast) {
       var n2 = 0, dof = D.dongOf;
       for (i = 0; i < N; i++) { pass[i] = fpass[i] && regMask[dof[i]] ? 1 : 0; n2 += pass[i]; }
@@ -13783,11 +13783,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   window.cafeApplyStyle = applyStyle;   // 시험할 때 스타일을 다시 입히려고 밖에 내놓는다.
 
   // B1136 멀리서 보는 카페 불빛. 카페 자리를 한 번만 그래픽 메모리에 넣어 두고 한 번에 찍는다(배율 14부터는 카페 점 캔버스가 불빛을 그린다)
-  var gOn = false, gFil = false, gSt = null;
-  function gLight(on, fil) { on = on && isDark(); if (on === gOn && fil === gFil && (!fil || gSt && gSt.fv === thinVer)) return; gOn = on; gFil = fil; if (gSt) gSt.dirty = true; map.triggerRepaint(); }
+  //  B1218 지역을 골라 경계가 보이는 동안(regCut)은 그 안의 불빛만. gNear: 경계를 꺼서 카페 점을 그리는 구. 점마다 있는 불빛(gHalos)과 같은 크기와 색으로 찍는다(수천 곳을 캔버스에 하나씩 찍으면 느리다)
+  var gOn = false, gFil = false, gCut = false, gNear = false, gSt = null;
+  function gLight(on, fil, near) { on = on && isDark(); near = on && near; if (near !== gNear) { gNear = near; map.triggerRepaint(); } if (on === gOn && fil === gFil && regCut === gCut && (!(fil || regCut) || gSt && gSt.fv === thinVer)) return; gOn = on; gFil = fil; gCut = regCut; if (gSt) gSt.dirty = true; map.triggerRepaint(); }
   function gData(gl) {
     var o = new Float32Array(N * 2), ord = new Uint32Array(N), n = 0, i, j, t, s = 7;
-    for (i = 0; i < N; i++) if (!gFil || fpass[i]) ord[n++] = i;
+    for (i = 0; i < N; i++) if (!(gFil || gCut) || pass[i]) ord[n++] = i;
     for (i = n - 1; i > 0; i--) { s = (s * 16807) % 2147483647; j = s % (i + 1); t = ord[i]; ord[i] = ord[j]; ord[j] = t; }   // 섞어 두면 멀리서는 앞의 일부만 찍어도 고르게 보인다
     for (i = 0; i < n; i++) { o[i * 2] = mx[ord[i]] - .855; o[i * 2 + 1] = my[ord[i]] - .39; }
     gl.bindBuffer(gl.ARRAY_BUFFER, gSt.b); gl.bufferData(gl.ARRAY_BUFFER, o, gl.STATIC_DRAW); gSt.n = n; gSt.fv = thinVer; gSt.dirty = false;
@@ -13804,13 +13805,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!gSt || gSt.gl !== gl) this.setup(gl);
       if (gSt.dirty) gData(gl);
       var M = new Float32Array(16), i, dx = .855, dy = .39, pr = map.getPixelRatio(); for (i = 0; i < 16; i++) M[i] = mat[i]; for (i = 0; i < 4; i++) M[12 + i] = mat[i] * dx + mat[4 + i] * dy + mat[12 + i];
-      var few = gFil ? Math.max(0, Math.min(1, 1 - Math.log10(gSt.n / 1500) / 1.6)) : 0, zz = Math.min(Math.max(z, 13), z + few * 4.5);   // 필터로 몇 곳 안 남으면 더 가까이서 보는 것처럼 하나하나를 크고 밝게
+      var few = gFil ? Math.max(0, Math.min(1, 1 - Math.log10(fTotal / 1500) / 1.6)) : 0, zz = Math.min(Math.max(z, 13), z + few * 4.5);   // 필터로 몇 곳 안 남으면 더 가까이서 보는 것처럼 하나하나를 크고 밝게
       var lerp = function (T) { for (var q = 2; q < T.length; q += 2) if (zz <= T[q]) { var u = Math.max(0, (zz - T[q - 2]) / (T[q] - T[q - 2])); return T[q - 1] + (T[q + 1] - T[q - 1]) * u; } return T[T.length - 1]; };
       var n = gSt.n;
       gl.useProgram(gSt.p); gl.bindBuffer(gl.ARRAY_BUFFER, gSt.b); gl.enableVertexAttribArray(gSt.a); gl.vertexAttribPointer(gSt.a, 2, gl.FLOAT, false, 0, 0);
-      gl.uniformMatrix4fv(gSt.m, false, M); gl.uniform1f(gSt.s, Math.max(2.4, lerp([5.9, 1.05, 7.5, 1.3, 9.3, 1.9, 11.7, 3.9, 13, 5.4, 14, 8]) * pr));
+      gl.uniformMatrix4fv(gSt.m, false, M); gl.uniform1f(gSt.s, gNear ? 9 * pr : Math.max(2.4, lerp([5.9, 1.05, 7.5, 1.3, 9.3, 1.9, 11.7, 3.9, 13, 5.4, 14, 8]) * pr));
       // 겹칠수록 밝아지되 하얗게 타지 않는 섞기(화면 합성). 멀리서는 한 곳이 아주 약하고 몰린 곳만 밝다
-      gl.uniform3f(gSt.h1, lerp([5.9, .19, 7.5, .33, 9.3, .54, 11.7, .82, 13, .93]), lerp([5.9, .115, 7.5, .21, 9.3, .355, 11.7, .57, 13, .66]), lerp([5.9, .035, 7.5, .07, 9.3, .10, 11.7, .17, 13, .22]));
+      if (gNear) gl.uniform3f(gSt.h1, .8, .64, .4); else gl.uniform3f(gSt.h1, lerp([5.9, .19, 7.5, .33, 9.3, .54, 11.7, .82, 13, .93]), lerp([5.9, .115, 7.5, .21, 9.3, .355, 11.7, .57, 13, .66]), lerp([5.9, .035, 7.5, .07, 9.3, .10, 11.7, .17, 13, .22]));
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST); gl.drawArrays(gl.POINTS, 0, n);
     } };
   map.on('webglcontextlost', function () { gSt = null; });
@@ -13821,7 +13822,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!gHalo) { gHalo = document.createElement('canvas'); gHalo.width = gHalo.height = 96; var g = gHalo.getContext('2d'), q = g.createRadialGradient(48, 48, 0, 48, 48, 48); ['255,206,128,.8', '250,182,96,.42', '240,160,80,.12', '235,150,70,0'].forEach(function (c, i) { q.addColorStop([0, .3, .62, 1][i], 'rgba(' + c + ')'); }); g.fillStyle = q; g.fillRect(0, 0, 96, 96); }
     var gz = Math.max(5, Math.min(9, 5 + (map.getZoom() - 14) * 2));
     for (var k = 0; k < vc; k++) {
-      var i = viewIdx[k]; if (liveWait(i)) continue; var tp = pileOf[i] >= 0 && !unPiled(i) ? piles[pileOf[i]] : null; if (tp && tp[0] !== i) continue;
+      var i = viewIdx[k]; if (liveWait(i)) continue; var tp = pileOf[i] >= 0 && !unPiled(i) ? piles[pileOf[i]] : null; if (tp && tp[0] !== i || gNear && !thinOn[i] && i !== big) continue;
       var x = mx[i] * scale - ox, y = my[i] * scale - oy; if (RB) { rp(x, y); x = RPX; y = RPY; } var on = thinOn[i] || i === big, f = on ? offs.get(i) : null; if (f) { x += f.x; y += f.y; }
       if (x < -M - 24 || x > W + M + 24 || y < -M - 24 || y > H + M + 24) continue;
       var r = i === big ? 30 : on ? 17 : gz; ctx.globalAlpha = on ? .55 : 1; ctx.drawImage(gHalo, x - r, y - r, r * 2, r * 2);
@@ -15189,7 +15190,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     else if (S.reg >= 0 && bndAll() && !focus) { var sh5 = shapeOf(S.reg); if (sh5) drawRings(sh5, scale, ox, oy, false, true); }   // B580 칠 없이 선만
 
-    gLight(!sNone && !focus && !chK && (!indiv || farDots), !!anyFilter() || chainOn());
+    var gN = indiv && !farDots && bndAll() && z < POINT_ZOOM;
+    gLight(!sNone && !focus && !chK && (!indiv || farDots || gN), !!anyFilter() || chainOn(), gN);
     if (sNone) dotFrame += 2;   // B543 위치 공유 중 전국에서는 지역 이름표도 카페도 그리지 않는다
     else if (!indiv) {
       dotFrame += 2;   // 카페별로 그리지 않는 동안: 다시 카페별로 돌아왔을 때 예전 상태와 잇지 않는다
@@ -15591,7 +15593,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 2026-11-28 무료 한도 아끼기: 한 기기가 하루에 묻는 수를 LIVE_DAY_MAX번으로 막는다(세는 수만 기억하고 좌표는 기억하지 않는다).
   //  넘으면 그날은 건물 자리에 그린다. 카카오 카페가 없는 칸(강, 산, 논밭)은 묻지 않는다(kidTile).
   var LIVE_DAY_MAX = 1500, liveDay = load('liveDay') || {}, kidTile = null;
-  function dayRoll(o) { var d = new Date().toDateString(); if (o.d !== d) { o.d = d; o.n = 0; } return o; }   // B1083 하루에 묻는 수. 앱을 켜 둔 채 날이 바뀌어도 다시 센다
+  var dayS = '', dayT = 0;   // B1218 그릴 때 카페마다 불러서 1초에 한 번만 새로 만든다
+  function dayRoll(o) { var t = Date.now(), d; if (!dayS || t < dayT || t - dayT >= 1000) { dayS = new Date(t).toDateString(); dayT = t; } d = dayS; if (o.d !== d) { o.d = d; o.n = 0; } return o; }   // B1083 하루에 묻는 수. 앱을 켜 둔 채 날이 바뀌어도 다시 센다
   function liveSpent() { dayRoll(liveDay).n++; liveCalls++; if (liveDay.n % 20 === 0) save('liveDay', liveDay); }
   function liveCapped() { return dayRoll(liveDay).n >= LIVE_DAY_MAX; }
   var LIVE_PAD = .5 / 65536;   // B104 화면 둘레로 더 묻는 너비(반 칸, 수원에서 약 240m)
@@ -15739,11 +15742,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 카카오에 없던 카페, 받기가 늦거나 실패한 칸, 덜 확대한 화면(점이 작다)은 건물 자리에 그대로 그린다.
   var LIVE_WAIT = 2500, LIVE_FADE = 240, liveFade = new Map(), liveFadeRaf = 0;
   function liveWait(i) {
+    if (!liveHold) return false; if (liveHold <= Date.now()) { liveHold = 0; return false; }   // B1218 카페마다 때를 묻지 않게
     if (!liveOn || liveSdk === 3 || !D.kid || !D.kid[i] || live[i] || liveCapped()) return false;
     // 2026-12-03(사용자: 확대하고 손을 뗄 때 깜박인다): 손을 뗀 뒤 묻는 칸의 카페를 받을 때까지 지웠다가 다시 그리던 것을 없앴다.
     //  이미 그려져 있던 점은 그대로 두고, 받으면 그 자리로 옮긴다(배율 14 근처에서는 몇 픽셀).
     //  지우고 기다리는 것은 크게 확대된 화면이 갑자기 뜰 때(앱을 열 때, 내 위치로 갈 때, liveHold)만 한다. 그때는 그려진 점이 없어 깜박임이 아니다.
-    return liveHold > Date.now();
+    return true;
   }
   function liveFadeIn(got) {
     var now = performance.now();
