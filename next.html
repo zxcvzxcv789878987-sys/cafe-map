@@ -7090,6 +7090,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     a = a.seen || {}; b = b.seen || {};
     Object.keys(ACM).forEach(function (n) { if (a[n] || b[n]) { m.seen = m.seen || {}; m.seen[n] = Object.assign({}, a[n], b[n]); } });
     if (a.rvw || b.rvw) { m.seen = m.seen || {}; m.seen.rvw = rvwMix(a.rvw, b.rvw); }
+    // B1225 문의 답, 수정 제안 결과, 부탁 알림을 본 때와 도감, 에그를 마지막으로 연 때는 나중 것. 전에는 서버 것만 남아 이 기기에서 방금 본 것이 계정에 안 올라갔다
+    Object.keys(SEEN_N).forEach(function (key) { var n = SEEN_N[key], k, o; if (!b[n]) return; m.seen = m.seen || {}; o = m.seen[n] = Object.assign({}, a[n]); for (k in b[n]) if (!(o[k] >= b[n][k])) o[k] = b[n][k]; });
+    ['dex', 'egv'].forEach(function (n) { if (b[n] > (a[n] || 0)) { m.seen = m.seen || {}; m.seen[n] = b[n]; } });
   }
   var saved = load(STORE) || {};
   // 화면 모드(D16): 'auto' 폰 설정 따라, 'light' 밝게, 'dark' 어둡게. 그리기 전에 <head>의 짧은 코드가 같은 값을 읽어 둔다.
@@ -7457,7 +7460,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       return get('').then(function (srv) {
         if (!srv || typeof srv.xp !== 'number' || !who || who.u !== u0) return;
         var rv0 = srv.rv || 0; delete srv.t;
-        XP = xpNorm(xpMerge(srv, XP)); XP.rv = rv0; xpFixUp(); save(xpKey(), XP); xpSeatHeal(true); setSync(); meShow(); nbShow(); rtrSync(); menuDot();
+        XP = xpNorm(xpMerge(srv, XP)); XP.rv = rv0; xpFixUp(); save(xpKey(), XP); xpSeatHeal(true); setSync(); meShow(); nbShow(); rtrSync(); seenCount();
         if (P.kind === 'menu') renderLate();
       });
     });
@@ -20231,13 +20234,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var u = who.u;
     return token().then(function (t) { return pushPost('inbox', { t: t }); }).then(function (r) {
       NB.bad = !(r && r.ok); if (NB.bad) NB.at = 0;   // B904 못 받았으면 30초를 기다리지 않는다
-      if (r && r.ok && NB.u === u) { NB.l = (Array.isArray(r.l) ? r.l : []).filter(function (x) { return x && x.k !== 'ride' && x.k !== 'board' && !NB.rm[x.t + x.k]; }); NB.s = +r.s || 0; }   // B671 승하차는 알림함에 두지 않는다
+      if (r && r.ok && NB.u === u) { NB.l = (Array.isArray(r.l) ? r.l : []).filter(function (x) { return x && x.k !== 'ride' && x.k !== 'board' && !NB.rm[x.t + x.k]; }); NB.s = Math.max(NB.s, +r.s || 0); }   // B1225 보기 전에 물은 답이 늦게 와도 본 때가 뒤로 가지 않게   // B671 승하차는 알림함에 두지 않는다
       nbDotSync();
     }).catch(function () { NB.bad = true; NB.at = 0; nbDotSync(); });
   }
   function nbSeen() {   // 목록을 봤다. 이번에 보는 동안은 새 알림 표시를 그대로 두고, 종의 점만 지운다
     if (!nbNew()) return;
-    NB.s = NB.l.reduce(function (m, x) { return Math.max(m, x.t); }, Date.now()); nbDotSync();   // B904 폰 시계가 늦으면 방금 온 알림이 앞날의 것이 되어, 봐도 빨간 점이 남았다
+    NB.s = NB.l.reduce(function (m, x) { return Math.max(m, x.t); }, NB.s); nbDotSync();   // B904 폰 시계가 늦으면 방금 온 알림이 앞날의 것이 되어, 봐도 빨간 점이 남았다
     if (!TEST && signedIn()) token().then(function (t) { return pushPost('inbox', { t: t, seen: 1 }); }).catch(function () {});
   }
   function nbAgo(t) {
@@ -20491,6 +20494,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     for (k in hrsAll) if (!hw[k] && hrsAll[k] && hrsAll[k][myK(k)]) { pullHrs(); break; }
   }
   document.addEventListener('visibilitychange', meBack);
+  // B1225(사용자 2026-12-28 "이건 폰에서 이미 본것으로 알고있어서 고쳐야해") 다른 기기에서 본 알림이면 켜 둔 화면의 빨간 점도 없앤다. 창으로 돌아올 때와, 빨간 점이 보이는 동안 30초마다(5분이 지나면 5분마다) 묻는다. 점이 없으면 묻지 않는다
+  var dotAt = 0, dotN = 0;
+  function dotAsk(back) {
+    if (TEST || document.hidden || !loginOn || !signedIn() || navigator.onLine === false) return;
+    if (back) dotN = 0;
+    var now = Date.now(), mb = document.querySelector('#tabbar [data-tab=me]'), bell = $('nbBell') && nbNew(), me = mb && mb.classList.contains('dot') && xpReady, u = who.u;
+    if (back && $('nbBell') && !bell) nbLoad();
+    if (!bell && !me || now - dotAt < (back ? 3000 : dotN < 10 ? 29000 : 299000)) return;
+    dotAt = now; dotN++;
+    if (bell) nbLoad(true);
+    if (me && now - meAt >= 3000) token().then(function (t) { return xpCatch(t, u); }).catch(function () { /* 다음에 다시 */ });   // 방금 meBack이 물었으면 두 번 묻지 않는다
+  }
+  document.addEventListener('visibilitychange', function () { dotAsk(true); }); window.addEventListener('focus', function () { dotAsk(true); }); setInterval(dotAsk, 5000);
   window.addEventListener('online', function () { meAt = 0; if (!xpReady && Date.now() - xpPullAt > 900) xpPullAt = 0; meBack(); });   // 방금 netMiss가 다시 받기 시작했으면(B912) 두 번 받지 않는다
   // B831 넓힘(사용자 2026-12-22 "아니 모든설정 다 부채꼴 화살표 길찾기 앱설정 등등등 다", "화면모드 뺴고 다면 될거같은데") 설정 화면의 모든 설정을 같은 계정의 기기에서 같게.
   //  계정 XP.seen.set = { 이름: { v 값(JSON 글자), t 고른 시각 } }. 설정마다 시각이 따로라 한 기기에서 길찾기 앱을 바꿔도 다른 기기에서 고른 것은 그대로다.
@@ -22172,7 +22188,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B759(사용자 2026-12-22 "길남기기 껐는데도 상대폰에 경로가 계속 남아있음"): 4초를 기다리는 사이 앱에서 나가거나 지우기가 한 번 실패하면 서버의 길이 그대로 남았고, 다시 지우는 곳이 없었다.
   //  이 기기가 길을 올린 그룹을 적어 두었다가(cafemap.frRtUp) 지우기가 되면 뺀다. 남아 있는데 띄운 길이 없으면 앱에 들어올 때와 5초마다 다시 지운다.
   //  길 지우기 단추는 바로, 앱에서 나갈 때 기다리던 지우기도 바로 한다. 올리기와 지우기는 그룹마다 차례로 보내 늦게 끝난 올리기가 지운 길을 되살리지 않게 한다
-  var frRtGoneT = 0, frRtQ = {}, frRtBusy = {}, frRtPut = {};   // frRtPut: B833 그룹마다 올리는 중인 요청(길을 지우면 끊는다)
+  var frRtBad = 0, frRtGoneT = 0, frRtQ = {}, frRtBusy = {}, frRtPut = {};   // frRtPut: B833 그룹마다 올리는 중인 요청(길을 지우면 끊는다)
   function frRtUps() { var v = load('cafemap.frRtUp'); return v && who && v.u === who.u && v.g ? v.g : null; }
   function frRtUpSet(g, on) { var m = frRtUps() || {}; if (on) m[g] = Date.now(); else delete m[g]; save('cafemap.frRtUp', { u: who.u, g: m }); }
   function frRtLine1(g, fn) { var p = (frRtQ[g] || Promise.resolve()).then(fn); frRtQ[g] = p.catch(function () {}); return p; }   // 그룹마다 한 줄로
@@ -22232,7 +22248,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var nm = String(rtKeepName(routeInfo) || '').trim().slice(0, 40);   // B590 도착지 이름(이름표에 "OO까지")
     frActive().filter(function (g) { return frHere(g) || TEST; }).forEach(function (g) {
       var s2 = '';
-      [5, 15, 40, 100].some(function (tl) { s2 = polyEnc(polySimp(line, tl)); return s2.length <= 9000; });
+      [1.5, 5, 15, 40, 100].some(function (tl) { s2 = polyEnc(polySimp(line, tl)); return s2.length <= (tl < 5 ? 3000 : 9000); });   // B1222 긴 길이 아니면 거의 그대로 올린다
       if (s2.length > 9000) return;
       var old = FR.rt[g] && FR.rt[g][who.u], r = { p: s2, e: Date.now() + sec * 1000, a: Math.round(end[1] * 1e5) / 1e5, o: Math.round(end[0] * 1e5) / 1e5, m: md, t: Date.now() }, xs = frXfEnc(x, sec);   // t: B689 가장 최근 길 고르기
       if (xs) r.x = xs;
@@ -22246,8 +22262,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       frRtLine1(g, function () { if (!routeOn) return null; var c = frRtPut[g] = window.AbortController ? new AbortController() : null, stop = function (e) { if (!routeOn || (e && e.message === 'slow')) throw e; };   /* B833 */ return frSend('PUT', path, body, c).catch(function (e) { stop(e);   // B590 이름(n) 규칙을 아직 게시하지 않았으면 n 없이, B540 타는 곳(x)도 없으면 x 없이 다시
         if (!body.n) throw 0; delete body.n; return frSend('PUT', path, body, c);
       }).catch(function (e) { stop(e);
-        if (!body.x) return; delete body.x; return frSend('PUT', path, body, c);
-      }).catch(function () { /* 규칙을 아직 게시하지 않았으면 이 기기에만 */ }).then(function () { if (frRtPut[g] === c) frRtPut[g] = null; }); });
+        if (!body.x) throw e; delete body.x; return frSend('PUT', path, body, c);
+      }).then(function () { frRtBad = 0; }).catch(function () {   // B1222 못 올렸으면 15초 뒤에 다시(세 번까지). 전에는 길 모양을 다 받아 다시 올린 것이 실패하면 처음에 올린 곧은 선이 친구 화면에 남았다
+        if (routeOn && ++frRtBad <= 3) setTimeout(function () { if (!routeOn || !who) return; if (FR.rt && FR.rt[g]) delete FR.rt[g][who.u]; frRtSoon(); }, 15000);
+      }).then(function () { if (frRtPut[g] === c) frRtPut[g] = null; }); });
       frDstDraw();
     });
   }
@@ -22355,6 +22373,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function frEndDraw(ends) {
     frEndDraw.last = ends;
+    // B1223(사용자 2026-12-28 "도착도착 두 글자가 나한텐 보이고, 글자 두번 안되게") 내 길의 도착지나 다른 친구의 도착지와 같은 곳이면 "도착"을 또 쓰지 않는다. 25m 안이거나, 80m 안이고 이름이 같으면 같은 곳
+    var me = routeOn && routeInfo && !routeInfo.fail && routeLine && routeLine.length > 1 ? [{ at: routeLine[routeLine.length - 1], n: String(rtKeepName(routeInfo) || '').trim().slice(0, 40) }] : [];
+    ends = ends.filter(function (e) {
+      if (e.t !== '도착') return true;
+      if (me.some(function (o) { var d = distM(o.at[1], o.at[0], e.at[1], e.at[0]); return d < 25 || d < 80 && !!e.n && e.n === o.n; })) return false;
+      me.push(e); return true;
+    });
     ends = ends.map(function (e, i) {
       var n = Math.min(1, ends.slice(0, i).filter(function (o) { return o.t === e.t && distM(o.at[1], o.at[0], e.at[1], e.at[0]) < 40; }).length), u = [e.up, -e.up].filter(function (v) { return !frEndHit(e.at, v, n); })[0];
       return u ? { at: e.at, t: e.t, c: e.c, up: u } : null;
@@ -22374,6 +22399,50 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function arrPath(g, x, y, k) { g.lineJoin = 'round'; g.beginPath(); g.moveTo(x + 3 * k, y); g.lineTo(x - 2.7 * k, y - 2.6 * k); g.lineTo(x - 1.3 * k, y); g.lineTo(x - 2.7 * k, y + 2.6 * k); g.closePath(); }   // B1142(사용자 2026-12-26 "화살표가 너무 뾰족함") 길이 6.7에서 5.7로, 폭은 그대로
   function frArrImg(c) { rtArrImg(); return 'walk-arrow'; }   // B981 친구 길도 실선 안에 같은 흰 화살표
+  // B1222(사용자 2026-12-28 "친구 길은 경로가 이상하게 그려짐, 같은 경로인데") 내 길은 지도의 차선에 붙여 그리는데(trSnapAll, rtSnapSet) 친구 길은 받은 선을 그대로 그려,
+  //  같은 버스를 타도 친구 길만 도로 옆으로 비껴 곧게 지나갔다. 친구 길도 타는 곳부터 내리는 곳까지를 같은 셈으로 붙이고, 지도가 멈출 때마다 내 길처럼 다시 붙인다. 걷는 길은 받은 그대로
+  var frSnC = {}, frSnV = 0, frSnK = '', frSnG = {};
+  function lineCut(c, a, b) {   // 선 c의 a부터 b까지(조각 번호와 비율)
+    var at = function (k) { var i = Math.min(Math.floor(k), c.length - 2), t = k - i; return [c[i][0] + (c[i + 1][0] - c[i][0]) * t, c[i][1] + (c[i + 1][1] - c[i][1]) * t]; };
+    return [at(a)].concat(c.slice(Math.floor(a) + 1, Math.ceil(b)), [at(b)]);
+  }
+  function frSnSeg(r, c) {   // 붙인 구간 [{ a, b: c의 어디부터 어디까지, l: 그릴 선 }]
+    var segs = function (m) { return frSnG[m] || (frSnG[m] = snSegs(m)); }, L, out = [], e = 0;
+    if (r.m === 'c') { L = snLine(c, 'D', null, segs('D')); return L ? [{ a: 0, b: c.length - 1, l: [c[0]].concat(L.slice(1, -1), [c[c.length - 1]]) }] : []; }
+    (r.xs || []).forEach(function (q) {
+      if (q.m !== 'B' && q.m !== 'S' || !isFinite(q.to[0]) || !isFinite(q.to[1])) return;   // 내리는 곳을 안 올리는 예전 판의 길은 그대로
+      var a = Math.max(e, q.k), b = lineRest(c, q.to, a, 3).k; if (!(b > a)) return;
+      var p = lineCut(c, a, b), l = q.m === 'B' ? snLine(trTrim(p, true, true), 'B', null, segs('B')) : snLine(p, 'S', snSubOk({ n: [/^\d+$/.test(q.lab) ? q.lab + '호선' : q.lab] }), segs('S'));
+      if (!l) return;
+      e = b; out.push({ a: a, b: b, l: snCut(snCut(l, q.at, false), q.to, true) });
+    });
+    return out;
+  }
+  function frSnRest(u, r, c, rest) {   // 남은 길(rest)을 붙인 선으로
+    if (window.__SN === false || map.getZoom() < 12.5) return rest.c;
+    var z = frSnC[u]; if (!z || z.p !== r.p || z.x !== r.x || z.v !== frSnV) z = frSnC[u] = { p: r.p, x: r.x, v: frSnV, g: frSnSeg(r, c) };
+    if (!z.g.length) return rest.c;
+    var k = rest.k, out = [], e = 0, n = c.length - 1, near = function (p, q) { return distM(p[1], p[0], q[1], q[0]) < 25; };
+    var walk = function (a, b, to) {   // 붙인 선 사이의 걷는 길. 정류장 둘레의 점은 떼어 걷는 길이 정류장 아이콘에서 끝나고 시작하게
+      if (b <= k || b <= a && to) return;
+      var w = lineCut(c, Math.max(a, k), b), o = out[out.length - 1];
+      while (o && w.length > 1 && near(w[0], o)) w.shift();
+      while (to && w.length > (o ? 0 : 1) && near(w[w.length - 1], to)) w.pop();
+      out = out.concat(w);
+    };
+    z.g.forEach(function (s) {
+      walk(e, s.a, s.l[0]); e = s.b; if (s.b <= k) return;
+      var l = s.l;
+      if (k > s.a) { var a = lineLen(c, s.a), j = rtCutK(l, rest.c[0], (lineLen(c, k) - a) / Math.max(1, lineLen(c, s.b) - a)); l = lineCut(l, Math.min(j, l.length - 1), l.length - 1); }
+      out = out.concat(l);
+    });
+    if (e < n) walk(e, n);
+    return out.length > 1 ? out : rest.c;
+  }
+  map.on('idle', function () {
+    var k = Math.round(map.getZoom() * 2) + ':' + map.getBounds().toArray().join(); if (k === frSnK) return; frSnK = k;
+    if (map.getSource('frrt') && FR.ok) { frSnV++; frDstDraw(); }
+  });
   // 지도: 약속 장소 핀(검정, 별, 이름표)과 그룹 사람이 고른 길
   function frDstDraw() {
     if (!FR.rt) FR.rt = {};
@@ -22401,12 +22470,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var rest = lineRest(c, frNowAt(u), gk.k); gk.k = Math.max(gk.k, rest.k); if (rest.c.length < 2) return;   // B540
         if (u === who.u) return;   // B577(사용자 2026-12-17) 내 길은 내 색 실선으로 따로 그리지 않는다. 길찾기 선(B541로 판을 닫아도 남음)이 이미 있어 밑에 깔리거나, 판 X 뒤나 대중교통에서 차로 바꾸는 사이에 혼자 남았다. 친구에게 올리는 내 길은 그대로
         if (!frRowOk(u)) return;   // B866
-        feats.push({ type: 'Feature', properties: { c: frColor(g, u), im: frArrImg(frColor(g, u)) }, geometry: { type: 'LineString', coordinates: rest.c } });
+        if (r.x && !r.xs) { var xk = 0; r.xs = frXfDec(r.x).map(function (q) { xk = q.k = lineRest(c, q.at, xk, 3).k; return q; }); }
+        feats.push({ type: 'Feature', properties: { c: frColor(g, u), im: frArrImg(frColor(g, u)) }, geometry: { type: 'LineString', coordinates: frSnRest(u, r, c, rest) } });
         // B759 길 끝에 아주 작은 출발, 도착. 떠난 뒤(지나온 길을 뗀 뒤)에는 그 사람 아이콘이 길 앞이라 출발은 빼고, 약속 장소로 가는 길은 도착에 이미 핀이 있어 뺀다
         var c0 = c[0], c9 = c[c.length - 1], at0 = frNowAt(u), far0 = at0 ? distM(at0[1], at0[0], c0[1], c0[0]) : 1e9;
         if (distM(c0[1], c0[0], rest.c[0][1], rest.c[0][0]) < 30) ends.push({ at: c0, t: '출발', c: frColor(g, u), up: frEndSide(c, false) * (far0 < 60 ? 2 : 1) });
-        if (!frRtOk(g, u)) ends.push({ at: c9, t: '도착', c: frColor(g, u), up: frEndSide(c, true) });
-        if (r.x && !r.xs) { var xk = 0; r.xs = frXfDec(r.x).map(function (q) { xk = q.k = lineRest(c, q.at, xk, 3).k; return q; }); }
+        if (!frRtOk(g, u)) ends.push({ at: c9, t: '도착', n: typeof r.n === 'string' ? r.n : '', c: frColor(g, u), up: frEndSide(c, true) });
         (r.xs || []).forEach(function (q) {
           if (q.k < rest.k) return;   // 이미 지나온 타는 곳은 뺀다
           xfs.push({ type: 'Feature', properties: { im: trXfImg(q.c, { m: q.m, n: [/^\d+$/.test(q.lab) ? q.lab + '호선' : q.lab] }) }, geometry: { type: 'Point', coordinates: q.at } });
@@ -22423,7 +22492,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       map.addSource('frrt-xf', { type: 'geojson', data: { type: 'FeatureCollection', features: xfs } }); frXfKey = xkey;
       map.addLayer({ id: 'frrt-xf', type: 'symbol', source: 'frrt-xf', layout: { 'icon-image': ['get', 'im'], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
     }
-    var key = JSON.stringify(feats.map(function (f) { var c = f.geometry.coordinates; return [f.properties.c, c.length, c[0], c[c.length - 1]]; })), src = map.getSource('frrt');
+    var key = JSON.stringify(feats.map(function (f) { var c = f.geometry.coordinates; return [f.properties.c, c.length, c[0], c[c.length >> 1], c[c.length - 1]]; }).concat(frSnV)), src = map.getSource('frrt'); frSnG = {};
     if (!src) {
       if (!feats.length) { frRtKey = ''; return; }
       var bf = map.getLayer('walk-edge') ? 'walk-edge' : rtBf();
@@ -24637,8 +24706,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function seenSync() {
     for (var key in SEEN_N) seenPut(key, seenOf(key));
     seenAtPut('dex', load(DEX_SEEN)); seenAtPut('egv', load(EGG_VIEW));
-    goneNewCount(); if (fbLast) fbCount(fbLast);
+    seenCount();
   }
+  function seenCount() { goneNewCount(); if (fbLast) fbCount(fbLast); }   // B1225 다른 기기에서 본 것을 받은 뒤에도 다시 센다. 전에는 처음 센 수가 남아 새로고침해야 마이 탭의 빨간 점이 없어졌다
   function seenReset(key) { save(key, {}); if (XP.seen) { XP.seen[SEEN_N[key]] = {}; if (TEST) save('cafemap.testSrvSeen', XP.seen); } }   // 시험 메뉴에서 빨간 점을 다시 볼 때
   // 내 문의 목록: 이 기기 것과, 로그인했으면 계정에 연결된 것을 합친다. 답변도 같이 받아 온다.
   function fbLoad() {
@@ -30752,6 +30822,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     routeOn = true; routeLine = coords; headShow(); rtStSoon();
     frRtSoon();   // B495 약속 장소로 가는 길이면 그룹에 올린다
+    if (frEndDraw.last) frEndDraw(frEndDraw.last);   // B1223
     rtRaw = { walk: coords }; rtSnapSet.k = '';   // B411 지도 길에 붙이는 건 지도가 멈출 때(idle)
   }
   // 키가 있는 곳부터 묻고, 실패하면 다음 곳.
@@ -32637,7 +32708,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       g.sn = sn;
     });
     var mk = Object.keys(miss);
-    if (mk.length && !x.snWait) { x.snWait = 1; busLoad(mk, function () { x.snWait = 0; var T = routeInfo && routeInfo.transit; if (T && T.r[T.sel] === x) { T.snKey = ''; map.fire('idle'); } }); }
+    if (mk.length && !x.snWait) { x.snWait = 1; busLoad(mk, function () { x.snWait = 0; var T = routeInfo && routeInfo.transit; if (T && T.r[T.sel] === x) { T.snKey = ''; map.fire('idle'); frRtSoon(); } }); }   // B1222 타고 내리는 자리가 정류장 아이콘으로 바뀌었으면 친구에게도
   }
   // 타는 곳, 내리는 곳은 아이콘과 이름, 지나는 정류장은 선 안의 흰 점
   //  B1202 갈아타는 역과 정류장은 내리는 곳이자 타는 곳이라 이름이 위아래로 두 번 나왔다. 역은 한 번만 넣고, 이름이 같은 정류장은 지도에서 44px 넘게 떨어져 보이는 배율(mz)부터 둘째 이름을 쓴다
