@@ -1,5 +1,5 @@
 // 위치 공유와 채팅. 사용자가 찾았던 버그를 한 줄씩. 친구가 하는 일은 자료실에 바로 써서 흉내 낸다
-import { ok, same, near, route, sharing, chat, appKb, seen, G, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, route, sharing, chat, appKb, seen, see, poly, G, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, PAL2, SPOT, phone, people } = 사람;
 const KEY = 'examplekey000001', hour = 36e5;
 const open = async (p, chatting) => { await p.tap('.frmapbtn'); await p.sees('위치 공유 중', { in: '#xinfo' }); if (chatting) { await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees({ css: '#xinfo .chls' }); await p.calm(); } };
@@ -32,6 +32,27 @@ export default function (add) {
       const mine = () => p.world.db.get('v2/lgr/' + G + '/' + ME.u), till = async (f, ms, why) => { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return; await wait(100); } throw new Error(why); };
       await route(p, '강남역', '도보'); await p.tapAt(188, 250); await p.tap('이 길로 가기'); await till(mine, 6000, '남긴 길이 6초가 지나도 그룹에 없음'); await p.sees({ css: '.rtkc' }); p.world.slow.set('/v2/lgr', 4000); await p.tap({ css: '.rtkc .sub' }); await wait(400); p.world.slow.delete('/v2/lgr'); await till(() => !mine(), 12000, '길을 지웠는데 친구에게 남음');
     }],
+  ]);
+  // B1222 B1223 (지도에 도로가 있어야 선이 차선에 붙는다) 같은 버스로 같은 곳에 가는 친구. 내 폰이 올린 길을 그대로 친구의 길로 넣어, 받은 길을 그린 선이 내 길을 그린 선과 겹치는지 잰다
+  const 큰길 = [[127.02814, 37.4965], [127.02814, 37.48911], [127.0338, 37.48911]], 버스선 = 큰길.slice(1).flatMap((b, i) => Array.from({ length: 12 }, (_, k) => [큰길[i][0] + (b[0] - 큰길[i][0]) * k / 12, 큰길[i][1] + (b[1] - 큰길[i][1]) * k / 12])).concat([큰길[2]]);
+  const 버스답 = () => ({ r: [{ t: 900, d: 1500, x: 0, f: 1500, k: 'BUS', o: 0, s: [{ m: 'W', sec: 120, d: 100, p: [[127.0276, 37.4979], [127.0280, 37.4970], 큰길[0]] }, { m: 'B', sec: 600, d: 1300, p: 버스선, n: ['146'], v: ['간선'], a: '예시 앞', b: '예시 뒤', c: 3, ns: ['예시 앞', '1', '2', '예시 뒤'] }, { m: 'W', sec: 60, d: 60, p: [큰길[2], [127.0340, 37.4853], [127.0341, 37.4851]] }] }], st: 'OK', src: 'kakao' });
+  const 차이 = (p) => p.run(() => { const g = (id) => { const s = cafeMap.getSource(id); return s ? s.serialize().data.features : []; }, X = (q) => [q[0] * 88300, q[1] * 110540], A = g('transit').map((f) => f.geometry.coordinates.map(X))[0], B = g('frrt').map((f) => f.geometry.coordinates.map(X))[0]; if (!A || !B) return null;
+    const D = [], b = cafeMap.getBounds(); for (let i = 1; i < A.length; i++) { const n = Math.ceil(Math.hypot(A[i][0] - A[i - 1][0], A[i][1] - A[i - 1][1]) / 8); for (let k = 0; k < n; k++) { const q = [0, 1].map((j) => A[i - 1][j] + (A[i][j] - A[i - 1][j]) * k / n); if (!b.contains([q[0] / 88300, q[1] / 110540])) continue; let m = 1e9; for (let j = 1; j < B.length; j++) { const x = B[j - 1], v = [B[j][0] - x[0], B[j][1] - x[1]], l = v[0] * v[0] + v[1] * v[1], t = l ? Math.max(0, Math.min(1, ((q[0] - x[0]) * v[0] + (q[1] - x[1]) * v[1]) / l)) : 0; m = Math.min(m, Math.hypot(x[0] + v[0] * t - q[0], x[1] + v[1] * t - q[1])); } D.push(m); } } D.sort((x, y) => x - y); return { 잰곳: D.length, 가운데값: +D[D.length >> 1].toFixed(1), 가장큰값: +D[D.length - 1].toFixed(1) }; });
+  const 도착수 = (p) => p.run(() => { const s = cafeMap.getSource('frrt-end'); return s ? s.serialize().data.features.filter((f) => /도착/.test(f.properties.im)).length : -1; });
+  const 될때 = async (f, ms, why) => { const t = Date.now(); let v; while (Date.now() - t < ms) { v = await f(); if (v) return v; await wait(200); } throw new Error(why); };
+  for (const [기기, 폰, 테마] of [['폰', {}, 'light'], ['어두운 모드의 폰', {}, 'dark'], ['태블릿', { w: 800, h: 1180 }, 'light'], ['컴퓨터', { phone: 'pc', w: 1280, h: 800 }, 'light']]) add('같은 버스를 타는 친구의 길, ' + 기기, { phone: { ...phone(ME, SPOT.강남, { store: { 'cafemap.theme': JSON.stringify(테마), 'cafemap.rtLast': '"transit"', ['cafemap.lgDev.' + ME.u]: { [G]: 1 } } }), ...폰 }, seed: (db, now, w) => { w.roads = 1; people(db, now, ME, PAL, PAL2); sharing(db, now, ME, PAL, { at: [127.0276, 37.4979] }); }, 전체: true }, [
+    ['B1222 B1223', 기기 + '에서 같은 버스를 타는 친구의 길이 내 길과 같은 자리에 그려지고, 도착지가 같으면 도착이라는 글자를 또 쓰지 않음', async (p) => {
+      const lgr = 'v2/lgr/' + G + '/', db = p.world.db; p.answer('/transit', 버스답);
+      try {
+        await route(p, '양재역'); await p.tap('.trrow'); await p.calm(1500); const 내길 = await 될때(() => db.get(lgr + ME.u), 9000, '내 길이 그룹에 올라가지 않음');
+        db.set(lgr + PAL.u, { ...내길, t: now(p) }); await p.leave(); await p.enter(); await 될때(() => p.run('!!cafeMap.getSource("frrt")'), 25000, '친구 길이 그려지지 않음');
+        await see(p, 127.0290, 37.4899, 16.5); const v = await 차이(p), t = JSON.stringify(v); await p.look(); ok(v && v.잰곳 > 20, '길을 재지 못함 ' + t); ok(v.가운데값 <= 1.5 && v.가장큰값 <= 4, '친구 길이 내 길에서 벗어남(m) ' + t);
+        await see(p, 127.0341, 37.4853, 16.5); await p.look(); same(await 도착수(p), 0, '내 도착지와 같은 친구의 도착 글자 수');
+        db.set('v2/lg/' + G + '/m/' + PAL2.u, KEY); db.set(lgr + PAL2.u, { ...내길, a: 37.4880, o: 127.0390, n: '예시 다른 곳', p: poly([[127.0312, 37.4909], [127.0390, 37.4880]]), x: 'T,600', m: 'w', t: now(p) }); await p.leave(); await p.enter(); await 될때(async () => await 도착수(p) === 1, 25000, '다른 곳으로 가는 친구의 도착 글자가 없음');
+        db.set(lgr + PAL2.u, { ...내길, t: now(p) }); await p.leave(); await p.enter(); await 될때(async () => await 도착수(p) === 0, 25000, '셋이 같은 곳에 가는데 도착 글자가 또 나옴');
+        await p.go(''); await 될때(() => p.run('!!cafeMap.getSource("frrt")'), 25000, '다시 들어온 뒤 친구 길이 없음'); await p.run('(typeof cafeMap.getSource("walk"))'); if (!await p.run('!!cafeMap.getSource("walk")')) { await see(p, 127.0341, 37.4853, 16.5); same(await 도착수(p), 1, '나는 길을 띄우지 않고 친구 둘이 같은 곳에 갈 때 도착 글자 수'); }
+      } finally { p.world.answers.delete('/transit'); }
+    }, { 길이: 90000 }],
   ]);
   add('채팅', { phone: phone(ME), seed: (db, now) => { people(db, now, ME, PAL); sharing(db, now, ME, PAL, { at: [127.0290, 37.4990] }); for (let k = 0; k < 24; k++) chat(db, now - 4e5, k % 3 ? PAL : ME, '앞 이야기 ' + k, k * 1000); }, 전체: true }, [
     ['B841', '채팅 알림으로 새로 들어오면 채팅방이 바로 열림', async (p) => { p.world.slow.set('/v2/lgt', 900); await p.go('?nt=chat&nid=' + G, { fly: false }); await p.sees({ css: '#xinfo .chpg' }, { ms: 9000, what: '채팅방이 열리지 않음' }); ok(!await p.has('아직 주고받은 메시지가 없어요'), '받는 동안 메시지가 없다고 나옴'); p.world.slow.delete('/v2/lgt'); await p.sees('앞 이야기 23', { in: '#xinfo .chls', ms: 6000 }); await p.look(); await p.home(); }],

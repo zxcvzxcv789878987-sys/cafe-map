@@ -653,4 +653,6 @@ export default [
   ['B1219 고산지구 같은 이름까지 빠짐', '폰에서 정류장, 택시 승강장, 카페의 긴 이름이 카드와 목록에 끝까지 보임', '(?![가-힣]*지구\\s)', ''],
   ['B1219 이름을 자르는 자리가 새로 생김', '이름을 자르는 자리를 새로 만들지 않음', '</head>', '<style>.newname{overflow:hidden;text-overflow:ellipsis}</style></head>'],
   ['B1217 도감에 없는 브랜드의 로고를 눌러도 아무 일 없음', '폰: 도감에 없는 브랜드의 로고를 누르면 이유가 뜨고, 도감에 있거나 모은 브랜드는 도감이 열리고, 개인 카페는 그대로임', 'if (D.brand[i] >= 0 && XP_ON) { var inDex', 'if (D.brand[i] >= 0 && XP_ON && (dexIn(D.brand[i]) || dexGot(D.brand[i]))) { var inDex'],
+  ['B1222 친구 길을 받은 그대로 그려 도로 옆으로 비낌', '폰에서 같은 버스를 타는 친구의 길이 내 길과 같은 자리에 그려지고, 도착지가 같으면 도착이라는 글자를 또 쓰지 않음', 'coordinates: frSnRest(u, r, c, rest) } });', 'coordinates: rest.c } });'],
+  ['B1223 도착지가 같은 친구의 도착 글자를 또 씀', '폰에서 같은 버스를 타는 친구의 길이 내 길과 같은 자리에 그려지고, 도착지가 같으면 도착이라는 글자를 또 쓰지 않음', "if (e.t !== '도착') return true;", 'return true;'],
 ];
