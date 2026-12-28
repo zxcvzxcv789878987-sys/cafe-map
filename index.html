@@ -13063,6 +13063,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var ic = /^ic-/.test(id) && ICONS[id.replace('ic-', '')];
     return ic ? drawIcon(ic[0], ic[1]) : null;
   }
+  // B1208 지도에 넣은 그림을 새로 그려 바꾼다. 크기가 다르면 updateImage가 바꾸지 못하고 오류를 내서, 빼고 다시 넣는다
+  //  역 노선 이름표는 글꼴이 오기 전에 그리면 폭이 달랐다. 글꼴이 다 오면(redo) 이름표도 새로 그린다
+  function icRedraw(id) {
+    var im = icImg(id), old = im && map.getImage(id); if (!old) return;
+    if (old.data.width === im.width && old.data.height === im.height) map.updateImage(id, im);
+    else { map.removeImage(id); map.addImage(id, im, { pixelRatio: im.pr || 2 }); }
+  }
+  function stRedraw() { (map.listImages ? map.listImages() : []).forEach(function (id) { if (/^st:/.test(id)) icRedraw(id); }); }
   map.on('styleimagemissing', function (e) {
     var im = map.hasImage(e.id) ? null : icImg(e.id);
     if (im) map.addImage(e.id, im, { pixelRatio: im.pr || 2 });
@@ -13793,7 +13801,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!st) return;
     var lm = {};
     landmarkLayers().forEach(function (l) { lm[l.id] = l; });
-    (map.listImages ? map.listImages() : []).forEach(function (id) { var im = id !== 'ic-heart-sm' && icImg(id); if (im) try { map.updateImage(id, im); } catch (e) { /* 크기가 다르면 그대로 둔다 */ } });
+    (map.listImages ? map.listImages() : []).forEach(function (id) { if (id !== 'ic-heart-sm') icRedraw(id); });
     underColors(); glowMode();
     st.layers.forEach(function (l) {
       if (/^under/.test(l.id)) return;   // 밑그림 색은 underColors가 정한다
@@ -14288,7 +14296,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var src = document.documentElement.innerHTML, seen = {}, txt = '';
       for (var k = 0; k < src.length; k++) { var c = src.charCodeAt(k); if (c >= 0xAC00 && c <= 0xD7A3 && !seen[c]) { seen[c] = 1; txt += src[k]; } }
       //  다 받으면 다른 글꼴로 그려 둔 이름 조각을 버리고 다시 그린다. 지도가 움직이는 중이면 멈춘 뒤에(움직이는 도중에 조각을 한꺼번에 다시 그리면 끊긴다).
-      var redo = function () { dropSprites(); thinCWFont = ''; requestDraw(); };
+      var redo = function () { dropSprites(); thinCWFont = ''; stRedraw(); requestDraw(); };   // B1208
       document.fonts.load('600 16px "Pretendard Variable"', txt).then(function () { if (map.isMoving()) map.once('moveend', redo); else redo(); }, function () { /* 못 받으면 쓸 때 받는다 */ });
     };
     var later = function () { setTimeout(function () { if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else go(); }, 2500); };

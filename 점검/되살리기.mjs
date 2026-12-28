@@ -621,4 +621,6 @@ export default [
   ["B1204 앱에서 위치 답이 없으면 끝없이 기다림", "앱의 위치 권한이 꺼져 답이 없어도 길찾기가 끝없이 기다리지 않음", "else if (shellLoc()) no({ code: 1 });", ""],
   ["B1205 조합 중의 검색 키를 건너뜀", "한글을 조합하는 중에 검색 키를 눌러도 자판이 내려감", "eggSearchEnter(); if (this.value.trim()) this.blur(); });", "eggSearchEnter(); });"],
   ["B1205 목록을 밀어도 자판이 남음", "검색 결과를 위로 밀면 자판이 내려감", "if (up > 10) { if (document.activeElement === a) a.blur(); a = null; }", ""],
+  ["B1208 크기가 달라진 지도 그림을 바꾸지 못함", "이름표를 그린 뒤 글꼴이 와도 어둡게로 바꾸면 지도 오류 없이 제 폭으로 바뀜", "else { map.removeImage(id); map.addImage(id, im, { pixelRatio: im.pr || 2 }); }\n  }", "else map.updateImage(id, im);\n  }"],
+  ["B1208 글꼴이 와도 역 이름표를 새로 그리지 않음", "글꼴이 오기 전에 그린 역 노선 이름표가 글꼴이 온 뒤 제 폭으로 바뀜", "thinCWFont = ''; stRedraw(); requestDraw(); };", "thinCWFont = ''; requestDraw(); };"],
 ];

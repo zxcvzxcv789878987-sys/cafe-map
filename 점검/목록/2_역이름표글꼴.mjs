@@ -1,0 +1,28 @@
+// 글꼴이 늦게 온 때 지도의 역 노선 이름표(B1208)
+import { ok, same, settings, wait, 사람 } from '../틀/손.mjs';
+const { ME, SPOT, phone, people } = 사람;
+const 이름표 = 'st:3.EF7C1C|수인분당.F5A200', 도곡 = [127.0555, 37.4910];
+const 폭 = (p) => p.run((i) => { const m = cafeMap.getImage(i); return m ? m.data.width : 0; }, 이름표);
+// Pretendard로 재면 나와야 하는 폭: 번호 칸 17, 이름 칸(글자와 좌우 8), 사이와 테두리 4.5. 두 배로 그린다
+const 제폭 = (p) => p.run(() => { const g = document.createElement('canvas').getContext('2d'); g.font = '800 8.6px "Pretendard Variable"'; return Math.ceil(2 * (17 + 8 + 4.5 + Math.ceil(g.measureText('수인분당').width))); });
+const 글꼴 = (p, off) => p.run((off) => { [...document.querySelectorAll('link')].filter((l) => /pretendard/.test(l.href)).forEach((l) => { l.disabled = off; }); }, off), 글꼴끔 = (p) => 글꼴(p, true);
+const 글꼴옴 = async (p) => { await 글꼴(p, false); await wait(300); await p.run(() => document.fonts.load('800 9px "Pretendard Variable"', '수인분당').then((f) => f.length)); };
+const 지도 = async (p) => { await p.run((q) => { cafeMap.jumpTo({ center: q, zoom: 14 }); }, 도곡); await p.until((i) => cafeMap.hasImage(i), 8000, '수인분당선 이름표가 지도에 없음', 이름표); await p.calm(2000, 1); };
+export default function (add) {
+  const 폰 = () => ({ phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) });
+  add('글꼴이 늦게 온 역 이름표', 폰(), [
+    ['B1208', '글꼴이 오기 전에 그린 역 노선 이름표가 글꼴이 온 뒤 제 폭으로 바뀜', async (p) => {
+      // 앱이 쉴 때 하는 글꼴 받기를 붙잡아 둔다
+      await p.before(() => { window.__idle = []; window.requestIdleCallback = (f) => __idle.push(f); });
+      await p.go(''); await p.calm(2000, 1); await 글꼴끔(p); await 지도(p); const a = await 폭(p); await 글꼴옴(p); const b = await 제폭(p); ok(a !== b, '글꼴이 없는데도 폭이 같아 점검이 되지 않음 ' + a);
+      await p.until(() => window.__idle.length > 0, 9000, '앱이 쉴 때 하는 일이 없음'); await p.run(() => { __idle.splice(0).forEach((f) => f({ didTimeout: false, timeRemaining: () => 50 })); });
+      for (let k = 0; k < 40 && await 폭(p) !== b; k++) await wait(100); same(await 폭(p), b, '글꼴이 온 뒤 이름표의 폭'); await p.look();
+    }, { 길이: 40000 }],
+  ]);
+  add('글꼴이 온 뒤 어둡게로 바꾼 역 이름표', 폰(), [
+    ['B1208', '이름표를 그린 뒤 글꼴이 와도 어둡게로 바꾸면 지도 오류 없이 제 폭으로 바뀜', async (p) => {
+      await p.go(''); await p.calm(2000, 1); await 글꼴끔(p); await 지도(p); const a = await 폭(p); await 글꼴옴(p); const b = await 제폭(p); ok(a !== b, '글꼴이 없는데도 폭이 같아 점검이 되지 않음 ' + a);
+      await settings(p); await p.tap('어둡게', { in: '#panel' }); await wait(900); same(await 폭(p), b, '어둡게로 바꾼 뒤 이름표의 폭'); await p.tap('밝게', { in: '#panel' }); await wait(500); same(await 폭(p), b, '밝게로 바꾼 뒤 이름표의 폭');
+    }, { 길이: 40000 }],
+  ]);
+}
