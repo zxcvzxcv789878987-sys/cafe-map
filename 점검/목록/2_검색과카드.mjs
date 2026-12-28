@@ -1,5 +1,5 @@
 // 검색 결과의 차례와 카페 카드. 사용자가 찾았던 버그를 한 줄씩
-import { ok, same, near, top, openCafe, search, spotOf, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, top, openCafe, search, spotOf, see, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람;
 // 카카오가 줄 장소를 더 넣는다: [이름, 경도, 위도, 갈래]
 const more = (p, l) => p.run((l) => { window.__kakaoMore = l.map((x, i) => ({ id: '8000000' + i, place_name: x[0], x: String(x[1]), y: String(x[2]), address_name: '서울 강남구 예시로 ' + (i + 1), road_address_name: '서울 강남구 예시로 ' + (i + 1), category_name: x[3] || '부동산 > 빌딩', category_group_code: '', phone: '', distance: '', place_url: 'https://place.map.kakao.com/8000000' + i })); }, l);
@@ -8,7 +8,43 @@ const rows = (p) => p.run(() => [].filter.call(document.querySelectorAll('#panel
 const find = async (p, w, ms = 1200) => { await search(p, w); await wait(ms); await p.calm(1500); return rows(p); };
 // 카드의 점 셋 버튼에서 공유 창까지
 const share = async (p) => { await p.tap('공유', { in: '#panel' }); await p.tap('공유', { in: '#omenu' }); await p.sees({ css: '#vsheet' }); };
+// B1207 지금 목록의 기준 버튼, 거리가 적힌 줄 수, 첫 줄이 지도 가운데와 내 위치에서 몇 번째로 가까운 카페인지
+const 목록 = (p) => p.run(() => { const q = (s) => document.querySelector('#panel ' + s), t = (e) => e ? e.textContent.trim() : '', r = [...document.querySelectorAll('#panel .hrow')]; return { 기준: t(q('.hbaseb')), 정렬: t([...document.querySelectorAll('#panel .hsortb')].pop()), 줄: r.length, 거리: r.filter((e) => /^\d[\d.]*k?m$/.test(t(e.querySelector('.hmeta span')))).length, 첫: t(r[0] && r[0].querySelector('.name')), 가운데: cafeMap.getCenter().toArray().map((v) => +v.toFixed(5)).join() }; });
+const 고름 = async (p, w) => { await p.tap({ css: '#panel .hbaseb' }); await p.tap(w, { in: '#omenu' }); await wait(500); await p.calm(1500); };
+const 열기 = async (p) => { if (!p.pc) { await p.sees({ css: '#count' }); await p.tap('#count'); } await p.sees({ css: '#panel .hrow' }); await p.calm(1500); };
+// 다른 자리로 옮긴 뒤 손가락으로 조금 민다. 손으로 밀어야 그 자리의 동이 골라지고 이 화면 버튼이 나온다
+const 옮김 = async (p) => { await see(p, 127.0330, 37.5005, 16); const x = p.pc ? 900 : 180; await p.drag(x, 420, x - 30, 380, 200); await wait(900); await p.calm(2500); };
+// 지도 중심의 점이 놓인 자리, 보이는 지도의 가운데(필터 줄 아래부터 목록 위까지), 점에서 가장 가까운 카페가 목록의 첫 줄인지
+const 점 = (p) => p.run(() => { const e = document.querySelector('.hcdot'); if (!e) return null; const C = window.CAFES, r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, m = cafeMap.getContainer().getBoundingClientRect(), b = document.getElementById('panel').getBoundingClientRect(), f = document.querySelector('#panel .hrow .name').textContent, l = []; for (let i = 0; i < C.name.length; i++) { const q = cafeMap.project([C.lng[i] / 1e5, C.lat[i] / 1e5]), d = Math.hypot(q.x + m.left - x, q.y + m.top - y); if (d < 400) l.push([d, C.name[i]]); } l.sort((s, t) => s[0] - t[0]); return { x: Math.round(x), y: Math.round(y), 가운데: innerWidth < 761 ? [innerWidth / 2, Math.round((document.getElementById('chips').getBoundingClientRect().bottom + b.top) / 2)] : [Math.round((Math.max(m.left, b.right) + m.right) / 2), Math.round((m.top + m.bottom) / 2)], 순위: l.findIndex((s) => s[1] === f), 색: getComputedStyle(e.querySelector('i')).backgroundColor, 이름: getComputedStyle(e.querySelector('span')).display !== 'none' }; });
 export default function (add) {
+  add('목록의 기준', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1207 허용', '위치를 허용한 사람도 지도 중심과 내 위치 중심을 골라 볼 수 있음', async (p) => {
+      await 옮김(p);await 열기(p); const a = await 목록(p); same(a.기준, '내 위치 중심', '처음 기준'); same(a.거리, a.줄, '거리가 적힌 줄'); await p.look();
+      await 고름(p, '지도 중심'); const b = await 목록(p); same(b.기준, '지도 중심', '고른 기준'); same(b.거리, 0, '지도 중심에서 거리가 적힌 줄'); ok(a.첫 !== b.첫, '기준을 바꿔도 첫 줄이 그대로 ' + a.첫); same(b.가운데, a.가운데, '지도 가운데'); await p.look();
+      await 고름(p, '내 위치 중심'); const c = await 목록(p); same([c.기준, c.첫, c.가운데].join(), [a.기준, a.첫, a.가운데].join(), '되돌린 뒤');
+     
+      await p.tap({ css: '#panel .hkindb' }); await p.tap('교통', { in: '#omenu' }); await p.calm(2500); ok(/\d+m/.test(await p.text('#panel .scroll')), '교통 목록에 거리가 없음'); await 고름(p, '지도 중심'); ok(!/\d+m(\s|$)/.test(await p.text('#panel .scroll')), '지도 중심의 교통 목록에 거리가 적힘');
+    }, { 길이: 60000 }],
+  ]);
+  const 기기 = { 폰: phone(ME, SPOT.강남), 태블릿: { ...phone(ME, SPOT.강남), w: 820, h: 1180 }, 컴퓨터: { ...phone(ME, SPOT.강남), phone: 'pc', w: 1366, h: 768 } };
+  for (const nm of ['폰', '태블릿', '컴퓨터']) add(nm + '의 지도 중심', { phone: 기기[nm], seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1207 점 ' + nm, nm + '에서 지도 중심을 고르면 보이는 지도의 가운데에 점이 있고, 그 점에서 가까운 카페부터 나오고, 점을 누르면 이름이 나옴', async (p) => {
+      await 옮김(p); await 열기(p); ok(!await 점(p), '내 위치 중심인데 점이 있음'); await 고름(p, '지도 중심'); const a = await 점(p); ok(a, '점이 없음'); near(a.x, a.가운데[0], 3, '점의 가로'); near(a.y, a.가운데[1], 3, '점의 세로'); ok(a.순위 >= 0 && a.순위 < 2, '첫 줄이 점에서 ' + a.순위 + '번째로 가까움'); same(a.이름, false, '누르기 전에 이름이 보임'); await p.look();
+      const 색 = await p.run('document.body.style.getPropertyValue("--mec")'); await p.run('document.body.style.setProperty("--mec","#1D6FE0")'); same((await 점(p)).색, 'rgb(29, 111, 224)', '내 위치 색을 바꾼 뒤 점의 색'); await p.run((c) => document.body.style.setProperty('--mec', c), 색);
+      same(await p.run(() => { const b = document.body, s = document.querySelector('.hcdot span'), had = b.classList.contains('mecd'), r = [false, true].map((d) => { b.classList.toggle('mecd', d); return getComputedStyle(s).color; }); b.classList.toggle('mecd', had); return r.join(' '); }), 'rgb(20, 23, 28) rgb(255, 255, 255)', '밝은 색과 진한 색에서 이름의 글씨 색');
+      await p.tap({ css: '.hcdot' }); await wait(350); const b = await 점(p); ok(b && b.이름, '점을 눌러도 이름이 안 나옴'); same(await 목록(p).then((l) => l.기준), '지도 중심', '점을 누른 뒤'); await wait(3000); ok(!(await 점(p)).이름, '이름이 사라지지 않음');
+      const c0 = (await 목록(p)).가운데; await p.drag(a.x, a.y, a.x - 90, a.y + 60, 220); await wait(900); await p.calm(1500); const c = await 점(p); ok((await 목록(p)).가운데 !== c0, '점에서 시작해 밀면 지도가 안 움직임'); same([c.x, c.y, c.이름].join(), [a.x, a.y, false].join(), '지도를 민 뒤의 점'); ok(c.순위 >= 0 && c.순위 < 2, '지도를 민 뒤 첫 줄이 점에서 ' + c.순위 + '번째로 가까움');
+      await 고름(p, '내 위치 중심'); ok(!await 점(p), '내 위치 중심으로 바꿔도 점이 남음'); if (p.pc) return; await 고름(p, '지도 중심'); await p.home(); ok(!await 점(p), '목록을 닫아도 점이 남음');
+    }, { 길이: 60000 }],
+  ]);
+  const 막힘 = () => { const o = phone(ME, SPOT.강남); o.geo = { mode: 'deny', at: SPOT.강남, acc: 12 }; delete o.store['cafemap.lastMe']; return o; };
+  add('위치를 허용하지 않은 사람의 목록', { phone: 막힘(), seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1207 막힘', '위치 없이 보던 목록에서 내 위치 중심을 고르면 위치를 묻고, 허용하면 지도는 그대로 두고 내 위치에서 가까운 순으로 바뀜', async (p) => {
+      await p.go('', { fly: false }); await 옮김(p); await 열기(p); const a = await 목록(p); same(a.기준, '지도 중심', '위치를 모를 때 기준'); same(a.거리, 0, '거리가 적힌 줄');
+      await 고름(p, '내 위치 중심'); await p.sees('위치가 막혀 있어요', { in: '#xinfo' }); await p.sees('내 위치 중심으로 보려면', { in: '#xinfo' }); await p.look(); await p.tap('확인', { in: '#xinfo' }); same((await 목록(p)).기준, '지도 중심', '막힌 채일 때');
+      await p.run('window.__geo.mode="ok"'); await 고름(p, '내 위치 중심'); await wait(800); const b = await 목록(p); same(b.기준, '내 위치 중심', '허용한 뒤 기준'); same(b.거리, b.줄, '허용한 뒤 거리가 적힌 줄'); same(b.가운데, a.가운데, '지도 가운데');
+    }, { 길이: 60000 }],
+  ]);
   add('검색 결과', { phone: phone(ME), seed: (db, now) => people(db, now, ME, PAL), 전체: true }, [
     ['B616', '가게 이름으로 찾으면 카페가, 역 이름으로 찾으면 역이 맨 위', async (p) => {
       for (const w of ['스타벅스', '메가커피']) { const l = await find(p, w); ok(l.length && !/승강장|정류장/.test(l[0]), w + '의 첫 줄이 카페가 아님: ' + l[0]); await p.home(); }

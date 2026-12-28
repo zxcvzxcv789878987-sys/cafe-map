@@ -625,4 +625,7 @@ export default [
   ["B1205 목록을 밀어도 자판이 남음", "검색 결과를 위로 밀면 자판이 내려감", "if (up > 10) { if (document.activeElement === a) a.blur(); a = null; }", ""],
   ["B1208 크기가 달라진 지도 그림을 바꾸지 못함", "이름표를 그린 뒤 글꼴이 와도 어둡게로 바꾸면 지도 오류 없이 제 폭으로 바뀜", "else { map.removeImage(id); map.addImage(id, im, { pixelRatio: im.pr || 2 }); }\n  }", "else map.updateImage(id, im);\n  }"],
   ["B1208 글꼴이 와도 역 이름표를 새로 그리지 않음", "글꼴이 오기 전에 그린 역 노선 이름표가 글꼴이 온 뒤 제 폭으로 바뀜", "thinCWFont = ''; stRedraw(); requestDraw(); };", "thinCWFont = ''; requestDraw(); };"],
+  ["B1207 지도 중심을 골라도 내 위치에서 잼", "위치를 허용한 사람도 지도 중심과 내 위치 중심을 골라 볼 수 있음", "cx = mine ? myLoc.x : (ct.lng + 180) / 360, cy = mine ? myLoc.y", "cx = myLoc ? myLoc.x : (ct.lng + 180) / 360, cy = myLoc ? myLoc.y"],
+  ["B1207 내 위치 중심을 고르면 지도가 내 위치로 날아감", "위치 없이 보던 목록에서 내 위치 중심을 고르면 위치를 묻고, 허용하면 지도는 그대로 두고 내 위치에서 가까운 순으로 바뀜", "locateMe(function () { if (P.kind === 'search' && srchView === 'here') renderPanel(); }, false, false, '내 위치 중심으로 보려면');", "locateMe();"],
+  ["B1207 지도 중심을 목록에 가려진 화면 가운데로 잼", "폰에서 지도 중심을 고르면 보이는 지도의 가운데에 점이 있고, 그 점에서 가까운 카페부터 나오고, 점을 누르면 이름이 나옴", "? S.hsort : 'near', ct = map.unproject(hereXY());", "? S.hsort : 'near', ct = map.getCenter();"],
 ];
