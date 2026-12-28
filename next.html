@@ -13422,13 +13422,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function lgDongFC() {
     if (lgDongFCv) return lgDongFCv;
     if (!LG || !LG.n || !LG.c) return { type: 'FeatureCollection', features: [] };
+    lgIndex();
     var nm = LG.n.split('|'), fs = [];
-    for (var i = 0; i < nm.length; i++) if (LG.up[i] === -1 && nm[i]) fs.push({ type: 'Feature', properties: { n: nm[i] }, geometry: { type: 'Point', coordinates: [LG.c[2 * i] / 1e5, LG.c[2 * i + 1] / 1e5] } });
+    for (var i = 0; i < nm.length; i++) if (LG.up[i] === -1 && nm[i]) fs.push({ type: 'Feature', properties: { n: nm[i], g: lgPath[LG.g[LG.gi[i]]] === undefined ? -1 : lgPath[LG.g[LG.gi[i]]] }, geometry: { type: 'Point', coordinates: [LG.c[2 * i] / 1e5, LG.c[2 * i + 1] / 1e5] } });
     return (lgDongFCv = { type: 'FeatureCollection', features: fs });
   }
   function lgDongOn() { return !(S.reg >= 0 && bndOn()); }
+  function lgDongCut() { return S.reg >= 0 && tagKeep() ? ['!=', ['get', 'g'], S.reg] : ['all']; }   // B1226 알약이 있는 구 안에는 바탕의 동 이름을 겹쳐 쓰지 않는다
   function lgDongVis() {   // 지역을 고르거나 경계를 켜고 끌 때(refilter)
-    try { if (!map || !map.getLayer('lm-lgdong')) return; var v = lgDongOn() ? 'visible' : 'none'; if (map.getLayoutProperty('lm-lgdong', 'visibility') !== v) map.setLayoutProperty('lm-lgdong', 'visibility', v); } catch (e) { /* 스타일을 아직 받기 전 */ }
+    try { if (!map || !map.getLayer('lm-lgdong')) return; var v = lgDongOn() ? 'visible' : 'none'; if (map.getLayoutProperty('lm-lgdong', 'visibility') !== v) map.setLayoutProperty('lm-lgdong', 'visibility', v); var f = lgDongCut(); if (JSON.stringify(map.getFilter('lm-lgdong')) !== JSON.stringify(f)) map.setFilter('lm-lgdong', f); } catch (e) { /* 스타일을 아직 받기 전 */ }
   }
   function lgDongFill() { var sc = mapSrc('lm-lgdong'); if (!sc || !LG || sc._lgOk) return; sc._lgOk = 1; sc.setData(lgDongFC()); }   // 스타일을 다시 입히는 사이에 와도 채우게 styledata에서도 부른다
   function landmarkSources() {
@@ -13546,7 +13548,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         paint: { 'icon-opacity': .95, 'text-color': dkc('#ac6f2a', '#f1d599'), 'text-halo-color': dkc('#ffffff', '#2a3250'), 'text-halo-width': 2 } },
       // B587(사용자 2026-12-17 B안) 동 이름: 바탕 지도의 동(행정동이 섞여 있다) 대신 법정동(legal.js)의 이름을 그 동 가운데에 쓴다.
       //  카페 이름이 나오기 전 배율까지만. 지역을 골라 경계를 칠한 동안은 지역 이름표가 있으니 숨긴다(lgDongVis)
-      { id: 'lm-lgdong', type: 'symbol', source: 'lm-lgdong', minzoom: 12.5, maxzoom: LGDONG_MAXZ, layout: { visibility: lgDongOn() ? 'visible' : 'none', 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Regular'], 'text-size': z(12.5, 12.5, 14, 13.5), 'text-letter-spacing': .04, 'text-padding': 4, 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': .9 },
+      { id: 'lm-lgdong', type: 'symbol', source: 'lm-lgdong', filter: lgDongCut(), minzoom: 12.5, maxzoom: LGDONG_MAXZ, layout: { visibility: lgDongOn() ? 'visible' : 'none', 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Regular'], 'text-size': z(12.5, 12.5, 14, 13.5), 'text-letter-spacing': .04, 'text-padding': 4, 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': .9 },
         paint: Object.assign({ 'text-color': dkc('#5b626e', '#aab1bc') }, HALO, { 'text-halo-color': dkc('#f1f0ec', '#2a3250') }) },
       // 13.5단계 아래는 작은 점, 그 위는 노선 아이콘(lm-station-ic). 아이콘은 겹쳐도 숨기지 않는다.
       { id: 'lm-station-dot', type: 'circle', source: 'lm-stations', minzoom: 11, maxzoom: 13.5,
@@ -13981,6 +13983,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  스위치 없이 늘 경계와 이름표로 보인다. 끈 값(S.outline)은 그대로 두어 구 단위로 내려오면 그 상태로 돌아온다
   function bndBig() { if (S.reg < 0) return true; if (rLeaf[S.reg]) return false; var ks = rKids[S.reg]; return !!(ks && ks.length && rLeaf[ks[0]] !== 1); }
   function bndOn() { return bndBig() || S.outline; }
+  // B1226(사용자 2026-12-28 "알약 자체가 사라지면 안되는데") 구에서 경계를 꺼도 동 알약은 켰을 때와 똑같이 둔다. 필터로 걸렀을 때는 켰을 때도 알약이 없다
+  function tagKeep() { return bndAll() && !anyFilter() && !chainOn(); }
   function bndAll() { return !bndOn() && (S.reg < 0 || !rLeaf[S.reg]); }
   function drawRings0(sh, scale, ox, oy, dong, line) {
     ctx.beginPath();
@@ -15194,14 +15198,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
 
     var gN = indiv && !farDots && bndAll() && z < POINT_ZOOM;
     gLight(!sNone && !focus && !chK && (!indiv || farDots || gN), !!anyFilter() || chainOn(), gN);
-    if (sNone) dotFrame += 2;   // B543 위치 공유 중 전국에서는 지역 이름표도 카페도 그리지 않는다
-    else if (!indiv) {
-      dotFrame += 2;   // 카페별로 그리지 않는 동안: 다시 카페별로 돌아왔을 때 예전 상태와 잇지 않는다
+    var tags = null, tagLay = function () {
       // 멀리서 볼 때: 지역 이름표에 개수만 적는다.
       if (hoverPill >= 0) drawExtent(hoverPill, z, scale, ox, oy, x0, x1, y0, y1);
       // 이름표는 고른 지역의 바로 아래 단계만 보여 준다. 전국이면 시도, 경기를 골랐으면 그 안의 시, 수원시를 골랐으면 그 안의 구.
       // 좁은 화면에서 자기 땅 위에 놓을 자리가 없던 이름표는 그 자리가 나는 배율(ps.z)까지 확대했을 때 나온다.
-      var kids = regChildren(S.reg), tags = [], lay = tagLayout(S.reg);
+      tags = [];
+      var kids = regChildren(S.reg), lay = tagLayout(S.reg);
       for (var kc = 0; kc < kids.length; kc++) {
         k = kids[kc];
         var ps = lay[k];
@@ -15225,6 +15228,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (!clash) shown.push(cand);
       }
       tags = shown;
+    }, tagDraw = function () {
       ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       for (k = 0; k < tags.length; k++) {
         var tg = tags[k];
@@ -15235,6 +15239,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (tg.num) { ctx.font = '750 12.5px ' + FONT; ctx.fillStyle = hot ? C.onInv : C.ink; ctx.fillText(tg.num, bx + 16 + tg.w1, tg.y + .5); }
         hits.push({ x0: bx, y0: by, x1: bx + tg.w, y1: by + tg.h, reg: tg.r });
       }
+    };
+    if (sNone) dotFrame += 2;   // B543 위치 공유 중 전국에서는 지역 이름표도 카페도 그리지 않는다
+    else if (!indiv) {
+      dotFrame += 2;   // 카페별로 그리지 않는 동안: 다시 카페별로 돌아왔을 때 예전 상태와 잇지 않는다
+      tagLay(); tagDraw();
     } else if (farDots) {
       // B226: 멀리서 필터로 걸린 카페를 점으로만. 종류마다 색 하나로 모아 한 번에 칠한다(아이콘, 이름, 누르기 없음). 브랜드 전부(약 4만 곳)도 폰에서 밀 수 있게
       if (!farCol) { var cs = getComputedStyle(document.documentElement); farCol = ['--c-fr', '--c-low', '--c-ind'].map(function (v) { return cs.getPropertyValue(v).trim(); }); }
@@ -15287,6 +15296,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       thinKeep(thinLab, z, scale, ox, oy, r, x0, x1, y0, y1, focus);
       // B103 묶음 점은 맨 앞 카페로 크기, 이름, 자리를 정하므로 크게 남긴 대표를 맨 앞으로 옮긴다("투썸플레이스 외 1").
       for (var pq in piles) { var pm = piles[pq]; for (var pj = 1; pj < pm.length; pj++) if (thinOn[pm[pj]] && !thinOn[pm[0]]) { var pt = pm[0]; pm[0] = pm[pj]; pm[pj] = pt; break; } }
+      if (gN && !focus && !chK && tagKeep() && !(vcIn <= 150 && S.bonus)) {   // B1226 알약과 겹치는 로고는 작은 점으로 둔다
+        tagLay();
+        for (k = 0; k < vc; k++) {
+          i = viewIdx[k]; if (!thinOn[i] || i === big || i === sel) continue;
+          px = mx[i] * scale - ox; py = my[i] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
+          for (j = 0; j < tags.length; j++) if (Math.abs(px - tags[j].x) < tags[j].w / 2 + r + 2 && Math.abs(py - tags[j].y) < tags[j].h / 2 + r + 2) { thinOn[i] = 0; break; }
+        }
+      }
       if (z > ICO_Z && taxiTiles) {   // B1197 어디로 비킬지 아직 모르는 새 점은 작은 점으로 둔다
         var held = false;
         for (k = 0; k < vc; k++) {
@@ -15433,6 +15450,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         labGone(labels0);
         if (spriteMore) requestDraw();   // 못 만든 이름표는 다음 그리기에서
       }
+      if (tags) tagDraw();   // B1226
       if (focusL.length) focusDraw(big);
       // B857 마우스를 올린 카페와 묶음 점의 이름표도 점에서 0.2초에 커지며 나오고 0.15초에 점으로 줄어든다
       var hk = hoverI >= 0 && hoverI !== sel ? hoverI : -1, hvE = function () { return hvE0 + (1 - hvE0) * fxE(nowB - hvT, 200); }, hoE = function () { return hvO.e * (1 - fxE(nowB - hvO.t, 150)); };
