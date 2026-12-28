@@ -3,7 +3,24 @@ import { ok, same, near, top, alone, openCafe, search, route, settings, sharing,
 const { ME, PAL, SPOT, phone, people } = 사람;
 const 시트 = '#nsheet .oshbox';
 const 아래 = (l) => Math.max(...l.map((x) => x[1])), 위 = (l) => Math.min(...l.map((x) => x[1]));
+// B1205 지금 글을 쓰는 칸(실제 폰에서는 이 칸이 잡혀 있는 동안 자판이 떠 있다), 손가락으로 밀기
+const 칸 = (p) => p.run(() => { const a = document.activeElement; return a && a.tagName === 'INPUT' ? a.id || a.placeholder : ''; });
+const 밀기 = async (p, y0, d, n = 6) => { await p.touch('touchStart', [[190, y0]]); for (let k = 1; k <= n; k++) { await p.touch('touchMove', [[190, y0 + d * k / n]]); await wait(16); } await p.touch('touchEnd', []); await wait(250); };
 export default function (add) {
+  add('검색과 자판', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1205 조합', '한글을 조합하는 중에 검색 키를 눌러도 자판이 내려감', async (p) => {
+      await p.tap('#q'); await p.run(() => { window.__k = []; for (const t of ['keydown', 'search']) document.getElementById('q').addEventListener(t, (e) => window.__k.push(t + ' ' + (e.key || '') + ' ' + e.isComposing + ' ' + e.keyCode), true); });
+      await p.cdp('Input.insertText', { text: '연남' }); await p.cdp('Input.imeSetComposition', { text: '동', selectionStart: 1, selectionEnd: 1 }); await wait(500);
+      same(await 칸(p), 'q', '치는 중의 초점'); for (const type of ['rawKeyDown', 'char', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'char' ? '\r' : undefined });
+      await wait(500); same(await 칸(p), '', '검색 키를 누른 뒤의 초점'); await p.look();
+    }],
+    ['B1205 밀기', '검색 결과를 위로 밀면 자판이 내려감', async (p) => {
+      await search(p, '연남동'); await wait(900); same(await 칸(p), 'q', '결과가 나온 뒤의 초점'); await 밀기(p, 420, -160); same(await 칸(p), '', '목록을 민 뒤의 초점'); await p.look();
+    }],
+    ['B1205 길찾기', '길찾기 검색 결과를 밀어도 자판이 내려감', async (p) => {
+      await p.tap('[data-tab=route]'); await p.tap('도착지 검색'); await p.type('강남'); await wait(1200); same(await 칸(p), 'rtq', '초점'); await 밀기(p, 500, -160); same(await 칸(p), '', '목록을 민 뒤의 초점'); await p.sees(/강남/, { in: '#panel .rtlist' });
+    }],
+  ]);
   add('시트', { 전체: true, phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
     ['B731', '보너스 카페 시트는 올린 뒤에도 한 번 끌어내리면 닫힘', async (p) => {
       await p.tap('보너스 카페', { in: '#chips' }); await p.sees('보너스 고르기', { in: '#panel' }); await p.look(); ok(await p.has({ css: '#panel [aria-label="닫기"]' }), 'X가 없음'); const y = await top(p); await p.drag(188, y + 14, 188, 130, 200);
