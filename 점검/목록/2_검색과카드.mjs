@@ -67,6 +67,27 @@ export default function (add) {
     }],
     ['B609', '택시 승강장 창은 내용만큼만 열리고 지도 버튼과 겹치지 않음', async (p) => { const l = await find(p, '택시'); await p.tap(/승강장/, { in: '#panel' }); await p.calm(3000, 1); await p.sees({ css: '#nsheet .oshbox' }); await p.calm(1500); await p.look(); const b = await p.rect('#nsheet .oshbox'), c = await p.run('[].reduce.call(document.querySelectorAll("#nsheet .oshbox button, #nsheet .oshbox .row"),function(m,e){return Math.max(m,e.getBoundingClientRect().bottom)},0)'); near(812 - c, 0, 60, '맨 아래 버튼 밑의 빈 자리'); ok(b.h < 320, '창이 너무 높음 ' + b.h); }],
   ]);
+  // B1231(사용자 2026-12-28 "유튜브 창 안에 전체화면보기 버튼 생기면 우리앱 버튼으로 전체화면버튼은 지워야하고") 유튜브 창 안의 버튼으로 커지면 전체 화면이 된 것은 그 안의 iframe이다
+  const 영상들 = [['예시 가로 영상', 'watch?v=aaaaaaaaaaa'], ['예시 쇼츠 영상', 'shorts/bbbbbbbbbbb']].map(([t, u]) => ({ t, u: 'https://www.youtube.com/' + u, b: '예시 채널', d: '20261101', p: '' }));
+  for (const nm of ['폰', '태블릿', '컴퓨터', '아이폰']) add(nm + '의 유튜브 전체 화면 버튼', { phone: 기기[nm] || { ...phone(ME, SPOT.강남), phone: 'iphone' }, seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1231 ' + nm, nm + (nm === '아이폰' ? ': 유튜브 버튼을 숨기고 우리 전체 화면 버튼을 둠' : ': 가로 영상은 유튜브 버튼만, 쇼츠는 우리 전체 화면 버튼을 둠'), async (p) => {
+      p.answer('/blog', (q) => (q.v === 'yt' ? { p: 영상들 } : { p: [], i: [] }));
+      try {
+        const 줄 = () => p.run(() => { const w = document.querySelector('#panel .obyt'), f = w && w.querySelector('iframe'), v = [...document.querySelectorAll('#panel .ytopen .obytc')].filter((e) => e.offsetWidth).map((e) => e.textContent); return { 쇼츠: !!w && w.classList.contains('sh'), 숨김: !!f && /[?&]fs=0/.test(f.src), 버튼: v.join() }; });
+        await openCafe(p); if (nm === '폰' || nm === '아이폰') await p.drag(188, 440, 188, 60, 160); await p.tap('SNS', { in: '.otseg' });
+        await p.tap(/예시 쇼츠 영상/, { in: '#panel' }); await p.sees({ css: '#panel .obyt.sh' }); await p.calm(1200); same(JSON.stringify(await 줄()), JSON.stringify({ 쇼츠: true, 숨김: nm === '아이폰', 버튼: '전체 화면,접기' }), '쇼츠'); await p.look();
+        await p.tap(/예시 가로 영상/, { in: '#panel' }); await p.sees({ css: '#panel .obyt:not(.sh)' }); await p.calm(1200); same(JSON.stringify(await 줄()), JSON.stringify({ 쇼츠: false, 숨김: nm === '아이폰', 버튼: nm === '아이폰' ? '전체 화면,접기' : '접기' }), '가로 영상'); await p.look();
+        if (nm === '아이폰') return;
+        await p.run(() => { window.__돌림 = []; ScreenOrientation.prototype.lock = (k) => { window.__돌림.push(k); return Promise.resolve(); }; window.__창 = document.querySelector('#panel .obyt iframe'); });
+        const 겹 = await p.depth(); await p.run(() => window.__창.requestFullscreen()); await wait(500); same(await p.run('document.fullscreenElement === window.__창'), true, '유튜브 창이 전체 화면'); same(await p.run('window.__돌림.join()'), nm === '폰' ? 'landscape' : '', '돌린 방향');
+        if (nm === '폰') { await p.size(375, 812); await p.calm(900); }
+        await p.run(() => document.exitFullscreen()); if (nm === '폰') await p.size(812, 375); await p.calm(1200);
+        same(await p.run('document.querySelector("#panel .obyt iframe") === window.__창 && !document.fullscreenElement'), true, '끝낸 뒤 카드의 그 영상'); same(await p.depth(), 겹, '전체 화면을 다녀온 뒤 뒤로 갈 겹'); await p.look();
+        if (nm === '태블릿') { await p.run(() => { Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15' }); }); for (const n of [0, 1]) { await p.tap(/예시 가로 영상/, { in: '#panel' }); await p.calm(900); } same((await 줄()).버튼, '전체 화면,접기', '아이패드의 가로 영상'); }
+        if (nm === '폰') { await p.back1(); await p.gone({ css: '#panel .obyt' }); await p.sees({ css: '#panel .otseg' }); }
+      } finally { p.world.answers.delete('/blog'); }
+    }, { 길이: 40000 }],
+  ]);
   // 안드로이드는 폰의 전체 화면을 쓰고 뒤로도 폰이 맡아서, 앱이 직접 키우는 아이폰에서 본다
   add('아이폰의 카페 영상', { phone: { ...phone(ME), phone: 'iphone' }, seed: (db, now) => people(db, now, ME, PAL), 전체: true }, [
     ['B658 B746', '영상 전체 화면이 화면을 꽉 채우고, 돌려도 맞고, 뒤로 한 번에 카드로', async (p) => {
