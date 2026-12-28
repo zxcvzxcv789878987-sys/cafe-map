@@ -31,6 +31,15 @@ export default function (add) {
       await p.tap('역삼동', { in: '#dmap .dmstamp' }); await p.sees(/다녀왔어요/, { in: '#dmap .dmcard' });
     }, { 전체: true, 길이: 30000 }],
   ]);
+  // B1211(사용자 2026-12-28) 어두운 모드에서 알약만 어둡고 바다와 땅은 밝았다
+  add('어두운 모드의 새 동네 지도', { 전체: true, phone: phone(ME, SPOT.강남, { store: { 'cafemap.theme': '"auto"' } }), seed: (db, now) => { people(db, now, ME); 원두(db, { dong: 동 }); } }, [
+    ['B1211', '어두운 모드에서 새 동네 지도의 바다와 땅이 어둡고, 연 채로 모드가 바뀌면 따라 바뀜', async (p) => {
+      const 모드 = (v) => p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: v }] });
+      const 색 = async (어둠, 말) => { await wait(400); const r = await p.run(() => { const m = window.__ms[window.__ms.length - 1], b = (c) => { const v = /^#/.test(c) ? [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)) : c.match(/[\d.]+/g).map(Number); return Math.round((v[0] * 2 + v[1] * 5 + v[2]) / 8); }; return { 바다: b(m.getPaintProperty('sea', 'background-color')), 땅: b(m.getPaintProperty('land', 'fill-color')), 동이름: b(m.getPaintProperty('dm-lab', 'text-color')), 도장: b(getComputedStyle(document.querySelector('#dmap .dmstamp .nm')).color) }; }), s = 말 + ' ' + JSON.stringify(r); ok(어둠 ? r.바다 < 70 && r.땅 < 90 && r.동이름 > 130 && r.도장 > 180 : r.바다 > 180 && r.땅 > 220 && r.동이름 < 170 && r.도장 < 130, s); };
+      await 모드('dark'); await p.go(''); await 지도엿보기(p); await 마이(p); await p.tap('새 동네 지도', { in: '#panel' }); await p.sees({ css: '#dmap .ready' }, { ms: 15000 }); await p.tap(/^서울/, { in: '#dmap' }); await wait(900); await p.tap(/^강남구/, { in: '#dmap' }); await p.until('document.querySelectorAll("#dmap .dmstamp.hit .nm").length>1', 8000, '도장이 안 뜸');
+      await 색(true, '어두운 모드'); await p.look(); await 모드('light'); await 색(false, '밝은 모드로 바뀐 뒤'); await 모드('dark'); await 색(true, '다시 어두운 모드로 바뀐 뒤');
+    }, { 길이: 50000 }],
+  ]);
   add('다녀온 시군구가 많은 새 동네 지도', { 전체: true, phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
     ['B1075', '새 동네 지도를 여는 동안 받은 경계를 하나하나 다시 올리지 않음', async (p) => {
       const n = await p.run(() => { const s = {}, o = []; for (const k of window.CAFES.ldk) { const g = k.split(' ').slice(0, -1).join(' '); if (!s[g]) { s[g] = 1; o.push(k.replace(/[.$#[\]/]/g, '_')); } } return o.slice(0, 80); });

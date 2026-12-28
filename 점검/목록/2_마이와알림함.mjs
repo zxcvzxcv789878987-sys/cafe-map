@@ -155,10 +155,13 @@ export default function (add) {
     }, { 길이: 50000 }],
   ]);
   add('어두운 화면의 브랜드 도감', { 전체: true, phone: phone(ME, SPOT.강남, { store: { 'cafemap.theme': '"dark"' } }), seed: (db, now) => { people(db, now, ME); db.set('v2/xp/' + ME.u, { ...db.get('v2/xp/' + ME.u), br: { 스타벅스: now - 864e5 }, mb: 3 }); } }, [
-    ['B936', '어두운 화면에서도 도감의 이름과 찾기 칸 글자가 밝은 종이 위에 어둡게 보임', async (p) => {
+    // B1211(사용자 2026-12-28 "화면이 어두워져야하니까", "2안 갈색으로") 전에는 종이를 밝게 두고 글자를 어둡게 했다(B936)
+    ['B936', '어두운 화면에서 도감의 종이가 어둡고 이름, 번호, 찾기 칸 글자가 그 위에서 읽힘', async (p) => {
       await p.tap('[data-tab=me]'); await p.tap(/^브랜드 도감/, { in: '#panel' }); await p.sees({ css: '#xinfo .dxc:not(.off) .nm' }); same(await p.run('document.documentElement.getAttribute("data-theme")'), 'dark', '화면 모드');
-      const 밝기 = (q) => p.run((q) => { const m = getComputedStyle(document.querySelector(q)).color.match(/[\d.]+/g).map(Number); return Math.round((m[0] * 2 + m[1] * 5 + m[2]) / 8); }, q);
-      for (const [q, what] of [['#xinfo .dxc:not(.off) .nm', '모은 브랜드 이름'], ['#xinfo .dxc.off .nm', '못 모은 브랜드 이름'], ['#xinfo .dxq input', '찾기 칸 글자']]) { const v = await 밝기(q); ok(v < 130, what + '이 너무 밝음(밝기 ' + v + ')'); }
+      // 글자 뒤에 겹친 바탕을 차례로 칠해 실제 색으로 대비를 잰다
+      const 대비 = (q) => p.run((q) => { const g = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), e = document.querySelector(q), L = (c) => { const v = [...c].slice(0, 3).map((x) => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; }, 칠 = (c) => { g.fillStyle = c; g.fillRect(0, 0, 1, 1); return L(g.getImageData(0, 0, 1, 1).data); }, 줄 = []; for (let x = e; x; x = x.parentElement) 줄.unshift(getComputedStyle(x).backgroundColor); 줄.forEach(칠); const b = L(g.getImageData(0, 0, 1, 1).data), a = 칠(getComputedStyle(e).color); return [+((Math.max(a, b) + .05) / (Math.min(a, b) + .05)).toFixed(2), +b.toFixed(3)]; }, q);
+      for (const [q, what, 최소] of [['#xinfo .dxc:not(.off) .nm', '모은 브랜드 이름', 4.5], ['#xinfo .dxc:not(.off) .no', '모은 브랜드 번호', 4.5], ['#xinfo .dxc.off .nm', '못 모은 브랜드 이름', 4.5], ['#xinfo .dxq input', '찾기 칸 글자', 4.5], ['#xinfo .dxsec', '등급 이름', 4.5], ['#xinfo .dxtabs button[aria-pressed=false]', '안 고른 탭', 4.5], ['#xinfo .dxtabs button[aria-pressed=true]', '고른 탭', 4.5], ['#xinfo .dxcnt b', '모은 수', 4.5], ['#xinfo .dxdd', '전체 버튼', 4.5]]) { const [c, b] = await 대비(q); ok(b < .1, what + ' 뒤의 바탕이 밝음(' + b + ')'); ok(c >= 최소, what + '이 흐림(' + c + '배)'); }
+      await p.look();
     }],
   ]);
   add('태블릿의 마이 페이지', { 전체: true, phone: { ...phone(ME), w: 820, h: 1180 }, seed: (db, now) => people(db, now, ME, PAL) }, [
