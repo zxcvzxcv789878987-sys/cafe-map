@@ -38,8 +38,21 @@ export default function (add) {
   const 버스답 = () => ({ r: [{ t: 900, d: 1500, x: 0, f: 1500, k: 'BUS', o: 0, s: [{ m: 'W', sec: 120, d: 100, p: [[127.0276, 37.4979], [127.0280, 37.4970], 큰길[0]] }, { m: 'B', sec: 600, d: 1300, p: 버스선, n: ['146'], v: ['간선'], a: '예시 앞', b: '예시 뒤', c: 3, ns: ['예시 앞', '1', '2', '예시 뒤'] }, { m: 'W', sec: 60, d: 60, p: [큰길[2], [127.0340, 37.4853], [127.0341, 37.4851]] }] }], st: 'OK', src: 'kakao' });
   const 차이 = (p) => p.run(() => { const g = (id) => { const s = cafeMap.getSource(id); return s ? s.serialize().data.features : []; }, X = (q) => [q[0] * 88300, q[1] * 110540], A = g('transit').map((f) => f.geometry.coordinates.map(X))[0], B = g('frrt').map((f) => f.geometry.coordinates.map(X))[0]; if (!A || !B) return null;
     const D = [], b = cafeMap.getBounds(); for (let i = 1; i < A.length; i++) { const n = Math.ceil(Math.hypot(A[i][0] - A[i - 1][0], A[i][1] - A[i - 1][1]) / 8); for (let k = 0; k < n; k++) { const q = [0, 1].map((j) => A[i - 1][j] + (A[i][j] - A[i - 1][j]) * k / n); if (!b.contains([q[0] / 88300, q[1] / 110540])) continue; let m = 1e9; for (let j = 1; j < B.length; j++) { const x = B[j - 1], v = [B[j][0] - x[0], B[j][1] - x[1]], l = v[0] * v[0] + v[1] * v[1], t = l ? Math.max(0, Math.min(1, ((q[0] - x[0]) * v[0] + (q[1] - x[1]) * v[1]) / l)) : 0; m = Math.min(m, Math.hypot(x[0] + v[0] * t - q[0], x[1] + v[1] * t - q[1])); } D.push(m); } } D.sort((x, y) => x - y); return { 잰곳: D.length, 가운데값: +D[D.length >> 1].toFixed(1), 가장큰값: +D[D.length - 1].toFixed(1) }; });
-  const 도착수 = (p) => p.run(() => { const s = cafeMap.getSource('frrt-end'); return s ? s.serialize().data.features.filter((f) => /도착/.test(f.properties.im)).length : -1; });
+  const 도착수 = (p) => p.run(() => { const s = cafeMap.getSource('frrt-end'); return s ? document.querySelectorAll('.frendpin').length : -1; });   // B1241 친구의 도착도 빨간 핀이다
+  const 도착글자 = (p) => p.run(() => { const s = cafeMap.getSource('frrt-end'); return s ? s.serialize().data.features.filter((f) => /도착/.test(f.properties.im)).length : -1; });
   const 될때 = async (f, ms, why) => { const t = Date.now(); let v; while (Date.now() - t < ms) { v = await f(); if (v) return v; await wait(200); } throw new Error(why); };
+  add('친구가 먼저 길을 찾을 때', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.rtLast': '"transit"', ['cafemap.lgDev.' + ME.u]: { [G]: 1 } } }), seed: (db, now) => { people(db, now, ME, PAL); sharing(db, now, ME, PAL, { at: [127.0276, 37.4979] }); }, 전체: true }, [
+    ['B1241', '친구가 먼저 길을 찾아도, 뒤에 내가 같은 곳으로 길을 찾거나 닫아도 도착지는 빨간 핀 하나임', async (p) => {
+      const lgr = 'v2/lgr/' + G + '/', db = p.world.db, 핀 = () => p.run(() => [...document.querySelectorAll('.rtpin.en')].filter((e) => getComputedStyle(e).visibility !== 'hidden').length), 본 = async (말) => { await see(p, 127.0341, 37.4853, 16.5); await wait(500); same(await 핀(), 1, 말 + ' 도착 핀 수'); same(await 도착글자(p), 0, 말 + ' 도착 글자 수'); await p.look(); };
+      p.answer('/transit', 버스답);
+      try {
+        await route(p, '양재역'); await p.tap('.trrow'); await p.calm(1500); const 길 = await 될때(() => db.get(lgr + ME.u), 9000, '내 길이 그룹에 올라가지 않음');
+        await p.home(); if (await p.has({ css: '.rtkc .sub' })) await p.tap({ css: '.rtkc .sub' }); await wait(1200); db.set(lgr + ME.u, null); db.set(lgr + PAL.u, { ...길, t: now(p) }); await p.go('');
+        await 될때(async () => await 도착수(p) === 1, 25000, '친구 길의 도착 핀이 없음'); await 본('친구만 길을 찾았을 때');
+        await route(p, '양재역'); await p.tap('.trrow'); await p.calm(2000); await 본('나도 길을 찾은 뒤');
+      } finally { p.world.answers.delete('/transit'); }
+    }, { 길이: 90000 }],
+  ]);
   for (const [기기, 폰, 테마] of [['폰', {}, 'light'], ['어두운 모드의 폰', {}, 'dark'], ['태블릿', { w: 800, h: 1180 }, 'light'], ['컴퓨터', { phone: 'pc', w: 1280, h: 800 }, 'light']]) add('같은 버스를 타는 친구의 길, ' + 기기, { phone: { ...phone(ME, SPOT.강남, { store: { 'cafemap.theme': JSON.stringify(테마), 'cafemap.rtLast': '"transit"', ['cafemap.lgDev.' + ME.u]: { [G]: 1 } } }), ...폰 }, seed: (db, now, w) => { w.roads = 1; people(db, now, ME, PAL, PAL2); sharing(db, now, ME, PAL, { at: [127.0276, 37.4979] }); }, 전체: true }, [
     ['B1222 B1223', 기기 + '에서 같은 버스를 타는 친구의 길이 내 길과 같은 자리에 그려지고, 도착지가 같으면 도착이라는 글자를 또 쓰지 않음', async (p) => {
       const lgr = 'v2/lgr/' + G + '/', db = p.world.db; p.answer('/transit', 버스답);
@@ -50,7 +63,7 @@ export default function (add) {
         await see(p, 127.0341, 37.4853, 16.5); await p.look(); same(await 도착수(p), 0, '내 도착지와 같은 친구의 도착 글자 수');
         db.set('v2/lg/' + G + '/m/' + PAL2.u, KEY); db.set(lgr + PAL2.u, { ...내길, a: 37.4880, o: 127.0390, n: '예시 다른 곳', p: poly([[127.0312, 37.4909], [127.0390, 37.4880]]), x: 'T,600', m: 'w', t: now(p) }); await p.leave(); await p.enter(); await 될때(async () => await 도착수(p) === 1, 25000, '다른 곳으로 가는 친구의 도착 글자가 없음');
         db.set(lgr + PAL2.u, { ...내길, t: now(p) }); await p.leave(); await p.enter(); await 될때(async () => await 도착수(p) === 0, 25000, '셋이 같은 곳에 가는데 도착 글자가 또 나옴');
-        await p.go(''); await 될때(() => p.run('!!cafeMap.getSource("frrt")'), 25000, '다시 들어온 뒤 친구 길이 없음'); await p.run('(typeof cafeMap.getSource("walk"))'); if (!await p.run('!!cafeMap.getSource("walk")')) { await see(p, 127.0341, 37.4853, 16.5); same(await 도착수(p), 1, '나는 길을 띄우지 않고 친구 둘이 같은 곳에 갈 때 도착 글자 수'); }
+        await p.go(''); await 될때(() => p.run('!!cafeMap.getSource("frrt")'), 25000, '다시 들어온 뒤 친구 길이 없음'); await p.run('(typeof cafeMap.getSource("walk"))'); if (!await p.run('!!cafeMap.getSource("walk")')) { await see(p, 127.0341, 37.4853, 16.5); same(await 도착수(p), 1, '나는 길을 띄우지 않고 친구 둘이 같은 곳에 갈 때 도착 핀 수'); same(await 도착글자(p), 0, '핀이 아니라 글자로 그린 도착의 수'); }
       } finally { p.world.answers.delete('/transit'); }
     }, { 길이: 90000 }],
   ]);
