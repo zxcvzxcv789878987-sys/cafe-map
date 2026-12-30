@@ -683,6 +683,7 @@ export default [
   ["B1227 펼친 카메라 알림을 접는 누름이 지도까지 감", "카메라를 감싸는 알림: 펼친 채 지도를 누르면 접히기만 하고, 그다음 누름부터 빈 곳과 카페 점이 눌림", "mapEat = map.getContainer().contains(e.target); close();", "close();"],
   ["B1230 카드가 곧 도착인데 서버에 확인시키지 않음", "카드가 곧 도착이 됐는데 승차 알림이 안 울렸으면 서버에 바로 확인시키고, 두 번을 넘기지 않고, 곧 도착인 버스에는 새로 걸 수 없음", "if (E) bdNudge(E);", ""],
   ["B1230 곧 도착인 버스에도 승차 알림이 걸림", "카드가 곧 도착이 됐는데 승차 알림이 안 울렸으면 서버에 바로 확인시키고, 두 번을 넘기지 않고, 곧 도착인 버스에는 새로 걸 수 없음", "return c[1] === 1 && !c[2] ? 0 : Math.max(", "return Math.max("],
+  ['B1272 친구를 넘기면 찾기 칸까지 같이 넘어감', '친구 관리에서 친구를 넘겨도 찾기 칸과 친구 신청은 제자리이고, 한 명에 한 번 소리가 나고, 친구 신청에 다녀와도 보던 자리', '.frmg > .frres, .frmg .frlists > .frcsw { overflow-x: hidden; overflow-y: auto;', '.frmg > .frres, .frmg .frlists > .frcsw { flex: none !important; overflow-x: hidden; overflow-y: visible;'],
   ['B1271 검색 기록과 내 장소가 같이 넘어감', '지도 검색과 길찾기에서 검색 기록을 넘겨도 내 장소는 제자리이고, 한 줄에 한 번 소리가 나고, 하나 지워도 보던 자리', '#panel .scroll.recs .recl { overflow-y: auto;', '#panel .scroll.recs .recl { overflow-y: visible; flex: none !important;'],
   ['B1249 스크롤 소리를 켜도 한 줄에 두 번 남', '스크롤 소리는 처음에 꺼져 있고, 켜면 이 화면 목록과 검색 결과에서 한 줄에 한 번 남', 'if (d && d < 9 && own) tkrPlay(Math.min(3, d));', 'if (d && d < 9 && own) tkrPlay(d * 2);'],
   ['B1263 숫자가 서버를 기다렸다가 뜸', '처음 들어간 내 피드와 링크도 창과 숫자가 같이 뜨고, 링크 사진은 부르는 사이트를 알리지 않고 받음', 'calSt = {}, was = myflNum();', 'calSt = {}, was = null;'],
