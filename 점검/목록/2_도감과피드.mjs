@@ -55,6 +55,13 @@ export default function (add) {
       const post = Object.keys(p.world.db.get('v2/comm') || {})[0], s = ((p.world.db.get('v2/xp/' + ME.u) || {}).seen || {}).stk || {}; ok(post && s[post], '계정에 스티커가 없음 ' + JSON.stringify(s)); same(s[post].d, '2026-12-20', '마신 날'); ok(/^abcdef01/.test(s[post].i), '스티커 사진 번호'); ok(p.world.db.get('v2/comm/' + post + '/p/0') !== s[post].i, '피드 사진 자리에 스티커가 들어감');
     }, { 길이: 60000 }],
   ]);
+  add('스티커 모으기 안내', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B1261', '카드 피드 칸의 스티커 모으기 버튼이 안내 창을 열고, 뒤로 가면 카드에 남고, 피드 올리기를 누르면 올리기 창이 뜸', async (p) => {
+      await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); await p.sees('첫 피드 올리기', { in: '#panel' }); await p.tap({ css: '#panel .fdhow' }); await p.sees('스티커 모으기', { in: '#xinfo' });
+      same(await p.run('document.querySelectorAll("#xinfo .stp svg").length'), 3, '안내 그림'); await p.calm(700); await p.look(); await p.back1('첫 피드 올리기'); await p.gone({ css: '#xinfo' });
+      await p.tap({ css: '#panel .fdhow' }); await p.sees({ css: '#xinfo .two' }); await p.calm(500); await p.tap('피드 올리기', { in: '#xinfo' }); await p.sees({ css: '.fdw .cmta' }); await p.gone({ css: '#xinfo' });
+    }],
+  ]);
   add('음료가 없는 사진', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME), 전체: true }, [
     ['B1250', '음료가 없는 사진은 스티커 만들기 버튼만 나오고, 사진의 음료를 눌러서도 만들 수 있음', async (p) => {
       await 올리기창(p); await 붙이기(p, await 벽(p)); await p.until('document.querySelector(".stkmk")', 30000, '스티커 만들기 버튼이 없음'); await p.tap('스티커 만들기', { in: '.stkp' }); await p.sees('음료를 눌러 주세요'); ok(await p.run(() => document.querySelector('.stkw .cmgo').disabled), '오리기 전인데 완료가 눌림'); await p.back1('피드 올리기'); await p.sees({ css: '.stkmk' });
