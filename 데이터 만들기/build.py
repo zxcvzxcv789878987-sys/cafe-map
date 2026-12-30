@@ -1502,6 +1502,10 @@ if os.path.exists(places_path):
         k5 = row_key(i)
         if k5:
             live_at[k5].append(i)
+    # 허용 목록의 상가정보 칸(B1242 사용자 2026-12-30): 사람이 영업을 확인한 무인카페는 카카오와 인허가에 없어도 숨기지 않는다
+    allow5 = set()
+    if os.path.exists(allow_p):
+        allow5 = set((addr_key(e['주소']), norm(e['이름'])) for e in json.load(open(allow_p, encoding='utf-8')).get('상가정보', []))
     st5, brand5 = collections.Counter(), collections.Counter()
     audit5 = []
     for i in range(len(names)):
@@ -1509,6 +1513,10 @@ if os.path.exists(places_path):
             continue
         la, ln = pub_lats[i] / 1e5, pub_lngs[i] / 1e5
         k5 = row_key(i)
+        if (k5, norm(names[i])) in allow5:
+            st5['허용 목록이라 둠'] += 1
+            print('허용 목록(상가정보)', names[i], ': 지도에 둠')
+            continue
         docs = kw.get('%s@%d,%d' % (names[i], pub_lats[i], pub_lngs[i]))
         if docs is None:
             st5['아직 이름으로 안 물어봐서 둠'] += 1
