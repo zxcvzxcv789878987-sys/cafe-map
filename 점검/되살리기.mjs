@@ -701,4 +701,13 @@ export default [
   ['B1251 쓰던 사람에게도 사용법이 나옴', '다른 기기에서 쓰던 계정으로 로그인하면 사용법이 나오지 않음', "if (!first && XP.nickOk && !load('cafemap.coach')) save(", "if (0) save("],
   ['B1253 답이 없어도 안내가 없음', '한 번이라도 쓴 뒤에는 신호만 잡히고 답이 없어도 앱이 켜지고 지도와 카페가 보임. 알림을 눌러 들어가도 같음', "show(!ok); if (!ok)", "if (!ok)"],
   ['B1253 위치가 부정확해도 알리지 않음', '위치 오차가 100m를 넘으면 얼마나 다를 수 있는지 알림', "      if (!old) accTell();", ""],
+  ['B1252 처음 온 카카오에게 묻지 않고 새 계정을 만듦', '처음 온 카카오면 구글로 로그인한 적이 있는지 묻고, 처음이에요를 누르면 새로 시작함', "if (d.ask) { kkoAsk(d.tk); return; }", "if (d.ask) { kkoSend({ tk: d.tk, make: 1 }); return; }"],
+  ['B1252 남이 보낸 카카오 코드로 로그인됨', '남이 보낸 카카오 코드로는 로그인되지 않고, 실패하면 알려 줌', "var good = !!m && m.s === st && ", "var good = !!m && "],
+  ['B1252 있어요를 잘못 누르면 돌아가지 못함', '카카오로 온 사람이 있어요를 잘못 눌러도 뒤로 버튼으로 돌아감', "function loginOut() { var f = loginBack; ", "function loginOut() { var f = null; "],
+  ['B1252 설정에서 카카오에 다녀와도 연결하지 않음', '설정에서 구글로 쓰던 사람이 카카오를 연결함', "if (signedIn() && who.u === m.l) kkoLink(code); return false;", "return false;"],
+  ['B1252 빈 계정인데도 합칠지 물음', '한쪽이 빈 계정이면 묻지 않고 연결하고, 위치 공유 중이면 끝난 뒤에 하라고 알림', "if (none(d.n.g) || none(d.n.k)) return go();", ""],
+  ['B1252 낮은 안드로이드 앱에도 카카오 버튼이 나옴', '1.3.0보다 낮은 안드로이드 앱에는 카카오 버튼과 연결 줄이 없음', "return !!SHARE.kakao && !TEST && !(shellLoc() && +load('cafemap.shellv') < 10);", "return !!SHARE.kakao && !TEST;"],
+  ['B1252 연결하지 못한 이유를 가리지 않음', '연결하지 못하면 인터넷, 지난 로그인, 서버 가운데 무엇 때문인지 알려 줌', "return e instanceof TypeError ? 'net' : ", "return "],
+  ['B1252 두 계정이 다 있어도 합칠지 묻지 않음', '로그인하다 구글과 카카오에 쓰던 계정이 다 있는 것을 알면 그 자리에서 합칠지 물음', "done: x.both && function () {", "done: 0 && function () {"],
+  ['B1252 로그인하는 동안 사용법이 먼저 뜸', '카카오 로그인이 오래 걸려도 사용법이 먼저 떠서 연결했다는 창을 덮지 않음', " || Date.now() - kkoOn < 3e4;", ";"],
 ];

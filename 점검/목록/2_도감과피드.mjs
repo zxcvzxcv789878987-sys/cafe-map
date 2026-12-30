@@ -28,6 +28,7 @@ export default function (add) {
       const 숫자 = () => p.run(() => { [...document.querySelectorAll('#panel .xrow')].find((b) => b.textContent.includes('내 피드와 링크')).click(); return [...document.querySelectorAll('.askseg button')].map((b) => b.textContent).join('|'); });
       await p.tap('[data-tab=me]'); await p.until('(JSON.parse(localStorage.getItem("cafemap.mypn")||"0")||{}).ln===7', 8000, '마이에 들어와도 미리 세지 않음'); 늦게 = 1;
       same(await 숫자(), '피드 2|링크 7', '창이 뜬 그 순간의 숫자'); await p.tap('링크', { in: '.askseg' }); await p.until('document.querySelectorAll(".myln").length===7', 9000, '링크 줄');
+      await p.until('(document.querySelector(".myln .mypph img") || {}).naturalWidth > 0', 5000, '링크 사진');   // 사진은 줄이 그려진 뒤에 온다. 기다리지 않고 읽으면 빠를 때만 통과한다
       same(await p.run(() => { const i = document.querySelector('.myln .mypph img'); return i ? i.referrerPolicy + ',' + (i.naturalWidth > 0) + ',' + Math.round(i.getBoundingClientRect().width) : '없음'; }), 'no-referrer,true,72', '링크 사진'); await p.look();
     }, { 길이: 30000 }],
   ]);
