@@ -8,6 +8,8 @@ const 기기 = (k) => ({ ...phone(ME, SPOT.강남), ...크기[k] });
 const CODE = { ArrowDown: 40, ArrowUp: 38, Enter: 13, Escape: 27 };
 const key = async (p, k, n = 1) => { for (; n--;) { const b = { key: k, code: k, windowsVirtualKeyCode: CODE[k] }; await p.cdp('Input.dispatchKeyEvent', { type: k === 'Enter' ? 'keyDown' : 'rawKeyDown', ...b, ...(k === 'Enter' ? { text: '\r' } : {}) }); await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...b }); await wait(60); } };
 const 창 = '#xinfo.frwin';
+// 앞 점검에서 고른 동이 남아 있다. 그 동이 보이는 쪽(강남역 동쪽은 역삼동, 서쪽은 서초동)으로 옮겨야 누를 카페가 그려져 있다
+const 동네로 = async (p) => see(p, SPOT.강남[0] + (await p.run('/역삼동/.test(document.getElementById("chips").innerText)') ? .004 : -.004), SPOT.강남[1], 16.4);
 const 열기 = async (p) => { await p.tap('.frmapbtn'); await p.sees('위치 공유 중', { in: '#xinfo' }); await p.calm(2000, 1); };
 const 채팅 = async (p) => { await 열기(p); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('보리 말 13', { in: '#xinfo .chls' }); await p.calm(2000, 1); };
 // 창의 자리, 바탕, 창 말고 보이는 지도의 가운데를 누르면 지도에 닿는지, 탭마다 눌리는지
@@ -85,7 +87,7 @@ export default function (add) {
     }, { 전체: k !== '컴퓨터' }],
     // 강남역은 서초동과 역삼동의 경계라, 지도의 한가운데에 두면 창 옆의 카페가 다른 동이어서 그려지지 않을 때가 있다(지역 경계는 고른 동의 카페만 보인다)
     ['B1049', k + '에서 위치 공유 창을 띄운 채 지도의 정류장, 카페, 검색 칸을 누르면 그 화면이 보임', async (p) => {
-      await see(p, SPOT.강남[0] - .004, SPOT.강남[1], 16.4); await 열기(p); const r = (await 자리(p)).r, H = await p.run('innerHeight'), 닿음 = (x, y) => p.run((x, y) => cafeMap.getCanvas().contains(document.elementFromPoint(x, y)), x, y);
+      if (k === '돌린 폰') await 동네로(p); else await 동네로(p); await 열기(p); const r = (await 자리(p)).r, H = await p.run('innerHeight'), 닿음 = (x, y) => p.run((x, y) => cafeMap.getCanvas().contains(document.elementFromPoint(x, y)), x, y);
       if (k !== '돌린 폰') { let s = []; for (let n = 0; n < 16 && !s.length; n++) { s = (await icons(p, 'lm-bus')).filter((a) => a[0] > r + 40); if (!s.length) { if (n > 3) { await p.run('cafeMap.panBy([' + (n % 2 ? 90 : 0) + ',' + (n % 2 ? 0 : 110) + '],{duration:0})'); await p.calm(1500, 1); } await wait(400); } } ok(s.length, '창 옆에 정류장이 없음'); await p.tapAt(s[0][0], s[0][1]); await p.sees({ css: '#nsheet.on' }, { what: '정류장 창이 안 뜸' }); ok(!await p.has({ css: '#xinfo' }), '정류장을 눌러도 공유 창이 남음'); await p.home(); await see(p, SPOT.강남[0] - .004, SPOT.강남[1], 16.4); await 열기(p); }
       const 누름 = []; let 카드 = false; for (let n = 0; n < 5 && !카드; n++) { await p.calm(2000, 1); let c = null; for (const a of await alone(p, H * .2, H * .75)) if (!c && !누름.includes(a.name) && a.x > r + 40 && a.gap > 20 && await 닿음(a.x, a.y)) c = a; if (!c) break; 누름.push(c.name); await p.tapAt(c.x, c.y); for (let k = 0; k < 15 && !카드; k++) { 카드 = await p.has({ css: '#panel h1.hcopy' }); if (!카드) await wait(100); } } ok(누름.length, '창 옆에 누를 카페가 없음'); ok(카드, '카페 카드가 안 보임. 누른 카페 ' + 누름.join(', ')); ok(!await p.has({ css: '#xinfo' }), '카페를 눌러도 공유 창이 남음');
       if (k === '컴퓨터') { await p.home(); await 열기(p); await p.tap('#q'); ok(!await p.has({ css: '#xinfo' }), '검색 칸을 눌러도 창이 남음'); await p.type('스타벅스'); await p.sees(/스타벅스/, { in: '#panel' }); }
