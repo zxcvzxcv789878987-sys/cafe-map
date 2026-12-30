@@ -385,6 +385,7 @@ export default [
   ['B1094 찜에서 연 정류장이 지도로 감', 'B1094', ": pk.k === 'menu' && pk.tab === 'want' ? {", ': false ? {'],
   ['B1095 좁은 폰에서 요일 버튼이 잘림', 'B1095', '@media (max-width: 350px) { .hrsf .hl:not(.per) { flex-wrap: wrap; }', '@media (max-width: 1px) { .hrsf .hl:not(.per) { flex-wrap: wrap; }'],
   ['B1106 뒤로 가기로 닫은 검색에 글자가 남음', 'B1106', "if (P.kind === 'search' && !placeOn() && !chainOn()) { $('q').value = '';", "if (false) { $('q').value = '';"],
+  ['B1244 잠깐 끊겨도 못 올렸다고 바로 알림', 'B1244', "if (upSoon(e)) setTimeout(say, 10000); else say();", 'say();'],
   ['B1107 끊긴 사이에 한 인증과 찜이 다시 안 올라감', 'B1107', "netMiss('up', upAgain);", 'void 0;'],
   ['B1108 끊긴 채 연 카드의 피드가 다시 안 받아짐', 'B1108', "(function re() { missIn(rows, 'feed',", "(function re() { if (0) missIn(rows, 'feed',"],
   ['B1108 끊긴 채 연 카드의 SNS 후기가 다시 안 받아짐', 'B1108', "function () { missIn(blog, 'blog',", "function () { if (0) missIn(blog, 'blog',"],

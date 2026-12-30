@@ -11357,7 +11357,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   if (TEST) who = { u: 'test-user', r: 'test', p: 'google', n: '시험 사용자', e: '시험 모드', s: 'test-user' };
   function postJson(url, body, form) {
     return fetch(url, { method: 'POST', headers: { 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json' }, body: form ? body : JSON.stringify(body) })
-      .then(function (r) { if (!r.ok) { var e = new Error('auth'); e.status = r.status; throw e; } return r.json(); });
+      .then(function (r) { if (!r.ok) { var e = new Error('auth'); e.status = r.status; e.busy = r.status > 499; throw e; } return r.json(); });
   }
   // 카페마다 남기는 것(인증, 찜 수, 제안, 영업시간, 부탁, 하트)은 계정 번호 대신 카페마다 다른 열두 글자로 적는다(B1050).
   //  글자는 계정에 하나인 비밀 글자(v2/ks/<계정>, 본인만 읽음)와 카페 이름표로 계산해서 폰과 컴퓨터에서 같다.
@@ -11390,7 +11390,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (keyGet && keyGet.u === who.u) return keyGet.p;   // 처음 로그인하면 두 자리가 같이 불러 둘 다 만들려 했다. 하나로 같이 쓴다
     var u0 = who.u, url = SHARE.db + '/v2/ks/' + u0 + '.json?auth=' + encodeURIComponent(t);
     var keep = function (a) { if (who && who.u === u0) { who.s = a; save('cafemap.auth', who); } return a; };
-    var read = function () { return fetch(url).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }); };
+    var read = function () { return fetch(url).then(function (r) { upOk(r); return r.json(); }); };
     var end = function () { if (keyGet && keyGet.p === p) keyGet = null; }, p = read().then(function (a) {
       if (typeof a === 'string' && a) return keep(a);
       var b = new Uint8Array(24), id = '';
@@ -11479,7 +11479,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       upOk(r);
       push.n = (push.n || 0) + 1; if (rec) srvMine[k] = sent; else delete srvMine[k];
       if (mine[k] === rec) { delete seatPend[k]; save('cafemap.seatPend', seatPend); }
-    }).catch(function (e) { if (!quiet) toast('인증은 이 폰에 저장했고, 랭킹에는 다음에 올릴게요'); upMiss(e); });
+    }).catch(function (e) { if (!quiet) upSay(k, e); upMiss(e); });
   }
   // 모두의 기록을 받아 와서 카페별로 센다.
   // 운영자를 뺀 다른 사람의 투표 수(카페 번호 -> 수). "첫 콘센트 투표"인지 볼 때 쓴다. 운영자의 투표는 다른 사람의 첫 투표를 빼앗지 않는다.
@@ -11905,7 +11905,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B1107(2026-12-24) 인터넷이 끊기거나 서버가 답하지 않아 못 올린 인증, 찜, 원두 기록을 스스로 다시 올린다(netMiss). 전에는 적어 두기만 하고 앱을 새로 켤 때 올려서,
   //  인터넷이 돌아와도 내 인증이 남에게 안 보이고 찜이 다른 기기에 없었다. 서버가 받지 않겠다고 한 것(400번대)은 되풀이하지 않고 전처럼 다음에 켤 때 올린다
   function upOk(r) { if (r.ok) return; var e = new Error('db'); e.busy = r.status > 499; throw e; }
-  function upMiss(e) { if (!TEST && e && (e.busy || e instanceof TypeError)) netMiss('up', upAgain); }
+  function upSoon(e) { return !TEST && !!e && (!!e.busy || e instanceof TypeError); }   // 잠깐 끊긴 것이라 스스로 다시 올릴 것인가
+  function upMiss(e) { if (upSoon(e)) netMiss('up', upAgain); }
+  // B1244(사용자 2026-12-30 "왜 뜨는 건지") 1초 끊겨도 바로 못 올렸다고 알리고 그 뒤에 스스로 올렸다. 다시 올릴 것이면 10초를 기다려 그때도 못 올렸을 때만 알린다
+  function upSay(k, e) {
+    var say = function () { if (seatPend[k]) toast('인증은 이 폰에 저장했고, 랭킹에는 다음에 올릴게요'); };
+    if (upSoon(e)) setTimeout(say, 10000); else say();
+  }
   function upAgain() {
     if (!loginOn || !signedIn()) return;
     var pre = who.u + '/', ix = cidIndex(), my = function (o) { return Object.keys(o).filter(function (k) { return k.indexOf(pre) === 0; }); }, id = function (pk) { return pk.slice(pre.length); };

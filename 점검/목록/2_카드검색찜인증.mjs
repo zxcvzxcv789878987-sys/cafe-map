@@ -324,6 +324,16 @@ export default function (add) {
       끊(p); try { await p.tap('인증하기', { in: '#osheet .oshgo, #osheet' }); await cheer(p); await p.tap({ css: '#panel .cbar .ohw' }); await wait(500); ok(!db.get('v2/seats/' + id) && !db.get('v2/want/' + ME.u + '/' + id), '끊기지 않아 볼 수 없음'); } finally { await 잇(p); }
       await 까지(() => db.get('v2/seats/' + id), 6000, '이어진 뒤에도 콘센트 인증이 서버에 안 올라감'); await 까지(() => db.get('v2/want/' + ME.u + '/' + id), 3000, '이어진 뒤에도 찜이 서버에 안 올라감'); await 까지(() => Object.keys(db.get('v2/xp/' + ME.u + '/vote') || {}).includes(id), 6000, '이어진 뒤에도 원두 기록이 서버에 안 올라감'); await p.look();
     }, { 길이: 60000 }],
+    ['B1244', '인증을 올리다 잠깐 끊기면 알리지 않고 스스로 올리고, 10초 넘게 못 올렸을 때만 알림', async (p) => {
+      const db = p.world.db, 안내 = '(function(){window.__t=[];var x=document.getElementById("toast");new MutationObserver(function(){if(!x.hidden&&/이 폰에 저장했고/.test(x.textContent)&&!window.__t.length)window.__t.push(Date.now())}).observe(x,{attributes:true,childList:true,characterData:true,subtree:true})})()';
+      const nm = await openCafe(p), id = await cid(p), 자리 = await spotOf(p, nm), 인증 = async () => { await p.home(); await p.move(자리, { speed: null }); await openCafe(p, nm); await up(p); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.tap({ css: '#osheet .oshop' }, { nth: 0 }); await p.run(안내); };
+      const 닫 = async () => { for (let k = 0; k < 45; k++) { if (await p.has('확인')) { k = 0; await p.tap('확인', { calm: 0 }).catch(() => {}); } await wait(100); } };   // 축하와 레벨 업 창
+      await 인증(); 끊(p); let t0 = Date.now(); try { await p.tap('인증하기', { in: '#osheet .oshgo, #osheet', calm: 0 }); await wait(1500); ok(!db.get('v2/seats/' + id), '끊기지 않아 볼 수 없음'); } finally { await 잇(p); }
+      await 까지(() => db.get('v2/seats/' + id), 6000, '이어진 뒤에도 인증이 안 올라감'); await 닫(); await wait(Math.max(0, 13000 - (Date.now() - t0))); same((await p.run('window.__t')).length, 0, '이미 올라갔는데 다음에 올린다고 알린 수');
+      await 닫(); await p.tap('인증 수정하기', { in: '#panel' }); await p.tap('내 인증 지우기', { in: '#osheet' }); await p.calm(); if (await p.has('지우기', '#xinfo')) await p.tap('지우기', { in: '#xinfo' }); await 까지(() => !db.get('v2/seats/' + id), 6000, '지운 인증이 서버에 남음'); await 인증();
+      끊(p); t0 = await p.run('Date.now()'); try { await p.tap('인증하기', { in: '#osheet .oshgo, #osheet', calm: 0 }); await 닫(); await p.until('window.__t.length', 22000, '오래 못 올렸는데 알리지 않음'); const d = await p.run('window.__t[0]') - t0; ok(d > 9000, '10초를 기다리지 않고 ' + d + '밀리초 만에 알림'); } finally { await 잇(p); }
+      await 까지(() => db.get('v2/seats/' + id), 6000, '알린 뒤 이어졌는데 인증이 안 올라감'); await p.look();
+    }, { 길이: 120000 }],
     ['B1107', '끊긴 사이에 한 정류장 찜이 이어지면 서버에 올라감', async (p) => {
       const db = p.world.db; await search(p, '강남역', /정류장 번호/); await p.sees('지나는 버스', { in: '#nsheet' }); 끊(p); try { await p.tap('정류장 찜', { in: '#nsheet' }); await wait(500); ok(!db.get('v2/favx/' + ME.u), '끊기지 않아 볼 수 없음'); } finally { await 잇(p); } await 까지(() => db.get('v2/favx/' + ME.u), 6000, '이어진 뒤에도 정류장 찜이 서버에 안 올라감');
     }],
