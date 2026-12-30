@@ -118,6 +118,13 @@ export default function (add) {
       await p.until('[...document.querySelectorAll("#xinfo .stp svg")].map((s) => s.querySelectorAll("image").length).join() === "1,1,5"', 6000, '사진과 스티커가 안 나옴'); await p.calm(700); await p.look();
     }],
   ]);
+  add('내 피드와 링크의 빈 글', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B1267', '피드와 링크가 없을 때의 글이 가운데에 두 줄로 나옴', async (p) => {
+      await p.tap('[data-tab=me]'); await p.tap('내 피드와 링크', { in: '#panel' });
+      const 줄 = () => p.run(() => { const e = document.querySelector('.mypl .askpe'), r = document.createRange(), s = getComputedStyle(e); r.selectNodeContents(e); return new Set([...r.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top))).size + ' ' + s.textAlign; });
+      for (const t of ['피드', '링크']) { await p.tap(new RegExp('^' + t), { in: '.askseg' }); await p.sees(new RegExp('아직 올린 ' + t), { in: '#xinfo' }); await p.calm(700); same(await 줄(), '2 center', t + ' 글의 줄 수와 자리'); await p.look(); }
+    }],
+  ]);
   add('내 피드의 달력에서 지우기', { phone: phone(ME, SPOT.강남), seed: 달 }, [
     ['B1250', '피드를 지우면 스티커 사진도 서버에서 지우고 계정에서 뺌', async (p) => {
       p.answer('/pic/del', () => ({ ok: 1 })); await p.tap('[data-tab=me]'); await p.tap('내 피드와 링크', { in: '#panel' }); await p.sees({ css: '.fdcg .d.on' }); await p.run(() => document.querySelectorAll('.fdcg .d.on')[2].click()); await p.sees({ css: '#fdview .fdp' }); await p.calm(500);
