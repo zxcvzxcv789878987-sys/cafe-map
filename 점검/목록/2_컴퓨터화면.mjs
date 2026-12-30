@@ -23,7 +23,7 @@ export default function (add) {
   add('컴퓨터에서 노선 지도의 목록', { phone: pc, seed }, [
     ['B1034', '버스 노선을 지도로 볼 때 왼쪽 목록이 그 화면의 카페를 그대로 보여 줌', async (p) => {
       await search(p, '강남역', /정류장 번호/); await p.tap(/^146/, { in: '#nsheet' }); await p.tap('지도로 노선보기', { ms: 6000 }); await p.sees({ css: '#rbar' }, { ms: 6000 }); await p.calm(2500, 1);
-      await p.run(() => { cafeMap.panBy([8, 0], { duration: 0 }); }); await wait(900); ok(await p.run('cafeMap.getZoom()') < 14, '멀리서 보는 노선 지도가 아님');
+      await p.run(() => { cafeMap.jumpTo({ center: [127.0285, 37.4900], zoom: 12.9 }); }); await wait(900); ok(await p.run('cafeMap.getZoom()') < 14, '멀리서 보는 노선 지도가 아님');
       const t = await p.run('document.getElementById("panel").innerText'); ok(!/카페가 없어요/.test(t) && !/(^|\s)0곳/.test(t), '카페가 있는 화면인데 없다고 나옴: ' + t.slice(0, 80).replace(/\n/g, ' '));
       const c = +((/([\d,]+)곳/.exec(t) || [])[1] || '0').replace(/,/g, ''); ok(c > 100, '목록의 카페 수가 ' + c);
       await p.tap({ css: '#rbar button:last-child' }); await p.gone({ css: '#rbar' }); await wait(700); ok(!/카페가 없어요/.test(await p.run('document.getElementById("panel").innerText')), '노선을 닫은 뒤 목록이 빔');
@@ -31,7 +31,7 @@ export default function (add) {
   ]);
   add('컴퓨터에서 노선 지도를 보다가', { phone: { ...phone(ME, SPOT.강남, { store: { 'cafemap.rtLast': 'walk' } }), phone: 'pc', w: 1366, h: 768 }, seed }, [
     ['B1187', '노선을 닫으면 왼쪽 목록의 카페 수가 지도에 보이는 카페 수로 바뀜', async (p) => {
-      await search(p, '강남역', /정류장 번호/); await p.tap(/^146/, { in: '#nsheet', ms: 9000 }); await p.tap('지도로 노선보기', { ms: 6000 }); await p.sees({ css: '#rbar' }, { ms: 6000 }); await p.calm(2500, 1); await wait(900);
+      await search(p, '강남역', /정류장 번호/); await p.tap(/^146/, { in: '#nsheet', ms: 9000 }); await p.tap('지도로 노선보기', { ms: 6000 }); await p.sees({ css: '#rbar' }, { ms: 6000 }); await p.calm(2500, 1); await p.run(() => { cafeMap.jumpTo({ center: [127.0285, 37.4900], zoom: 12.9 }); }); await wait(900);
       const c = () => p.run('+((/([\\d,]+)곳/.exec(document.getElementById("panel").innerText)||[])[1]||"0").replace(/,/g,"")'); const a = await c(); ok(a > 1000, '노선을 보는 동안의 카페 수 ' + a);
       await p.tap({ css: '#rbar .rbx' }); await p.gone({ css: '#rbar' }); await wait(700); const b = await c(); await p.run('(cafeMap.panBy([1,0],{duration:0}),0)'); await wait(700); const d = await c(); ok(b > 0 && Math.abs(b - d) <= 3, '노선을 닫은 뒤 ' + b + '곳, 지도를 조금 옮기면 ' + d + '곳'); await p.look(); await p.home();
     }],
