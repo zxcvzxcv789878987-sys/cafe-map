@@ -125,6 +125,15 @@ export default function (add) {
       same(await p.run(() => { const e = document.querySelector('#xinfo .askpe'), t = e.firstChild, r = document.createRange(), s = getComputedStyle(e), k = t.data.indexOf('.') + 1, top = (a, b) => { r.setStart(t, a); r.setEnd(t, b); return Math.round(r.getClientRects()[0].top); }; return (top(0, 1) === top(k - 1, k)) + ' ' + (top(k + 1, k + 2) > top(0, 1)) + ' ' + s.textAlign; }), 'true true center', '첫 문장과 다음 문장의 줄'); await p.look();
     }],
   ]);
+  add('카드의 인스타 링크', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B1270', '카드의 SNS 탭에서 올린 인스타 링크에 사진과 신고 버튼이 나오고, 올라온 글 표시는 없음', async (p) => {
+      const 사진 = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="114"><path fill="#c86dd7" d="M0 0h64v114H0z"/></svg>');
+      p.answer('/share', () => ({ p: [{ u: 'https://www.instagram.com/p/exampleAA01/', t: '예시 카페 인스타 글', b: 'example_ig', d: '2026-12-20', p: 사진 }] }));
+      await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('SNS', { in: '.otseg' }); await p.sees('예시 카페 인스타 글', { in: '#panel' }); await p.calm(900);
+      const r = await p.run((s) => { const b = [...document.querySelectorAll('#panel b, #panel span, #panel div')].find((e) => e.childElementCount === 0 && e.textContent === '예시 카페 인스타 글'); let w = b; while (w && !w.querySelector('img')) w = w.parentElement; const i = w && [...w.querySelectorAll('img')].find((e) => e.src === s); return { 사진: !!i && i.naturalWidth > 0, 표시: document.querySelector('#panel').textContent.includes('올라온 글'), 신고: !!w && !!w.querySelector('.obmw button') }; }, 사진);
+      ok(r.사진, '인스타 사진이 안 나옴'); same(r.표시, false, '올라온 글 표시'); ok(r.신고, '⋮ 버튼이 없음'); await p.look();
+    }],
+  ]);
   add('내 피드의 달력에서 지우기', { phone: phone(ME, SPOT.강남), seed: 달 }, [
     ['B1250', '피드를 지우면 스티커 사진도 서버에서 지우고 계정에서 뺌', async (p) => {
       p.answer('/pic/del', () => ({ ok: 1 })); await p.tap('[data-tab=me]'); await p.tap('내 피드와 링크', { in: '#panel' }); await p.sees({ css: '.fdcg .d.on' }); await p.run(() => document.querySelectorAll('.fdcg .d.on')[2].click()); await p.sees({ css: '#fdview .fdp' }); await p.calm(500);
