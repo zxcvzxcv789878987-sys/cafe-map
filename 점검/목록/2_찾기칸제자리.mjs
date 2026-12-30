@@ -16,6 +16,15 @@ export default function (add) {
       await p.tap('닉네임으로 찾기', { in: '#xinfo' }); await p.type('사람', '#xinfo .frsrch input'); await p.sees({ css: '#xinfo .frres .frrow' }); await p.size(470); await wait(500); const b = await 자리(p, '#xinfo .frsrch'); await 밀기(p, 400); ok(await 내림(p, '#xinfo .frres') > 60, '찾은 친구가 넘어가지 않음'); same(await 자리(p, '#xinfo .frsrch'), b, '자판이 뜬 때 찾기 칸 자리'); await p.look();
     }, { 전체: true, 길이: 60000 }],
   ]);
+  add('둥근 상자로 맞춘 목록', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.recentQ': ['스타벅스 강남', '연남동', '7016'] } }), seed: (db, now) => { 친구들(db, now); sharing(db, now, ME, PAL); }, 전체: true }, [
+    ['B1274', '지도 검색 기록, 정보 수정 제안, 친구 초대, 친구 관리의 목록이 모두 바탕과 다른 색의 모서리 16px 상자', async (p) => {
+      const 봄 = async (이름, css) => { await p.sees({ css }); await p.calm(900); const r = await p.run((s) => { const e = document.querySelector(s), c = getComputedStyle(e); let q = e.parentElement; while (q && /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(q).backgroundColor)) q = q.parentElement; return [c.borderTopLeftRadius, c.borderBottomRightRadius, c.backgroundColor !== getComputedStyle(q).backgroundColor].join(); }, css); same(r, '16px,16px,true', 이름 + '의 모서리와 바탕'); await p.look(); };
+      await p.tap('#q'); await 봄('지도 검색 기록', '#panel .recl'); await p.go('');
+      await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^정보 수정 제안/, { in: '#xinfo' }); await p.type('커피', '#xinfo .gfind input'); await 봄('정보 수정 제안', '#xinfo .gfl:not(:empty)'); await p.go('');
+      await p.tap('[data-tab=me]'); await p.tap(/^친구 관리/, { in: '#panel' }); await 봄('친구 관리', '#xinfo .frcsw'); await p.go('');
+      await p.tap('[data-tab=route]'); await p.tap(/^위치 공유/, { in: '#panel' }); await p.tap('위치 공유 중', { in: '#xinfo' }); await p.tap('친구 초대', { in: '#xinfo' }); await 봄('친구 초대', '#xinfo .frinv .frpick');
+    }, { 길이: 60000 }],
+  ]);
   add('친구 초대의 찾기 칸', { phone: phone(ME, SPOT.강남), seed: (db, now) => { 친구들(db, now); sharing(db, now, ME, PAL); }, 전체: true }, [
     ['B1272', '친구 초대에서 친구를 넘겨도 찾기 칸이 제자리에 남음', async (p) => {
       await p.tap('[data-tab=route]'); await p.tap(/^위치 공유/, { in: '#panel' }); await p.tap('위치 공유 중', { in: '#xinfo' }); await p.tap('친구 초대', { in: '#xinfo' }); await p.sees('초대 보내기', { in: '#xinfo' }); await p.calm(1000);
