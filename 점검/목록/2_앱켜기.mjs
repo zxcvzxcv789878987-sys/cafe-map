@@ -11,7 +11,22 @@ const 검증판 = (admin, broken) => ({ phone: phone(ME, SPOT.강남), seed: (db
   p.world.files.set('next.html', async () => { const b = await 화면(p); return broken ? b.toString('utf8').replace("(function () {\n  'use strict';", "(function () {\n  throw new Error('망가진 검증판');") : b; }); await p.go('');
 } });
 const 켜기 = async (p) => { await p.tap('[data-tab=me]'); await p.tap('새 버전 검증판', { in: '#panel', calm: 0 }); await p.until('/next\\.html$/.test(location.pathname)', 5000, '검증판으로 가지 않음'); };
+// B1253 신호는 잡히는데 답이 없을 때. 앱 파일은 끝나지 않는 답으로, 바탕 지도는 끊김으로 둔다
+const 멈춤 = [];   // 답을 주지 않고 붙들어 둔 것. 인터넷이 돌아오면 마저 준다. 그대로 두면 크롬이 같은 서버에 여는 여섯 줄이 다 차서 새 요청이 나가지 못한다
+const 답없음 = (p, on) => { for (const k of ['*', 'logos/*', 'vt/*']) if (on) p.world.files.set(k, (b) => new Promise((r) => 멈춤.push(() => r(b)))); else p.world.files.delete(k); if (!on) 멈춤.splice(0).forEach((f) => f()); if (on) p.world.slow.set('tiles.openfreemap.org', 'cut'); else p.world.slow.delete('tiles.openfreemap.org'); };
+const 넣어둠 = (p) => p.until('caches.open("cafe-map-v2").then(function(c){return c.match("./shell-ok")})', 20000, '화면과 자료를 폰에 넣어 두지 않음');
+const 오차 = (acc) => { const f = phone(ME, SPOT.강남); return { ...f, geo: { ...f.geo, acc } }; };
 export default function (add) {
+  add('위치가 부정확할 때', { 전체: true, phone: 오차(212), seed: (db, now) => people(db, now, ME), start: async () => {} }, [['B1253', '위치 오차가 100m를 넘으면 얼마나 다를 수 있는지 알림', async (p) => { p.cdp('Page.navigate', { url: 'https://cafemap.kr/' }); await p.sees('내 위치가 200m쯤 다를 수 있어요. 와이파이를 켜면 더 정확해져요', { in: '#toast', ms: 16000 }); await p.look(); }, { 길이: 40000 }]]);
+  add('위치가 정확할 때', { 전체: true, phone: 오차(30), seed: (db, now) => people(db, now, ME), start: async () => {} }, [['B1253', '위치가 정확하면 알리지 않음', async (p) => { await p.go(''); for (let i = 0; i < 28; i++) { ok(!await p.has(/다를 수 있어요/, '#toast'), '정확한데 알림'); await wait(250); } }, { 길이: 40000 }]]);
+  add('인터넷이 안 될 때 들어가기', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1253', '한 번이라도 쓴 뒤에는 신호만 잡히고 답이 없어도 앱이 켜지고 지도와 카페가 보임. 알림을 눌러 들어가도 같음', async (p) => {
+      const e0 = p.event.bind(p); let sw = null; p.event = (m, a) => { if (m === 'Network.responseReceived' && /unpkg\.com\/.*maplibre-gl\.js/.test(a.response.url)) sw = !!a.response.fromServiceWorker; e0(m, a); };
+      await p.go(''); await 넣어둠(p);
+      for (const q of ['', '?nt=friend']) { 답없음(p, 1); const t = Date.now(); await p.cdp('Page.navigate', { url: 'https://cafemap.kr/' + q }); await p.until('window.cafeMap&&!document.getElementById("splash")&&document.getElementById("loading").hidden', 16000, (q ? '알림으로 들어가니 ' : '') + '답이 없을 때 앱이 켜지지 않음'); await p.until('cafeMap.getStyle()&&cafeMap.getStyle().layers.length>20', 4000, '바탕 지도의 모양이 없음'); ok(Date.now() - t < 14000, '켜지는 데 ' + (Date.now() - t) / 1000 + '초'); await p.sees(/이 화면 \d+곳/, { ms: 6000 }); same(sw, true, '지도 프로그램을 폰에 넣어 둔 것으로 씀'); await p.sees('인터넷이 연결되지 않아 저장된 지도를 보여 드려요', { in: '#netoff', ms: 9000 }); 답없음(p, 0); await p.until('!document.getElementById("netoff")', 16000, '인터넷이 돌아왔는데 안내가 남음'); await p.cdp('Page.navigate', { url: 'about:blank' }); await wait(300); }
+      p.errs.length = 0; await p.go(''); await p.look();
+    }, { 길이: 90000 }],
+  ]);
   add('새 버전 검증판', 검증판(1), [
     ['B1035', '검증판을 켜면 앱에 다시 들어와도 검증판이고, 표시를 눌러 원래 버전으로 돌아옴', async (p) => {
       await 켜기(p); await 켜짐(p); await p.calm(2500); await p.sees({ css: '#nextbtn' }); await p.look(); await p.go(''); same(await 자리(p), 'next.html', '다시 들어온 주소'); await p.go('?nt=friend', { fly: false }); same(await 자리(p), 'next.html', '알림으로 들어온 주소'); await p.home();

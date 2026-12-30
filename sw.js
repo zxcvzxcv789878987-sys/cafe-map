@@ -3,13 +3,37 @@ const V = 'cafe-map-v2';   // 자료에 새 칸이 생기면 숫자를 올린다
 // bounds.json(지도의 시도, 시군구 점선)과 legal/<코드>.json(동 경계)도 큰 자료로 다룬다(2026-12-03). 안 그러면 열 때마다 통째로 다시 받는다.
 // pre.js(B337, 켤 때 하던 셈을 미리 해 둔 것)와 dates.js(B702, 카페 자료를 만든 날)도 카페 자료와 같이 바뀌므로 같게 다룬다. 켤 때마다 서버에 묻느라 늦어지지 않게.
 const BIG = /\/(cafes|regions|landmarks|legal|pre|dates)\.js$|\/bounds\.json$|\/legal\/\d+\.json$/;
+// B1253(사용자 2026-12-30 아이폰 캡처, 데이터가 안 되는 곳에서 흰 화면) 신호는 잡히는데 답이 없으면 받기가 실패하지도 끝나지도 않아 화면 파일을 끝없이 기다렸다.
+//  이제 2.5초 안에 답이 없거나 12초 안에 다 받지 못하면 넣어 둔 것으로 앱을 띄우고, 받던 것은 뒤에서 마저 받아 다음에 쓴다. 한 번 답이 없었으면 10초 동안은 기다리지 않고 바로 넣어 둔 것을 준다.
+let dull = 0;
+const limit = (p, ms) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error('답 없음')), ms); p.then(v => { clearTimeout(t); ok(v); }, x => { clearTimeout(t); no(x); }); });
+// 지도를 그리는 프로그램, 글꼴, 바탕 지도의 모양은 다른 서버에 있어 넣어 두지 않았다. 그래서 인터넷이 안 되면 지도가 나오지 않았다. 판 번호가 붙은 것(FIX)은 바뀌지 않으니 넣어 둔 것을 바로 쓴다.
+const FIX = /^https:\/\/(unpkg\.com\/maplibre-gl@|cdn\.jsdelivr\.net\/gh\/orioncactus\/pretendard@|tiles\.openfreemap\.org\/fonts\/)/, LOOK = /^https:\/\/tiles\.openfreemap\.org\/(styles\/|sprites\/|planet$)/;
+const out = u => fetch(u, { mode: 'cors', credentials: 'omit' });
+// 처음 들어온 날에는 이 파일이 화면보다 늦게 켜져서 아무것도 넣어 두지 못했다. 한 번만, 화면 파일과 거기 적힌 스크립트를 브라우저가 받아 둔 사본에서 꺼내 넣는다
+const SHELL = './shell-ok';
+let filling = 0;
+const fill = async () => {
+  const c = await caches.open(V); if (await c.match(SHELL)) return;
+  const add = async (key, u, o) => { const h = await c.match(key); if (h) return h; const r = await fetch(u, o); if (!r.ok) throw new Error(u); await c.put(key, r.clone()); return r; };
+  const home = new URL('./', self.registration.scope).href, t = await (await add(home, home, { cache: 'force-cache' })).text(), at = [];
+  t.replace(/<(?:script src|link rel="stylesheet" href)="([^"]+)"/g, (m, u) => { if (!/cafes\.local/.test(u)) at.push(new URL(u, home).href); });
+  for (const u of new Set(at)) await add(u, u, u.indexOf(self.location.origin) === 0 ? { cache: 'force-cache' } : { mode: 'cors', credentials: 'omit' });
+  await c.put(SHELL, new Response('1'));
+};
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())
 ));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  // 이 지도의 파일만 다룬다. 배경 지도, 카카오, 기록 서버로 가는 요청은 건드리지 않는다.
+  if (!filling && e.request.method === 'GET') { filling = 1; e.waitUntil(new Promise(w => setTimeout(w, 4000)).then(fill).catch(() => {})); }
+  if (e.request.method === 'GET' && FIX.test(u.href)) {
+    e.respondWith(caches.open(V).then(c => c.match(u.href).then(hit => hit || limit(out(u.href), 15000).then(r => { if (r.ok) c.put(u.href, r.clone()).catch(() => {}); return r; }))));
+    return;
+  }
+  if (e.request.method === 'GET' && LOOK.test(u.href)) { e.respondWith(fresh(e, u.href, () => out(u.href))); return; }
+  // 나머지는 이 지도의 파일만 다룬다. 배경 지도의 조각, 카카오, 기록 서버로 가는 요청은 건드리지 않는다.
   if (e.request.method !== 'GET' || u.origin !== location.origin || /cafes\.local\.js$/.test(u.pathname)) return;
   // 우리 서버에 둔 한국 지도 조각(vt, 2026-12-04): 같은 주소의 조각은 바뀌지 않는다. 한 번 받은 조각은 서버에 묻지 않고 폰에서 바로 꺼내 쓴다.
   if (/\/vt\//.test(u.pathname)) {
@@ -33,7 +57,8 @@ self.addEventListener('fetch', e => {
         return r;
       });
       if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
-      return net;
+      // 주소 뒤의 숫자(?v=)만 바뀐 새 자료를 받지 못하면 앞의 것이라도 준다
+      return limit(net, 20000).catch(x => c.match(e.request, { ignoreSearch: true }).then(old => { if (old) return old; throw x; }));
     })));
     return;
   }
@@ -51,17 +76,31 @@ self.addEventListener('fetch', e => {
   //  B1 속도(2026-12-03): no-store는 열 때마다 index.html(1.5MB)을 통째로 다시 받아서, no-cache로 바꿔 안 바뀌었으면 304만 받는다.
   //  B676(2026-12-18) 끝까지 다 받은 뒤에 화면에 준다. 데이터와 와이파이가 바뀌는 순간에 받다가 끊기면 전에는 잘린 화면 파일이 그대로 가서
   //  켜다가 막혔다(앱을 불러오는 중에 문제가 생겼어요). 이제는 받기가 실패한 것으로 보고 넣어 둔 것을 쓰고, 넣어 둔 것도 없으면 1.5초 뒤에 한 번 더 받는다.
-  const get = () => fetch(u.href, { cache: 'no-cache' }).then(r => {
-    if (r.status >= 500 || r.status === 429) return caches.match(e.request).then(hit => hit || r);   // B828 서버가 잠깐 오류로 답하면 넣어 둔 것을 쓴다
-    if (!r.ok) return r;
-    return r.blob().then(b => {
-      const res = new Response(b, { status: r.status, statusText: r.statusText, headers: r.headers });
-      const cp = res.clone(); caches.open(V).then(c => c.put(e.request, cp));
-      return res;
-    });
-  });
-  e.respondWith(get().catch(() => caches.match(e.request).then(hit => hit || new Promise(w => setTimeout(w, 1500)).then(get))));
+  //  화면은 주소 뒤에 무엇이 붙어도(알림을 눌러 들어온 ?nt=, 위치 공유 링크) 같은 파일이라 하나로 넣어 둔다. 전에는 알림을 눌러 들어오면 넣어 둔 것을 찾지 못했다.
+  e.respondWith(fresh(e, e.request.mode === 'navigate' ? u.origin + u.pathname : u.href, () => fetch(u.href, { cache: 'no-cache' })));
 });
+// 새것을 받아 주고, 안 되거나 너무 늦으면 넣어 둔 것(hit)을 준다
+function fresh(e, key, ask) {
+  // 저장이 막힌 브라우저에서는 넣어 두지 않고 받기만 한다
+  return caches.open(V).then(c => c.match(key).then(hit => [c, hit])).catch(() => [null, null]).then(([c, hit]) => {
+    let head = null;
+    const get = () => { head = ask(); return head.then(r => {
+      dull = 0;
+      if (r.status >= 500 || r.status === 429) return hit || r;   // B828 서버가 잠깐 오류로 답하면 넣어 둔 것을 쓴다
+      if (!r.ok) return r;
+      return r.blob().then(b => {
+        const res = new Response(b, { status: r.status, statusText: r.statusText, headers: r.headers });
+        if (c) c.put(key, res.clone()).catch(() => {});
+        return res;
+      });
+    }); };
+    const all = get();
+    if (!hit) return limit(head, 20000).then(() => all).catch(() => new Promise(w => setTimeout(w, 1500)).then(() => { const again = get(); return limit(head, 20000).then(() => again); }));
+    e.waitUntil(all.catch(() => {}));
+    if (Date.now() < dull) return hit;
+    return limit(head, 2500).then(() => limit(all, 9500)).catch(() => { dull = Date.now() + 10000; return hit; });
+  });
+}
 // 폰 알림(B316, 사용자 2026-12-13 C8 1단계): 중계 서버(카페지도-서버 push.js)가 보낸 알림을 띄운다.
 //  누르면 열려 있는 앱을 앞으로 가져와 그 화면(위치 공유, 친구, 댓글, 문의함)을 열고, 앱이 닫혀 있으면 ?nt=로 앱을 연다.
 // B780(사용자 2026-12-22) 하차 알림은 서버(앱에서 나가 있을 때)와 앱(보고 있을 때)이 모두 보낼 수 있다. 마지막으로 띄운 것을 적어 두고 같은 때의 것은 한 번만 띄운다.

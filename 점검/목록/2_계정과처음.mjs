@@ -4,8 +4,31 @@ const { ME, PAL, SPOT, phone, people, keyOf, own } = 사람, C0 = 'examplecafe0'
 // 카페에 남기는 것마다 하나씩: 인증, 찜 수, 제안, 영업시간, 부탁 셋, 피드와 댓글, 남의 피드에 누른 하트
 const 남긴것 = (db, now) => { const k = own(db, ME, C0), t = now - 864e5, a = { a: 1000, t }; for (const [n, v] of [['seats', { o: 1, c: 'n', t: now }], ['wantn', true], ['gone', { t }], ['hrs', { h: Array(7).fill('0900-2200').join(), p: 'a'.repeat(18), t }], ['asks', a], ['pasks', a], ['rasks', a]]) db.set('v2/' + n + '/' + C0 + '/' + k, v); db.set('v2/kd/' + ME.u, { a: { c: C0, t: Math.floor((now + 324e5) / 864e5) * 864e5 - 324e5 } });
   const c = { n: ME.n, c: C0, cn: '예시 카페', d: '1165010100', x: '예시로 쓴 피드', t }; db.set('v2/comm/examplepost01', { ...c, a: ME.u }); db.set('v2/comm/examplepost02', { ...c, a: PAL.u, n: PAL.n }); db.set('v2/cmt/examplecmt01', { p: 'examplepost02', d: c.d, a: ME.u, n: ME.n, lv: 1, t, x: '예시 댓글' }); db.set('v2/like/' + C0 + '/examplepost02/' + k, 1); db.set('v2/likeby/' + ME.u + '/examplepost02', C0); };
+// B1251 처음 들어온 사람이 보는 차례. 위치는 아직 묻지 않은 것으로
+const NEW = { u: 'u-new', n: '새싹', s: 'snew' + 'a'.repeat(20) }, 처음 = { 'cafemap.coach': undefined, 'cafemap.locAsk': undefined, 'cafemap.locOk': undefined, 'cafemap.lastMe': undefined };   // NEW: 가짜 구글 로그인이 주는 계정
+const 묻기전 = async (p) => { await p.before(() => { Permissions.prototype.query = function (d) { return Promise.resolve({ state: d.name === 'geolocation' ? 'prompt' : 'granted', addEventListener() {} }); }; }); await p.cdp('Page.navigate', { url: 'https://cafemap.kr/' }); await p.sees('로그인 없이 보기', { in: '#login.first', ms: 12000 }); await p.until('!document.getElementById("splash")', 9000, '시작 화면이 걷히지 않음'); };
+const 구글 = async (p) => { await p.until('window.__gsi', 6000, '구글 로그인을 못 불러옴'); await p.run(() => { __gsi.callback({ credential: 'x' }); }); };
 export default function (add) {
-  add('처음 쓰는 사람', { phone: phone(null, SPOT.강남, { store: { 'cafemap.coach': undefined, 'cafemap.locAsk': undefined } }), 전체: true }, [
+  add('처음 쓰는 사람의 차례: 로그인함', { 전체: true, phone: phone(null, SPOT.강남, { store: 처음 }), start: async () => {} }, [
+    ['B1251', '처음 들어오면 로그인, 닉네임, 위치 허용, 사용법 차례로 나옴', async (p) => {
+      await 묻기전(p); await p.look(); ok(!await p.has({ css: '#coach' }), '로그인 화면 뒤에서 사용법이 뜸'); await 구글(p);
+      await p.sees('닉네임 정하기', { in: '#xinfo', ms: 9000 }); ok(!await p.has({ css: '#coach' }), '닉네임 창과 사용법이 같이 뜸'); await p.look(); await p.tap('정하기', { in: '#xinfo', calm: 0 });
+      await p.sees('내 근처 카페부터 보여 드릴게요', { in: '#xinfo', ms: 6000 }); ok(!await p.has({ css: '#coach' }), '위치 창과 사용법이 같이 뜸'); await p.tap('위치 허용', { in: '#xinfo', calm: 0 });
+      await p.sees({ css: '#coach .ctip:not(.hid)' }, { ms: 9000, what: '사용법이 이어서 뜨지 않음' }); await p.tap('건너뛰기', { in: '#coach', calm: 0 }); await p.gone({ css: '#coach' }); await wait(4000); ok(!await p.has({ css: '#xinfo' }), '끝난 뒤에 창이 또 뜸'); await p.look();
+    }, { 길이: 70000 }],
+  ]);
+  add('처음 쓰는 사람의 차례: 로그인하지 않음', { 전체: true, phone: phone(null, SPOT.강남, { store: 처음 }), start: async () => {} }, [
+    ['B1251', '로그인 없이 보기를 누르면 닉네임 없이 위치 허용과 사용법이 나오고, 다시 들어오면 아무것도 나오지 않음', async (p) => {
+      await 묻기전(p); await p.tap('로그인 없이 보기', { calm: 0 }); await p.sees('내 근처 카페부터 보여 드릴게요', { in: '#xinfo', ms: 6000 }); await p.tap('나중에', { in: '#xinfo', calm: 0 }); await p.sees({ css: '#coach .ctip:not(.hid)' }, { ms: 9000, what: '사용법이 이어서 뜨지 않음' });
+      await p.go('', { fly: false }); for (let i = 0; i < 24; i++) { ok(!await p.run(() => !!document.querySelector('#login:not([hidden]), #coach, #xinfo')), '다시 들어왔는데 처음 화면이 또 나옴'); await wait(250); } await p.look();
+    }, { 길이: 70000 }],
+  ]);
+  add('처음 쓰는 사람의 차례: 쓰던 계정', { 전체: true, phone: phone(null, SPOT.강남, { store: 처음 }), seed: (db, now) => people(db, now, NEW), start: async () => {} }, [
+    ['B1251', '다른 기기에서 쓰던 계정으로 로그인하면 사용법이 나오지 않음', async (p) => {
+      await 묻기전(p); await 구글(p); await p.sees('다시 오셨네요', { in: '#xinfo', ms: 9000 }); await p.tap('확인', { in: '#xinfo', calm: 0 }); await p.sees('내 근처 카페부터 보여 드릴게요', { in: '#xinfo', ms: 9000 }); await p.tap('위치 허용', { in: '#xinfo', calm: 0 }); for (let i = 0; i < 24; i++) { ok(!await p.has({ css: '#coach' }), '쓰던 사람에게 사용법이 나옴'); await wait(250); }
+    }, { 길이: 70000 }],
+  ]);
+  add('처음 쓰는 사람', { phone: phone(null, SPOT.강남, { store: { 'cafemap.hello': 1, 'cafemap.coach': undefined, 'cafemap.locAsk': undefined } }), 전체: true }, [
     ['B75 B74 B73 B262', '처음 안내를 끝까지 넘기는 동안 말풍선이 화면 안에 있고 밝힌 칸을 덮지 않음', async (p) => {
       await p.sees({ css: '#coach .ctip:not(.hid)' }, { ms: 9000, what: '처음 안내가 뜨지 않음' }); let n = 0, lit = 0;
       for (; n < 12 && await p.has({ css: '#coach' }); n++) {
@@ -17,6 +40,11 @@ export default function (add) {
       }
       ok(n >= 4, '안내가 ' + n + '단계뿐'); ok(lit >= 3, '밝힌 칸이 있는 안내가 ' + lit + '단계뿐'); ok(!await p.has({ css: '#coach' }), '안내가 끝나지 않음'); await wait(2300); await p.calm(3000, 1); await p.look(); same(await p.top(), 'map', '안내가 끝난 뒤');
     }],
+  ]);
+  add('처음 쓰는 사람: 보다가 나감', { phone: phone(null, SPOT.강남, { store: { 'cafemap.hello': 1, 'cafemap.coach': undefined } }), 전체: true }, [
+    ['B1251', '사용법을 보다가 나가도 다시 들어왔을 때 또 나오지 않음', async (p) => {
+      await p.sees({ css: '#coach .ctip:not(.hid)' }, { ms: 9000, what: '처음 안내가 뜨지 않음' }); await p.go('', { fly: false }); await wait(6000); ok(!await p.has({ css: '#coach' }), '사용법이 또 나옴'); ok(!await p.has({ css: '#xinfo.news' }), '새 소식 창이 뜸'); await p.look();
+    }, { 길이: 40000 }],
   ]);
   add('계정', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.myPlaces': [{ k: 'home', n: '', lat: 37.5, lng: 127.03, t: 1 }] } }), seed: (db, now) => { people(db, now, ME, PAL); sharing(db, now, ME, PAL, { at: [127.03, 37.5] }); db.set('v2/lgr/' + G + '/' + ME.u, { p: '_p~iF~ps|U', e: now + 126e4, a: 37.5, o: 127.03, m: 'w', n: '강남역', t: now }); db.set('v2/lgs/' + G + '/' + ME.u, now.toString(36)); const w = now - ((new Date(now + 324e5).getUTCDay() + 6) % 7) * 864e5; db.set('v2/week/' + new Date(w + 324e5).toISOString().slice(0, 10) + '/' + ME.u, { n: ME.n, x: 300, t: now }); 남긴것(db, now); }, 전체: true }, [
     ['B134', '탭을 바꿔도 뒤로 기록이 쌓이지 않음', async (p) => { await p.tap('[data-tab=me]'); await p.home(); const n = await p.run('history.length'); for (const t of ['route', 'want', 'me', 'route', 'want', 'me']) await p.tap('[data-tab=' + t + ']'); ok(await p.run('history.length') <= n + 1, '뒤로 기록이 ' + n + '에서 ' + await p.run('history.length') + '로 늘어남'); await p.back(); same(await p.top(), 'map', '탭을 여러 번 바꾼 뒤 한 번 뒤로 가면'); }],

@@ -24,7 +24,7 @@ const 줄 = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * i / (
 const 가림 = (l, what) => { ok(l.every(Boolean), what + ' 친구 풍선이 없음'); const x = l.filter((a) => !a[2]); ok(!x.length, what + ' 친구 풍선이 ' + l.length + '번 가운데 ' + x.length + '번 가려짐: ' + x.slice(0, 3).map((a) => a[0] + ',' + a[1] + '에서 ' + a[3]).join(' / ')); };
 const 멀리 = [127.2, 37.45], 공유 = (db, now) => { seed(db, now); sharing(db, now, ME, PAL, { at: 멀리 }); };
 export default function (add) {
-  add('컴퓨터에 처음 들어온 사람', { 전체: true, phone: 기기('컴퓨터', { store: { 'cafemap.coach': undefined, 'cafemap.locAsk': undefined } }, SPOT.강남, null) }, [
+  add('컴퓨터에 처음 들어온 사람', { 전체: true, phone: 기기('컴퓨터', { store: { 'cafemap.hello': 1, 'cafemap.coach': undefined, 'cafemap.locAsk': undefined } }, SPOT.강남, null) }, [
     ['B1109', '컴퓨터에 처음 들어와도 처음 안내가 뜨고, 말풍선이 설명하는 칸을 덮지 않음', async (p) => {
       await p.sees({ css: '#coach .ctip:not(.hid)' }, { ms: 12000, what: '처음 안내가 뜨지 않음' }); let n = 0;
       for (; n < 12 && await p.has({ css: '#coach' }); n++) {
@@ -35,10 +35,10 @@ export default function (add) {
       }
       ok(n >= 4, '안내가 ' + n + '단계뿐');
     }],
-    ['B1109', '컴퓨터에 처음 들어온 사람도 안내가 끝나면 위치를 묻는 창을 봄', async (p) => {
+    ['B1109', '컴퓨터에 처음 들어온 사람도 위치를 묻는 창을 보고, 이어서 처음 안내가 뜸', async (p) => {
       await p.before(() => { Permissions.prototype.query = function (d) { return Promise.resolve({ state: d.name === 'geolocation' ? 'prompt' : 'granted', addEventListener() {} }); }; });
-      await p.run('["cafemap.coach","cafemap.lastMe","cafemap.locOk","cafemap.locAsk"].forEach(function(k){localStorage.removeItem(k)})'); await p.go('', { fly: false }); await p.sees({ css: '#coach .ctip:not(.hid)' }, { ms: 12000, what: '처음 안내가 뜨지 않음' }); await wait(600);
-      await p.tap('건너뛰기', { in: '#coach', calm: 0 }); await p.sees('내 근처 카페부터 보여 드릴게요', { ms: 12000, what: '안내가 끝나도 위치 창이 안 뜸' }); await p.look();
+      await p.run('["cafemap.coach","cafemap.lastMe","cafemap.locOk","cafemap.locAsk"].forEach(function(k){localStorage.removeItem(k)})'); await p.go('', { fly: false }); await p.sees('내 근처 카페부터 보여 드릴게요', { ms: 12000, what: '위치 창이 안 뜸' }); await p.look(); await p.tap('나중에', { in: '#xinfo', calm: 0 });
+      await p.sees({ css: '#coach .ctip:not(.hid)' }, { ms: 12000, what: '처음 안내가 뜨지 않음' }); await wait(600); await p.tap('건너뛰기', { in: '#coach', calm: 0 });
     }],
   ]);
   add('컴퓨터의 새 소식', { phone: 기기('컴퓨터'), seed }, [
