@@ -145,6 +145,22 @@ export default function (add) {
       const t = await p.run(() => { const r = cafeMap.getContainer().getBoundingClientRect(), g = window.__pl.filter((a) => a[1] > 60 && a[1] < r.width - 100 && a[2] > 160 && a[2] < r.height - 200)[0]; return g && [r.left + g[1] + 14, r.top + g[2], g[0]]; }); ok(t, '누를 이름표가 없음'); await p.tapAt(t[0], t[1]); await wait(1500); await p.calm(3000, 1); ok((await p.run('document.querySelector("#chips").textContent')).includes(t[2]), t[2] + ' 이름표를 눌러도 그 동으로 가지 않음');
     }],
   ]);
+  for (const [nm, o] of [['폰', {}], ['컴퓨터', { phone: 'pc', w: 1366, h: 768 }]]) add(nm + '에서 카페가 없는 화면', { phone: { ...phone(ME, SPOT.강남, { store: { 'cafemap.v6': { hbase: 'map' } } }), ...o }, seed: (db, now) => people(db, now, ME) }, [
+    ['B1236', nm + ': 화면에 카페가 없을 때 가까운 곳의 거리와 눌러 가는 카페가 고른 기준(지도 중심)을 따름', async (p) => {
+      await wait(2000); await p.calm(3000, 1); await p.run('(cafeMap.jumpTo({center:[127.0,37.45],zoom:16}),0)'); await wait(900); await p.calm(3000, 1); const 이름 = nm === '폰' ? '가까운 곳' : '가장 가까운 곳 보기';
+      const r = await p.run((이름) => { const C = CAFES, d = document.querySelector('.hcdot'), m = cafeMap.getContainer().getBoundingClientRect(), q = d && d.getBoundingClientRect(), c = d ? cafeMap.unproject([q.left + q.width / 2 - m.left, q.top + q.height / 2 - m.top]) : cafeMap.getCenter(), k = Math.cos(c.lat * Math.PI / 180); let b = 1e18, j = -1; for (let i = 0; i < C.lng.length; i++) { const y = C.lat[i] / 1e5 - c.lat, x = (C.lng[i] / 1e5 - c.lng) * k, s = y * y + x * x; if (s < b) { b = s; j = i; } } const u = [...document.querySelectorAll('.emptygo button, #nohere button')].find((e) => e.getClientRects().length && e.textContent.startsWith(이름)); return { m: Math.sqrt(b) * 111320, 이름: C.name[j], 글: u ? u.textContent.replace(이름, '') : '' }; }, 이름);
+      ok(r.글, 이름 + ' 단추가 없음'); near(parseFloat(r.글) * (/km/.test(r.글) ? 1000 : 1), r.m, r.m >= 1000 ? 60 : 12, 이름 + '의 거리'); await p.look(); await p.tap(이름); await p.sees({ css: '#panel h1.hcopy' }, { ms: 8000, what: '카드가 열리지 않음' }); same(await p.text('#panel h1.hcopy'), r.이름, '눌러 간 카페');
+    }],
+  ]);
+  add('주차장 옆 카페', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B1235', '카페를 누르면 주차장이 나올 때 카페 점도 같이 비키고, 비킨 뒤에는 주차장을 덮지 않음', async (p) => {
+      await wait(1500); await 지역(p, '서울 강남구 역삼동'); await p.run('(cafeMap.jumpTo({center:[127.02968,37.50091],zoom:16.6}),0)'); await wait(1200); await p.calm(3000, 1); await inkOn(p);
+      await p.run(() => { const T = window.__q = [], M = cafeMap; (function f() { const c = M.getLayer('lm-parking') ? M.getPaintProperty('lm-parking', 'icon-opacity') : 0, q = M.project([127.02968, 37.50091]), r = M.getContainer().getBoundingClientRect(), l = __ink.n.length ? __ink.n : __ink.l, b = l.filter((a) => a[2] > 9 && Math.hypot(a[0] - q.x - r.left, a[1] - q.y - r.top) < 45).sort((x, y) => y[2] - x[2])[0]; T.push([performance.now(), typeof c === 'number' ? c : 0, b ? b[0] - q.x - r.left : 0, b ? b[1] - q.y - r.top : 0, b ? b[2] : 0]); if (T.length < 400) requestAnimationFrame(f); })(); });
+      await openCafe(p, '피스커피'); await wait(1500); await p.calm(2000, 1);
+      const r = await p.run(() => { const T = window.__q, z = T.length - 1, 끝 = T[z], i = T.findIndex((a) => a[4] > 11.5), t0 = T[Math.max(0, i)][0], 주 = T.find((a, k) => k >= i && a[1] > .05), 비 = T.find((a, k) => k >= i && Math.hypot(a[2] - 끝[2], a[3] - 끝[3]) < 1.5), f = cafeMap.queryRenderedFeatures({ layers: ['lm-parking'] }).map((x) => cafeMap.project(x.geometry.coordinates)), q = cafeMap.project([127.02968, 37.50091]); return { 주: 주 && 주[0] - t0, 비: 비 && 비[0] - t0, 끝: 끝.map((v) => Math.round(v * 10) / 10), 틈: Math.min(...f.map((g) => Math.max(Math.abs(g.x - q.x - 끝[2]), Math.abs(g.y - q.y - 끝[3])))) }; });
+      ok(r.주 !== undefined && r.틈 < 60, '카페 옆 주차장이 나오지 않음 ' + JSON.stringify(r)); ok(r.비 !== undefined && r.비 < r.주 + 450, '카페 점이 주차장보다 늦게 비킴 ' + JSON.stringify(r)); ok(r.틈 > 21, '비킨 뒤에도 주차장을 덮음 ' + JSON.stringify(r)); await p.look();
+    }],
+  ]);
   add('어두운 지도의 빛', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME, PAL) }, [
     ['B1136', '어둡게로 바꾸면 전국 지도부터 해안선과 카페 불빛이 나오고, 다시 밝게로 바꾸면 모두 사라짐', async (p) => {
       const go = async (t) => { await settings(p); await p.tap(t, { in: '#panel' }); await p.home(); await p.run('cafeTest.go("")'); await wait(500); await see(p, 127.75, 35.95, 5.75); };

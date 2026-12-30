@@ -11006,8 +11006,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 가장 가까운 매장: 10분 안에 잡은 내 위치가 있으면 거기서, 없으면 지도 가운데에서
   // 가장 가까운 곳으로 간다. 고른 지역 밖이면 지역을 풀고, 내 위치 단추처럼 천천히 날아가(flyMs) 도착하면 그 카페 카드를 연다.
   //  (사용자 2026-11-28: 휙 넘어가서 너무 빠르다, 다른 곳 속도와 맞춰라)
-  function goNearest() {
-    var nr = nearestPass();
+  function goNearest(nr) {   // nr: 단추에 거리를 적은 그 카페
     if (!nr) return;
     if (P.kind) closePanel();
     setFollow(false);
@@ -11080,8 +11079,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     map.flyTo({ center: cam.center, zoom: cam.zoom, bearing: 0, duration: dur, curve: 1.2, essential: true });
   }
   // ok(i)인 카페 중 가장 가까운 곳: 10분 안에 받은 내 위치가 있으면 거기서, 없으면 지도 가운데에서.
-  function nearCafe(ok) {
-    var me = !!(lastFix && Date.now() - lastFix.t < 600000), c = me ? null : map.getCenter();
+  // B1236(사용자 2026-12-30 "근처카페 없을때 지도중심해도 내위치중심으로 되있는 문제") b: [위도, 경도]를 주면 거기서 잰다
+  function nearCafe(ok, b) {
+    var me = !b && !!(lastFix && Date.now() - lastFix.t < 600000), c = b ? { lat: b[0], lng: b[1] } : me ? null : map.getCenter();
     var la = me ? lastFix.p.coords.latitude : c.lat, lo = me ? lastFix.p.coords.longitude : c.lng;
     var kx = Math.cos(la * Math.PI / 180), best = -1, bd = Infinity, i, dy, dx, d;
     for (i = 0; i < N; i++) {
@@ -11091,7 +11091,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }
     return best < 0 ? null : { i: best, m: Math.sqrt(bd) * 111320, me: me };
   }
-  function nearestPass() { return nearCafe(function (i) { return fpass[i]; }); }   // 고른 조건에 맞는 카페
+  // 목록의 가까운 순과 같은 기준: 고른 장소, 내 위치 중심, 지도 중심. 목록이 닫혀 있으면 지도 중심은 화면 가운데
+  function nearBase() {
+    if (placeOn()) return [place.lat, place.lng];
+    if (hereMe()) { var m = mercToLngLat(myLoc.x, myLoc.y); return [m[1], m[0]]; }
+    var c = P.kind === 'search' && !panel.hidden ? map.unproject(hereXY()) : map.getCenter(); return [c.lat, c.lng];
+  }
+  function nearestPass() { return nearCafe(function (i) { return fpass[i]; }, nearBase()); }   // 고른 조건에 맞는 카페
   function dexNear(j) { return nearCafe(function (i) { return D.brand[i] === j && !removed[i]; }); }   // 브랜드 j의 카페
   function dexDay(t) { return t > 1 ? dayKo(t) : '예전 기록'; }
   // 도감 창. focus: 바로 열 브랜드 번호(-1이면 목록), back: 뒤로 단추를 누르면 할 일
@@ -15325,7 +15331,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (lmP.length || stI.length || offs.size) {
         for (k = 0; k < vc; k++) { i = viewIdx[k]; if (thinOn[i] && i !== big && !liveWait(i) && !(pileOf[i] >= 0 && !unPiled(i))) dsAdd(i, r); }
         for (var dq0 in piles) { var dm = piles[dq0]; if (thinOn[dm[0]] && dm[0] !== big) dsAdd(dm[0], dm.length > 1 && r >= 8 ? r + 1 : r); }
-        if (big >= 0 && big === sel) dsAdd(big, r);
+        if (big >= 0 && big === sel) dsAdd(big, 17);   // B1235 커진 크기만큼 비킨다(전에는 커지기 전 크기로 재서 비킨 뒤에도 주차장을 반쯤 덮었다)
         offLay(ds, lmP, stI, now0, r);
       }
       // 숨긴 카페도 아예 지우지 않는다(사용자 2026-12-03: 카카오처럼 "가게가 있다" 정도는 보여야 한다).
@@ -17976,7 +17982,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     (function wait() {
       if (parkAnimTok[id] !== tok) return;
       var n = map.getLayer(id) ? map.queryRenderedFeatures({ layers: [id] }).length : 0;
-      if (n || performance.now() - t0 > 1500) { parkAnim(id, 1); return; }
+      if (n || performance.now() - t0 > 1500) { parkAnim(id, 1); if (n) lmGrab(); return; }   // B1235 주차장이 커지기 시작할 때 카페 점도 같이 비킨다(전에는 지도가 다 멈춘 뒤에 비켰다)
       requestAnimationFrame(wait);
     })();
   }
@@ -27943,14 +27949,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var ng = $('nohere'), none = !hide && !hid && !routing() && !vcIn && fTotal > 0;
     if (ng.hidden === none) ng.hidden = !none;
     if (none) {
-      var me = !!(lastFix && Date.now() - lastFix.t < 600000), cc = map.getCenter();
-      var nk = fTotal + '|' + (me ? 'me' + lastFix.t : Math.round(cc.lat * 100) + ',' + Math.round(cc.lng * 100));
+      var cc = nearBase(), nk = fTotal + '|' + Math.round(cc[0] * 1000) + ',' + Math.round(cc[1] * 1000);
       if (ng.dataset.k !== nk) {
         ng.dataset.k = nk; ng.textContent = '';
         var nr = nearestPass(), kb = btn('', null, goKoreaSlow);
         kb.appendChild(document.createTextNode('전국')); kb.appendChild(el('small', null, fmt(fTotal) + '곳')); ng.appendChild(kb);
         if (nr) {
-          var gb = btn('pri', null, goNearest);
+          var gb = btn('pri', null, function () { goNearest(nr); });
           gb.appendChild(document.createTextNode('가까운 곳')); gb.appendChild(el('small', null, nr.m >= 1000 ? (Math.round(nr.m / 100) / 10) + 'km' : (Math.round(nr.m / 10) * 10) + 'm')); ng.appendChild(gb);
         }
       }
@@ -29088,7 +29093,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (fTotal) {
         var nr = nearestPass(), two = el('div', 'emptygo');
         var kb = btn('btn sm', null, function () { closePanel(); goKoreaSlow(); }); kb.appendChild(document.createTextNode('전국 지도로 보기')); kb.appendChild(el('small', null, fmt(fTotal) + '곳')); two.appendChild(kb);
-        if (nr) { var gb = btn('btn sm pri', null, function () { closePanel(); goNearest(); }); gb.appendChild(document.createTextNode('가장 가까운 곳 보기')); gb.appendChild(el('small', null, meter(nr.m))); two.appendChild(gb); }
+        if (nr) { var gb = btn('btn sm pri', null, function () { closePanel(); goNearest(nr); }); gb.appendChild(document.createTextNode('가장 가까운 곳 보기')); gb.appendChild(el('small', null, meter(nr.m))); two.appendChild(gb); }
         e1.appendChild(two);
       }
     }
