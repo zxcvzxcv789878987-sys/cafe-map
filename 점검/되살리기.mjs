@@ -366,6 +366,8 @@ export default [
   ['B1117 역 안 걷기를 빼고 시각은 그대로 둠', 'B1117', "if (k) x.t2 = trHmAdd(x.t1, m); else x.t1 = trHmAdd(x.t2, -m);", ''],
   ['B1103 버린 열기가 다른 정류장에 찜을 적음', '찜한 정류장으로 가는 도중에 지도 탭을 누르고 다른 정류장을 열면 뒤로 갈 때 찜이 아니라 지도', 'if (!navOk()) return; open0(); var tries = 0, ok = navTok();', 'open0(); var tries = 0, ok = function () { return true; };'],
   ['B1103 늦게 온 역이 연 역을 바꿈', '역으로 가는 도중에 지도의 다른 역을 열면 앞의 역이 늦게 와서 바꿔 놓지 않음', 'NAVG++;   // B1103', '//'],
+  ['B1238 인터넷까지 끊겨도 어림이라고 하지 않음', 'B1238', 'ab: rideBad > 0 || navigator.onLine === false', 'ab: false'],
+  ['B1238 지하에서 서버가 보는 자리를 묻지 않음', 'B1238', '&& (document.hidden || !rideDark(r))) {', ') {'],
   ['B1069 못 건 하차 알림을 다시 걸지 않음', '걸 때 인터넷이 끊겼던 하차 알림을 인터넷이 돌아오면 서버에 다시 걺', 'function rideArmRe() { if (ride', 'function rideArmRe() { if (false'],
   ['B1171 로그인하지 않아도 하차 알림이 켜짐', '로그인하지 않고 하차 알림을 누르면 로그인 창이 뜨고, 로그인하면 이어서 켜짐', "else needLogin(function () { ridePerm(go); }, 'board');", 'else ridePerm(go);'],
   ['B1171 위치 권한이 없어도 하차 알림이 켜짐', '위치 권한이 없으면 하차 알림이 켜지지 않고 위치 켜는 법이 뜨고, 허용하면 켜짐', "else needLogin(function () { ridePerm(go); }, 'board');", "else needLogin(go, 'board');"],

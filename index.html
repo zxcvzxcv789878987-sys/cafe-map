@@ -32219,6 +32219,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 탄 것이 확실할 때만: 정류장을 하나 넘게 지났거나, 길 위에서 타는 곳을 벗어났을 때
   function rideOn(r) { var g = r.g, c = g.c || g.p.length - 1, S = g.m === 'S'; return r.left != null && (r.left < c && (S || r.ofs <= 120) || (S ? r.fr > .25 : (r.f1 || 0) * c > .15 && r.ofs <= 80)); }
+  // B1238(사용자 2026-12-30) 폰 위치가 1분 넘게 안 잡히면(지하) 서버가 따라가는 차의 자리로 남은 정거장을 센다. 서버와도 이어지지 않으면 마지막으로 알던 자리에서 시간을 재서 어림한다(ab)
+  function rideDark(r) { return !(r.fixT && Date.now() - r.fixT < 60000); }
+  function rideEst(r) {
+    var now = Date.now(), c = r.g.c || r.g.p.length - 1, per = r.g.sec ? r.g.sec / c : 120; if (r.hit || !rideDark(r)) return null;
+    var B = r.sv && r.sv.t > (r.fixT || 0) ? r.sv : r.fixT && r.left != null ? { t: r.fixT, l: r.left, a: ((1 - (r.f1 || 0)) * c - 1) * per } : null;
+    return B && { l: Math.max(1, Math.min(B.l, 1 + Math.ceil((B.a - (now - B.t) / 1000) / per - .15))), ab: rideBad > 0 || navigator.onLine === false };
+  }
   function rideH(r) { return !document.hidden && r.g.m !== 'S' && r.fixT && Date.now() - r.fixT < 45000 ? 1 : 0; }
   // 앱을 보는 동안 서버가 하차 알림을 보냈다(지하라 폰 위치로는 모른다). 카드와 버튼도 그때로 맞춘다
   function ridePushed() {
@@ -32233,7 +32240,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 서버가 쉬어도 되는 것(h 1)은 앱이 폰 위치로 제때 울릴 수 있을 때뿐이다. 지하에서는 위치가 안 잡혀 앱도 서버도 울리지 않았다(사용자 2026-12-23).
     //  지하철은 늘 서버가 열차를 따라가게 두고, 버스도 45초 넘게 위치가 안 잡히면 서버가 맡는다. 두 번 울리는 것은 sw.js가 거른다
     var h = rideH(r), up = rideSrv === 1, F = r.fixT || 0, on1 = r.co && r.co[1] > F + 60000 ? r.co : null, last = on1 ? on1[1] : F, fresh = last > (r.sentF || 0) || (r.left == null && !on1 && lastFix && lastFix.t > (r.sentL || 0) && (document.hidden || Date.now() - rideAt > 50000));
-    if (up && !say && !h && h === r.sentH && !fresh) { rideAt = Date.now(); return; }   // 새로 알릴 것이 없다
+    if (up && !say && !h && h === r.sentH && !fresh && (document.hidden || !rideDark(r))) { rideAt = Date.now(); return; }   // 새로 알릴 것이 없다
     clearTimeout(rideRe); rideAt = Date.now();
     var g = r.g, c = g.c || g.p.length - 1, per = g.sec && c ? g.sec / c : 120, q = r.q = Math.max((r.q || 0) + 1, Date.now());
     var on = rideOn(r) ? 1 : 0;
@@ -32250,7 +32257,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             if (ride !== r || b.id !== r.id) return;   // B1160 그사이 다시 걸었으면 앞의 답은 버린다
             if (j.old) rideOld(r);   // B967 서버가 이미 알리고 끝냈다
             if (j.none) { rideSrv = 0; rideSend(r, say); return; }   // 서버에 없다. 처음부터 다시 건다
-            rideBad = 0; r.sentH = h; r.sentF = last; r.sentL = rideAt; if (up) return;
+            if (up) r.sv = j.g ? { t: Date.now(), l: j.g.left, a: j.g.a } : r.sv;
+            rideBad = 0; r.sentH = h; if (!document.hidden && rideDark(r)) alDraw(); r.sentF = last; r.sentL = rideAt; if (up) return;
             rideSave(); save('cafemap.pushEp', x.endpoint); if (r.done) return;   // B1069 이미 끝난 알림이면 켠 알림으로 적지 않는다(적으면 지울 때가 없었다)
             NT.ride = 1; save('cafemap.push', NT);
             rideSrv = 1;
@@ -32263,7 +32271,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (rideBad < 6) rideRe = setTimeout(function () { rideSend(r, say); }, rideBad * 4000);
       });
   }
-  setInterval(function () { if (ride && !document.hidden && load('cafemap.locOk') !== 0 && Date.now() - Math.max(lastFix ? lastFix.t : 0, rideLocT) > 25000) { rideLocT = Date.now(); rideLoc(); } rideLate();   // B1160 한자리에 있으면 새 위치가 오지 않아 서버가 앞차를 따라갔다. 25초마다 묻는다
+  setInterval(function () { if (ride && !document.hidden && rideDark(ride)) alDraw(); if (ride && !document.hidden && load('cafemap.locOk') !== 0 && Date.now() - Math.max(lastFix ? lastFix.t : 0, rideLocT) > 25000) { rideLocT = Date.now(); rideLoc(); } rideLate();   // B1160 한자리에 있으면 새 위치가 오지 않아 서버가 앞차를 따라갔다. 25초마다 묻는다
      if (ride && !document.hidden && rideOver(ride) && !(ride.fixT && Date.now() - ride.fixT < 300000)) { rideStop(); toast('하차 알림을 껐어요'); } if (ride && !document.hidden && (Date.now() - rideAt > 55000 || (rideSrv === 1 && rideH(ride) !== ride.sentH))) { rideBad = Math.min(rideBad, 4); rideSend(ride); } }, 10000);
   addEventListener('online', function () { if (ride) ride.armN = 0; rideArmRe(); if (ride) { rideBad = 0; rideSend(ride, !!(ride.said && !ride.done)); } });
   function rideCut() {   // 서버 쪽 하차 알림 끄기(알림을 끄거나, 앱 안에서 먼저 "곧 하차합니다"가 떴을 때)
@@ -40115,8 +40123,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var CUP_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 28"><path d="M7.4,2.2h9.2a1.4,1.4 0 0 1 0,2.8h-9.2a1.4,1.4 0 0 1 0,-2.8z" fill="#fff" stroke="#fff" stroke-width="4.2" stroke-linejoin="round"/><path d="M4,4.6h16a1.8,1.8 0 0 1 0,3.6h-16a1.8,1.8 0 0 1 0,-3.6z" fill="#fff" stroke="#fff" stroke-width="4.2" stroke-linejoin="round"/><path d="M3.6,8H20.4L18.9,25.8H5.1Z" fill="#fff" stroke="#fff" stroke-width="4.2" stroke-linejoin="round"/><path d="M7.4,2.2h9.2a1.4,1.4 0 0 1 0,2.8h-9.2a1.4,1.4 0 0 1 0,-2.8z" fill="#3A3542" stroke="#3A3542" stroke-width="2.2" stroke-linejoin="round"/><path d="M4,4.6h16a1.8,1.8 0 0 1 0,3.6h-16a1.8,1.8 0 0 1 0,-3.6z" fill="#3A3542" stroke="#3A3542" stroke-width="2.2" stroke-linejoin="round"/><path d="M3.6,8H20.4L18.9,25.8H5.1Z" fill="#3A3542" stroke="#3A3542" stroke-width="2.2" stroke-linejoin="round"/><path d="M3.6,8H20.4L18.9,25.8H5.1Z" fill="#fff"/><path d="M4.45,18.6H19.55L19.05,23.6H4.95Z" fill="#A56953"/><path d="M7.4,2.2h9.2a1.4,1.4 0 0 1 0,2.8h-9.2a1.4,1.4 0 0 1 0,-2.8z" fill="#5B5B66"/><path d="M4,4.6h16a1.8,1.8 0 0 1 0,3.6h-16a1.8,1.8 0 0 1 0,-3.6z" fill="#5B5B66"/><circle cx="8.7" cy="12.9" r="2" fill="#2F2A38"/><circle cx="8.1" cy="12.200000000000001" r="0.72" fill="#fff"/><circle cx="15.3" cy="12.9" r="2" fill="#2F2A38"/><circle cx="14.700000000000001" cy="12.200000000000001" r="0.72" fill="#fff"/><ellipse cx="6.3" cy="16.1" rx="1.5" ry="0.95" fill="#FF8FA8"/><ellipse cx="17.7" cy="16.1" rx="1.5" ry="0.95" fill="#FF8FA8"/><path d="M10.8,15.2Q12,16.5 13.2,15.2" fill="none" stroke="#2F2A38" stroke-width="1.1" stroke-linecap="round"/></svg>';
   function alCup() { var c = el('div', 'alcup'); c.setAttribute('aria-hidden', 'true'); c.innerHTML = CUP_SVG; return c; }
   function alRide() {
-    var S = ride.g.m === 'S', n = ride.g.c || ride.g.p.length - 1, l = ride.left == null ? n : Math.min(n, Math.max(1, ride.left));   // B1167 1정거장 전부터 내릴 때까지 같은 모습으로 둔다
-    return { S: S, n: n, l: l, c: n - l, off: ride.off + (S && !/역(\([^)]*\))?$/.test(ride.off) ? '역' : '') };
+    var S = ride.g.m === 'S', n = ride.g.c || ride.g.p.length - 1, e = rideEst(ride), l = e ? e.l : ride.left == null ? n : Math.min(n, Math.max(1, ride.left));   // B1167 1정거장 전부터 내릴 때까지 같은 모습으로 둔다
+    return { S: S, n: n, l: l, ab: !!e && e.ab, c: n - l, off: ride.off + (S && !/역(\([^)]*\))?$/.test(ride.off) ? '역' : '') };
   }
   function alTab() { var t = $('tabbar'), y = t && t.getClientRects().length ? t.getBoundingClientRect().top : 0; return y > window.innerHeight / 2 ? y : window.innerHeight; }   // B920 아래에 있는 탭 바의 윗선. 컴퓨터는 탭이 왼쪽에 세로로 서 있어 화면 끝까지 쓴다
   // B1111 태블릿에서 왼쪽에 떠 있는 창(정류장, 마이의 페이지, 피드). 컴퓨터는 왼쪽 칸이 지도 밖이라 셀 것이 없다. 창은 문서에 붙은 다음 장면에서야 on이 붙어서 frEdge의 mo가 창의 class도 지켜본다
@@ -40265,7 +40273,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (!b.classList.contains('isl') && b.animate && !REDUCE) b._in = b.animate([{ transform: 'scale(.2)', opacity: 0 }, { opacity: 1, offset: .6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' });   // B856 둥근 단추도 제자리에서 커지며 나타난다
     }
     // B768 그림은 늘 하나만 둔다(사용자 2026-12-22 "2개 3개를 우겨넣으면 안돼"). 하차 알림만이면 "6/12", 여러 개면 "3개 켜짐", 한 역 전부터는 여러 개여도 하차 알림을 보인다
-    var q = ride ? alRide() : null, soon = !!q && (ride.hit || q.l <= 1), one = rows.length === 1;
+    var q = ride ? alRide() : null, soon = !!q && (ride.hit || (q.l <= 1 && !q.ab)), one = rows.length === 1;
     var lab = soon ? (q.l > 1 ? q.l + '개 전' : q.S ? '다음 역' : '곧 하차') : !one ? rows.length + '개 켜짐' : q ? q.c + '/' + q.n : alTitle(rows);
     var rg = !!q && (one || soon) && !b.classList.contains('isl'), ic = !one || q ? 'cup' : 'bell', key = ic + (rg ? 1 : 0), E = q ? null : bdEta();   // B969 하차 알림이 없으면 승차 알림의 남은 시간이 먼저다
     if (E) { lab = E.t; key = 'eta' + [E.b.no, E.b.s, b.classList.contains('isl')].join(); }
@@ -40275,7 +40283,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       b.appendChild(E ? alNo(E.b, b.classList.contains('isl')) || icon(E.b.s ? 'subway' : 'bus') : ic === 'cup' ? alCup() : icon(ic)); b.appendChild(el('span')); if (had) alFade(b);
     }
     if (rg) { var ar = b.querySelector('.rg').lastChild, pc = q.c / q.n * 100; ar.style.strokeDasharray = pc + ' 100'; ar.style.visibility = pc ? '' : 'hidden'; }
-    b.classList.toggle('rgd', rg); b.classList.toggle('soon', !!q && q.l <= 1); b.classList.toggle('eta', !!E); b.classList.toggle('hit', !!E && E.hit); if (!E) { b._fit = ''; b.querySelector('span').style.fontSize = ''; b.querySelector('span').textContent = lab; }
+    b.classList.toggle('rgd', rg); b.classList.toggle('soon', !!q && q.l <= 1 && !q.ab); b.classList.toggle('eta', !!E); b.classList.toggle('hit', !!E && E.hit); if (!E) { b._fit = ''; b.querySelector('span').style.fontSize = ''; b.querySelector('span').textContent = lab; }
     if (E) alLab(b, E); else b.setAttribute('aria-label', soon ? '하차 알림, ' + lab : one && q ? '하차 알림, ' + q.n + '개 가운데 ' + q.c + '개 지남' : lab);
     var m = $('omenu'); if (!m || !m.classList.contains('alfd') || m._shut) return;   // B856 줄어드는 판은 다시 그리지 않는다
     if (m._sg === alSig(rows)) { var E1 = bdEta(); if (E1) alSay(E1); return; }   // B1228 달라진 것이 시간뿐이면 글자만 바꾼다(다시 그리면 누르던 버튼이 사라져 눌리지 않는다)
@@ -40285,10 +40293,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     m.style.overflow = 'hidden'; m._h = m.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 200, easing: 'cubic-bezier(.35, 0, .35, 1)' });   // 하나만 끄면 판 높이가 이어서 줄어든다
     m._h.onfinish = function () { m._h = null; m.style.overflow = ''; };
   }
-  function alSig(rows) { var q = ride ? alRide() : null; return rows.map(function (r) { return r.k + r.sg; }).join() + (q ? [q.off, q.c, q.n, q.l].join() : '') + ALP.l; }
+  function alSig(rows) { var q = ride ? alRide() : null; return rows.map(function (r) { return r.k + r.sg; }).join() + (q ? [q.off, q.c, q.n, q.l, q.ab].join() : '') + ALP.l; }
   function alFill(m, rows) {
     m.textContent = ''; m._up = null; m._sg = alSig(rows);
-    var dn = rows[0].k === 'dn' ? rows[0] : null; m.classList.toggle('soon', !!ride && alRide().l <= 1);
+    var dn = rows[0].k === 'dn' ? rows[0] : null; m.classList.toggle('soon', !!ride && alRide().l <= 1 && !alRide().ab);
     var all = function () { var rs = alRows(); if (m._close) m._close(); rs.forEach(function (x) { x.off(); }); toast('켜 둔 것을 모두 껐어요'); };
     var many = rows.length > 1;
     var hd = el('div', 'alhd' + (ALP.l && !m.classList.contains('isl') ? ' lft' : '')), fb = btn('alfold', null, function () { if (m._close) m._close(); });   // B585 접기 단추. 종 단추가 있는 쪽 위에
@@ -40298,8 +40306,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (dn) {   // B768 하차 알림: 내릴 곳과 "6/12", 컵이 가는 막대, 끄기. 제목을 누르면 지도에서 내릴 곳을 보여 준다
       var q = alRide(), ht = el('div', 'alht' + (ALP.l && !m.classList.contains('isl') ? ' lft' : '')), pc = q.c / q.n * 100 + '%', em = el('em'), br = el('div', 'albar'), fl = el('i'), cu = alCup(), bt = el('div', 'albt');
       var tt = btn(null, null, function () { m._close(); dn.go(); });
-      tt.appendChild(el('b', null, q.l > 1 ? q.off + '에서 내려요' : q.off + '까지 1' + (q.S ? '역' : '정거장') + ' 남았어요!'));
-      em.appendChild(el('i', null, String(q.c))); em.appendChild(document.createTextNode('/' + q.n)); tt.appendChild(em);
+      tt.appendChild(el('b', null, q.l > 1 || q.ab ? q.off + '에서 내려요' : q.off + '까지 1' + (q.S ? '역' : '정거장') + ' 남았어요!'));
+      if (q.ab) em.appendChild(el('i', null, '약 ' + q.l + (q.S ? '역' : '정거장'))); else { em.appendChild(el('i', null, String(q.c))); em.appendChild(document.createTextNode('/' + q.n)); } tt.appendChild(em);
       ht.appendChild(tt); ht.appendChild(fb); m.appendChild(ht);
       br.setAttribute('aria-hidden', 'true'); fl.style.width = pc; cu.style.left = pc;
       br.appendChild(fl); br.appendChild(el('u')); br.appendChild(el('u')); br.appendChild(cu); m.appendChild(br);
