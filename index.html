@@ -2293,6 +2293,13 @@ body.egg-tiny-on #count, body.egg-tiny-on #nohere { display: none !important; }
 #north { position: absolute; right: 12px; top: calc(118px + var(--sat, env(safe-area-inset-top, 0px))); z-index: 15; width: 40px; height: 40px; border-radius: 50%; }
 #north[hidden] { display: none; }
 #north svg { width: 26px; height: 26px; }
+/* B1232(사용자 2026-12-30) 마우스를 쓰는 컴퓨터에서는 내 위치 버튼 위에 늘 있고, 끌면 지도가 돌아간다 */
+#ctrl #north { position: static; width: 42px; height: 42px; border-radius: 12px; cursor: grab; touch-action: none; }
+#ctrl #north:active { background: var(--surface); transform: none; }
+#ctrl #north.on { cursor: grabbing; }
+body.maponly #ctrl #north { translate: none; }
+/* 이 너비에서는 뒤로, 처음부터 버튼이 같은 줄 위에 있어 나침반만큼 올린다(위치 공유 버튼도 있으면 둘만큼) */
+@media (min-width: 761px) and (max-width: 1059px) { body:not(.maponly):has(#ctrl > #north) .npair { translate: 0 -50px; } body:not(.maponly):has(#ctrl > #north):has(#ctrl > .frmapbtn:not([hidden])) .npair { translate: 0 -100px; } }
 .cgroup { display: flex; flex-direction: column; background: var(--surface); border-radius: 12px; box-shadow: var(--sh-1); overflow: hidden; }
 .cgroup .cbtn { box-shadow: none; border-radius: 0; }
 .cgroup .cbtn + .cbtn { border-top: 1px solid var(--line); }
@@ -13275,7 +13282,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   });
   // 두 손가락으로 돌린다. 확대하다가 조금 돌아간 것(5도 안)은 손을 떼면 북쪽으로 되돌린다.
   //  되돌리기는 끝났다는 알림 안에서 바로 시작하지 않고, 지도가 완전히 멈춘 다음에 한다(그 안에서 새 움직임을 시작하면 지도가 멈춘 채 남을 수 있다).
-  map.on('rotateend', function () { setTimeout(function () { var b = map.getBearing(); if (b && Math.abs(b) < 5 && !map.isMoving()) map.easeTo({ bearing: 0, duration: 200 }); }, 0); });
+  var nbTurn = false;   // B1232 나침반을 끄는 동안은 되돌리지 않는다
+  map.on('rotateend', function () { setTimeout(function () { var b = map.getBearing(); if (!nbTurn && b && Math.abs(b) < 5 && !map.isMoving()) map.easeTo({ bearing: 0, duration: 200 }); }, 0); });
   // 지도 멈춤 지킴이는 뺐다(2026-11-29 사용자: 없애라).
   // 전국 크기에서 돌리면 걸리던 것(사용자 2026-11-28): 지도가 한국 밖으로 못 나가게 건 테두리(maxBounds)를 전국 화면이 거의 꽉 채워서,
   //  손가락 사이를 축으로 돌릴 때 지도 가운데가 움직일 자리가 없었다. 돌아가 있는 동안은 테두리를 넓히고,
@@ -13303,11 +13311,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 북쪽 단추: 지도가 돌아가 있을 때만 보이고, 바늘은 늘 화면 위의 북쪽을 가리킨다. 누르면 북쪽이 위로.
   (function () {
     var nb = $('north'); if (!nb) return;
-    var nd = nb.querySelector('svg');
+    var nd = nb.querySelector('svg'), home = nb.nextSibling, pc = window.matchMedia('(min-width: 761px) and (hover: hover) and (pointer: fine)'), turned = false, drag = null, dragEnd = 0;
     // 칩 줄 바로 아래. B1155(사용자 2026-12-26) 노선보기에서는 검색 줄이 위로 비켜 있고 길찾기에서는 아예 없어서, 보이는 자리로 재면 나침반이 화면 맨 위로 올라가 붙었다.
     //  비키기 전의 자리(offsetTop)로 재고, 줄이 없으면 CSS의 같은 자리에 둔다. 길찾기의 맨 위 카드가 덮는 동안만 그 아래로 내린다
     var place = function () {
-      if (nb.hidden) return;
+      if (nb.hidden || pc.matches) return;
       var c = $('chips'), rt = $('rttop'), y = 0, e = c;
       if (c && c.offsetHeight) { for (y = c.offsetHeight + 10; e; e = e.offsetParent) y += e.offsetTop; }
       var t = rt && !document.body.classList.contains('rtmap') ? rt.offsetTop + rt.offsetHeight + 10 : 0;
@@ -13315,16 +13323,34 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     new MutationObserver(place).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     var sync = function () {
-      var b = map.getBearing(), was = nb.hidden; nb.hidden = Math.abs(b) < .5; nd.style.transform = 'rotate(' + (-b) + 'deg)'; applyHead();
-      if (was !== nb.hidden) navVis();   // 돌아가 있으면 처음부터 단추도 보인다
+      var b = map.getBearing(), was = turned; turned = Math.abs(b) >= .5; nb.hidden = !turned && !pc.matches; nd.style.transform = 'rotate(' + (-b) + 'deg)'; applyHead();
+      if (was !== turned) navVis();   // 돌아가 있으면 처음부터 단추도 보인다
       place();
     };
-    map.on('rotate', sync); sync();
+    var seat = function () { var c = $('ctrl'); if (pc.matches) c.insertBefore(nb, c.firstChild); else home.parentNode.insertBefore(nb, home); nb.style.top = ''; sync(); };
+    map.on('rotate', sync); seat();
+    if (pc.addEventListener) pc.addEventListener('change', seat);
+    // 나침반을 잡고 끌면 바늘이 마우스를 따라 돌고 지도도 같이 돈다. 이름(easeId)이 같은 움직임은 이어진 하나로 쳐서, 끄는 동안 지도가 멈췄다는 알림(moveend)이 장면마다 가지 않는다
+    var ang = function (e) { var r = nb.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; return Math.hypot(x, y) < 5 ? null : Math.atan2(y, x) * 180 / Math.PI; };
+    nb.addEventListener('pointerdown', function (e) { if (!pc.matches || e.button || drag) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, a: ang(e), b: map.getBearing(), go: false }; nb.setPointerCapture(e.pointerId); });
+    nb.addEventListener('pointermove', function (e) {
+      if (!drag || drag.id !== e.pointerId) return;
+      if (!drag.go) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return; drag.go = nbTurn = true; nb.classList.add('on'); }
+      var a = ang(e); if (a === null) return;
+      if (drag.a !== null) { drag.b -= ((a - drag.a + 540) % 360) - 180; map.easeTo({ bearing: drag.b, duration: 90, easing: function (x) { return x; }, easeId: 'north', essential: true }); }
+      drag.a = a;
+    });
+    var drop = function (e) {
+      if (!drag || drag.id !== e.pointerId) return;
+      var was = drag.go; drag = null; nbTurn = false; nb.classList.remove('on'); if (!was) return;
+      dragEnd = Date.now(); setTimeout(function () { var b = map.getBearing(); if (!drag && b && Math.abs(b) < 5) map.easeTo({ bearing: 0, duration: 200 }); }, 80);
+    };
+    nb.addEventListener('pointerup', drop); nb.addEventListener('pointercancel', drop);
     // 확대해서 전국 화면에서 벗어나거나 돌아오면 처음부터 단추를 다시 정한다(바뀔 때만).
     var offWas = null;
     map.on('move', function () { var o = offHome(); if (o !== offWas) { offWas = o; navVis(); } });
     window.addEventListener('resize', function () { homeZ = null; homeC = null; navVis(); place(); });
-    nb.addEventListener('click', function () { map.easeTo({ bearing: 0, duration: 400 }); });
+    nb.addEventListener('click', function () { if (Date.now() - dragEnd < 300) return; map.easeTo({ bearing: 0, duration: 400 }); });
   })();
   // 지도 스타일을 받아서 원래 있던 글씨와 기호를 전부 뺀 뒤, 위치를 가늠하는 기준점만 다시 넣는다.
   // 기준은 네이버 지도다. 다만 "누가 개별로 운영하는 영업장과 작은 시설"은 넣지 않는다.
@@ -13972,13 +13998,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 가까이서: 카페 점과 원 아래의 불빛. 원은 크게, 작은 점은 작게
   var gHalo = null;
   function gHalos(scale, ox, oy, piles, big, W, H, M) {
-    if (!gHalo) { gHalo = document.createElement('canvas'); gHalo.width = gHalo.height = 96; var g = gHalo.getContext('2d'), q = g.createRadialGradient(48, 48, 0, 48, 48, 48); ['255,206,128,.8', '250,182,96,.42', '240,160,80,.12', '235,150,70,0'].forEach(function (c, i) { q.addColorStop([0, .3, .62, 1][i], 'rgba(' + c + ')'); }); g.fillStyle = q; g.fillRect(0, 0, 96, 96); }
+    // B1234(사용자 2026-12-30 "어두운 모드 작은점은 프렌차이즈, 저가커피, 개인카페 구분이 안되는") 작은 점의 불빛: 프랜차이즈 파랑, 저가커피 주황, 개인카페는 전처럼 노랑
+    if (!gHalo) gHalo = [['96,150,255,.85', '96,150,255,.42', '96,150,255,.12', '96,150,255,0'], ['255,122,40,.85', '255,122,40,.42', '255,122,40,.12', '255,122,40,0'], ['255,206,128,.8', '250,182,96,.42', '240,160,80,.12', '235,150,70,0']].map(function (cs) { var h = document.createElement('canvas'); h.width = h.height = 96; var g = h.getContext('2d'), q = g.createRadialGradient(48, 48, 0, 48, 48, 48); cs.forEach(function (c, i) { q.addColorStop([0, .3, .62, 1][i], 'rgba(' + c + ')'); }); g.fillStyle = q; g.fillRect(0, 0, 96, 96); return h; });
     var gz = Math.max(5, Math.min(9, 5 + (map.getZoom() - 14) * 2));
     for (var k = 0; k < vc; k++) {
       var i = viewIdx[k]; if (liveWait(i)) continue; var tp = pileOf[i] >= 0 && !unPiled(i) ? piles[pileOf[i]] : null; if (tp && tp[0] !== i || gNear && !thinOn[i] && i !== big) continue;
       var x = mx[i] * scale - ox, y = my[i] * scale - oy; if (RB) { rp(x, y); x = RPX; y = RPY; } var on = thinOn[i] || i === big, f = on ? offs.get(i) : null; if (f) { x += f.x; y += f.y; }
       if (x < -M - 24 || x > W + M + 24 || y < -M - 24 || y > H + M + 24) continue;
-      var r = i === big ? 30 : on ? 17 : gz; ctx.globalAlpha = on ? .55 : 1; ctx.drawImage(gHalo, x - r, y - r, r * 2, r * 2);
+      var r = i === big ? 30 : on ? 17 : gz; ctx.globalAlpha = on ? .55 : 1; ctx.drawImage(gHalo[on || tp && tp.length > 1 ? 2 : grp[i]], x - r, y - r, r * 2, r * 2);
     }
   }
   var canvas = document.createElement('canvas');
@@ -14687,6 +14714,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //   확대하는 동안 큰 점은 늘기만 하고 작아지지 않는다(화면 기준으로 고르면 조금만 움직여도 커졌다 작아졌다 한다, 사용자 2026-12-03).
   //  칸은 화면이 아니라 지도에 붙어 있어서, 지도를 옮겨도 같은 카페가 대표로 남는다(화면 밖 카페까지 견준다).
   //  이름: 큰 점끼리 넓은 순으로, 점 둘레 네 곳 가운데 다른 점이나 이름과 닿지 않는 자리에 쓴다. 자리는 thinSpot에 적어 둔다.
+  // B1234(사용자 2026-12-30) 밝은 모드 작은 점의 흰 테두리(점 크기에 견준 굵기). 0으로 두면 테두리 없이 옅던 전 모양으로 돌아간다
+  var THIN_LINE = .38, THIN_LIT = ['#cfe0ff', '#ff9f5a', '#ffd898', '#ffd898'];   // 어두운 모드 불빛 속의 점: 프랜차이즈, 저가커피, 개인카페, 같은 자리 여러 곳
   var thinDrawn = 0, thinVer = 0, thinCache = {}, THIN_ALL = 16, THIN_CELL = 90, THIN_PAD = 4, THIN_DOT = 2.4, thinOn = new Uint8Array(N), thinSpot = new Int8Array(N).fill(-1), thinTw = new Float32Array(N), thinCtx = document.createElement('canvas').getContext('2d');
   // 이름 너비 어림(2026-12-03 B1 측정: 줌을 바꾼 첫 그리기에서 이름마다 너비를 재느라 10ms 넘게 걸렸다).
   //  한글, 영어 대문자, 소문자, 숫자, 빈칸, 그 밖의 글자마다 한 글자 너비를 한 번만 재 두고 더한다. 카페 이름 1,234개로 대 보니 90%가 실제와 0.3픽셀 안.
@@ -15476,7 +15505,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       // 작은 점은 작고 옅게(사용자 2026-12-03, 동시작업 2의 비교 그림에서 고름: 성수동에서 점이 너무 많아 보였다). 진하기 .55에서 .42. 크기도 1.5로 줄였다가 너무 작아 안 보인다고 해서 2.4로 되돌림
       var gDk = isDark(); if (gDk) gHalos(scale, ox, oy, piles, big, W, H, M);
       var sr0 = gDk ? 1.5 : gN ? Math.max(.9, THIN_DOT - (POINT_ZOOM - z) * .62) : THIN_DOT;   // B1221 밝은 모드의 점도 어두운 모드의 불빛만큼 작게. 확대할수록 커져 14에서 원래 크기
-      var sa0 = gDk ? .95 : .42 + (THIN_DOT - sr0) * .12;   // 작을수록 조금 진하게
+      var tk = Math.max(0, Math.min(1, (sr0 - 1.2) / 1.2));   // B1234 구를 멀리서 볼 때(점이 아주 작을 때)는 테두리 없이 전처럼 옅게 두고, 가까이 갈수록 또렷하게
+      var sa0 = gDk ? .95 : (THIN_LINE ? .42 + .26 * tk : .42) + (THIN_DOT - sr0) * .12;   // 작을수록 조금 진하게
+      var tb = [[], [], [], []];   // B1234 작은 점을 종류마다 모았다가 색마다 한 번에 칠한다
       ctx.globalAlpha = sa0;
       for (k = 0; k < vc; k++) {
         i = viewIdx[k];
@@ -15493,9 +15524,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           if (tp0 && tp0.length > 1) { ctx.beginPath(); ctx.arc(px, py, sr + 1, 0, 6.2832); ctx.fillStyle = C.inv; ctx.fill(); }
           else stampDot(i, px, py, r, sr / r);
           ctx.globalAlpha = sa0;
-        } else if (!gNear) { ctx.beginPath(); ctx.arc(px, py, sr0, 0, 6.2832); ctx.fillStyle = gDk ? '#ffd898' : tp0 && tp0.length > 1 ? C.inv : COL[grp[i]]; ctx.fill(); }
+        } else if (!gNear) tb[tp0 && tp0.length > 1 ? 3 : grp[i]].push(px, py);
         hits.push(tp0 && tp0.length > 1 ? { x: px, y: py, r: 7, pile: tp0, th: 1 } : { x: px, y: py, r: 7, i: i });
       }
+      var tbDot = function (l, tr) { for (var q = 0; q < l.length; q += 2) { ctx.moveTo(l[q] + tr, l[q + 1]); ctx.arc(l[q], l[q + 1], tr, 0, 6.2832); } };
+      if (!gDk && THIN_LINE && tk) { ctx.globalAlpha = .95 * tk; ctx.fillStyle = '#fff'; ctx.beginPath(); tb.forEach(function (l) { tbDot(l, sr0 * (1 + THIN_LINE * tk)); }); ctx.fill(); }
+      ctx.globalAlpha = sa0;
+      tb.forEach(function (l, g) { if (!l.length) return; ctx.fillStyle = gDk ? THIN_LIT[g] : g === 3 ? C.inv : COL[g]; ctx.beginPath(); tbDot(l, sr0); ctx.fill(); });
       ctx.globalAlpha = 1;
       for (pass2 = 0; pass2 < 2; pass2++) for (k = 0; k < vc; k++) {
         i = viewIdx[k];

@@ -161,6 +161,27 @@ export default function (add) {
       ok(r.주 !== undefined && r.틈 < 60, '카페 옆 주차장이 나오지 않음 ' + JSON.stringify(r)); ok(r.비 !== undefined && r.비 < r.주 + 450, '카페 점이 주차장보다 늦게 비킴 ' + JSON.stringify(r)); ok(r.틈 > 21, '비킨 뒤에도 주차장을 덮음 ' + JSON.stringify(r)); await p.look();
     }],
   ]);
+  add('어두운 모드의 작은 점', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.theme': '"dark"' } }), seed: (db, now) => people(db, now, ME) }, [
+    ['B1234', '어두운 모드의 작은 점은 프랜차이즈가 파란 불빛, 저가커피가 주황 불빛, 나머지가 노란 불빛', async (p) => {
+      await wait(1500); await 지역(p, '서울 성동구 성수동2가'); await wait(1200); await p.calm(3000, 1);
+      const r = await p.run(() => {
+        const C = CAFES, m = cafeMap, b = m.getBounds(), d = document.getElementById('dots'), g = d.getContext('2d'), R = d.getBoundingClientRect(), M = m.getContainer().getBoundingClientRect(), k = d.width / R.width, D = g.getImageData(0, 0, d.width, d.height).data, l = [], o = { 프랜차이즈: [0, 0], 저가커피: [0, 0], 나머지: [0, 0] };
+        for (let i = 0; i < C.lng.length; i++) { const x = C.lng[i] / 1e5, y = C.lat[i] / 1e5; if (x > b.getWest() && x < b.getEast() && y > b.getSouth() && y < b.getNorth()) { const q = m.project([x, y]); l.push([q.x + M.left, q.y + M.top, C.name[i]]); } }
+        for (const a of l) { if (a[1] < 110 || a[1] > innerHeight - 180 || a[0] < 5 || a[0] > innerWidth - 60 || l.some((c) => c !== a && Math.hypot(c[0] - a[0], c[1] - a[1]) < 7)) continue;
+          const at = (Math.round((a[1] - R.top) * k) * d.width + Math.round((a[0] - R.left) * k)) * 4, r = D[at], gg = D[at + 1], bb = D[at + 2]; if (D[at + 3] < 200 || r < 150) continue;
+          const 색 = bb > r ? '프랜차이즈' : gg < 185 ? '저가커피' : '나머지', 종 = /^(스타벅스|투썸|이디야|할리스|파스쿠찌|커피빈|폴바셋|엔제리너스|탐앤탐스)/.test(a[2]) ? '프랜차이즈' : /^(메가|컴포즈|빽다방|더벤티|매머드|매머드익스프레스|바나프레소)/.test(a[2]) ? '저가커피' : '나머지'; o[종][0]++; if (색 === 종) o[종][1]++; }
+        return o; });
+      const 말 = JSON.stringify(r); ok(r.프랜차이즈[0] > 1 && r.저가커피[0] > 1 && r.나머지[0] > 30, '잰 점이 적음 ' + 말); ok(r.프랜차이즈[1] >= r.프랜차이즈[0] * .7, '프랜차이즈의 색 ' + 말); ok(r.저가커피[1] >= r.저가커피[0] * .7, '저가커피의 색 ' + 말); ok(r.나머지[1] >= r.나머지[0] * .6, '개인카페의 색 ' + 말); await p.look();
+    }],
+  ]);
+  add('컴퓨터의 나침반', { phone: { ...phone(ME, SPOT.강남), phone: 'pc', w: 1366, h: 768 }, seed: (db, now) => people(db, now, ME) }, [
+    ['B1232', '컴퓨터에서 나침반이 내 위치 버튼 위에 늘 있고, 잡고 끌면 지도가 돌고, 누르면 북쪽이 위로 옴', async (p) => {
+      await wait(1500); await p.calm(3000, 1); const 잰 = () => p.run(() => { const f = (n) => { const r = document.getElementById(n).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.width]; }; return { 북: f('north'), 내: f('locate'), 방향: cafeMap.getBearing() }; }), 쥐 = (type, x, y, bs) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: bs, clickCount: type === 'mouseMoved' ? 0 : 1 });
+      const a = await 잰(); ok(a.북[2] > 30 && Math.abs(a.북[0] - a.내[0]) < 2 && a.내[1] - a.북[1] > 40 && a.내[1] - a.북[1] < 60, '나침반의 자리 ' + JSON.stringify(a)); const 점 = (d, R) => [a.북[0] + Math.cos((d - 90) * Math.PI / 180) * R, a.북[1] + Math.sin((d - 90) * Math.PI / 180) * R];
+      await 쥐('mousePressed', ...점(0, 14), 1); for (let d = 6; d <= 90; d += 6) { await 쥐('mouseMoved', ...점(-d, 14 + d / 3), 1); await wait(20); } await wait(300); await 쥐('mouseReleased', ...점(-90, 44), 0); await wait(500); near((await 잰()).방향, 90, 6, '끈 뒤 지도의 방향'); await p.look();
+      await 쥐('mousePressed', a.북[0], a.북[1], 1); await 쥐('mouseReleased', a.북[0], a.북[1], 0); await wait(900); near((await 잰()).방향, 0, .5, '누른 뒤 지도의 방향');
+    }],
+  ]);
   add('어두운 지도의 빛', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME, PAL) }, [
     ['B1136', '어둡게로 바꾸면 전국 지도부터 해안선과 카페 불빛이 나오고, 다시 밝게로 바꾸면 모두 사라짐', async (p) => {
       const go = async (t) => { await settings(p); await p.tap(t, { in: '#panel' }); await p.home(); await p.run('cafeTest.go("")'); await wait(500); await see(p, 127.75, 35.95, 5.75); };
