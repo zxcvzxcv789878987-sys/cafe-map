@@ -21,6 +21,16 @@ export default function (add) {
       await p.tap('링크', { in: '.askseg' }); await wait(4500); same(await p.run('document.querySelectorAll(".myln").length'), 7, '링크 줄 수'); same(await p.run('document.querySelectorAll(".askseg button")[1].textContent'), '링크 7', '다 받은 뒤의 숫자'); await p.look();
     }, { 길이: 40000 }],
   ]);
+  add('마이의 링크 사진과 숫자', { phone: phone(ME, SPOT.강남), seed: 링크 }, [
+    ['B1263', '처음 들어간 내 피드와 링크도 창과 숫자가 같이 뜨고, 링크 사진은 부르는 사이트를 알리지 않고 받음', async (p) => {
+      let 늦게 = 0; const 사진 = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><path d="M0 0h9v9H0z"/></svg>');
+      p.answer('/share', async (q, now, b) => { if (늦게) await wait(2500); return b && b.mine ? { p: [{ c: 'examplecafe0', u: 'https://blog.naver.com/example_z/100000099', t: '서버에 있는 글', b: '예시 블로그', d: '20261222', p: 사진 }] } : { p: [] }; });
+      const 숫자 = () => p.run(() => { [...document.querySelectorAll('#panel .xrow')].find((b) => b.textContent.includes('내 피드와 링크')).click(); return [...document.querySelectorAll('.askseg button')].map((b) => b.textContent).join('|'); });
+      await p.tap('[data-tab=me]'); await p.until('(JSON.parse(localStorage.getItem("cafemap.mypn")||"0")||{}).ln===7', 8000, '마이에 들어와도 미리 세지 않음'); 늦게 = 1;
+      same(await 숫자(), '피드 2|링크 7', '창이 뜬 그 순간의 숫자'); await p.tap('링크', { in: '.askseg' }); await p.until('document.querySelectorAll(".myln").length===7', 9000, '링크 줄');
+      same(await p.run(() => { const i = document.querySelector('.myln .mypph img'); return i ? i.referrerPolicy + ',' + (i.naturalWidth > 0) + ',' + Math.round(i.getBoundingClientRect().width) : '없음'; }), 'no-referrer,true,72', '링크 사진'); await p.look();
+    }, { 길이: 30000 }],
+  ]);
   // B962(사용자 2026-12-24 "B안으로") 빨간 점을 보고 들어가면 무엇이 새것인지 바로 보인다
   const D1 = 864e5, 새것 = (db, now) => { people(db, now, ME); const br = {}; ['스타벅스', '투썸플레이스', '컴포즈커피'].forEach((b, k) => { br[b] = now - (k + 3) * D1; }); br['아틀리에빈'] = now - 6e5; br['메가MGC커피'] = now - 7e5; const egg = { drag: now - 20 * D1, metap: now - 15 * D1, corner: now - 12 * D1, hour: now - 9 * D1, offroute: now - 8 * D1, news: now - 7 * D1, corner2: now - 6 * D1, metap2: now - 5 * D1, idle: now - 7e5 }; db.set(X, { ...db.get(X), br, egg, ega: { ...egg }, egs: { drag: now - 19 * D1 }, seen: { dex: now - D1, egv: now - D1 } }); };
   const 보임 = (nm) => '(function(){var g=document.querySelector(".dxg"),q=g.getBoundingClientRect();return [].some.call(g.querySelectorAll(".dxc.dxlook"),function(c){var r=c.getBoundingClientRect();return c.querySelector(".new")&&c.querySelector(".nm").textContent==="' + nm + '"&&r.top>=q.top-1&&r.bottom<=q.bottom+1})})()', 탭 = '(function(){var t=document.querySelector(".dxtabs [aria-pressed=true]");return t&&t.dataset.k})()', 점 = '[].map.call(document.querySelectorAll(".dxtabs .fbdot"),function(e){return e.parentNode.dataset.k}).join()';

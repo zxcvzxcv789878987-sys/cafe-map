@@ -681,6 +681,7 @@ export default [
   ["B1227 펼친 카메라 알림을 접는 누름이 지도까지 감", "카메라를 감싸는 알림: 펼친 채 지도를 누르면 접히기만 하고, 그다음 누름부터 빈 곳과 카페 점이 눌림", "mapEat = map.getContainer().contains(e.target); close();", "close();"],
   ["B1230 카드가 곧 도착인데 서버에 확인시키지 않음", "카드가 곧 도착이 됐는데 승차 알림이 안 울렸으면 서버에 바로 확인시키고, 두 번을 넘기지 않고, 곧 도착인 버스에는 새로 걸 수 없음", "if (E) bdNudge(E);", ""],
   ["B1230 곧 도착인 버스에도 승차 알림이 걸림", "카드가 곧 도착이 됐는데 승차 알림이 안 울렸으면 서버에 바로 확인시키고, 두 번을 넘기지 않고, 곧 도착인 버스에는 새로 걸 수 없음", "return c[1] === 1 && !c[2] ? 0 : Math.max(", "return Math.max("],
+  ['B1263 숫자가 서버를 기다렸다가 뜸', '처음 들어간 내 피드와 링크도 창과 숫자가 같이 뜨고, 링크 사진은 부르는 사이트를 알리지 않고 받음', 'calSt = {}, was = myflNum();', 'calSt = {}, was = null;'],
   ['B1231 유튜브 버튼이 있는데 우리 버튼도 둠', '컴퓨터: 가로 영상과 쇼츠 모두 유튜브 버튼만 두고, 쇼츠 창이 그 버튼이 나오는 너비임', 'if ((ytNoFs() || ytPad()) && !ytOwnFs()) a.appendChild(fb);', 'if (v.sh || (ytNoFs() || ytPad()) && !ytOwnFs()) a.appendChild(fb);'],
   ['B1231 쇼츠 창이 좁아 유튜브 버튼이 안 나옴', '폰: 가로 영상과 쇼츠 모두 유튜브 버튼만 두고, 쇼츠 창이 그 버튼이 나오는 너비임', '.obyt.sh { width: max(62%, 250px);', '.obyt.sh { width: 62%;'],
   ['B1231 유튜브 버튼으로 커지면 폰이 안 돌아감', '폰: 가로 영상과 쇼츠 모두 유튜브 버튼만 두고, 쇼츠 창이 그 버튼이 나오는 너비임', 'if (screen.orientation && screen.orientation.lock) screen.orientation.lock(\'landscape\').catch(function () { /* 못 돌리는 곳 */ });', ''],
