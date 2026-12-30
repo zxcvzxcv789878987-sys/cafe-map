@@ -105,6 +105,19 @@ export default function (add) {
       await p.until('[...document.querySelectorAll(".mypl .fdi")].filter((e) => /^url\\("data:image.png/.test(e.style.backgroundImage)).length > 0', 6000, '예시 스티커가 안 보임');
     }],
   ]);
+  add('꾸민 스티커 예시', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B1266', '피드가 없으면 달력에 예시 스티커 다섯 장이 보이고 눌리지 않음', async (p) => {
+      await p.tap('[data-tab=me]'); await p.tap('내 피드와 링크', { in: '#panel' }); await p.sees(/아직 올린 피드가 없어요/, { in: '#xinfo' }); await p.until('[...document.querySelectorAll(".fdcal.ex .fdcg .s")].filter((e) => e.style.backgroundImage).length === 5', 8000, '예시 스티커 다섯 장이 안 나옴'); await p.calm(900); await p.look();
+      const r = await p.run(async () => { const a = [...document.querySelectorAll('.fdcal.ex .fdcg .s')], u = a.map((e) => (/url\("(.+)"\)/.exec(e.style.backgroundImage) || [])[1]); const ok = await Promise.all(u.map((x) => new Promise((f) => { const i = new Image(); i.onload = () => f(1); i.onerror = () => f(0); i.src = x; }))); return { 수: a.length, 받음: ok.join(''), 누름: document.querySelectorAll('.fdcal.ex .fdcg button').length, 버튼: document.querySelectorAll('.fdvw').length }; }); await p.sees('예시', { in: '#xinfo' });
+      same(r.수, 5, '예시 스티커의 수'); same(r.받음, '11111', '받은 그림'); same(r.누름, 0, '예시에 누르는 칸이 있음'); same(r.버튼, 0, '피드가 없는데 보기 버튼이 있음');
+    }],
+  ]);
+  add('스티커 모으기의 사진', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B1266', '스티커 모으기 창의 그림 셋이 진짜 사진과 스티커로 보임', async (p) => {
+      await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); await p.sees('첫 피드 올리기', { in: '#panel' }); await p.tap({ css: '#panel .fdhow' }); await p.sees('스티커 모으기', { in: '#xinfo' });
+      await p.until('[...document.querySelectorAll("#xinfo .stp svg")].map((s) => s.querySelectorAll("image").length).join() === "1,1,5"', 6000, '사진과 스티커가 안 나옴'); await p.calm(700); await p.look();
+    }],
+  ]);
   add('내 피드의 달력에서 지우기', { phone: phone(ME, SPOT.강남), seed: 달 }, [
     ['B1250', '피드를 지우면 스티커 사진도 서버에서 지우고 계정에서 뺌', async (p) => {
       p.answer('/pic/del', () => ({ ok: 1 })); await p.tap('[data-tab=me]'); await p.tap('내 피드와 링크', { in: '#panel' }); await p.sees({ css: '.fdcg .d.on' }); await p.run(() => document.querySelectorAll('.fdcg .d.on')[2].click()); await p.sees({ css: '#fdview .fdp' }); await p.calm(500);

@@ -4315,6 +4315,8 @@ body:has(#fdview) #toast { z-index: 97; }
 .fdvw svg.i { width: 20px; height: 20px; }
 .fdcal { margin-top: -52px; }
 .fdmo { display: flex; align-items: center; gap: 2px; width: max-content; min-height: 44px; margin: 0 0 8px -12px; }
+.fdcal.ex { margin-top: 0; }
+.fdcal.ex .fdmo span { margin-left: 4px; padding: 3px 9px; border-radius: 10px; background: var(--surface-2); color: var(--ink-2); font-size: 13px; font-weight: 700; }   /* B1266 */
 .fdmo b { min-width: 48px; font-size: 18px; font-weight: 800; text-align: center; color: var(--ink); }
 .fdmo .ib svg.i { width: 18px; height: 18px; }
 .fdmo .ib.l svg.i { transform: scaleX(-1); }
@@ -12322,6 +12324,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var l = got[tab];
       if (l === null) { list.appendChild(skelRows(3, { k: 'rv' })); return; }   // B650
       if (l === false) { list.appendChild(el('p', 'askpe', '목록을 불러오지 못했어요.')); return; }
+      if (!l.length && tab === 'rv') {   // B1266(사용자 2026-12-30 "피드 꾸민 예시 보여주면 더 잘 이용할거같은데") 첫 피드를 올리기 전에는 꾸민 스티커가 모인 달력을 예시로 보인다. 누르지 못한다
+        var nw = new Date(), exc = feedCal([3, 8, 12, 17, 23].map(function (d, i) { return { id: 'my' + i, t: new Date(nw.getFullYear(), nw.getMonth(), d, 12).getTime() }; }), { ex: 1 });
+        exc.classList.add('ex'); exc.querySelector('.fdmo').appendChild(el('span', null, '예시')); list.appendChild(exc);
+      }
       if (!l.length) { list.appendChild(el('p', 'askpe', tab === 'rv' ? '아직 올린 피드가 없어요. 카페 카드의 피드에서 올릴 수 있어요.' : '아직 올린 링크가 없어요. 카페 카드의 SNS 탭에서 올릴 수 있어요.')); return; }
       if (tab === 'rv') {   // B752 줄 목록 대신 세 칸 격자, 칸 아래에 카페 이름
         var cnOf = function (x) { var j = cidIndex()[x.c]; return j !== undefined ? D.name[j] : (x.cn || ''); };
@@ -27596,7 +27602,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
 
   // 피드 번호마다 적어 둔 것. 계정 자료를 받기 전이면 이 기기에 두었다가 옮긴다
   function stkMix(a, b) { var o = Object.assign({}, a), c; for (c in b || {}) if (!(o[c] && (o[c].t || 0) >= (b[c].t || 0))) o[c] = b[c]; return o; }
-  var STK_EX = {}; for (var stkN = 0; stkN < 5; stkN++) STK_EX['my' + stkN] = { i: 'test/feed/' + stkN + '.jpg' };   // B1266 시험 모드의 예시 피드에 붙는 스티커
+  var STK_EX = {}; for (var stkN = 0; stkN < 5; stkN++) STK_EX['my' + stkN] = { i: 'test/feed/' + stkN + '.jpg' };   // B1266 사진 한 장(test/feed/latte.jpg)을 앱의 꾸미기로 꾸민 예시. 피드가 없을 때의 달력, 스티커 모으기 창, 시험 모드에 쓴다
   function stkKey() { return TEST ? 'cafemap.stkT' : who && who.u ? 'cafemap.stkWait.' + who.u : ''; }
   function stkAll() { var k = stkKey(); return k ? stkMix(TEST ? STK_EX : XP.seen && XP.seen.stk, load(k)) : {}; }
   function stkPut(id, i, d) {
@@ -27745,7 +27751,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 내 피드의 달력. 스티커가 있으면 스티커, 없으면 사진, 사진도 없으면 컵. open(그날 피드, 날)
   function feedCal(l, st, open, grid) {
-    var w = el('div', 'fdcal'), R = stkAll(), by = {}, now = new Date(), ym = function (y, m) { return y + '-' + ('0' + (m + 1)).slice(-2); }, first = ym(now.getFullYear(), now.getMonth()), end = first;
+    var w = el('div', 'fdcal'), R = st.ex ? STK_EX : stkAll(), by = {}, now = new Date(), ym = function (y, m) { return y + '-' + ('0' + (m + 1)).slice(-2); }, first = ym(now.getFullYear(), now.getMonth()), end = first;
     l.forEach(function (p) { var x = R[p.id], d = x && x.d || stkYmd(p.t || Date.now()); (by[d] = by[d] || []).push(p); if (d.slice(0, 7) < first) first = d.slice(0, 7); });
     if (!st.m || st.m < first || st.m > end) st.m = end;
     var y = +st.m.slice(0, 4), m = st.m.slice(5) - 1, mo = el('div', 'fdmo'), g = el('div', 'fdcg'), n = new Date(y, m + 1, 0).getDate(), k, inM = [];
@@ -27758,14 +27764,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var cell = function (d) {
       var key = st.m + '-' + ('0' + d).slice(-2), q = by[key]; if (!q) { g.appendChild(el('span', 'd', String(d))); return; }
       inM = inM.concat(q);
-      var b = btn('d on' + (key === stkYmd(now) ? ' td' : ''), null, function () { open(q, key); }), a = q.filter(function (p) { return R[p.id] && R[p.id].i; })[0], f = q.filter(function (p) { return p.p && p.p.length; })[0], im = el('span', a ? 's' : f ? 'f' : 'c'); b.appendChild(im);
+      var b = st.ex ? el('span', 'd') : btn('d on' + (key === stkYmd(now) ? ' td' : ''), null, function () { open(q, key); }), a = q.filter(function (p) { return R[p.id] && R[p.id].i; })[0], f = q.filter(function (p) { return p.p && p.p.length; })[0], im = el('span', a ? 's' : f ? 'f' : 'c'); b.appendChild(im);
       if (a) stkPic(R[a.id].i).then(function (u) { if (u) im.style.backgroundImage = 'url("' + u + '")'; else cup(im); });
       else if (f) { var id = f.pid && f.pid[0], set = function () { im.style.backgroundImage = 'url("' + (id && fdTh[id] || f.p[0]) + '")'; }; if (id) feedThumbs([id]).then(set); else set(); } else cup(im);
       if (q.length > 1) b.appendChild(el('b', null, String(q.length)));
-      b.setAttribute('aria-label', dayKo(key) + ' 피드 ' + q.length + '개'); g.appendChild(b);
+      if (!st.ex) b.setAttribute('aria-label', dayKo(key) + ' 피드 ' + q.length + '개'); g.appendChild(b);
     }, cup = function (e) { e.className = 'c'; e.innerHTML = STK_CUP; };
     for (k = 1; k <= n; k++) cell(k);
-    w.appendChild(g); if (inM.length) w.appendChild(grid(inM.sort(function (a, b) { return (b.t || 0) - (a.t || 0); }), R)); return w;
+    w.appendChild(g); if (inM.length && grid) w.appendChild(grid(inM.sort(function (a, b) { return (b.t || 0) - (a.t || 0); }), R)); return w;
   }
   // 이어 보기: 고른 것부터 보이고 위아래로 이어진다. 사진은 옆으로 넘긴다. opt.over는 마이 창 위에 띄울 때, opt.go는 카페로 가기
   function feedView(l, at, title, changed, opt) {
@@ -29159,16 +29165,28 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return s;
   })();
   // B1261(사용자 2026-12-30 "카페카드 피드 칸에 스티커로 모아진다는 안내 모달, 찜탭 i 처럼") 찜의 공유로 찜하기 창과 같은 모양
+  // B1266 안내 그림을 진짜 사진과 스티커로: 사진, 그 사진으로 꾸민 스티커, 달력. 받지 못하면 그린 그림을 그대로 쓴다
+  function stkHowPic(s, k) {
+    var u = k ? [1, 0, 2, 3, 4].slice(0, k > 1 ? 5 : 1).map(function (n) { return stkPic(STK_EX['my' + n].i); }) : [loadImg('test/feed/latte.jpg').then(function (i) { return i.src; })], im = function (u, x, y, w, h, m) { return '<image href="' + u + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" preserveAspectRatio="xMidYMid ' + m + '"/>'; };
+    Promise.all(u).then(function (u) {
+      if (u.indexOf('') >= 0) throw new Error('pic');
+      if (!k) { s.innerHTML = im(u[0], 0, 0, 100, 124, 'slice'); return; }
+      if (k === 1) { s.innerHTML = '<rect width="100" height="124" fill="#e4e0fa"/>' + im(u[0], 8, 10, 84, 104, 'meet'); return; }
+      var h = '<rect width="100" height="124" fill="#fff"/><rect x="12" y="11" width="24" height="6" rx="3" fill="#333d4b"/>', on = [2, 5, 7, 10, 12];
+      for (var n = 0; n < 16; n++) { var x = 9 + n % 4 * 21, y = 24 + (n / 4 | 0) * 24, q = on.indexOf(n); h += q < 0 ? '<rect x="' + (x + 3) + '" y="' + (y + 2) + '" width="13" height="17" rx="3" fill="#eef0f3"/>' : im(u[q], x - 2, y - 2, 23, 25, 'meet'); }
+      s.innerHTML = h;
+    }).catch(function () { s.innerHTML = SHP['stk' + (k + 1)]; });
+  }
   function stkHow(write) {
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox shhow'), hd = el('div', 'xhead'), g = el('div', 'stp'), two = el('div', 'two'), shut = function () { o.remove(); };
     o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '스티커 모으기');
     o.addEventListener('click', function (e) { if (e.target === o) shut(); });
     hd.appendChild(el('h2', null, '스티커 모으기')); box.appendChild(hd);
-    [['stk1', '피드에 음료 사진 올리기'], ['stk2', '스티커 꾸미기'], ['stk3', '내 피드 달력에서 보기']].forEach(function (x, k) {
+    ['피드에 음료 사진 올리기', '스티커 꾸미기', '내 피드 달력에서 보기'].forEach(function (x, k) {
       var d = el('div'), s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), b = el('b');
-      s.setAttribute('viewBox', '0 0 100 124'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = SHP[x[0]]; d.appendChild(s);
-      b.appendChild(el('i', null, String(k + 1))); b.appendChild(document.createTextNode(x[1])); d.appendChild(b); g.appendChild(d);
+      s.setAttribute('viewBox', '0 0 100 124'); s.setAttribute('aria-hidden', 'true'); stkHowPic(s, k); d.appendChild(s);
+      b.appendChild(el('i', null, String(k + 1))); b.appendChild(document.createTextNode(x)); d.appendChild(b); g.appendChild(d);
     });
     box.appendChild(g);
     two.appendChild(btn('btn', '확인', shut)); two.appendChild(btn('btn pri', '피드 올리기', function () { shut(); write(); }));
