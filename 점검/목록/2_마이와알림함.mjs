@@ -248,6 +248,13 @@ export default function (add) {
     const e = document.querySelector(css); if (!e) return null; let q = e; while (q) { const b = v(getComputedStyle(q).backgroundColor); if (b.length < 4 || b[3] > .98) break; q = q.parentElement; }
     const a = l(v(getComputedStyle(e).color)), b = l(v(getComputedStyle(q).backgroundColor)); return Math.round((Math.max(a, b) + .05) / (Math.min(a, b) + .05) * 100) / 100;
   }, css);
+  add('마이의 인스타와 유튜브', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
+    ['B1248', '마이 도움말 아래의 두 로고가 카페지도 인스타와 유튜브를 엶', async (p) => {
+      await p.tap('[data-tab=me]'); await p.until('document.querySelector("#panel .snsl")', 6000, '로고 줄이 없음'); await p.run(() => { window.__연곳 = []; window.open = (u) => { window.__연곳.push(u); return null; }; });
+      for (const c of ['ig', 'yt']) await p.tap({ css: '#panel .snsb.' + c });
+      same(await p.run('window.__연곳.join() || window.testSnsUrl || ""'), 'https://www.instagram.com/cafemap_app/,https://www.youtube.com/@cafemap_app', '연 주소'); await p.look();
+    }],
+  ]);
   add('사용법의 점 색', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
     ['B1033', '사용법의 지도의 점 색이 지도에 그리는 점과 같음', async (p) => {
       await p.tap('[data-tab=me]'); await p.tap('사용법', { in: '#panel' }); await p.tap('지도의 점', { in: '#xinfo' }); await p.sees({ css: '#xinfo .clegend' });

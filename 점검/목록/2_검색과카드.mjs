@@ -70,12 +70,14 @@ export default function (add) {
   // B1231(사용자 2026-12-28 "유튜브 창 안에 전체화면보기 버튼 생기면 우리앱 버튼으로 전체화면버튼은 지워야하고") 유튜브 창 안의 버튼으로 커지면 전체 화면이 된 것은 그 안의 iframe이다
   const 영상들 = [['예시 가로 영상', 'watch?v=aaaaaaaaaaa'], ['예시 쇼츠 영상', 'shorts/bbbbbbbbbbb']].map(([t, u]) => ({ t, u: 'https://www.youtube.com/' + u, b: '예시 채널', d: '20261101', p: '' }));
   for (const nm of ['폰', '태블릿', '컴퓨터', '아이폰']) add(nm + '의 유튜브 전체 화면 버튼', { phone: 기기[nm] || { ...phone(ME, SPOT.강남), phone: 'iphone' }, seed: (db, now) => people(db, now, ME), 전체: true }, [
-    ['B1231 ' + nm, nm + (nm === '아이폰' ? ': 유튜브 버튼을 숨기고 우리 전체 화면 버튼을 둠' : ': 가로 영상은 유튜브 버튼만, 쇼츠는 우리 전체 화면 버튼을 둠'), async (p) => {
+    ['B1231 ' + nm, nm + (nm === '아이폰' ? ': 유튜브 버튼을 숨기고 우리 전체 화면 버튼을 둠' : ': 가로 영상과 쇼츠 모두 유튜브 버튼만 두고, 쇼츠 창이 그 버튼이 나오는 너비임'), async (p) => {
       p.answer('/blog', (q) => (q.v === 'yt' ? { p: 영상들 } : { p: [], i: [] }));
       try {
         const 줄 = () => p.run(() => { const w = document.querySelector('#panel .obyt'), f = w && w.querySelector('iframe'), v = [...document.querySelectorAll('#panel .ytopen .obytc')].filter((e) => e.offsetWidth).map((e) => e.textContent); return { 쇼츠: !!w && w.classList.contains('sh'), 숨김: !!f && /[?&]fs=0/.test(f.src), 버튼: v.join() }; });
         await openCafe(p); if (nm === '폰' || nm === '아이폰') await p.drag(188, 440, 188, 60, 160); await p.tap('SNS', { in: '.otseg' });
-        await p.tap(/예시 쇼츠 영상/, { in: '#panel' }); await p.sees({ css: '#panel .obyt.sh' }); await p.calm(1200); same(JSON.stringify(await 줄()), JSON.stringify({ 쇼츠: true, 숨김: nm === '아이폰', 버튼: '전체 화면,접기' }), '쇼츠'); await p.look();
+        await p.tap(/예시 쇼츠 영상/, { in: '#panel' }); await p.sees({ css: '#panel .obyt.sh' }); await p.calm(1200); same(JSON.stringify(await 줄()), JSON.stringify({ 쇼츠: true, 숨김: nm === '아이폰', 버튼: nm === '아이폰' ? '전체 화면,접기' : '접기' }), '쇼츠');
+        const 폭 = () => p.run(() => { const r = document.querySelector('#panel .obyt iframe').getBoundingClientRect(), q = document.querySelector('#panel .obyt').parentNode.getBoundingClientRect(); return { w: r.width, 넘침: Math.round(Math.max(0, r.right - q.right, q.left - r.left)) }; }), 재기 = async (말) => { const r = await 폭(); ok(r.w >= 240, 말 + ' 쇼츠 창이 좁아 유튜브가 전체 화면 버튼을 숨김 ' + r.w); same(r.넘침, 0, 말 + ' 쇼츠 창이 칸 밖으로 나감'); };
+        await 재기(nm); await p.look(); if (nm === '폰') { await p.size(568, 320); await p.calm(900); await 재기('320 폭 폰'); await p.size(812, 375); await p.calm(900); }
         await p.tap(/예시 가로 영상/, { in: '#panel' }); await p.sees({ css: '#panel .obyt:not(.sh)' }); await p.calm(1200); same(JSON.stringify(await 줄()), JSON.stringify({ 쇼츠: false, 숨김: nm === '아이폰', 버튼: nm === '아이폰' ? '전체 화면,접기' : '접기' }), '가로 영상'); await p.look();
         if (nm === '아이폰') return;
         await p.run(() => { window.__돌림 = []; ScreenOrientation.prototype.lock = (k) => { window.__돌림.push(k); return Promise.resolve(); }; window.__창 = document.querySelector('#panel .obyt iframe'); });
