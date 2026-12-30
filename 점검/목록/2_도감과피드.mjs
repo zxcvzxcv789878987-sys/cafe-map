@@ -1,5 +1,6 @@
 // 사용자가 2026-12-23 밤에 말한 마이 쪽 고침 둘(B961, B963)
-import { ok, same, near, wait, 사람 } from '../틀/손.mjs';
+import { readFileSync } from 'node:fs';
+import { ok, same, near, wait, openCafe, 사람 } from '../틀/손.mjs';
 const { ME, SPOT, phone, people } = 사람, X = 'v2/xp/' + ME.u;
 export default function (add) {
   const 도감 = (db, now) => { people(db, now, ME); const br = {}; ['스타벅스', '투썸플레이스', '이디야커피'].forEach((b, k) => { br[b] = now - (k + 3) * 864e5; }); db.set(X, { ...db.get(X), br }); };
@@ -34,6 +35,51 @@ export default function (add) {
   add('마이의 새로 찾은 알', { phone: { ...phone(ME, SPOT.강남), h: 640 }, seed: 새것, 전체: true }, [
     ['B962', '이스터 에그에 들어가면 새로 찾은 알이 있는 쪽이 열리고 그 알에만 NEW가 붙음', async (p) => {
       await p.tap('[data-tab=me]'); await p.until('document.querySelector("#panel .egdot")', 4000, '이스터 에그 줄에 빨간 점이 없음'); await p.run('document.querySelector("#panel .egdot").closest(".xrow").scrollIntoView({block:"center"})'); await p.calm(1000); await p.tap('이스터 에그', { in: '#panel' }); await p.sees({ css: '.egslot' }); await p.calm(1500); same(await p.run('document.querySelectorAll(".egslot .new").length'), 1, 'NEW가 붙은 알'); ok(await p.run('[].some.call(document.querySelectorAll("#xinfo span"),function(e){return /^- [2-9] -$/.test(e.textContent)})'), '새 알이 뒤쪽에 있게 만든 예시인데 첫 쪽이 열림'); await p.look();
+    }],
+  ]);
+  // B1250 음료 스티커와 피드 달력. 사진은 예시/커피.jpg(위키미디어 공용의 카푸치노 사진, CC0)
+  const 붙이기 = (p, b) => p.run((b) => { const a = Uint8Array.from(atob(b), (c) => c.charCodeAt(0)), d = new DataTransfer(); d.items.add(new File([a], 'a.jpg', { type: 'image/jpeg' })); const i = document.querySelector('.fdw input[type=file]'); i.files = d.files; i.dispatchEvent(new Event('change')); }, b);
+  const 사진 = () => readFileSync(new URL('../예시/커피.jpg', import.meta.url)).toString('base64');
+  const 벽 = (p) => p.run(() => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 400; c.height = 500; x.fillStyle = '#c9b79c'; x.fillRect(0, 0, 400, 500); return c.toDataURL('image/jpeg').split(',')[1]; });
+  const 올리기창 = async (p) => { await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); await p.tap('첫 피드 올리기', { in: '#panel' }); await p.sees({ css: '.stkday' }); };
+  add('음료 스티커', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1250', '음료 사진을 붙이면 배경 없는 스티커가 나오고, 꾸미기에서 뒤로 가면 올리기 창에 남고, 올리면 스티커 사진과 마신 날이 계정에 남음', async (p) => {
+      let n = 0; p.answer('/pic', () => ({ ok: 1, id: 'abcdef01' + String(++n).padStart(10, '0') })); await 올리기창(p); await 붙이기(p, 사진());
+      await p.until('document.querySelector(".stkbig")', 30000, '스티커가 만들어지지 않음'); await p.calm(1500);
+      const r = await p.run(() => { const c = document.querySelector('.stkbig'), x = c.getContext('2d'), a = (i, j) => x.getImageData(c.width * i, c.height * j, 1, 1).data[3]; return { 모서리: [a(.01, .01), a(.98, .01), a(.01, .98), a(.98, .98)], 가운데: a(.5, .5), 비: c.height / c.width }; });
+      same(r.모서리.join(), '0,0,0,0', '스티커의 네 모서리에 배경이 남음'); same(r.가운데, 255, '음료 가운데가 비어 있음'); ok(r.비 > 1.1 && r.비 < 1.6, '오린 모양이 컵이 아님 ' + r.비);
+      await p.tap('꾸미기', { in: '.stkp' }); await p.sees({ css: '.stkw .stktr button' }); await p.calm(600); await p.back1('피드 올리기'); await p.sees({ css: '.stkbig' });
+      await p.tap('꾸미기', { in: '.stkp' }); await p.calm(600); await p.run(() => document.querySelector('.stktr button').click()); await wait(400); await p.tap('완료', { in: '.stkw' }); await wait(500);
+      await p.run(() => { const i = document.querySelector('.stkday input'); i.value = '2026-12-20'; i.dispatchEvent(new Event('change')); }); same(await p.text('.stkday span'), '12월 20일 일요일', '고른 날');
+      await p.type('창가 자리가 넓고 조용해요', '.cmta'); await p.tap('올리기', { in: '.fdw' }); await p.sees(/올렸어요/, { ms: 10000 }); await wait(1500);
+      const post = Object.keys(p.world.db.get('v2/comm') || {})[0], s = ((p.world.db.get('v2/xp/' + ME.u) || {}).seen || {}).stk || {}; ok(post && s[post], '계정에 스티커가 없음 ' + JSON.stringify(s)); same(s[post].d, '2026-12-20', '마신 날'); ok(/^abcdef01/.test(s[post].i), '스티커 사진 번호'); ok(p.world.db.get('v2/comm/' + post + '/p/0') !== s[post].i, '피드 사진 자리에 스티커가 들어감');
+    }, { 길이: 60000 }],
+  ]);
+  add('음료가 없는 사진', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1250', '음료가 없는 사진은 스티커 만들기 버튼만 나오고, 사진의 음료를 눌러서도 만들 수 있음', async (p) => {
+      await 올리기창(p); await 붙이기(p, await 벽(p)); await p.until('document.querySelector(".stkmk")', 30000, '스티커 만들기 버튼이 없음'); await p.tap('스티커 만들기', { in: '.stkp' }); await p.sees('음료를 눌러 주세요'); ok(await p.run(() => document.querySelector('.stkw .cmgo').disabled), '오리기 전인데 완료가 눌림'); await p.back1('피드 올리기'); await p.sees({ css: '.stkmk' });
+    }, { 길이: 60000 }],
+  ]);
+  const 달 = (db, now) => {
+    people(db, now, ME); const D = 864e5, stk = {}, pic = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="64"><path fill="#a63" d="M0 0h32v32H0z"/><path d="M0 32h32v32H0z"/><path fill="#fff" d="M8 40h16v16H8z"/></svg>');
+    [[0, 1], [3, 1], [3, 0], [6, 0], [40, 0]].forEach(([ago, s], k) => { db.set('v2/comm/mypost0' + k, { a: ME.u, n: ME.n, lv: 6, t: now - ago * D, x: '자리가 넓어요 ' + k, d: 'exdong', dn: '역삼동', c: 'examplecafe' + k, cn: '예시 카페 ' + k }); if (s) stk['mypost0' + k] = { i: k ? pic : 'abcdef010000000001', d: k ? '2026-12-20' : '2026-12-22', t: now }; });
+    db.set(X, { ...db.get(X), seen: { stk } });
+  };
+  add('내 피드의 달력', { phone: phone(ME, SPOT.강남), seed: 달 }, [
+    ['B1250', '내 피드가 달력으로 보이고, 마신 날로 고친 피드는 그날에, 같은 날 둘이면 2가 붙고, 모아 보기로 바꾸면 다음에도 모아 보기로 열림', async (p) => {
+      await p.tap('[data-tab=me]'); await p.tap('내 피드와 링크', { in: '#panel' }); await p.sees({ css: '.fdcg .d.on' }); await p.calm(900);
+      const on = () => p.run(() => [...document.querySelectorAll('.fdcg .d.on')].map((b) => b.getAttribute('aria-label')).join('/')); same(await on(), '12월 17일 피드 1개/12월 20일 피드 2개/12월 22일 피드 1개', '달력에 보이는 날');
+      const 넘침 = await p.run(() => { const l = document.querySelector('.mypl'), m = document.querySelector('.fdmo').getBoundingClientRect(), v = document.querySelector('.fdvw').getBoundingClientRect(); return { 옆: l.scrollWidth - l.clientWidth, 겹침: m.right > v.left }; }); same(넘침.옆, 0, '달력이 옆으로 넘친 폭'); ok(!넘침.겹침, '달 이름이 보기 버튼과 겹침');
+      await p.run(() => document.querySelector('.fdmo .l').click()); same(await on(), '11월 13일 피드 1개', '앞 달'); await p.run(() => document.querySelectorAll('.fdmo .ib')[1].click());
+      await p.run(() => document.querySelectorAll('.fdcg .d.on')[1].click()); await p.sees({ css: '#fdview .fdp' }); same(await p.run(() => document.querySelectorAll('#fdview .fdp').length), 2, '그날의 피드 수'); await p.calm(500); await p.back1('내 피드와 링크');
+      await p.run(() => document.querySelectorAll('.fdvw button')[1].click()); same(await p.run(() => [document.querySelectorAll('.fdcal').length, document.querySelectorAll('.mypl .fdc').length].join()), '0,5', '모아 보기의 칸'); await p.back1(); await p.tap('내 피드와 링크', { in: '#panel' }); await p.sees({ css: '.mypl .fdc' }); same(await p.run(() => document.querySelectorAll('.fdcal').length), 0, '다시 들어가면 모아 보기');
+    }],
+  ]);
+  add('내 피드의 달력에서 지우기', { phone: phone(ME, SPOT.강남), seed: 달 }, [
+    ['B1250', '피드를 지우면 스티커 사진도 서버에서 지우고 계정에서 뺌', async (p) => {
+      p.answer('/pic/del', () => ({ ok: 1 })); await p.tap('[data-tab=me]'); await p.tap('내 피드와 링크', { in: '#panel' }); await p.sees({ css: '.fdcg .d.on' }); await p.run(() => document.querySelectorAll('.fdcg .d.on')[2].click()); await p.sees({ css: '#fdview .fdp' }); await p.calm(500);
+      await p.run(() => { const b = [...document.querySelectorAll('#fdview .psmenu button')].find((b) => b.textContent === '지우기'); b.click(); b.click(); }); await p.sees('피드를 지웠어요'); await wait(1500);
+      const s = p.world.db.get(X + '/seen/stk') || {}; ok(!s.mypost00 && s.mypost01, '계정에 남은 스티커 ' + Object.keys(s)); same(p.world.asked.filter((x) => x.p === '/pic/del').length, 1, '지운 사진'); same(await p.run(() => document.querySelectorAll('.fdcg .d.on').length), 2, '달력에 남은 날');
     }],
   ]);
 }

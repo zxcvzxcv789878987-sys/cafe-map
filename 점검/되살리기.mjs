@@ -679,4 +679,7 @@ export default [
   ["B1230 곧 도착인 버스에도 승차 알림이 걸림", "카드가 곧 도착이 됐는데 승차 알림이 안 울렸으면 서버에 바로 확인시키고, 두 번을 넘기지 않고, 곧 도착인 버스에는 새로 걸 수 없음", "return c[1] === 1 && !c[2] ? 0 : Math.max(", "return Math.max("],
   ['B1231 유튜브 버튼이 있는데 우리 버튼도 둠', '컴퓨터: 가로 영상은 유튜브 버튼만, 쇼츠는 우리 전체 화면 버튼을 둠', 'if (v.sh || (ytNoFs() || ytPad()) && !ytOwnFs()) a.appendChild(fb);', 'if (!ytOwnFs() || v.sh) a.appendChild(fb);'],
   ['B1231 유튜브 버튼으로 커지면 폰이 안 돌아감', '폰: 가로 영상은 유튜브 버튼만, 쇼츠는 우리 전체 화면 버튼을 둠', 'if (screen.orientation && screen.orientation.lock) screen.orientation.lock(\'landscape\').catch(function () { /* 못 돌리는 곳 */ });', ''],
+  ['B1250 피드를 지워도 스티커 사진이 남음', '피드를 지우면 스티커 사진도 서버에서 지우고 계정에서 뺌', '.concat(stkGone(t, p.id))', ''],
+  ['B1250 고친 마신 날을 쓰지 않음', '내 피드가 달력으로 보이고, 마신 날로 고친 피드는 그날에, 같은 날 둘이면 2가 붙고, 모아 보기로 바꾸면 다음에도 모아 보기로 열림', 'var x = R[p.id], d = x && x.d || stkYmd(p.t || Date.now()); (by[d]', 'var x = R[p.id], d = stkYmd(p.t || Date.now()); (by[d]'],
+  ['B1250 배경을 지우지 않음', '음료 사진을 붙이면 배경 없는 스티커가 나오고, 꾸미기에서 뒤로 가면 올리기 창에 남고, 올리면 스티커 사진과 마신 날이 계정에 남음', 'lab[k] === best ? Math.max(0, Math.min(1, (a[k] - .3) / .4)) * 255 : hole[lab[k]] ? 255 : 0;', '255;'],
 ];
