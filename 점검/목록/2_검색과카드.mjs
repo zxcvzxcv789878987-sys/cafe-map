@@ -116,9 +116,9 @@ export default function (add) {
       await p.tap(/카카오맵 보기/, { in: '#panel' }); await p.calm(1200); ok(/^https:\/\/place\.map\.kakao\.com\/\d+/.test(await 칸()), '누른 뒤 카카오맵 주소'); ok(await p.run(() => { const f = document.querySelector('#panel .dbody iframe'), r = f.getBoundingClientRect(); return !f.hidden && r.height > 300 && !document.querySelector('#panel .dksk:not([hidden])'); }), '카카오맵 화면이 보이지 않음');
     }],
     ['B779', '카페를 카카오톡으로 공유하면 버튼이 있는 카드로 감', async (p) => { const nm = await openCafe(p); await share(p); await p.tap('카카오톡', { in: '#vsheet' }); await p.until('window.__kakaoSent&&window.__kakaoSent.length', 4000, '카카오톡으로 보내지 않음'); const o = (await p.run('window.__kakaoSent'))[0]; same(o.content.title, nm, '카드의 제목'); ok(o.buttons && o.buttons.length && /[?&]cafe=/.test(o.buttons[0].link.mobileWebUrl), '버튼이나 카페 주소가 없음'); }],
-    ['B288', '프로필을 공개하지 않은 사람의 인증을 누르면 안내가 나옴', async (p) => {
+    ['B1275', '인증한 사람 창의 다른 사람 줄은 누르는 줄이 아님', async (p) => {
       const nm = await openCafe(p); await share(p); await p.tap('링크 복사', { in: '#vsheet' }); await p.until('window.__did.copy.length', 3000, '링크가 복사되지 않음'); const id = (await p.run('window.__did.copy[0]')).split('/c/')[1]; ok(id, '카페 번호를 못 찾음');
-      p.world.db.set('v2/seats/' + id + '/astranger0001', { o: 1, c: 'n', t: p.net.clock.now() - 864e5 }); await p.go(''); await openCafe(p, nm); await p.drag(188, 440, 188, 60, 160); await p.tap('1명 인증', { in: '#panel' }); await p.look(); await p.tap(/^사용자/, { in: '#xinfo' }); await p.sees('프로필을 공개하지 않은 사용자예요'); await p.back1({ css: '#panel h1.hcopy' }); p.world.db.set('v2/seats', null);
+      p.world.db.set('v2/seats/' + id + '/astranger0001', { o: 1, c: 'n', t: p.net.clock.now() - 864e5 }); await p.go(''); await openCafe(p, nm); await p.drag(188, 440, 188, 60, 160); await p.tap('1명 인증', { in: '#panel' }); await p.look(); await p.sees('사용자 1', { in: '#xinfo' }); same(await p.run('document.querySelectorAll("#xinfo .xli[role=button],#xinfo .xli.tap").length'), 0, '누르는 줄'); await p.back1({ css: '#panel h1.hcopy' }); p.world.db.set('v2/seats', null);
     }],
   ]);
 }

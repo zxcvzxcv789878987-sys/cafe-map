@@ -43,6 +43,11 @@ export default function (add) {
       await p.tap('[data-tab=me]'); await p.tap('전체 랭킹', { in: '#panel' }); await p.tap('누적', { in: '#xinfo' }); await p.sees('보리', { in: '#xinfo' }); await p.look(); await p.tap('보리', { in: '#xinfo' }); await p.sees('새 동네 지도', { in: '#xinfo' }); await p.look();
       await p.tap('새 동네 지도', { in: '#xinfo' }); await p.sees({ css: '#dmap' }); await p.look(); await p.back1('새 동네 지도'); ok(!await p.has({ css: '#dmap' }), '동네 지도가 남음'); await p.back1('누적'); same(await label(p), '전체 랭킹', '프로필에서 뒤로 가면'); await p.back1('원두 기록'); ok(!await p.has({ css: '#xinfo' }), '랭킹이 남음');
     }],
+    ['B1275', '남의 원두 기록에는 예전에 올라간 카페 이름도 나오지 않고, 새 동네에는 날짜가 없음', async (p) => {
+      p.world.db.set('v2/pub/' + PAL.u + '/log', [{ r: '새 동네', c: '서울특별시 마포구 망원동', a: 500, d: '2026-12-18' }, { r: '새 동네', c: '서울특별시 강남구 역삼동', a: 500, d: '2026-12-19' }, { r: '콘센트 인증', c: '예시 카페', a: 1000, d: '2026-12-20' }]);
+      await p.tap('[data-tab=me]'); await p.tap('전체 랭킹', { in: '#panel' }); await p.tap('누적', { in: '#xinfo' }); await p.tap('보리', { in: '#xinfo' }); await p.sees('콘센트 인증', { in: '#xinfo' }); await p.look();
+      same(await p.run('[].map.call(document.querySelectorAll("#xinfo .pslog .xli"),function(r){return r.innerText.replace(/\\s+/g," ").trim()}).join("/")'), '콘센트 인증 +1,000 12월 20일/새 동네 서울특별시 강남구 역삼동 +500/새 동네 서울특별시 마포구 망원동 +500', '원두 기록의 줄'); await p.home();
+    }],
     ['B299', '원두 모으는 법과 브랜드 도감의 안쪽 화면은 뒤로 한 번에 앞 화면', async (p) => {
       await p.tap('[data-tab=me]'); await p.tap('원두 모으는 법', { in: '#panel' }); await p.look(); await p.tap(/^콘센트 인증/, { in: '#xinfo' }); await p.tap(/^인증한 카페/, { in: '#xinfo' }); await p.look(); await p.back1('제보와 문의'); await p.back1('원두 기록');
       await p.tap(/^브랜드 도감/, { in: '#panel' }); await p.sees({ css: '#xinfo .dxc' }); await p.look(); await p.tap({ css: '#xinfo .dxc' }, { nth: 4 }); await p.gone({ css: '#xinfo .dxc' }); await p.look(); await p.back1({ css: '#xinfo .dxc' }); await p.back1('원두 기록');

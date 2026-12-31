@@ -2894,8 +2894,6 @@ button.xlink .xbadge.rank, .xbox.rank { --pri: #6a61d0; }
 .xbox.person .xlnums { margin-top: 0; }
 .xbox.person .pslog .rt b { font-size: 13px; color: var(--pri, #6a61d0); }
 .xbox.person .pslog .rt b.minus { color: var(--ink-3); }
-.xbox.vote .xli.tap { cursor: pointer; }
-.xbox.vote .xli.tap .rs { text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line-2); }
 .xbox.person .psno { font-weight: 800; color: #6a61d0; }
 .xbox.person .rktag { flex: none; padding: 1px 8px; border-radius: 999px; background: #ecebfc; color: #6a61d0; font-size: 11px; font-weight: 700; }
 .nkcur { margin: 4px 0 2px; font-size: 20px; font-weight: 800; }
@@ -7805,6 +7803,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (q && typeof q === 'object') return { l: !!q.l, d: !!q.d, b: !!q.b };
     return XP.pub ? { l: true, d: true, b: true } : { l: false, d: false, b: false };
   }
+  // B1275(사용자 2026-12-31 "아예 동선이 특정되지 않도록") 남에게 보이는 원두 기록에는 카페 이름을 싣지 않는다. 새 동네와 새 브랜드는 이름만 두고 날짜를 뺀다.
+  //  앞뒤 줄로 날짜를 짐작하지 못하게 그 둘은 따로 모아 가나다순으로 맨 앞에 둔다(화면은 뒤집어 그려 맨 아래에 온다). 예전에 올라간 공개본을 그릴 때도 이것을 거친다
+  function pubRows(log) {
+    var un = [], da = [], key = function (x) { return x.r + ' ' + (x.c || ''); };
+    log.forEach(function (e) {
+      if (!e) return;
+      var r = xpShow(e.r || ''), x = { a: e.a || 0, r: r };
+      if (r === '새 동네' || r === '새 브랜드') { if (e.c) x.c = e.c; un.push(x); } else { if (e.d) x.d = e.d; da.push(x); }
+    });
+    return un.sort(function (A, B) { return key(B).localeCompare(key(A), 'ko'); }).concat(da);
+  }
   var PUB_ITEMS = [['l', '원두 기록', '원두 획득 경로와 날짜'], ['d', '새 동네 지도', '방문한 동'], ['b', '브랜드 도감', '모은 브랜드']];   // 부가 설명은 명사형으로(사용자 2026-12-13, B280)
   function pubSummary() {
     var q = pubParts(), on = PUB_ITEMS.filter(function (x) { return q[x[0]]; });
@@ -8054,7 +8063,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var topC = top.querySelector('input');
     box.appendChild(top);
     box.appendChild(el('p', 'xexp', '랭킹에서 다른 사용자에게 공개할 항목'));
-    box.appendChild(el('p', 'xexp pubnote', '시각은 공개되지 않아요'));   // 셋 다 시각은 올리지 않는다(B280)
+    box.appendChild(el('p', 'xexp pubnote', '카페 이름과 시각은 공개되지 않아요'));   // 셋 다 시각은 올리지 않는다(B280)
     var list = el('div', 'pubck'), rows = PUB_ITEMS.map(function (x) {
       var r = btn('pubi', null, function () { var q = pubParts(); q[x[0]] = !q[x[0]]; setPub(q); paint(); }), ck = el('span', 'ck'), tx = el('span', 'tx');
       r.setAttribute('role', 'checkbox');
@@ -8075,18 +8084,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function setPub(q) {
     var any = !!(q.l || q.d || q.b);
     XP.pubs = { l: q.l ? 1 : 0, d: q.d ? 1 : 0, b: q.b ? 1 : 0 }; XP.pub = any ? 1 : 0; setScan();
-    xpSave(); seatU();
+    xpSave();
     if (!any) pubDelete();
   }
   function pubPush() {
     if (!loginOn || !signedIn() || !XP.pub || !XP.nick) return;
-    var pp = pubParts();
+    var pp = pubParts(), u0 = who.u;
     var ents = (XP.log || []).map(function (e, q) { return [e.t || 0, q, e.a || 0, e.r, e.c]; })
       .concat((Array.isArray(XP.spl) ? XP.spl : []).map(function (e, q) { return [e.t || 0, 1e6 + q, -(e.a || 0), e.r]; }));
     ents.sort(function (A, B) { return A[0] - B[0] || A[1] - B[1]; });
-    var log = ents.slice(-100).map(function (e) { var x = { d: ymdKey(e[0]), a: e[2], r: xpShow(e[3]) }; if (e[4]) x.c = e[4]; return x; });
+    var log = ents.slice(-100).map(function (e) { return { d: ymdKey(e[0]), a: e[2], r: e[3], c: e[4] }; });
     var body = { n: XP.nick, t: { '.sv': 'timestamp' } };
-    if (pp.l) body.log = log;
+    if (pp.l) body.log = pubRows(log);
     // 랭킹에서 동네 지도와 도감을 볼 수 있게 다녀온 동과 모은 브랜드도 올린다(날짜 없이, 켠 것만, 사용자 2026-11-28).
     var dg = {}, bd = {}, k;
     if (pp.d) for (k in XP.dong || {}) dg[k] = 1;
@@ -8095,7 +8104,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (nKeys(bd)) body.bd = bd;
     token().then(function (t) {
       return fetch(SHARE.db + '/v2/pub/' + who.u + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    }).catch(function () { /* 다음에 바뀔 때 다시 올린다 */ });
+    }).then(function (r) { if (r.ok) save('cafemap.pubV', '3' + u0); }).catch(function () { /* 다음에 바뀔 때 다시 올린다 */ });
   }
   function pubDelete() {
     if (!loginOn || !signedIn()) return;
@@ -8196,8 +8205,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           delete srv.t; XP = xpNorm(srv); save(xpKey(), XP); xpHeal(); xpFixMore(); askLogFix(); xpDropSeat(); xpBrandCatchUp(); if (xpLegalFix()) xpSave();
           if (eggMerge(local || {}) | eggSpendSync()) xpSave();
           if (!XP.nick) { XP.nick = randomNick(); xpSave(); } else rankPush();
-          // 쓴 원두를 공개본에 넣기 전에 올린 공개본을 한 번 다시 올린다(2026-11-27).
-          if (XP.pub && load('cafemap.pubV') !== 2) { pubPush(); save('cafemap.pubV', 2); }
+          // B1275 카페 이름이 든 예전 공개본을 한 번 다시 올린다. 올라간 뒤에만 적어 두어, 실패하면 다음에 들어올 때 다시 한다
+          if (XP.pub && load('cafemap.pubV') !== '3' + who.u) pubPush();
         }
         // 처음 로그인한 계정: 로그인 XP를 지금 시각으로 기록에 남기고 서버에 올린다.
         else { XP = xpFresh(); XP.nick = randomNick(); XP.log = [{ t: Date.now(), a: 1000, r: '로그인' }]; xpSave(); xpFirst = true; }
@@ -11634,18 +11643,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var off = 0; try { var p = JSON.parse(atob(idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); if (p.iat && p.exp) off = p.iat * 1000 - (idUntil - (p.exp - p.iat - 60) * 1000); } catch (e) { /* 이 기기 시계로 */ }
     return commDay(Date.now() + off);
   }
-  // 원두 기록을 공개한 동안만 내 인증에 계정 번호(u)를 붙인다. 인증한 사람 창이 그 번호로 닉네임을 찾는다
-  function logPub() { return !!(XP && XP.pub && pubParts().l); }
+  // B1275 인증에는 계정 번호(u)를 붙이지 않는다. 예전에 원두 기록을 공개하면서 붙인 것은 들어올 때 뗀다
   function seatU() {
     if (TEST || !loginOn || !signedIn() || !xpReady || !hasK() || seatU.on) return;
-    var u0 = who.u, w = logPub() ? u0 : '', b = {}, ks = Object.keys(srvMine).filter(function (k) { return !seatPend[k] && (srvMine[k].u || '') !== w; }), ok = false;
+    var u0 = who.u, b = {}, ks = Object.keys(srvMine).filter(function (k) { return !seatPend[k] && srvMine[k].u; });
     if (!ks.length) return;
-    ks.forEach(function (k) { b['seats/' + k + '/' + myK(k) + '/u'] = w || null; });
+    ks.forEach(function (k) { b['seats/' + k + '/' + myK(k) + '/u'] = null; });
     seatU.on = 1;
     token().then(function (t) { return dbPatch(t, b); }).then(function (r) {
-      if (!r.ok || !who || who.u !== u0) return;
-      ok = true; ks.forEach(function (k) { if (srvMine[k]) { if (w) srvMine[k].u = w; else delete srvMine[k].u; } });
-    }).catch(function () { /* 다음에 받아 올 때 다시 */ }).then(function () { seatU.on = 0; if (ok) seatU(); });
+      if (r.ok && who && who.u === u0) ks.forEach(function (k) { if (srvMine[k]) delete srvMine[k].u; });
+    }).catch(function () { /* 다음에 받아 올 때 다시 */ }).then(function () { seatU.on = 0; });
   }
   function token() {
     if (TEST) return Promise.resolve('test');
@@ -11675,7 +11682,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     token().then(function (t) {
       return ensureKey(t).then(function () {
         // B801 출시 전 기록을 고치기만 한 것은 기록한 때를 그대로 둔다(지금으로 바뀌면 출시 뒤 기록이 되어 남의 첫 인증을 막는다). 규칙이 아직 안 받으면 전처럼 지금 때로 올린다
-        var put = function (tm) { sent = { o: rec.o, c: rec.c, t: tm }; if (isAdmin()) sent.m = 1; if (logPub()) sent.u = who.u; return seatPut(t, k, sent); }, ot = rec ? myVoteT(i) : 0;
+        var put = function (tm) { sent = { o: rec.o, c: rec.c, t: tm }; if (isAdmin()) sent.m = 1; return seatPut(t, k, sent); }, ot = rec ? myVoteT(i) : 0;
         if (!rec) return recPut(t, 'seats', k, null);
         return ot && preLaunch(ot) ? put(ot).then(function (r) { return r.ok ? r : put(srvDay()); }) : put(srvDay());
       });
@@ -11735,7 +11742,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         for (u in all[k]) {
           var rec = all[k][u];
           if (!rec) continue;
-          if (j !== undefined && (rec.o === 1 || rec.o === -1)) (voters[j] || (voters[j] = [])).push({ u: rec.u || '', o: rec.o, c: rec.c || '', t: rec.t || 0, admin: rec.m === 1, me: u === a });
+          if (j !== undefined && (rec.o === 1 || rec.o === -1)) (voters[j] || (voters[j] = [])).push({ o: rec.o, c: rec.c || '', t: rec.t || 0, admin: rec.m === 1, me: u === a });
           if (u === a) { srvMine[k] = rec; continue; }
           if (j === undefined) continue;
           var v = votes[j] || (votes[j] = [0, 0, 0, 0, 0, 0]);
@@ -21135,7 +21142,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     else if (k === 'al') { if (one(['isl', 'float'])) alMode(v); }   // B874
     else if (k === 'alc') { if (one(['base', 'me', 'w', 'k', 'g'])) alInk(v); }   // B1159, B1170
     else if (k === 'alw') { if (v === '' || /^(m\d{1,2}|s1|s2|s21)$/.test(v)) { if (v) ALW.up = v; else delete ALW.up; save('cafemap.alWhen', ALW); } }   // B1176
-    else if (k === 'pub') { if (Array.isArray(v)) { XP.pubs = { l: v[0] ? 1 : 0, d: v[1] ? 1 : 0, b: v[2] ? 1 : 0 }; XP.pub = v[0] || v[1] || v[2] ? 1 : 0; if (!XP.pub) pubDelete(); seatU(); } }
+    else if (k === 'pub') { if (Array.isArray(v)) { XP.pubs = { l: v[0] ? 1 : 0, d: v[1] ? 1 : 0, b: v[2] ? 1 : 0 }; XP.pub = v[0] || v[1] || v[2] ? 1 : 0; if (!XP.pub) pubDelete(); } }
     else if (k === 'nd') { if (Array.isArray(v)) { ND = v.slice(0, 3); save('cafemap.pushNd', ND); } }
     else if (k.indexOf('n_') === 0) { var n = k.slice(2); if (v === null || (!v && !setNt3(n))) delete NT[n]; else NT[n] = v ? 1 : 0; save('cafemap.push', NT); }
     else if (k.indexOf('h_') === 0) { if (v === null) delete hiddenU[k.slice(2)]; else hiddenU[k.slice(2)] = String(v); save('cafemap.hideUsers', hiddenU); }
@@ -21709,7 +21716,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     ['etc', '기타 문의', 'help', '궁금한 점을 적어 주세요.']
   ];
   var FB_PIC = { bug: 'mi_bug', idea: 'mi_idea', etc: 'mi_etc' };
-  // 투표자 창: 이 카페에 누가 무엇을 골랐는지. 이름은 보이지 않고 운영자와 나만 표시한다.
+  // 투표자 창: 이 카페에 누가 무엇을 골랐는지. 이름은 보이지 않고 운영자와 나만 표시한다. 닉네임을 보이면 누가 언제 어디 있었는지 드러나므로 누를 수도 없다(B1275)
   function openVoters(i) {
     var list = (voters[i] || []).slice();
     if (myO[i] && !list.some(function (x) { return x.me; })) list.push({ o: myO[i], c: chairStr(myC[i]), t: Date.now(), admin: isAdmin(), me: true });
@@ -21724,23 +21731,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     list.forEach(function (x, n) {
       var r = el('div', 'xli'), l = el('span'), rt = el('span', 'rt'), nm = el('span', 'rs', x.me ? '나' : x.admin ? '운영자' : '사용자 ' + (list.length - n));
       l.appendChild(nm);
-      // 나 말고는 모두 누를 수 있다. 원두 기록을 공개하지 않은 사람은 기록이 랭킹 계정과 이어지지 않으므로 안내만 띄운다(B288, 사용자 2026-12-13).
-      var go = null;
-      r.addEventListener('click', function () { if (go) go(); else if (!x.me) toast('프로필을 공개하지 않은 사용자예요'); });
-      if (!x.me) { r.classList.add('tap'); r.setAttribute('role', 'button'); r.tabIndex = 0; }
-      // XP 기록을 공개한 사람이면 닉네임을 보이고, 누르면 그 사람의 레벨과 XP 기록 창(뒤로는 이 창으로).
-      if (x.u && SHARE.db) fetch(SHARE.db + '/v2/pub/' + encodeURIComponent(x.u) + '/n.json').then(function (q) { return q.ok ? q.json() : null; }, function () { return null; }).then(function (nick) {
-        if (!nick || !r.isConnected) return;
-        if (!x.me && !x.admin) nm.textContent = isHid(x.u) ? '숨긴 사용자' : nick;
-        r.classList.add('tap'); r.setAttribute('role', 'button'); r.tabIndex = 0;
-        go = function () {
-          fetch(SHARE.db + '/v2/rank/' + x.u + '.json').then(function (q) { return q.ok ? q.json() : null; }, function () { return null; }).then(function (v) {
-            if (winOff(o)) return;   // B1105
-            v = v || {};
-            openPerson(0, { u: x.u, n: v.n || nick, x: v.x || 0, v: v.v || 0, d: v.d || 0, o: v.o || 0, r: v.r || 0 }, function () { openVoters(i); });
-          });
-        };
-      });
       l.appendChild(el('small', null, x.o === -1 ? '방문 인증' : (x.c || '').split('').map(function (ch) { return names[ch]; }).filter(Boolean).join(', ') || '있어요'));
       if (x.admin) r.classList.add('admin');
       if (x.t) rt.appendChild(el('small', null, dayKo(x.t)));
@@ -21931,7 +21921,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       lg.textContent = '';
       if (failed) { lg.appendChild(el('p', 'xnone', '원두 기록을 불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요')); return; }
       if (!pb || !Array.isArray(pb.log)) { lg.appendChild(el('p', 'xnone', mine ? '원두 기록은 비공개예요. 마이의 설정에서 공개할 수 있어요.' : '원두 기록을 공개하지 않았어요')); return; }
-      var rows = pb.log.slice().reverse();
+      var rows = pubRows(pb.log).reverse();
       if (!rows.length) { lg.appendChild(el('p', 'xnone', '아직 원두 기록이 없어요')); return; }
       rows.forEach(function (e) {
         var r = el('div', 'xli'), l = el('span'), rt = el('span', 'rt');
@@ -39402,7 +39392,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       ['문을 닫았거나 카페가 아닌 곳이 있어요', '카드 맨 아래의 정보\u00a0수정\u00a0제안에서 알릴 수 있습니다. 운영자가 확인하고 지도에서 지우면 ' + fmt(GONE_XP) + '\u00a0원두를 드립니다.'],
       ['앱 오류나 바꾸면 좋을 점이 있어요', '마이의 문의와\u00a0제보에 있는 문의하기로 보낼 수 있습니다. 로그인하고 보낸 앱 오류, 개선 제안, 기타 문의가 앱에 반영되면 ' + fmt(FB_XP) + '\u00a0원두를 드립니다.'],
       ['위치는 왜 물어요?', '내 위치를 지도에 보여 주고, 콘센트를 인증할 때 그 카페에 있는지 확인하고, 길을 찾거나 친구와 위치를 공유할 때 씁니다. 위치 공유를 할 때 말고는 위치를 서버에 저장하지 않습니다. 다음에 들어올 때 바로 내 자리에서 시작할 수 있게 마지막 위치 하나만 이 폰에 적어 둡니다.'],
-      ['내 기록을 다른 사람이 볼 수 있어요?', '콘센트 인증은 수만 보입니다. 원두\u00a0기록, 동네\u00a0지도, 브랜드\u00a0도감은 마이의 설정에 있는 내\u00a0기록\u00a0공개에서 고른 것만 다른 사람이 볼 수 있습니다. 원두\u00a0기록을 공개하면 인증한 사람 창에도 내 닉네임이 보입니다. 처음에는 모두 꺼져 있습니다.'],
+      ['내 기록을 다른 사람이 볼 수 있어요?', '콘센트 인증은 수만 보입니다. 원두\u00a0기록, 동네\u00a0지도, 브랜드\u00a0도감은 마이의 설정에 있는 내\u00a0기록\u00a0공개에서 고른 것만 다른 사람이 볼 수 있습니다. 원두\u00a0기록에 카페 이름은 나오지 않습니다. 처음에는 모두 꺼져 있습니다.'],
       // B441(사용자 2026-12-16: 이제 앱이라 크롬, 사파리에서 열라는 안내는 맞지 않음): 카카오톡 같은 앱 안 화면이면 로그인 창이 그 안내를 직접 띄우므로(lmsg) 여기서는 문의 길만
       ['로그인이 안 돼요', '마이의 문의와\u00a0제보에 있는 문의하기로 알려 주시면 확인하겠습니다. 문의는 로그인하지 않아도 보낼 수 있습니다.']
     ].forEach(function (x) {

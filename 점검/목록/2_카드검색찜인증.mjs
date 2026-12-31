@@ -178,14 +178,17 @@ export default function (add) {
     }, { 전체: true }],
   ]);
   add('인증한 날과 닉네임', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
-    ['B1050', '인증에는 한국 날짜만 적히고, 원두 기록을 공개한 동안만 인증한 사람 창에 닉네임이 나옴', async (p) => {
+    ['B1050 B1275', '인증에는 한국 날짜만 적히고, 인증한 사람 창에 닉네임이 나오지 않으며 공개를 켜도 계정이 적히지 않음', async (p) => {
       const nm = await openCafe(p), id = await cid(p), db = p.world.db, day = Math.floor((p.net.clock.now() + 324e5) / 864e5) * 864e5 - 324e5, mine = () => db.get('v2/seats/' + id + '/' + keyOf(ME, id)); await p.home();
       db.set('v2/seats/' + id, { [own(db, PAL, id)]: { o: 1, c: 'n', t: day - 864e5, u: PAL.u } }); db.set('v2/pub/' + PAL.u, { n: PAL.n, t: day, log: [{ d: '2026-12-20', a: 1000, r: '콘센트 인증', c: nm }] });
-      await p.go(''); await openCafe(p, nm); await up(p); await p.tap('1명 인증', { in: '#panel' }); await p.sees(PAL.n, { in: '#xinfo' }); await p.look(); await p.tap(PAL.n, { in: '#xinfo' }); await p.sees(/콘센트 인증/, { in: '#xinfo' }); await p.home();
+      await p.go(''); await openCafe(p, nm); await up(p); await p.tap('1명 인증', { in: '#panel' }); await p.sees('사용자 1', { in: '#xinfo' }); await wait(600); ok(!(await p.text('#xinfo')).includes(PAL.n), '인증한 사람 창에 닉네임이 나옴'); await p.look(); await p.home();
       await p.move(await spotOf(p, nm), { speed: null }); await openCafe(p, nm); await up(p); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.tap({ css: '#osheet .oshop' }, { nth: 0 }); await p.tap('인증하기', { in: '#osheet .oshgo, #osheet' }); await p.sees({ css: '#panel .ommine' }, { ms: 6000 }); await cheer(p);
       ok(mine(), '서버에 인증이 없음'); same(mine().t, day, '인증에 적힌 때'); same(mine().u, undefined, '공개하지 않았는데 적힌 계정'); await p.home();
-      const flip = async (want) => { await settings(p); await p.tap('내 기록 공개', { in: '#panel' }); await p.tap('공개하기', { in: '#xinfo' }); for (let k = 0; k < 40 && mine().u !== want; k++) await wait(100); same(mine().u, want, '공개를 바꾼 뒤 적힌 계정'); same(mine().t, day, '공개를 바꾼 뒤 인증에 적힌 때'); await p.look(); await p.home(); };
-      await flip(ME.u); await flip(undefined); await p.move(SPOT.강남, { speed: null });
+      const id0 = mine(), pub = () => db.get('v2/pub/' + ME.u), 켜기 = async () => { await settings(p); await p.tap('내 기록 공개', { in: '#panel' }); await p.tap('공개하기', { in: '#xinfo' }); await p.look(); };
+      await 켜기(); for (let k = 0; k < 60 && !(pub() && pub().log); k++) await wait(100); ok(pub() && pub().log, '공개본이 올라가지 않음'); const l = Object.values(pub().log), 이름 = (e) => /^새 (동네|브랜드)$/.test(e.r);
+      ok(l.some((e) => /콘센트 인증$/.test(e.r) && e.d), '콘센트 인증 줄이나 날짜가 없음'); ok(!JSON.stringify(l).includes(nm), '공개본에 카페 이름이 있음'); same(l.filter((e) => e.c && !이름(e)).length, 0, '이름이 붙은 다른 줄'); ok(l.some((e) => e.r === '새 동네' && e.c), '새 동네 줄이 없음'); same(l.filter((e) => 이름(e) && e.d).length, 0, '날짜가 붙은 새 동네와 새 브랜드'); same(mine().u, undefined, '공개를 켠 뒤 인증에 적힌 계정'); same(mine().t, day, '공개를 켠 뒤 인증에 적힌 때');
+      await p.home(); db.set('v2/seats/' + id + '/' + keyOf(ME, id), { ...id0, u: ME.u }); db.set('v2/pub/' + ME.u + '/log', [{ d: '2026-12-20', a: 1000, r: '콘센트 인증', c: nm }]); await p.run('localStorage.setItem("cafemap.pubV","2")'); await p.go(''); for (let k = 0; k < 80 && (mine().u || JSON.stringify(pub()).includes(nm)); k++) await wait(100); same(mine().u, undefined, '다시 들어온 뒤 예전 인증에 남은 계정'); ok(!JSON.stringify(pub()).includes(nm), '다시 들어온 뒤에도 예전 공개본에 카페 이름이 있음');
+      await 켜기(); for (let k = 0; k < 40 && pub(); k++) await wait(100); ok(!pub(), '공개를 꺼도 공개본이 남음'); await p.home(); await p.move(SPOT.강남, { speed: null });
     }],
   ]);
   add('다른 기기에서 오늘 3곳을 인증한 뒤', { phone: phone(ME, SPOT.강남), seed, 전체: true }, [
