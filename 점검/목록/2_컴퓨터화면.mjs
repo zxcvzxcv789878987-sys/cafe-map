@@ -50,7 +50,7 @@ export default function (add) {
       const 봄 = async (이름, css) => { await p.sees({ css }, { ms: 9000 }); const v = await 대비(p, css); ok(v >= 4.5, 이름 + ' 글자의 명도 대비가 ' + v + '배(4.5배가 넘어야 함)'); };
       await search(p, '강남역', /정류장 번호/); await 봄('정류장의 도착 시간', '#nsheet .nsharr .tm b'); await p.tap(/^146/, { in: '#nsheet', ms: 9000 }); await 봄('노선의 회차', '.rvl .rs .nm em'); await p.home();
       await route(p, '역삼역', '대중교통'); await 봄('길찾기의 도착 시간', '.trst .tm > span:first-child, .trst .nx .p > span, .tl .trno .tm'); await p.home();
-      if (기기 === '컴퓨터') { await openCafe(p); await 봄('버튼 안의 원두 수', '.omgo .omgoc'); await p.home(); } await p.tap('[data-tab=me]'); await p.tap('전체 랭킹', { in: '#panel' }); await 봄('고른 탭', '.rktabs button.on'); await p.look(); await p.home();
+      if (기기 === '컴퓨터') { await p.tap({ css: '#panel .row' }); await p.sees({ css: '#panel h1.hcopy' }); await 봄('버튼 안의 원두 수', '.omgo .omgoc'); await p.home(); } await p.tap('[data-tab=me]'); await p.tap('전체 랭킹', { in: '#panel' }); await 봄('고른 탭', '.rktabs button.on'); await p.look(); await p.home();
     }, { 전체: true }],
   ]);
   add('컴퓨터의 왼쪽 칸과 줄', { 전체: true, phone: pc, seed }, [
