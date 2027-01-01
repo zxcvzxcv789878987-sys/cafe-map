@@ -1,5 +1,5 @@
 // 바깥 서버가 답하지 않거나 실패를 알릴 때. 불러오는 중에 멈추지 않고 이미 있는 말로 끝나는지, 못 받은 것을 없음으로 기억하지 않는지 본다(B888, B889).
-import { ok, same, search, openCafe, sharing, chat, G, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, search, openCafe, cheer, spotOf, sharing, chat, G, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람;
 const never = () => new Promise(() => {});   // 끝내 답하지 않음
 // 앱이 기다리는 25초와 15초만 열 배 빨리 가게 하고 새로 켠다. 다른 시계는 그대로다
@@ -46,4 +46,52 @@ export default function (add) {
       await 끊기(p, '/v2/feedback', 0); await p.tap('보내기', { in: '#xinfo' }); await p.until('!document.querySelector("#xinfo .cafin")', 8000, '간 제보를 보내지 못했다고 함'); ok(!await p.has(/보내지 못했어요/), '간 제보를 보내지 못했다고 알림'); same(몇(p, 'v2/feedback', '예시 커피집'), 1, '제보');
     }, { 전체: true, 길이: 60000 }],
   ]);
+  // B1317 원두가 오가는 일. 여러 자리를 한 번에 쓰거나(PATCH) 지우는 것(DELETE)도 끊고, 보낸 글에 그 말이 있는지도 본다. blind가 글자면 그 말이 든 물음도 끊는다
+  const 쓰기끊기 = "if(!window.__cutw){window.__cutw=1;let f1=window.fetch;window.fetch=function(u,o){var s=String(u&&u.url||u),m=o&&o.method||'GET',b=o&&typeof o.body==='string'?o.body:'',L=window.__lost,B=window.__blind,hit=L&&(s.indexOf(L)>=0||b.indexOf(L)>=0),cut=function(){throw new TypeError('Failed to fetch')};if(hit&&m!=='GET'&&!window.__done){window.__done=1;return f1.apply(this,arguments).then(cut)}if(B&&(hit&&m==='GET'||typeof B==='string'&&b.indexOf(B)>=0))return Promise.reject(new TypeError('Failed to fetch'));return f1.apply(this,arguments)}}";
+  const 내것 = (p) => p.world.db.get('v2/xp/' + ME.u) || {}, 쓴 = (p) => 내것(p).sp || 0, 올림 = async (p) => { await p.drag(188, 440, 188, 60, 160); await p.calm(1500); }, 이름표 = async (p) => { for (let k = 0; k < 60; k++) { const l = p.asked('/share').filter((x) => x.q.c); if (l.length) return l[l.length - 1].q.c; await wait(50); } throw new Error('카페 이름표를 알 수 없음'); };
+  const 되면 = async (f, v, what, ms = 9000) => { for (let t = 0; t < ms && f() !== v; t += 100) await wait(100); same(f(), v, what); }, 그대로 = async (f, v, what) => { await 되면(f, v, what); await wait(2500); same(f(), v, '조금 뒤 ' + what); };
+  const 걸기 = async (p) => { await p.tap('원두 걸고 인증 부탁하기', { in: '#panel' }); await p.tap('원두 걸기', { in: '#xinfo' }); }, 취소 = async (p) => { await p.tap('취소', { in: '#panel' }); await p.tap('취소하기', { in: '#xinfo' }); };
+  const 하나 = (name, title, f) => add(name, { phone: phone(ME, SPOT.강남), seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/xp/' + ME.u + '/sp', 3000); db.set('v2/xp/' + ME.u + '/spl', [{ t: now - 1e6, a: 3000, r: '닉네임 바꾸기' }]); }, 전체: true }, [['B1317', title, async (p) => { await p.before(쓰기끊기); await p.go(''); await f(p, p.world.db); }, { 길이: 80000 }]]);
+  하나('답만 끊긴 부탁', '원두를 걸거나 취소할 때 답만 끊기면 된 것으로 나오고 원두가 한 번만 나가고 한 번만 돌아옴', async (p, db) => {
+    await openCafe(p); const id = await 이름표(p), 수 = () => Object.keys(db.get('v2/asks/' + id) || {}).length; await 올림(p); await 끊기(p, 'asks/', 0); await 걸기(p); await p.sees('인증을 부탁했어요', { in: '#xinfo', ms: 6000 }); same(수(), 1, '서버의 부탁'); await 그대로(() => 쓴(p), 5000, '쓴 원두'); await p.tap('확인', { in: '#xinfo' });
+    await 끊기(p, 'asks/', 0); await 취소(p); await p.sees(/부탁을 취소했어요/, { ms: 6000 }); same(수(), 0, '취소한 뒤 서버의 부탁'); await 그대로(() => 쓴(p), 3000, '취소한 뒤 쓴 원두');
+  });
+  하나('확인도 못 한 부탁', '원두를 걸 때 답과 확인이 다 끊겨도 나중에 원두가 나가서, 취소하면 건 만큼만 돌아옴', async (p, db) => {
+    await openCafe(p); const id = await 이름표(p), 수 = () => Object.keys(db.get('v2/asks/' + id) || {}).length; await 올림(p); await 끊기(p, 'asks/', 1); await 걸기(p); await p.sees(/부탁을 올리지 못했어요/, { ms: 6000 }); same(수(), 1, '서버의 부탁'); same(쓴(p), 3000, '확인하기 전 쓴 원두');
+    await p.go(''); await openCafe(p); await 올림(p); await 그대로(() => 쓴(p), 5000, '확인한 뒤 쓴 원두'); await 취소(p); await p.sees(/부탁을 취소했어요/, { ms: 6000 }); same(수(), 0, '취소한 뒤 서버의 부탁'); await 그대로(() => 쓴(p), 3000, '취소한 뒤 쓴 원두');
+  });
+  하나('다시 건 부탁', '원두를 걸 때 답과 확인이 다 끊긴 뒤 다시 걸어도 원두가 한 번만 나감', async (p, db) => {
+    await openCafe(p); const id = await 이름표(p); await 올림(p); await 끊기(p, 'asks/', 1); await 걸기(p); await p.sees(/부탁을 올리지 못했어요/, { ms: 6000 }); await 잇기(p); await p.tap('원두 걸기', { in: '#xinfo', calm: 0 }); await p.sees('인증을 부탁했어요', { in: '#xinfo', ms: 6000 });
+    same(Object.keys(db.get('v2/asks/' + id) || {}).length, 1, '서버의 부탁'); await 그대로(() => 쓴(p), 5000, '쓴 원두');
+  });
+  하나('확인도 못 한 취소', '부탁을 취소할 때 답과 확인이 다 끊겨도 다시 들어오면 원두가 한 번 돌아오고, 인증이 올라왔다고 알리지 않음', async (p, db) => {
+    await openCafe(p); const id = await 이름표(p); await 올림(p); await 걸기(p); await p.sees('인증을 부탁했어요', { in: '#xinfo', ms: 6000 }); await 되면(() => 쓴(p), 5000, '쓴 원두'); await p.tap('확인', { in: '#xinfo' });
+    await 끊기(p, 'asks/', 1); await 취소(p); await p.sees(/취소하지 못했어요/, { ms: 6000 }); ok(!db.get('v2/asks/' + id), '부탁이 서버에 남음'); same(쓴(p), 5000, '확인하기 전 쓴 원두'); await p.go(''); await 그대로(() => 쓴(p), 3000, '확인한 뒤 쓴 원두'); await wait(3500); ok(!await p.has('부탁한 콘센트 인증이 올라왔어요'), '취소한 부탁을 누가 들어줬다고 알림');
+  });
+  for (const 못봄 of [0, 1]) 하나(못봄 ? '확인도 못 한 부탁 들어주기' : '답만 끊긴 부탁 들어주기', 못봄 ? '피드 부탁을 들어줬는데 답과 확인이 다 끊겨도 다시 들어오면 걸린 원두를 한 번 받음' : '피드 부탁을 들어줬는데 답만 끊겨도 걸린 원두를 한 번 받음', async (p, db) => {
+    await openCafe(p); const id = await 이름표(p), 받음 = () => Object.values(내것(p).log || {}).filter((e) => e.r === '피드 부탁' && e.a === 2000).length; await p.home(); db.set('v2/rasks/' + id + '/' + 사람.own(db, PAL, id), { a: 2000, t: p.net.clock.now() - 864e5 }); await p.go(''); await openCafe(p); await 올림(p); await 끊기(p, 'rdone/', 못봄);
+    await p.tap('피드', { in: '.otseg' }); await p.tap('첫 피드 올리기', { in: '#panel' }); await p.type('창가 자리가 넓고 조용해요', '.cmta'); await p.tap('올리기', { in: '.fdw' }); await p.sees('창가 자리가 넓고 조용해요', { in: '#panel', ms: 8000 }); if (못봄) { await wait(2500); same(받음(), 0, '확인하기 전 받은 부탁 원두'); await p.go(''); }
+    await 그대로(받음, 1, '받은 부탁 원두'); await 되면(() => db.get('v2/rasks/' + id) ? 1 : 0, 0, '서버에 남은 부탁');
+  });
+  for (const 못봄 of [0, 1]) 하나(못봄 ? '확인도 못 한 링크' : '답만 끊긴 링크', 못봄 ? '후기 링크의 답과 확인이 다 끊겨 다시 올려도 링크와 원두가 하나씩임' : '후기 링크의 답만 끊기면 올린 것으로 나오고 원두를 한 번 받음', async (p, db) => {
+    const 저장 = [], 준 = ({ c, ...x }) => x, 받음 = () => Object.values(내것(p).log || {}).filter((e) => e.r === '첫 링크 올리기' && e.a === 10000).length;
+    p.answer('/share', (q, now, b) => { if (!b) return { p: 저장.filter((x) => x.c === q.c).map(준) }; if (b.mine) return { ok: 1, p: 저장.slice() }; if (!b.u || b.chk) return { ok: 0 }; if (저장.some((x) => x.u === b.u)) return { ok: 0, why: 'dup' }; const x = { c: b.c, t: '예시 글', u: b.u, b: '예시', p: '', d: new Date(now + 324e5).toISOString().slice(0, 10) }; 저장.push(x); return { ok: 1, x: 준(x), first: 1, pay: 1, lt: 0 }; });
+    await p.go(''); await openCafe(p); await 올림(p); await p.until('!document.querySelector("#panel .oblog.wait")', 6000, '글 칸이 회색으로 남음'); await p.tap({ css: '#panel .obadd' }); await p.tap('후기 링크 올리기', { in: '#panel .obupl' }); await p.type('https://blog.naver.com/example_a/100000123', { css: '#panel .obshf input' }); await 끊기(p, 'example_a', 못봄 ? '"mine":1' : 0); await p.tap('올리기', { in: '#panel .obshf' });
+    if (못봄) { await p.sees('인터넷을 확인하고 다시 올려 주세요', { ms: 6000 }); same(받음(), 0, '확인하기 전 받은 원두'); await p.tap('올리기', { in: '#panel .obshf', calm: 0 }); await wait(1500); await 잇기(p); } else ok(!await p.has('인터넷을 확인하고 다시 올려 주세요'), '올라간 링크를 못 올렸다고 알림');
+    await 그대로(받음, 1, '받은 링크 원두'); same(저장.length, 1, '서버의 링크');
+  });
+  for (const 못봄 of [0, 1]) 하나(못봄 ? '확인도 못 한 끌어올리기' : '답만 끊긴 끌어올리기', 못봄 ? '글을 끌어올렸는데 답과 확인이 다 끊겨도 나중에 원두가 한 번 나감' : '글을 끌어올렸는데 답만 끊기면 된 것으로 나오고 원두가 한 번 나감', async (p, db) => {
+    const h = ((p.world.over && p.world.over['index.html']) || await p.net.file('index.html')).toString('utf8'), a = 'COMM_STAGE = (function () {'; same(h.split(a).length, 2, '커뮤니티를 여는 자리'); p.world.files.set('index.html', () => Buffer.from(h.replace(a, 'COMM_STAGE = 2 || (function () {')));
+    const g = 'examplepost01', 동네 = () => p.asked('/v2/comm.json').map((x) => x.q).filter((q) => q.orderBy === '"d"').pop(); await p.go(''); await p.tap('[data-tab=comm]'); for (let k = 0; k < 60 && !동네(); k++) await wait(50);
+    db.set('v2/comm/' + g, { a: ME.u, n: ME.n, lv: 3, t: p.net.clock.now() - 864e5, x: '창가 자리가 넓고 조용해요', d: JSON.parse(동네().equalTo), dn: '역삼동' }); await p.go(''); await p.tap('[data-tab=comm]'); await p.tap('끌어올리기', { in: '#panel' });
+    await 끊기(p, '/v2/comm/', 못봄); await p.tap(/내고 맨 위로/); if (못봄) { await p.sees(/끌어올리지 못했어요/, { ms: 6000 }); same(쓴(p), 3000, '확인하기 전 쓴 원두'); await 잇기(p); } else await p.sees('맨 위로 올렸어요', { ms: 6000 }); same(db.get('v2/comm/' + g).uc, 1, '끌어올린 수'); await 그대로(() => 쓴(p), 4000, '쓴 원두'); await p.until('[].some.call(document.querySelectorAll("#panel .cmlink"),function(e){return /분 뒤 끌어올리기/.test(e.textContent)})', 4000, '끌어올린 글인데 또 끌어올리는 버튼이 나옴');
+  });
+  하나('답만 끊긴 영업시간 제보', '영업시간 제보의 답만 끊기면 보낸 것으로 나오고 제보가 하나임', async (p, db) => {
+    await openCafe(p); const id = await 이름표(p), t = p.net.clock.now() - 9 * 864e5; await p.home(); db.set('v2/hrsdec/' + id, { d: 1, h: '0900-2200,'.repeat(6) + 'x', t, a: t }); await p.go(''); await openCafe(p); await 올림(p); await p.tap(/에 닫아요|쉬는 날|에 열어요/, { in: '#panel .obasic' }); await p.tap('시간이 달라요', { in: '#panel' }); await p.tap('일', { in: '#xinfo .dys' });
+    await 끊기(p, 'hrs/', 0); await p.tap('보내기', { in: '#xinfo' }); await p.sees('영업시간 제보를 보냈어요', { in: '#xinfo', ms: 6000 }); same(Object.keys(db.get('v2/hrs/' + id)).length, 1, '서버의 제보');
+  });
+  하나('답만 끊긴 콘센트 인증', '콘센트 인증의 답만 끊겨도 인증과 그날 횟수와 원두가 하나씩만 남음', async (p, db) => {
+    const nm = await openCafe(p), id = await 이름표(p), 첫 = () => Object.values(내것(p).log || {}).filter((e) => e.r === '첫 콘센트 인증').length; await p.move(await spotOf(p, nm), { speed: null }); await 올림(p); await 끊기(p, 'seats/', 1); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.tap({ css: '#osheet .oshop' }, { nth: 0 }); await p.tap('인증하기', { in: '#osheet .oshgo, #osheet' }); await cheer(p); await 잇기(p);
+    await p.go(''); await 그대로(첫, 1, '받은 원두'); await p.until('(localStorage.getItem("cafemap.seatPend")||"{}").length<3', 9000, '다시 올릴 인증이 남음'); same(Object.keys(db.get('v2/seats/' + id)).length, 1, '서버의 인증'); same(Object.keys(db.get('v2/kd/' + ME.u)).length, 1, '그날 쓴 횟수');
+  });
 }

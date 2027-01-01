@@ -8293,7 +8293,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         // 처음 로그인한 계정: 로그인 XP를 지금 시각으로 기록에 남기고 서버에 올린다.
         else { XP = xpFresh(); XP.nick = randomNick(); XP.log = [{ t: Date.now(), a: 1000, r: '로그인' }]; xpSave(); xpFirst = true; }
         for (var vk in XP.vis) devClaim(vk);
-        xpReady = true; if (fbLast) cafeReward(fbLast); goneReward(); hrsReward(); xpSeatHeal(); seatU(); if (xpFixUp() | xpRetime()) xpSave();   // B417   // 반영된 제보의 원두(B371 영업시간 제보도)
+        xpReady = true; if (fbLast) cafeReward(fbLast); goneReward(); hrsReward(); xpSeatHeal(); seatU(); if (xpFixUp() | xpRetime()) xpSave(); beanGo();   // B417   // 반영된 제보의 원두(B371 영업시간 제보도)
         seenSync();   // B203 본 기록을 계정과 합치고 빨간 점을 다시 센다
         rideArmRe();   // B1069
         setSync(); meSync(fromLogin); nbSync(); acSync(); rvWaitSync(); stkSync();   // B831 설정, 내 위치 색과 캐릭터. setSync가 먼저(meSync의 persist가 막 받은 값을 고른 것으로 보지 않게)
@@ -12273,12 +12273,60 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       .then(function (o) { if (askRebuild.n !== n0) { pullAsks(); return; } asks = o || {}; askLoaded = true; askBad = 0; askRebuild(); if (bonusOn('asks')) refilter(); requestDraw(); askLate(); setTimeout(askCheckMine, 2500); }, function () { if (!askBad) { askBad = 1; askLate(1); } netMiss('asks', pullAsks); })
       .catch(function () { /* 부탁 표시 없이 */ });
   }
-  // 내 칸 올리기(a가 0이면 지운다). 다시 올리면 건 때가 지금으로 바뀐다(계속 걸어 두기).
-  function askPut(k, a) {
-    return token().then(function (t) {
-      return recPut(t, 'asks', k, a ? { a: a, t: { '.sv': 'timestamp' } } : null);
-    }).then(function (r) { if (!r.ok) throw new Error('db'); return true; });
+  // B1317 서버에는 적혔는데 답만 끊기면 원두가 틀어졌다(부탁은 올라갔는데 원두가 안 빠져 취소하면 공짜로 생기고, 취소는 됐는데 원두가 안 돌아오고, 부탁을 들어주거나 링크를 올려도 원두를 못 받음).
+  //  답을 못 받으면 서버를 보고, 적혀 있으면 된 것으로 한다. 그것도 못 보면 적어 둔 것(cafemap.beanLost, 앱을 새로 켜도 남는다)을 인터넷이 돌아온 뒤 다시 보고 원두를 맞춘다.
+  var beanNow = {}, askGone = {};   // beanNow: 지금 답을 기다리는 것, askGone: 나중에 확인해 원두를 돌려준 취소
+  function beanLost(id, v) { var l = load('cafemap.beanLost') || {}; if (v === undefined) return l[id]; if (v) l[id] = v; else delete l[id]; save('cafemap.beanLost', l); }
+  function beanId(k) { return ((who && who.u) || '') + ' ' + k; }
+  function okAns(r) { if (r.ok) return r; var e = new Error('db'); e.no = 1; throw e; }   // no: 서버가 거절했다(더 볼 것이 없다)
+  function sureOf(go, look) {
+    return go().catch(function (e) {
+      if (e && e.no) throw e;
+      return look().then(function (x) { if (!x) throw e; }, function () { e = new Error('lost'); e.lost = 1; throw e; });
+    });
   }
+  function beanTry(id, v, go, look) {
+    var old = beanLost(id) || null; v.t = Date.now(); beanNow[id] = 1; beanLost(id, v);
+    return sureOf(go, look).then(function () { delete beanNow[id]; beanLost(id, null); }, function (e) {
+      delete beanNow[id]; if (!e.lost) beanLost(id, old); if (e.lost || old) netMiss('beanLost', beanGo); throw e;
+    });
+  }
+  function beanGo() { beanFix().catch(function () { /* 인터넷이 돌아오면 다시 */ }); }
+  function beanFix(only) {
+    var l = load('cafemap.beanLost') || {}, u = who && who.u, ps = [];
+    if (!signedIn() || !xpReady) return only ? Promise.reject(new Error('wait')) : Promise.resolve();
+    Object.keys(l).forEach(function (id) {
+      var v = l[id]; if (id.split(' ')[0] !== u || beanNow[id] || (only && id !== only)) return;
+      ps.push((v.g === 'c' ? claimLook : v.g === 'u' ? bumpLook : v.g === 'l' ? linkLook : askLook)(v, id).then(function (go) {   // go: 원두를 맞추는 일, null이면 서버에 적히지 않았다, 0이면 더 두고 본다
+        var c = beanLost(id); if (!c || c.t !== v.t || beanNow[id] || go === 0 || !xpReady || !who || who.u !== u) return;
+        beanLost(id, null); if (go) go();
+      }));
+    });
+    return Promise.all(ps).catch(function (e) { netMiss('beanLost', beanGo); throw e; });
+  }
+  function askOf(p) { return p ? askKind(p) : { K: { node: 'asks' }, o: asks, spend: askSpend, rebuild: askRebuild }; }
+  function askLook(v, id) {
+    return token().then(ensureKey).then(function () { return lookUp(askOf(v.p).K.node + '/' + v.k + '/' + myK(v.k)); }).then(function (x) {
+      if (v.b ? x : !x) return null;
+      return function () {
+        var A = askOf(v.p), y = myK(v.k); A.spend(v.k, v.b ? v.a : x.a, v.n, !!v.b);
+        if (v.b) { askGone[id] = 1; if (A.o[v.k]) delete A.o[v.k][y]; } else (A.o[v.k] = A.o[v.k] || {})[y] = x;
+        A.rebuild(); requestDraw(); askLate();
+      };
+    });
+  }
+  // 내 칸 올리기(a가 0이면 지운다). 다시 올리면 건 때가 지금으로 바뀐다(계속 걸어 두기). n: 원두가 오갈 때의 [카페 이름, 원두]. 돌려주는 것은 전에 걸려 있던 내 부탁
+  function askSure(p, k, a, n) {
+    var id = beanId(p + ' ' + k), old = beanLost(id), m;
+    return (n && old && (old.b || !a) ? beanFix(id) : Promise.resolve()).then(function () {
+      var A = askOf(p); m = (A.o[k] || {})[myK(k)];
+      if (n && !a && !m) { if (askGone[id]) return; throw new Error('gone'); }   // 창을 열어 둔 사이 끝난 부탁
+      var go = function () { return token().then(function (t) { return recPut(t, A.K.node, k, a ? { a: a, t: { '.sv': 'timestamp' } } : null); }).then(okAns); };
+      var look = function () { return lookUp(A.K.node + '/' + k + '/' + myK(k)).then(function (x) { return a ? x && x.a === a && !(m && m.t === x.t) : !x; }); };
+      return n ? beanTry(id, { p: p, k: k, a: n[1], n: n[0], b: a ? 0 : 1 }, go, look) : sureOf(go, look);
+    }).then(function () { if (a) delete askGone[id]; return m; });
+  }
+  function askPut(k, a, n) { return askSure(0, k, a, n); }
   // 원두 기록의 이름은 하나만(사용자 2026-12-04: 두 정보를 나열하지 않기): 걸 때 기록 부탁, 취소해서 돌아오면 부탁 취소, 걸고 내가 기록해서 돌아오면 부탁 원두 회수(사용자가 정함).
   //  예전에 적힌 '기록 부탁 돌려받음'은 부탁 취소로 보인다(XP_OLD).
   function askSpend(k, a, name, back, self) {
@@ -12287,9 +12335,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function askOff(gk) { var w = $('xinfo'); return !w || !!w._gone || w._gk !== gk; }   // B1105 원두를 건 창을 떠났나
   function askPlace(i, a, done) {
-    var k = cidOf(i);
-    if (eggSpendable() < a) { toast('원두가 모자라요'); return Promise.resolve(false); }
-    return askPut(k, a).then(function () {
+    var k = cidOf(i), m0 = askMine(i);
+    if (eggSpendable() + (m0 ? m0.a : 0) < a) { toast('원두가 모자라요'); return Promise.resolve(false); }
+    return askPut(k, a, [D.name[i], a]).then(function (m) {
+      if (m) askSpend(k, m.a, D.name[i], true);   // B1317 그사이 앞의 부탁이 올라간 것으로 확인됐으면 그 원두는 돌려준다
       askSpend(k, a, D.name[i], false);
       (asks[k] = asks[k] || {})[myK(k)] = { a: a, t: Date.now() }; askRebuild(); requestDraw();
       if (done) done();
@@ -12299,7 +12348,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var askBack = {};   // B900 돌려받는 중인 부탁. 끝나기 전에 또 부르면 같은 약속을 주어 원두가 한 번만 돌아온다
   function askOnce(key, go) { if (askBack[key]) return askBack[key]; var p = askBack[key] = go(), end = function () { delete askBack[key]; }; p.then(end, end); return p; }
   function askRefund(k, a, name) {
-    return askOnce('0' + k, function () { return askPut(k, 0).then(function () {
+    return askOnce('0' + k, function () { return askPut(k, 0, [name, a]).then(function (m) {
+      if (!m) return;
       askSpend(k, a, name, true);
       if (asks[k]) delete asks[k][myK(k)]; askRebuild(); requestDraw();
     }); });
@@ -12331,7 +12381,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 쓴 원두 기록에서 아직 걸려 있어야 할 내 부탁(마지막이 '기록 부탁'인 것)
     (XP.spl || []).forEach(function (e) { if (!e.k) return; if (xpName(e.r) === '인증 부탁') open[e.k] = e; else if (/^(기록 부탁 돌려받음|부탁 취소|내가 기록|부탁 원두 회수)$/.test(e.r)) delete open[e.k]; });
     for (k in open) {
-      if (asks[k] && asks[k][myK(k)]) continue;
+      if (asks[k] && asks[k][myK(k)] || beanLost(beanId('0 ' + k))) continue;
       if ((seen[k] || 0) >= open[k].t) continue;
       seen[k] = open[k].t; seenPut('cafemap.askSeen', seen);
       pnDone('ask-' + k); doneBox('ask', '부탁한 콘센트 인증이 올라왔어요', (open[k].c || '부탁한 카페') + ' 콘센트를 인증한 사람이 걸어 둔 원두를 받았어요.', false, function () { askCheckMine(); }, 1);
@@ -12769,19 +12819,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         .then(function (o) { if (A.n !== n0) { A.pull(); return; } A.o = o || {}; A.loaded = true; A.bad = 0; A.rebuild(); if (bonusOn('asks')) refilter(); requestDraw(); askLate(); setTimeout(A.checkMine, K.wait); }, function () { if (!A.bad) { A.bad = 1; askLate(1); } netMiss(K.node, A.pull); })
         .catch(function () { /* 부탁 표시 없이 */ });
     };
-    A.put = function (k, a) {
-      return token().then(function (t) {
-        return recPut(t, K.node, k, a ? { a: a, t: { '.sv': 'timestamp' } } : null);
-      }).then(function (r) { if (!r.ok) throw new Error('db'); return true; });
-    };
+    A.put = function (k, a, n) { return askSure(K.p, k, a, n); };
     A.spend = function (k, a, name, back, self) {
       XP.sp = Math.max(0, (XP.sp || 0) + (back ? -a : a)); XP.spl = XP.spl || [];
       XP.spl.push({ t: Date.now(), a: back ? -a : a, r: !back ? R : self ? R + ' 원두 회수' : R + ' 취소', c: name, k: k }); xpSave();
     };
     A.place = function (i, a, done) {
-      var k = cidOf(i);
-      if (eggSpendable() < a) { toast('원두가 모자라요'); return Promise.resolve(false); }
-      return A.put(k, a).then(function () {
+      var k = cidOf(i), m0 = A.mine(i);
+      if (eggSpendable() + (m0 ? m0.a : 0) < a) { toast('원두가 모자라요'); return Promise.resolve(false); }
+      return A.put(k, a, [D.name[i], a]).then(function (m) {
+        if (m) A.spend(k, m.a, D.name[i], true);
         A.spend(k, a, D.name[i], false);
         (A.o[k] = A.o[k] || {})[myK(k)] = { a: a, t: Date.now() }; A.rebuild(); requestDraw();
         if (done) done();
@@ -12789,7 +12836,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       }, function () { toast('부탁을 올리지 못했어요. 잠시 뒤 다시 해 주세요'); return false; });
     };
     A.refund = function (k, a, name) {
-      return askOnce(K.p + k, function () { return A.put(k, 0).then(function () {
+      return askOnce(K.p + k, function () { return A.put(k, 0, [name, a]).then(function (m) {
+        if (!m) return;
         A.spend(k, a, name, true);
         if (A.o[k]) delete A.o[k][myK(k)]; A.rebuild(); requestDraw();
       }); });
@@ -12799,19 +12847,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     A.claim = function (i, u) {
       var k = cidOf(i), o = A.o[k];
       if (!o || !signedIn() || !XP_ON) return;
-      token().then(function (t) {
-        return ensureKey(t).then(function () {
-          var b = keyBody(k); b[K.done + '/' + k] = { a: myK(k), t: { '.sv': 'timestamp' } };
-          return dbPatch(t, b).then(function (r) { if (!r.ok) throw new Error('db'); return myK(k); });
-        });
-      }).then(function (aid) {
-        var s = 0, mineA = 0, ids = [];
-        for (var x in o) { var a = +(o[x] && o[x].a) || 0; if (!a) continue; if (x === aid) mineA = a; else s += a; ids.push(x); }
-        if (mineA) A.spend(k, mineA, D.name[i], true, true);
-        if (s) xpGive([u ? [s, R, D.name[i], k, u] : [s, R, D.name[i], k]]); else xpSave();
-        delete A.o[k]; A.rebuild(); requestDraw();
-        A.drop(k, ids, 0);
-      }).catch(function () { /* 받은 표시를 못 적으면(다른 사람이 막 받았으면) 받지 않는다 */ });
+      token().then(function (t) { return ensureKey(t).then(function () {
+        var aid = myK(k), v = { g: 'c', p: K.p, k: k, n: D.name[i], s: 0, m: 0, l: 0, ids: [], u: u || '' }, b = keyBody(k);
+        for (var x in o) { var a = +(o[x] && o[x].a) || 0; if (!a) continue; if (x === aid) v.m = a; else { v.s += a; v.l = Math.max(v.l, o[x].t || 0); } v.ids.push(x); }   // l: 가장 늦게 건 때. 받은 표시가 이보다 먼저면 전에 받은 것이다
+        b[K.done + '/' + k] = { a: aid, t: { '.sv': 'timestamp' } };
+        return beanTry(beanId('c' + K.p + ' ' + k), v, function () { return dbPatch(t, b).then(okAns); }, function () { return claimLook(v); }).then(function () { A.got(v); });
+      }); }).catch(function () { /* 받은 표시를 못 적으면(다른 사람이 막 받았으면) 받지 않는다 */ });
+    };
+    A.got = function (v) {
+      if (v.m) A.spend(v.k, v.m, v.n, true, true);
+      if (v.s) xpGive([v.u ? [v.s, R, v.n, v.k, v.u] : [v.s, R, v.n, v.k]]); else xpSave();
+      delete A.o[v.k]; A.rebuild(); requestDraw();
+      A.drop(v.k, v.ids, 0);
     };
     A.drop = function (k, ids, n) {
       if (!ids.length) return;
@@ -12829,7 +12876,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var ix = cidIndex(), now = Date.now(), seen = seenOf(K.seen), k, open = {};
       (XP.spl || []).forEach(function (e) { if (!e.k) return; if (e.r === R) open[e.k] = e; else if (e.r === R + ' 취소' || e.r === R + ' 원두 회수') delete open[e.k]; });
       for (k in open) {
-        if (A.o[k] && A.o[k][myK(k)]) continue;
+        if (A.o[k] && A.o[k][myK(k)] || beanLost(beanId(K.p + ' ' + k))) continue;
         if ((seen[k] || 0) >= open[k].t) continue;
         seen[k] = open[k].t; seenPut(K.seen, seen);
         pnDone('ask-' + k); doneBox('ask', K.gotT, (open[k].c || '부탁한 카페') + K.gotX, false, function () { A.checkMine(); }, 1);
@@ -12882,6 +12929,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     placed: '피드를 부탁했어요', placedX: '누가 이 카페에 피드를 처음 올리면 그 사람이 받아요.',
     gotT: '부탁한 피드가 올라왔어요', gotX: '에 피드를 올린 사람이 걸어 둔 원두를 받았어요.',
     dueX: '30일 동안 아직 아무도 피드를 올리지 않았어요. 계속 걸어 두면 30일 더 기다려요.', btn: '원두 걸고 피드 부탁하기' });
+  function claimLook(v) { var A = askKind(v.p); return token().then(ensureKey).then(function () { return lookUp(A.K.done + '/' + v.k); }).then(function (x) { return x && x.a === myK(v.k) && x.t >= v.l ? function () { A.got(v); } : null; }); }   // B1317
   function askKind(p) { return p === 2 ? RASK : PASK; }   // 1 링크 부탁, 2 후기 부탁
   PASK.pull(); RASK.pull();
   // ----- 투표할 때만 로그인 -----
@@ -13213,7 +13261,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (rs.some(function (r) { return !r.ok; })) throw new Error('db');
         cleared = true; save(MYP_KEY, null); save('cafemap.mypS', null);   // B1174
         if (xpKey()) { try { localStorage.removeItem(LSP + xpKey()); } catch (e) { /* 그냥 넘어간다 */ } }
-        save('cafemap.myfb', null); save('cafemap.seatPend', null); seatPend = {}; save('cafemap.xpDirty', null);
+        save('cafemap.myfb', null); save('cafemap.beanLost', null); save('cafemap.seatPend', null); seatPend = {}; save('cafemap.xpDirty', null);
         // B1252 카카오 연결도 끊는다. 끊지 못하면 계정을 남겨 두고 다시 지우게 한다
         return (SHARE.kakao ? fetch(CAFE_SV + '/klogin/off', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ t: t }) }).then(function (r) { if (!r.ok) throw new Error('kko'); }) : Promise.resolve())
           .then(function () { return postJson('https://identitytoolkit.googleapis.com/v1/accounts:delete?key=' + SHARE.key, { idToken: t }); });
@@ -26378,8 +26426,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         var a = myK(k), prev = (hrsAll[k] || {})[a];
         return (pic ? commPicUp(t, pic, null, k) : Promise.resolve('')).then(function (pid) {
           var body = { h: h, t: { '.sv': 'timestamp' } }; if (pid) body.p = pid;
-          return recPut(t, 'hrs', k, body).then(function (r) {
-            if (!r.ok) { if (pid) commPicDel(t, pid, k); throw new Error('db'); }
+          return sureOf(function () { return recPut(t, 'hrs', k, body).then(okAns); }, function () {   // B1317
+            return lookUp('hrs/' + k + '/' + a).then(function (x) { return x && x.h === h && (x.p || '') === (pid || '') && !(prev && prev.t === x.t); });
+          }).catch(function (e) { if (pid && !e.lost) commPicDel(t, pid, k); throw e; }).then(function () {
             if (prev && prev.p && prev.p !== pid) commPicDel(t, prev.p, k);
             var rec = { h: h, t: Date.now() }; if (pid) rec.p = pid; keep(a, rec);
           });
@@ -27582,7 +27631,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function commPatch(p, body) {
     return token().then(function (t) { return fetch(SHARE.db + '/v2/comm/' + p.id + '.json?auth=' + encodeURIComponent(t), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); })
-      .then(function (r) { if (!r.ok) throw new Error('db'); return true; });
+      .then(okAns).then(function () { return true; });
+  }
+  function bumpLook(v) {   // B1317
+    return lookUp('comm/' + v.k).then(function (x) { return x && x.ud === v.ud && x.uc >= v.uc ? function () {
+      var e = { t: Date.now(), a: v.a, r: '글 끌어올리기', c: v.n }; if (v.c) e.k = v.c;
+      XP.sp = (XP.sp || 0) + v.a; XP.spl = XP.spl || []; XP.spl.push(e); xpSave();
+      for (var d in commSrv) (commSrv[d].list || []).forEach(function (p) { if (p.id === v.k) { p.up = x.up; p.ud = x.ud; p.uc = x.uc; } }); if (P.kind === 'menu' && menuTab === 'comm') renderLate();
+    } : null; });
   }
   function commDelSrv(p) {
     return token().then(function (t) {
@@ -28711,7 +28767,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       };
       if (TEST) { paid(Date.now()); return; }
       go.disabled = true;
-      commPatch(p, { up: { '.sv': 'timestamp' }, ud: day, uc: un }).then(function () { paid(Date.now()); }, function () { go.disabled = false; muteOr(function () { toast('끌어올리지 못했어요. 잠시 뒤 다시 해 주세요'); }); });
+      var nt = { g: 'u', k: p.id, ud: day, uc: un, a: cost, n: p.cn || '', c: p.c || '' };
+      beanTry(beanId('u ' + p.id), nt, function () { return commPatch(p, { up: { '.sv': 'timestamp' }, ud: day, uc: un }); }, function () { return bumpLook(nt); }).then(function () { paid(Date.now()); }, function () { go.disabled = false; muteOr(function () { toast('끌어올리지 못했어요. 잠시 뒤 다시 해 주세요'); }); });
     });
     if (have < cost) { go.textContent = '원두가 모자라요'; go.disabled = true; }
     else { go.appendChild(bean(el('span', null, fmt(cost) + ' 원두'))); go.appendChild(document.createTextNode(' 내고 맨 위로')); }
@@ -37292,11 +37349,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 글 주소 u를 카페 i의 SNS에 올리고 서버의 답을 준다. 로그인 표(t)를 같이 보낸다: 서버는 로그인한 사람의 링크만 받고(B129), 운영자 링크는 따로 적어 다른 사람의 첫 링크를 빼앗지 않는다(B125)
   function shareSend(i, u) {
-    return (signedIn() ? token().catch(function () { return ''; }) : Promise.resolve('')).then(function (t) {
-      var b = shareBody(i, u); if (t) b.t = t;
-      return fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(b) });
-    }).then(function (r) { if (!r.ok) throw new Error('srv'); return r.json(); });
+    var c = cidOf(i), id = beanId('l ' + c + ' ' + u), old = beanLost(id), go = function () {
+      return (signedIn() ? token().catch(function () { return ''; }) : Promise.resolve('')).then(function (t) {
+        var b = shareBody(i, u); if (t) b.t = t;
+        return fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(b) });
+      }).then(function (r) { if (!r.ok) throw new Error('srv'); return r.json(); });
+    };
+    if (TEST || !signedIn()) return go();
+    beanNow[id] = 1; beanLost(id, { g: 'l', k: c, u: u, t: Date.now() });
+    return go().then(function (d) {
+      return !d.ok && d.why === 'dup' && old ? linkFind(c, u, 1).then(function (x) { return x || d; }) : d;
+    }, function (e) { return linkFind(c, u).then(function (x) { if (!x) throw e; return x; }); }).then(function (d) { delete beanNow[id]; if (d.ok || d.why === 'dup' || !old) beanLost(id, null); return d; }, function (e) { delete beanNow[id]; netMiss('beanLost', beanGo); throw e; });
   }
+  // B1317 답을 못 받은 링크 u가 카페 c에 올라갔는지 내가 올린 링크에서 찾아, 있으면 서버가 줬을 답을 돌려준다. any: 서버가 이미 올라왔다고 했으면 주소가 달라도(짧은 주소) 방금 올린 것으로 본다
+  function linkFind(c, u, any) {
+    var ids = function (v) { return v.split(/[\/?&=#]+/).filter(function (x) { return x.length > 8 && !/[.:]/.test(x); }); };
+    return token().then(function (t) { return frNet(10000, null, function (sg) { return fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ mine: 1, t: t }), signal: sg }); }); }).then(okAns).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.ok) throw new Error('srv');
+      var got = {}, paid = {}, w = ids(u), n = w.filter(function (x) { return /^\d+$/.test(x); }), day = new Date(Date.now() - 54000000).toISOString().slice(0, 10);   // 어제(한국)까지
+      (XP.log || []).forEach(function (e) { if (e.u && SHARE_WHY.indexOf(e.r) >= 0) { got[e.k + ' ' + e.u] = 1; paid[e.u] = 1; } });
+      if (n.length) w = n;
+      var l = (d.p || []).filter(function (x) { return x.c === c && !x.h && x.d >= day && !got[c + ' ' + x.u]; }), x = l.filter(function (x) { var q = ids(x.u); return w.some(function (y) { return q.indexOf(y) >= 0; }); })[0] || (any ? l[0] : null);
+      if (!x) return null;
+      return frNet(10000, null, function (sg) { return fetch(SHARE_API + '?c=' + encodeURIComponent(c), { signal: sg }); }).then(okAns).then(function (r) { return r.json(); }).then(function (g) {
+        var o = (g.p || []).filter(function (y) { return y.u !== x.u; }), lt = 0; o.forEach(function (y) { lt = Math.max(lt, Date.parse(y.d) || 0); });
+        return { ok: 1, x: { t: x.t, u: x.u, b: x.b, p: x.p, d: x.d }, first: o.length ? 0 : 1, lt: lt, pay: paid[x.u] || d.p.some(function (y) { return y.u === x.u && y.c !== c; }) ? 0 : 1 };
+      });
+    });
+  }
+  function linkLook(v) { return linkFind(v.k, v.u).then(function (d) { var i = cidIndex()[v.k]; return d && i !== undefined ? function () { shareDone(i, d); shareKeep(i, d); } : Date.now() - v.t > 86400000 ? null : 0; }); }
   function shareInto(v, i, x) { v.p = shareMerge([x], v.p); v.i = v.i.slice(0, pubPics(i).length).concat(sharePics([x]), v.i.slice(pubPics(i).length)); }   // 올린 글 x를 카드 SNS 자료 v에. 사진은 우리 사진 바로 뒤
   function shareKeep(i, d) {   // 올린 글을 카드의 SNS 칸 자료에도 붙인다(올리기 단추와 같게)
     PASK.claim(i);
