@@ -639,7 +639,7 @@ export default [
   ["B1191 지도 탭을 눌러도 마이로 돌아감", "컴퓨터에서 마이, 찜, 길찾기를 연 채 필터나 지역을 열고 지도 탭을 누르면 지도로 감", "if (chipGh()) $('side').textContent = ''; if (P.kind) closePanel(); return; }", "if (P.kind) closePanel(); return; }"],
   ["B1193 고르는 동안 카드와 목록을 숨김", "컴퓨터에서 약속 장소로 고른 정류장의 카드와 근처 카페 목록이 그대로 보이고, 정하기 버튼은 왼쪽 칸 맨 아래에 붙음", "@media (max-width: 1059px) { body.frdon #panel, body.frdon #nsheet { visibility: hidden;", "@media (min-width: 0px) { body.frdon #panel, body.frdon #nsheet { visibility: hidden;"],
   ["B1193 버튼 칸이 목록 아래를 덮음", "컴퓨터에서 약속 장소로 고른 정류장의 카드와 근처 카페 목록이 그대로 보이고, 정하기 버튼은 왼쪽 칸 맨 아래에 붙음", "body.frdon #panel.dock, body.frdon #nsheet { bottom: var(--frdH, 130px); }", ""],
-  ["B1198 설정의 앱 고르는 시트가 끌리지 않음", "설정에서 앱을 고르는 시트 세 가지가 손잡이와 앱 줄 어디를 잡고 내려도 닫히고, 조금만 내리면 제자리로 돌아옴", "frSwipe(sh, function () { o._close(); }, o);", ""],
+  ["B1198 설정의 앱 고르는 시트가 끌리지 않음", "설정에서 앱을 고르는 시트 두 가지가 손잡이와 앱 줄 어디를 잡고 내려도 닫히고, 조금만 내리면 제자리로 돌아옴", "frSwipe(sh, function () { o._close(); }, o);", ""],
   ["B1198 시트가 내려가다 사라짐", "앱을 고른 뒤 화면을 다시 그리느라 늦어져도 시트가 화면 아래까지 다 내려간 뒤 사라짐", "requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(go, 210); }); }); setTimeout(go, 1000); }", "setTimeout(go, 230); }"],
   ["B1198 댓글 시트가 끌리지 않음", "피드의 댓글 시트도 손잡이를 끌어내리면 닫히고 보던 피드가 그대로 있음", "frSwipe(box, ask, o);", ""],
   ["B1202 갈아타는 역 이름이 두 번 나옴", "대중교통 길 지도에서 갈아타는 역 이름이 한 번만 나옴", "map.setFilter('lm-station', a.length + b.length ?", "map.setFilter('lm-station', 0 ?"],
@@ -781,4 +781,9 @@ export default [
   ['B1324 답이 끊긴 영업시간 사진이 서버에 남음', '영업시간 제보의 사진이나 제보의 답이 끊겨 다시 보내도 서버에 사진이 한 장만 남음', "if (e.lost) picKeep([pid, prev && prev.p].filter(Boolean), k, 'hrs/' + k + '/' + a); else if", "if (e.lost) picKeep([], k, ''); else if"],
   ['B1316 마우스를 올린 바탕이 네모남', '컴퓨터에서 길찾기 칸, 내 프로필, 부탁 내역, 계정 삭제, 평수, 지난주에 마우스를 올리면 바탕이 둥글게 나옴', "  .trrow:hover, .mypi:hover,", "  .askrw:hover, .trrow:hover, .mypi:hover,"],
   ['B1316 폰에서 계정 삭제에 회색이 남음', '폰에서 계정 삭제를 눌렀다가 뒤로 나오면 회색 바탕이 남지 않음', "@media (hover: hover) { .link:hover {", "@media all { .link:hover {"],
+  ['B1322 움직이는 카드를 잡으면 반 높이로 튐', 'B1322', 'var y = shY(panel); if (panel.hasAttribute', 'var y = snapOffset(snap); if (panel.hasAttribute'],
+  ['B1322 다시 잡은 정류장 창이 그대로 닫힘', 'B1322', 'clearTimeout(shutT); shutT = 0; H0 =', 'H0 ='],
+  ['B1322 다시 잡은 앱 고르는 시트가 그대로 닫힘', '내려가는 이 화면 목록, 필터, 앱 고르는 시트도 다시 잡으면 그 자리에서 멈춤', 'go = true; clearTimeout(sT);', 'go = true;'],
+  ['B1322 맨 위에서 더 늘린 정류장 창이 안 돌아옴', '다 올라온 시트를 더 올리면 조금만 따라왔다가 제자리로 돌아옴', 'v == null ? fullH() : Math.max(FH, halfH())', 'fullH()'],
+  ['B1322 멈췄던 시간까지 빠르기에 넣음', '콘센트 인증 시트도 잠깐 멈췄다가 빠르게 내리면 닫히고, 많이 내렸다가 되올리며 놓으면 안 닫힘', 'while (a.length > 2 && e.timeStamp - a[0][0] > 100) a.shift();', ''],
 ];
