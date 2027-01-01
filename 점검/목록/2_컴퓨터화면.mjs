@@ -80,9 +80,9 @@ export default function (add) {
       }
     }, { 전체: true, 길이: 80000 }],
   ]);
-  // 어두운 모드에서 둥근 상자를 얹는 화면은 모두 같은 바탕(사용자 2027-01-01 "통일을해야지")
-  for (const [nm, o] of [['컴퓨터', pc], ['폰', phone(ME, SPOT.강남)]]) add(nm + '의 어두운 바탕', { phone: { ...o, store: { ...(o.store || {}), 'cafemap.theme': '"dark"' } }, seed }, [
-    ['B1305', nm + '의 어두운 모드에서 마이, 설정, 알림함, 길찾기, 찜, 정보 수정 제안, 공유로 찜하기의 바탕이 친구 관리와 같음', async (p) => {
+  // 어두운 모드에서 둥근 상자를 얹는 화면은 모두 같은 바탕(사용자 2027-01-01 "통일을해야지"). 폰은 회청색, 컴퓨터와 태블릿은 진한 색("폰은 근데  검은색이 안좋아")
+  for (const [nm, o, 맞는색] of [['컴퓨터', pc, 'rgb(16, 19, 31)'], ['세로 태블릿', { ...phone(ME, SPOT.강남), w: 820, h: 1180 }, 'rgb(16, 19, 31)'], ['폰', phone(ME, SPOT.강남), 'rgb(39, 44, 63)']]) add(nm + '의 어두운 바탕', { phone: { ...o, store: { ...(o.store || {}), 'cafemap.theme': '"dark"' } }, seed }, [
+    ['B1308', nm + '의 어두운 모드에서 마이, 설정, 알림함, 길찾기, 찜, 정보 수정 제안, 공유로 찜하기, 친구 관리의 바탕이 같음(폰은 회청색, 넓은 화면은 진한 색)', async (p) => {
       const 마이 = () => p.tap('[data-tab=me]'), 색 = (q) => p.run((q) => { const e = document.querySelector(q); return e && getComputedStyle(e).backgroundColor; }, q), 나온 = {};
       const 봄 = async (n, q, f) => { await p.home(); await f(); await p.calm(1200); 나온[n] = await 색(q); await p.look(); };
       await 봄('친구 관리', '#xinfo .xbox', async () => { await 마이(); await p.tap(/^친구 관리/, { in: '#panel' }); });
@@ -90,7 +90,7 @@ export default function (add) {
       await 봄('길찾기', '#panel', () => p.tap('[data-tab=route]')); await 봄('찜', '#panel', () => p.tap('[data-tab=want]'));
       await 봄('정보 수정 제안', '#xinfo .xbox', async () => { await 마이(); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^정보 수정 제안/, { in: '#xinfo' }); });
       await p.go('?sht=' + encodeURIComponent('예시로 공유한 글'), { fly: false }); await p.sees('어느 카페인가요?'); 나온['공유로 찜하기'] = await 색('#ssheet .oshbox');
-      const 기준 = 나온['친구 관리']; ok(기준 && Object.values(나온).every((v) => v === 기준), '바탕이 다른 화면이 있음 ' + JSON.stringify(나온));
+      ok(Object.values(나온).every((v) => v === 맞는색), '바탕이 ' + 맞는색 + '이 아닌 화면이 있음 ' + JSON.stringify(나온));
     }, { 전체: true, 길이: 90000 }],
   ]);
 }
