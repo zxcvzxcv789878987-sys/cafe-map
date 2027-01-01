@@ -432,6 +432,23 @@ export default function (add) {
       await p.run(() => [...document.querySelectorAll('#xinfo button')].find((b) => b.innerText.trim() === '뒤로' || b.getAttribute('aria-label') === '뒤로').click()); await 결과('뒤로를 누른 뒤 검색칸');
       await wait(400); await p.tap('없는 카페 제보', { in: '#panel' }); await p.sees({ css: '#xinfo .cafadd' }); await p.back(); await 결과('폰의 뒤로 가기 뒤 검색칸');
     }],
+    ['B1306', '검색 결과가 없어 없는 카페 제보를 열면 검색한 이름이 적혀 있고, 그것만으로는 나갈 때 묻지 않음', async (p) => {
+      const 이름 = () => p.run('document.querySelector("#xinfo input.cafin").value'); await search(p, '연희동 없는카페'); await p.tap('없는 카페 제보', { in: '#panel' }); await p.sees({ css: '#xinfo .cafadd' }); same(await 이름(), '연희동 없는카페', '가게 이름 칸');
+      await p.back(); await p.gone({ css: '#xinfo' }); ok(!await p.has({ css: '#lvask' }), '쓴 것이 없는데 나갈지 물음');
+      await wait(400); await p.tap('없는 카페 제보', { in: '#panel' }); await p.sees({ css: '#xinfo .cafadd' }); await p.run(() => { const i = document.querySelectorAll('#xinfo input.cafin')[1]; i.value = '연희동 1'; i.dispatchEvent(new Event('input', { bubbles: true })); }); await p.back(); await p.sees({ css: '#lvask' });
+      await p.tap('나가기'); await p.gone({ css: '#xinfo' }); await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^없는 카페 제보/, { in: '#xinfo' }); await p.sees({ css: '#xinfo .cafadd' }); same(await 이름(), '', '마이에서 연 창의 가게 이름 칸');
+    }, { 길이: 40000 }],
+  ]);
+  add('역 근처 카페', { phone: phone(ME, SPOT.강남), seed }, [
+    ['B1306', '역과 카페를 같이 검색하면 맨 위에 그 역 근처 카페 줄이 나오고, 누르면 그 역에서 가까운 순으로 나옴', async (p) => {
+      const 줄 = () => p.run(() => [...document.querySelectorAll('#panel .scroll .row')].slice(0, 3).map((e) => e.querySelector('.name').textContent + '|' + (e.querySelector('.meta') || e).textContent));
+      const 찾기 = async (w) => { await search(p, w); await wait(900); return 줄(); };
+      let a = await 찾기('양평역 카페'); ok(a[0] === '양평역 근처 카페|경의중앙선' || a[0] === '양평역 근처 카페|5호선', '이름이 같은 두 역의 첫 줄: ' + a[0]); ok(/^양평역 근처 카페/.test(a[1]) && a[1] !== a[0], '둘째 줄: ' + a[1]);
+      for (const w of ['서현역', '강남 카페', '스타벅스 강남역']) { a = await 찾기(w); ok(!a.some((x) => / 근처 카페/.test(x)), w + '에도 근처 카페 줄이 나옴'); }
+      a = await 찾기('서현역 카페'); same(a[0], '서현역 근처 카페|수인분당선', '첫 줄'); await p.look();
+      await p.tap(/^서현역 근처 카페/, { in: '#panel' }); await p.until('/가까운 순/.test(document.getElementById("panel").innerText)&&/걸어서/.test(document.getElementById("panel").innerText)', 12000, '근처 카페가 안 나옴'); same(await p.run('document.getElementById("q").value'), '서현역', '검색칸');
+      const c = await p.run(() => { const m = cafeMap.getCenter(); return [m.lng, m.lat]; }); ok(Math.abs(c[0] - 127.1233) < .01 && Math.abs(c[1] - 37.385) < .01, '지도가 서현역이 아님: ' + c);
+    }, { 길이: 50000 }],
   ]);
   const 로그인 = async (p) => { await p.until('window.__gsi', 6000, '구글 로그인을 못 불러옴'); await p.run(() => { window.__xs = []; new MutationObserver(() => { const x = document.querySelector('#xinfo h2'), t = document.querySelector('#toast'); for (const s of [x && x.innerText, t && !t.hidden && t.innerText]) if (s && !__xs.includes(s)) __xs.push(s); }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true }); __gsi.callback({ credential: 'x' }); }); };
   const 닉네임만 = async (p) => { await p.sees('닉네임 정하기', { in: '#xinfo', ms: 9000 }); await p.look(); await p.tap('정하기', { in: '#xinfo' }); await p.gone({ css: '#xinfo' }); await wait(700); ok(!await p.has({ css: '#xinfo' }), '닉네임을 정한 뒤 창이 또 뜸'); same((await p.run('__xs')).join(' / '), '로그인 보너스 +1,000 원두를 받았어요 / 닉네임 정하기 / 닉네임을 정했어요', '처음 로그인하는 동안 뜬 창과 토스트'); };

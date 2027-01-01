@@ -724,6 +724,8 @@ export default [
   ["B1285 만들던 표로 찾음", "검색칸을 누르면 택시 목록을, 글자를 치면 바로 정류장과 주차장 목록을 받고, 카페 표를 다 만들기 전에 찾아도 결과가 같음", "function flatMake() { flatStep(-1); }", "function flatMake() { flatStep(0); for (var z = flatAt; z < N; z++) flat[z] = ''; flatAt = N; }"],
   ["B1285 다른 곳에서 찾은 것을 그대로 씀", "지도를 옮기고 같은 말을 찾으면 그곳에서 가까운 차례로 나옴", "[words.join(' '), thinVer, scC.lng, scC.lat]", "[words.join(' '), thinVer]"],
   ["B1286 찜 수를 다시 안 받음", "끊긴 채 연 카드의 찜한 사람 수가 이어지면 나옴", "missIn(box, 'wantn', function () { pullWantN(i, done, box); });", ""],
+  ["B1306 역 근처 카페 줄이 없음", "역과 카페를 같이 검색하면 맨 위에 그 역 근처 카페 줄이 나오고, 누르면 그 역에서 가까운 순으로 나옴", "if (nearW && /.역$/.test(joined)) {", "if (false) {"],
+  ["B1306 검색한 이름이 안 적힘", "검색 결과가 없어 없는 카페 제보를 열면 검색한 이름이 적혀 있고, 그것만으로는 나갈 때 묻지 않음", "fName.value = nm0;", ""],
   ["B1287 시험 모드의 찜이 풀림", "시험 모드에서 누른 찜이 다시 들어와도 그대로임", "save('cafemap.testMine', mt); return {};", "return {};"],
   ["B1290 위치 공유 중 지점을 안 찍음", "위치 공유 중에도 브랜드를 검색해 누르면 지도에 지점이 찍힘", "sfar = shareFar && !focus && !chD;", "sfar = shareFar && !focus;"],
   ['B1280 내 문의를 열 때마다 새로 받을 때까지 기다림', '인터넷이 느려도 내 문의는 받아 둔 목록이 먼저 나오고, 새 답은 뒤이어 나옴', "if (fbLast && !fbLast.bad && ", "if (0 && "],
