@@ -125,6 +125,14 @@ const 창줄 = (앱) => [
     }, { 길이: 40000 }],
 ];
 export default function (add) {
+  add('어두운 모드의 친구 관리 메뉴', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.theme': '"dark"' } }), seed: (db, now) => { people(db, now, ME, PAL, PAL2); } }, [
+    ['B1300', '어두운 모드에서 친구 관리의 메뉴가 바탕과 상자 어느 쪽과도 색이 다름', async (p) => {
+      await p.tap('[data-tab=me]'); await p.tap(/^친구 관리/, { in: '#panel' }); await p.sees('보리', { in: '#xinfo' }); await p.calm(900);
+      await p.run(() => { [...document.querySelectorAll('#xinfo .frkb')].filter((b) => b.getClientRects().length).forEach((b) => b.setAttribute('data-k', 1)); }); await p.tap('[data-k="1"]'); await p.sees({ css: '.frmenu' });
+      const c = await p.run(() => { const 색 = (s) => getComputedStyle(document.querySelector(s)).backgroundColor; return [색('.frmenu'), 색('#xinfo .xbox.frd'), 색('#xinfo .frcsw')]; });
+      ok(/^rgb\(/.test(c[0]) && c[0] !== c[1] && c[0] !== c[2], '메뉴가 바탕이나 상자와 같은 색 ' + c.join(' '));
+    }],
+  ]);
   add('버그 찾기: 지도 위 풍선', { phone: phone(ME), seed: 공유, 전체: true }, [['B938', '화면 밖 친구 풍선이 지도 위 버튼 뒤로 들어가지 않고, 지도를 옮겨도 튀지 않음', 풍선, { 길이: 40000 }]]);
   add('버그 찾기: 태블릿의 풍선', { phone: 넓은({ w: 820, h: 1180 }), seed: 공유, 전체: true }, [['B938', '태블릿에서 카드를 연 채로도 화면 밖 친구 풍선이 카드와 버튼 뒤로 들어가지 않음', async (p) => { await 풍선(p); await p.home(); await p.run((a) => { cafeMap.jumpTo({ center: a, zoom: 16.5 }); }, [127.0262, 37.4972]); await wait(600); await openCafe(p); await p.sees({ css: '#panel h1.hcopy' }); await 풍선(p); }, { 길이: 60000 }]]);
   add('버그 찾기: 위치 공유 창', { phone: phone(ME), seed: 가족, 전체: true }, [
