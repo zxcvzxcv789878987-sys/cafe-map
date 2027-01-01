@@ -48,12 +48,14 @@ export default function (add) {
       await p.run(() => { window.__연[window.__연.length - 1].끼 = 'interrupted'; }); await 밀기('전화가 끼어든 뒤 목록');
       await p.run(() => { const a = window.__연[window.__연.length - 1]; a.멈 = a.currentTime; }); await 밀기('시계가 멈춘 뒤 목록'); same(await p.run('window.__연[window.__연.length - 1].멈'), null, '도는 척하며 멈춘 소리 장치를 껐다 켜지 않음'); same(await p.run('window.__연.length'), 1, '연 소리 장치 수');
     }, { 전체: true, 길이: 80000 }],
-    ['B1303', '소리를 직접 내는 안드로이드 앱에서는 앱에 소리를 맡기고 웹의 소리 장치를 열지 않으며, 앱이 소리를 받지 못하면 소리 없이 둠', async (p) => {
+    ['B1303', '소리를 직접 내는 안드로이드 앱에서는 앱에 소리를 맡기고 웹의 소리 장치를 열지 않으며, 앱이 소리를 받지 못하면 소리 없이 두고, 손을 대기 전에 소리를 미리 넘김', async (p) => {
       await settings(p); if (!await 켜짐(p)) await p.tap('스크롤 소리', { in: '#panel' }); await p.go('');
       const 앱 = (됨) => p.run((v) => { window.__앱 = { set: [], play: [], 연: 0 }; const A = window.AudioContext; window.AudioContext = class extends A { constructor(o) { super(o); window.__앱.연++; } }; window.CafeApp = Object.assign(window.CafeApp || {}, { sndSet(k, b) { window.__앱.set.push([k, atob(b).length]); return v; }, sndPlay(...a) { window.__앱.play.push(a); } }); }, 됨);
       await 앱(true); await p.tap('#count'); await p.sees({ css: '#panel .hrow' }); await p.calm(1200); await p.run('window.__앱.play.length=0'); await p.drag(188, 620, 188, 300, 900, { stay: 200 }); await wait(900); const a = await p.run('window.__앱');
       ok(a.play.length >= 2, '앱에 맡긴 틱이 ' + a.play.length + '번'); same(a.set.length, 1, '앱에 소리를 넘긴 수'); ok(a.set[0][0] === 'tick' && a.set[0][1] > 1000, '넘긴 소리 ' + a.set[0]); same(a.연, 0, '연 웹 소리 장치'); ok(a.play.every((x) => x[0] === 'tick' && Number.isInteger(x[1]) && x[1] >= 0 && x[1] <= 50 && x[2] >= .03 && x[2] <= .051), '틱의 때와 크기 ' + JSON.stringify(a.play.slice(0, 5)));
       await p.go(''); await 앱(false); await p.tap('#count'); await p.sees({ css: '#panel .hrow' }); await p.calm(1200); await p.drag(188, 620, 188, 300, 900, { stay: 200 }); await wait(900); const b = await p.run('window.__앱'); same(b.play.length + b.연, 0, '앱이 소리를 받지 못했을 때 낸 소리와 연 장치');
+      await p.before('window.__손=0;window.__넘=[];addEventListener("pointerdown",function(){window.__손=1},true);window.CafeApp=Object.assign(window.CafeApp||{},{sndSet:function(){window.__넘.push(window.__손);return true},sndPlay:function(){}});');
+      await p.go(''); await wait(4500); const c = await p.run('window.__넘'); ok(c.length === 1 && c[0] === 0, '화면에 손을 대기 전에 앱에 소리를 미리 넘기지 않음: ' + JSON.stringify(c));
     }, { 전체: true, 길이: 60000 }],
   ]);
 }
