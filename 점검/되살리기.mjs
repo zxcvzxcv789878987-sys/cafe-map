@@ -452,7 +452,7 @@ export default [
   ['B1093 내 링크의 날짜가 쉼표부터 다음 줄', '내 링크에서 긴 카페 이름과 날짜가 왼쪽부터 이어짐', '.mypl .mypcn { cursor: pointer;', '.mypl .mypcn { display: inline-block; cursor: pointer;'],
   ['B1052 칭호 그림이 로딩 움직임을 받음', '마이를 보고 있는 동안 안 보이는 로딩 움직임이 돌지 않음', '</g></g><g class="csk">', '</g></g><g class="sk">'],
   ['B1097 끊겼는데 나 혼자 1등', '마이에 온 뒤 인터넷이 끊기면 전체 랭킹에 나 혼자 1등으로 나오지 않음', 'p === \'w\' ? rkList(t) : null', 'p === \'w\' ? rkList(t).catch(function () { return null; }) : null'],
-  ['B1097 지난주 내 줄만 못 받으면 0 원두', '지난주 순위를 본 뒤 인터넷이 끊겨도 지난주 순위에서 내가 0으로 나오지 않음', "function (r) { if (!r.ok) throw new Error('db'); return r.json(); }) : null,   // B1097", 'function (r) { return r.ok ? r.json() : null; }, function () { return null; }) : null,   // B1097'],
+  ['B1097 지난주 내 줄만 못 받으면 0 원두', '지난주 순위를 본 뒤 인터넷이 끊겨도 지난주 순위에서 내가 0으로 나오지 않음', "dbJson) : null,   // B1097", 'function (r) { return r.ok ? r.json() : null; }, function () { return null; }) : null,   // B1097'],
   ['B1098 가로 시트의 제목이 잘림', '가로로 돌린 작은 폰에서 내비 앱 시트의 제목이 보이고 맨 아래 줄까지 밀어 볼 수 있음', '.oshbox:has(> .nvr) { max-height: 100%;', '.oshbox:has(> .nvr) { max-height: none;'],
   ['B1099 폭 360 폰에서 가까운 곳 단추 끝이 내 위치 단추 밑으로 들어감', 'B1099', 'transform: translateX(min(-50%, 50vw - 60px - 100%));', 'transform: translateX(-50%);'],
   ['B1283 버스가 없어져도 구간이 남음', '막차까지 지나가 버스가 없어지면 깜박이던 구간과 다음 정류장 이름표도 지도에서 없어짐', 'if (v.length || !Object.keys(T.B).length) busSegSet', 'if (v.length) busSegSet'],
