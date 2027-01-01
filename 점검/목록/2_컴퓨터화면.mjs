@@ -1,5 +1,5 @@
 // B887 컴퓨터 화면 다듬기(사용자 2026-12-24 "시안대로"). 컴퓨터와 가로로 둔 태블릿에서 창이 왼쪽 칸이나 가운데에 뜬다
-import { ok, same, near, openCafe, route, search, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, openCafe, route, search, sharing, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람;
 const seed = (db, now) => people(db, now, ME, PAL);
 const pc = { ...phone(ME, SPOT.강남), phone: 'pc', w: 1366, h: 768 }, pad = { ...phone(ME, SPOT.강남), w: 1024, h: 768 };
@@ -92,5 +92,39 @@ export default function (add) {
       await p.go('?sht=' + encodeURIComponent('예시로 공유한 글'), { fly: false }); await p.sees('어느 카페인가요?'); 나온['공유로 찜하기'] = await 색('#ssheet .oshbox');
       ok(Object.values(나온).every((v) => v === 맞는색), '바탕이 ' + 맞는색 + '이 아닌 화면이 있음 ' + JSON.stringify(나온));
     }, { 전체: true, 길이: 90000 }],
+  ]);
+  // 왼쪽 칸을 접는 버튼과 세로 태블릿의 탭 바(사용자 2027-01-01 시안 확인)
+  const 공유중 = (db, now) => { seed(db, now); sharing(db, now, ME, PAL, { at: [127.03, 37.5] }); };
+  const 왼칸 = (p) => p.run(() => { const v = (q) => { const e = document.querySelector(q); return !!e && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 0; }, m = document.getElementById('map').getBoundingClientRect(), b = document.getElementById('dkfold'), r = b && b.getBoundingClientRect(), c = window.__짚은곳, q = c && cafeMap.project(c); return { 지도: Math.round(m.left), 캔버스: Math.round(cafeMap.getCanvas().getBoundingClientRect().width), 칸: v('#side'), 판: v('#panel') || v('#nsheet.on') || v('#xinfo'), 버튼: r && Math.round(r.left), 글: b && b.getAttribute('aria-label'), x: q && m.left + q.x, y: q && m.top + q.y }; });
+  for (const [nm, o] of [['컴퓨터', pc], ['가로 태블릿', { ...phone(ME, SPOT.강남), w: 1180, h: 820 }]]) add(nm + '의 왼쪽 칸 접기', { phone: o, seed: 공유중 }, [
+    ['B1309', nm + '에서 접기 버튼을 누르면 지도가 왼쪽 칸 자리까지 넓어지고 보던 곳은 그대로이며, 다시 누르면 보던 카드까지 돌아옴', async (p) => {
+      await openCafe(p); await p.calm(2000); const 이름 = await p.text('#panel h1.hcopy'); await p.run(() => { const c = cafeMap.getCenter(); window.__짚은곳 = [c.lng, c.lat]; });
+      const a = await 왼칸(p); same(a.지도, 476, '펼친 지도의 왼쪽 끝'); same(a.버튼, 476, '펼친 버튼의 자리'); same(a.글, '왼쪽 칸 접기', '버튼 이름'); await p.look();
+      await p.tap('#dkfold'); await p.calm(1500); const b = await 왼칸(p); same(b.지도, 76, '접은 지도의 왼쪽 끝'); same(b.버튼, 76, '접은 버튼의 자리'); same(b.캔버스, o.w - 76, '접은 지도의 폭'); ok(!b.칸 && !b.판, '접었는데 왼쪽 칸이 보임'); same(b.글, '왼쪽 칸 펴기', '버튼 이름'); near(b.x, a.x, 2, '접은 뒤 보던 곳의 가로'); near(b.y, a.y, 2, '접은 뒤 보던 곳의 세로'); await p.look();
+      await p.tap('#dkfold'); await p.calm(1500); const c = await 왼칸(p); same(c.지도, 476, '다시 편 지도의 왼쪽 끝'); ok(c.칸 && c.판, '펴도 왼쪽 칸이 안 보임'); near(c.x, a.x, 2, '편 뒤 보던 곳의 가로'); same(await p.text('#panel h1.hcopy'), 이름, '편 뒤의 카드');
+    }],
+    ['B1309', nm + '에서 접은 채 카페, 정류장, 탭, 검색창, 위치 공유를 누르면 왼쪽 칸이 저절로 펴짐', async (p) => {
+      const 접 = async () => { await p.home(); if ((await 왼칸(p)).지도 !== 76) await p.tap('#dkfold'); await p.calm(1200); same((await 왼칸(p)).지도, 76, '접은 지도의 왼쪽 끝'); }, 폄 = async (말) => { await p.calm(1500); const a = await 왼칸(p); ok(a.지도 === 476 && a.판, 말 + '을 눌러도 왼쪽 칸이 펴지지 않음 ' + JSON.stringify(a)); };
+      await 접(); await openCafe(p); await 폄('카페'); await 접(); for (const t of ['route', 'want', 'me', 'map']) { await p.tap('[data-tab=' + t + ']'); await 폄(t + ' 탭'); await 접(); }
+      await p.tap('#q'); await 폄('검색창'); await 접(); await p.tap('.frmapbtn'); await 폄('위치 공유'); await 접(); await search(p, '강남역', /정류장 번호/); await p.sees({ css: '#nsheet.on' }, { ms: 9000 }); await 폄('정류장');
+    }, { 길이: 90000 }],
+    ['B1309', nm + '에서 접은 채 필터를 열고 닫거나 지도를 누르고 옮겨도 접힌 그대로이고, 좁은 창으로 바꾸면 보통 배치로 돌아감', async (p) => {
+      await p.tap('#dkfold'); await p.calm(1200); await p.tap({ css: '#chips [data-act=filter]' }); await p.sees({ css: '#panel .fchips' }); await p.look(); same((await 왼칸(p)).지도, 76, '필터를 연 지도의 왼쪽 끝'); await p.tap({ css: '#chips [data-act=filter]' }); await p.calm(1200); let a = await 왼칸(p); ok(a.지도 === 76 && !a.판, '필터를 닫으니 왼쪽 칸이 보임 ' + JSON.stringify(a));
+      await p.run('(cafeMap.panBy([180,0],{duration:0}),0)'); await wait(900); a = await 왼칸(p); ok(a.지도 === 76 && !a.판, '지도를 옮기니 왼쪽 칸이 보임');
+      await p.size(o.h, 1000); await p.calm(1200); a = await 왼칸(p); same(a.지도, 0, '좁은 창의 지도 왼쪽 끝'); ok(!a.버튼, '좁은 창에 접기 버튼이 보임'); await p.size(o.h, o.w); await p.calm(1200); a = await 왼칸(p); same(a.지도, 476, '다시 넓힌 지도의 왼쪽 끝'); ok(a.판, '다시 넓히니 왼쪽 칸이 빔');
+    }, { 전체: true }],
+  ]);
+  add('세로 태블릿의 탭 바 자리', { phone: { ...phone(ME, SPOT.강남), w: 820, h: 1180 }, seed: 공유중 }, [
+    ['B1310', '세로 태블릿에서 탭을 누르거나 카드, 정류장, 위치 공유를 열어도 탭 바의 자리와 폭이 그대로이고 왼쪽 칸과 겹치지 않음', async (p) => {
+      const 바 = async () => { const r = await p.rect('#tabbar'); return [Math.round(r.x), Math.round(r.w)].join(); }, 처음 = await 바(), y = (await p.rect('#tabbar')).y; await p.look();
+      const 봄 = async (말, css) => { await p.calm(1500); const r = await p.rect(css); ok(r.y + r.h <= y, 말 + '이 탭 바에 겹침 ' + Math.round(r.y + r.h) + ' > ' + y); if (await p.run('getComputedStyle(document.getElementById("tabbar")).opacity>.9')) same(await 바(), 처음, 말 + '을 연 탭 바의 자리와 폭'); if (말 !== '위치 공유') await p.look(); };   // 위치 공유 창은 원래 검색창을 덮는다
+      for (const t of ['route', 'want', 'me']) { await p.tap('[data-tab=' + t + ']'); await 봄(t + ' 탭', '#panel'); } await p.home(); await p.tap('.frmapbtn'); await 봄('위치 공유', '#xinfo .xbox'); await p.tap('[aria-label="닫기"]', { in: '#xinfo' }); await stop(p); await 봄('정류장', '#nsheet .oshbox'); await p.tap(/^146/, { in: '#nsheet', ms: 9000 }); await 봄('버스 노선', '#nsheet .oshbox');
+    }, { 길이: 90000 }],
+  ]);
+  add('가로로 돌린 폰의 탭 바 자리', { phone: { ...phone(ME, SPOT.강남), w: 854, h: 384 }, seed: 공유중 }, [
+    ['B1310', '가로로 돌린 폰에서 탭, 정류장, 위치 공유를 열어도 왼쪽 칸과 탭 바가 겹치지 않음', async (p) => {
+      const 봄 = async (말, css) => { await p.calm(1500); const r = await p.rect(css), t = await p.rect('#tabbar'); ok(r.y + r.h <= t.y || r.x + r.w <= t.x, 말 + '과 탭 바가 겹침 ' + JSON.stringify([r, t])); await p.look(); };
+      for (const t of ['route', 'want', 'me']) { await p.tap('[data-tab=' + t + ']'); await 봄(t + ' 탭', '#panel'); } await p.home(); await p.tap('.frmapbtn'); await 봄('위치 공유', '#xinfo .xbox'); await p.tap('[aria-label="닫기"]', { in: '#xinfo' }); await stop(p); await 봄('정류장', '#nsheet .oshbox');
+    }, { 전체: true }],
   ]);
 }
