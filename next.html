@@ -6244,6 +6244,14 @@ body.sfull #panel[data-kind=search] .ph.sgh { display: none; }
 <script src="changes.js"></script>
 <script src="dates.js"></script><!-- B702 카페 자료를 만든 날. 그 뒤에 닫은 카페와 새로 연 카페를 받을 때 쓴다(licGonePull, licNewPull) -->
 <script>
+// B1289 지도 모양에 쓰는 경계 파일과 바탕 지도의 조각 주소를 여기서 먼저 부른다. 전에는 아래 긴 스크립트가 지도를 만들 때에야 불러서, 셈을 하는 동안 인터넷이 놀고 지도가 그만큼 늦게 떴다
+(function () {
+  var j = function (r) { if (!r.ok && r.status !== 404) throw 0; return r.ok ? r.json() : null; };
+  window.CAFE_BND = fetch('bounds.json').then(j); window.CAFE_BND.catch(function () {});
+  fetch('https://tiles.openfreemap.org/planet').catch(function () {});   // 지도 프로그램이 같은 주소를 다시 물을 때 받아 둔 것을 쓴다
+})();
+</script>
+<script>
 // 켜다가 막히면(인터넷이 약해 자료나 지도를 못 받았거나, 켜는 도중 오류) 로딩 화면 대신 안내와 다시 시도 단추를 보여 준다.
 window.cafeBootFail = function (msg) {
   var ld = document.getElementById('loading');
@@ -13065,7 +13073,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       Object.keys(frReqs()).forEach(function (g) { jobs.push(del('lg/' + g + '/r/' + u)); });   // 링크로 보내 두고 수락을 기다리는 참여 요청
       Object.keys(r[0] || {}).forEach(function (g) {
         pushSend('bye', { g: g });   // 끝나기 10분 전 알림 목록에서도 뺀다
-        jobs.push(get('lg/' + g + '/o').then(function (o) {
+        jobs.push(Promise.all([get('lg/' + g + '/o'), get('lg/' + g + '/d')]).then(function (od) {   // B1293 내가 정한 약속 장소도. 방에 있을 때만 지울 수 있어 나오기 전에 지운다
+          var o = od[0]; return (o !== u && od[1] && od[1].u === u ? del('lg/' + g + '/d') : Promise.resolve()).then(function () { return o; });
+        }).then(function (o) {
           var b = {}; b['lgl/' + g + '/' + u] = null; b['lg/' + g + '/m/' + u] = null;
           return fetch(base + '.json?auth=' + a, { method: 'PATCH', body: JSON.stringify(b) }).then(function () {
             return o === u ? del('lg/' + g).then(function () { return Promise.all(['lgl/', 'lgr/', 'lgs/', 'lgt/'].map(function (x) { return del(x + g); })); }) : true;   // 내가 만든 방은 방과 모두의 위치, 길, 읽음 표시, 채팅까지
@@ -14203,7 +14213,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function baseStyle() {
     var get = function (u) { return fetch(u).then(function (r) { if (!r.ok && r.status !== 404) throw 0; return r.ok ? r.json() : null; }).catch(function () { throw { net: 1 }; }); };   // net: 인터넷이 끊겨 못 받았다(B894)
-    if (!baseStyleP) baseStyleP = Promise.all([get(styleUrl()), get('bounds.json')]).then(function (a) {
+    var bnd = window.CAFE_BND; window.CAFE_BND = null;   // B1289 먼저 부른 것을 쓰고, 그것이 실패했으면 다시 받는다
+    if (!baseStyleP) baseStyleP = Promise.all([get(styleUrl()), bnd ? bnd.catch(function () { return get('bounds.json'); }) : get('bounds.json')]).then(function (a) {
       var st = a[0];
       st.layers = st.layers.filter(function (l) { return l.type !== 'symbol' && l.type !== 'fill-extrusion' && l.type !== 'raster'; });
       officialBounds(st, a[1]);

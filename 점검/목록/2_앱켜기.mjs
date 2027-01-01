@@ -54,6 +54,15 @@ export default function (add) {
       await p.go('next.html', { fly: false }); same(await 자리(p), '', '검증판 주소로 들어온 뒤'); ok(!await p.has({ css: '#nextbtn' }), '보통 사용자에게 검증판 표시가 보임');
     }, { 길이: 40000 }],
   ]);
+  add('들어갈 때 지도에 쓰는 파일', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME), 전체: true, start: async () => {} }, [
+    ['B1289', '앱에 들어가면 지도를 만들기 전에 경계 파일을 한 번만 받고, 그것을 못 받아도 다시 받아 경계가 그려짐', async (p) => {
+      await p.before('Object.defineProperty(window,"cafeMap",{configurable:true,set(v){window.__mk=performance.now();Object.defineProperty(window,"cafeMap",{value:v,writable:true,configurable:true})}});');
+      await p.go(''); const r = await p.run('[performance.getEntriesByType("resource").filter(function(e){return /bounds\\.json$/.test(e.name)}).map(function(e){return e.startTime}),window.__mk]');
+      same(r[0].length, 1, '경계 파일을 받은 횟수'); ok(r[0][0] < r[1], '지도를 만든 뒤에야 경계 파일을 부름'); ok(await p.run('!!cafeMap.getLayer("boundary_3s")'), '시도 경계가 없음');
+      await p.before('(()=>{const f=window.fetch;let n=0;window.fetch=function(u){return /bounds\\.json$/.test(u&&u.url||u)&&!n++?Promise.reject(new TypeError("끊김")):f.apply(this,arguments)}})();');
+      await p.go(''); await p.until('!!cafeMap.getLayer("boundary_3s")', 8000, '경계 파일을 한 번 못 받으니 경계가 없음');
+    }, { 길이: 40000 }],
+  ]);
   add('앱에 들어가기', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME), 전체: true }, [
     ['B310 B314', '카페나 역 링크로 들어오면 내 위치로 날아가지 않고 그곳에 머묾', async (p) => {
       const nm = await openCafe(p), c = await spotOf(p, nm); await p.tap('공유', { in: '#panel' }); await p.tap('공유', { in: '#omenu' }); await p.tap('링크 복사', { in: '#vsheet' }); const id = (await link(p)).split('/c/')[1]; await p.home();
