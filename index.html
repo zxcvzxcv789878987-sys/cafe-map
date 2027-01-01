@@ -8293,7 +8293,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         // 처음 로그인한 계정: 로그인 XP를 지금 시각으로 기록에 남기고 서버에 올린다.
         else { XP = xpFresh(); XP.nick = randomNick(); XP.log = [{ t: Date.now(), a: 1000, r: '로그인' }]; xpSave(); xpFirst = true; }
         for (var vk in XP.vis) devClaim(vk);
-        xpReady = true; if (fbLast) cafeReward(fbLast); goneReward(); hrsReward(); xpSeatHeal(); seatU(); if (xpFixUp() | xpRetime()) xpSave(); beanGo();   // B417   // 반영된 제보의 원두(B371 영업시간 제보도)
+        xpReady = true; if (fbLast) cafeReward(fbLast); goneReward(); hrsReward(); xpSeatHeal(); seatU(); if (xpFixUp() | xpRetime()) xpSave(); beanGo(); picFix();   // B417   // 반영된 제보의 원두(B371 영업시간 제보도)
         seenSync();   // B203 본 기록을 계정과 합치고 빨간 점을 다시 센다
         rideArmRe();   // B1069
         setSync(); meSync(fromLogin); nbSync(); acSync(); rvWaitSync(); stkSync();   // B831 설정, 내 위치 색과 캐릭터. setSync가 먼저(meSync의 persist가 막 받은 값을 고른 것으로 보지 않게)
@@ -13261,7 +13261,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (rs.some(function (r) { return !r.ok; })) throw new Error('db');
         cleared = true; save(MYP_KEY, null); save('cafemap.mypS', null);   // B1174
         if (xpKey()) { try { localStorage.removeItem(LSP + xpKey()); } catch (e) { /* 그냥 넘어간다 */ } }
-        save('cafemap.myfb', null); save('cafemap.beanLost', null); save('cafemap.seatPend', null); seatPend = {}; save('cafemap.xpDirty', null);
+        save('cafemap.myfb', null); save('cafemap.beanLost', null); save('cafemap.picLost', null); save('cafemap.seatPend', null); seatPend = {}; save('cafemap.xpDirty', null);
         // B1252 카카오 연결도 끊는다. 끊지 못하면 계정을 남겨 두고 다시 지우게 한다
         return (SHARE.kakao ? fetch(CAFE_SV + '/klogin/off', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ t: t }) }).then(function (r) { if (!r.ok) throw new Error('kko'); }) : Promise.resolve())
           .then(function () { return postJson('https://identitytoolkit.googleapis.com/v1/accounts:delete?key=' + SHARE.key, { idToken: t }); });
@@ -26435,7 +26435,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           var body = { h: h, t: { '.sv': 'timestamp' } }; if (pid) body.p = pid;
           return sureOf(function () { return recPut(t, 'hrs', k, body).then(okAns); }, function () {   // B1317
             return lookUp('hrs/' + k + '/' + a).then(function (x) { return x && x.h === h && (x.p || '') === (pid || '') && !(prev && prev.t === x.t); });
-          }).catch(function (e) { if (pid && !e.lost) commPicDel(t, pid, k); throw e; }).then(function () {
+          }).catch(function (e) {
+            if (e.lost) picKeep([pid, prev && prev.p].filter(Boolean), k, 'hrs/' + k + '/' + a); else if (pid) commPicDel(t, pid, k);   // B1324 적혔는지 모르면 나중에 보고, 쓰지 않는 사진만 지운다
+            throw e;
+          }).then(function () {
             if (prev && prev.p && prev.p !== pid) commPicDel(t, prev.p, k);
             var rec = { h: h, t: Date.now() }; if (pid) rec.p = pid; keep(a, rec);
           });
@@ -27602,13 +27605,43 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     });
   }
   // c: 영업시간 제보 사진이면 그 카페(서버가 사진 이름을 계정의 다른 사진과 이어 볼 수 없게 짓는다)
-  function commPicUp(t, d, g, c) {
-    var fd = new FormData(); if (c) fd.append('c', c);
-    fd.append('t', t); fd.append('f', commBlob(d), 'p.jpg'); if (g) fd.append('g', commBlob(g), 'g.jpg');
-    return fetch(commPicBase(), { method: 'POST', body: fd }).then(function (r) { return r.json(); }, function () { return { ok: 0, why: 'net' }; })
-      .then(function (o) { if (o && o.ok && o.id) return o.id; var e = new Error('pic'); e.why = (o && o.why) || 'net'; throw e; });
+  // B1324 사진은 저장됐는데 답만 끊기면 앱이 번호를 몰라 지우지 못했고, 다시 올리면 한 장이 더 남았다. 번호의 뒤 열 글자(n)를 앱이 정해 보내고, 쓰지 않게 된 사진은
+  //  적어 둔 것(cafemap.picLost, 앱을 새로 켜도 남는다)을 인터넷이 돌아온 뒤 보고 지운다. at: 그 사진을 쓰기로 한 자리. 거기에 적혀 있으면 지우지 않는다
+  var picNow = {}, picTry = {};
+  function picLost(q, v) { var l = load('cafemap.picLost') || {}; if (v) { v.t = Date.now(); l[q] = v; } else delete l[q]; save('cafemap.picLost', l); }
+  function picKeep(ids, c, at) { if (!TEST) ids.forEach(function (id) { picLost(beanId(id), { id: id, c: c || '', at: at || '' }); }); netMiss('picLost', picFix); }
+  function picRm(t, v) {
+    var fd = new FormData(); fd.append('t', t); if (v.n) fd.append('n', v.n); else fd.append('id', v.id); if (v.c) fd.append('c', v.c);
+    return fetch(commPicBase() + '/del', { method: 'POST', body: fd }).then(function (r) { if (!r.ok) throw new Error('srv'); return r.json(); });
   }
-  function commPicDel(t, id, c) { var fd = new FormData(); fd.append('t', t); fd.append('id', id); if (c) fd.append('c', c); return fetch(commPicBase() + '/del', { method: 'POST', body: fd }).then(function (r) { return r.ok; }, function () { return false; }); }
+  function picFix() {
+    var l = load('cafemap.picLost') || {}, u = who && who.u; if (TEST || !signedIn()) return;
+    Object.keys(l).forEach(function (q) {
+      var v = l[q]; if (q.split(' ')[0] !== u || picNow[q]) return; picNow[q] = 1;
+      token().then(function (t) {
+        return (v.at ? lookUp(v.at) : Promise.resolve(null)).then(function (x) {
+          if (x && JSON.stringify(x.p || '').indexOf(v.id) >= 0) { if (/^hrs/.test(v.at)) { (hrsAll[v.c] = hrsAll[v.c] || {})[v.at.split('/')[2]] = x; hrsRecount(); if (hrsRepaint) hrsRepaint(); } return true; }
+          return picRm(t, v).then(function (o) {
+            if (o && o.ok && (v.id || o.gone) || Date.now() - v.t > 86400000) return true;
+            picTry[q] = (picTry[q] || 0) + 1; if (picTry[q] < 3) setTimeout(picFix, 70000);   // 늦게 저장될 수 있어 조금 뒤 다시 본다
+          });
+        });
+      }).then(function (ok) { delete picNow[q]; if (ok) picLost(q); }, function () { delete picNow[q]; netMiss('picLost', picFix); });
+    });
+  }
+  function commPicUp(t, d, g, c) {
+    var n = [].map.call(crypto.getRandomValues(new Uint8Array(10)), function (x) { return (x % 36).toString(36); }).join(''), q = beanId(n), fd = new FormData(); if (c) fd.append('c', c);
+    fd.append('t', t); fd.append('n', n); fd.append('f', commBlob(d), 'p.jpg'); if (g) fd.append('g', commBlob(g), 'g.jpg');
+    if (!TEST) { picNow[q] = 1; picLost(q, { n: n, c: c || '' }); }
+    return fetch(commPicBase(), { method: 'POST', body: fd }).then(function (r) { return r.json(); }).catch(function () { return { ok: 0, why: 'net' }; })
+      .then(function (o) {
+        var e = new Error('pic'); e.why = (o && o.why) || 'net'; delete picNow[q];
+        if (o && o.ok && o.id) { picLost(q); return o.id; }
+        if (e.why === 'net') netMiss('picLost', picFix); else picLost(q);
+        throw e;
+      });
+  }
+  function commPicDel(t, id, c) { return picRm(t, { id: id, c: c }).then(function () { return true; }, function () { picKeep([id], c); return false; }); }
   // 실제 서버에 글 올리기: 사진을 하나씩 올리고, 다 되면 글을 적는다. 글을 못 적으면 올린 사진을 지운다.
   // B824 글과 댓글의 닉네임은 랭킹 줄의 내 닉네임과 같아야 서버가 받는다. 방금 정했거나 바꿨으면 랭킹 줄부터 올리고, 랭킹에서 빠진 사람은 빠질 때의 닉네임을 쓴다
   function postName(t) {
@@ -27630,8 +27663,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
           if (ids.length) body.p = ids;
           var put = function () { return noAnsE(fetch(SHARE.db + '/v2/comm/' + p.id + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })); };
           // 서버 규칙에 pp 칸이 아직 없으면(게시 전) 사진 번호를 빼고 한 번 더 적는다
+          if (ids.length) ids.forEach(function (id) { picNow[beanId(id)] = 1; picLost(beanId(id), { id: id, c: '', at: 'comm/' + p.id }); });   // B1324
+          var end = function (v) { ids.forEach(function (id) { delete picNow[beanId(id)]; if (v) picLost(beanId(id)); }); };
           return put().then(function (r) { if (r.ok || !body.pp) return r; delete body.pp; delete p.pp; return put(); })
-            .then(function (r) { return r.ok ? ids : undo(new Error('db')); });
+            .then(function (r) { end(1); return r.ok ? ids : undo(new Error('db')); }, function (e) { end(); if (ids.length) netMiss('picLost', picFix); throw e; });
         });
       });
     }); }).then(function (v) { return Array.isArray(v) ? v : v.p || []; });

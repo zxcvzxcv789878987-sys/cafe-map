@@ -65,7 +65,7 @@ export default function (add) {
   const 내것 = (p) => p.world.db.get('v2/xp/' + ME.u) || {}, 쓴 = (p) => 내것(p).sp || 0, 올림 = async (p) => { await p.drag(188, 440, 188, 60, 160); await p.calm(1500); }, 이름표 = async (p) => { for (let k = 0; k < 60; k++) { const l = p.asked('/share').filter((x) => x.q.c); if (l.length) return l[l.length - 1].q.c; await wait(50); } throw new Error('카페 이름표를 알 수 없음'); };
   const 되면 = async (f, v, what, ms = 9000) => { for (let t = 0; t < ms && f() !== v; t += 100) await wait(100); same(f(), v, what); }, 그대로 = async (f, v, what) => { await 되면(f, v, what); await wait(2500); same(f(), v, '조금 뒤 ' + what); };
   const 걸기 = async (p) => { await p.tap('원두 걸고 인증 부탁하기', { in: '#panel' }); await p.tap('원두 걸기', { in: '#xinfo' }); }, 취소 = async (p) => { await p.tap('취소', { in: '#panel' }); await p.tap('취소하기', { in: '#xinfo' }); };
-  const 하나 = (name, title, f) => add(name, { phone: phone(ME, SPOT.강남), seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/xp/' + ME.u + '/sp', 3000); db.set('v2/xp/' + ME.u + '/spl', [{ t: now - 1e6, a: 3000, r: '닉네임 바꾸기' }]); }, 전체: true }, [['B1317', title, async (p) => { await p.before(쓰기끊기); await p.go(''); await f(p, p.world.db); }, { 길이: 80000 }]]);
+  const 하나 = (name, title, f, no) => add(name, { phone: phone(ME, SPOT.강남), seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/xp/' + ME.u + '/sp', 3000); db.set('v2/xp/' + ME.u + '/spl', [{ t: now - 1e6, a: 3000, r: '닉네임 바꾸기' }]); }, 전체: true }, [[no || 'B1317', title, async (p) => { await p.before(쓰기끊기); await p.go(''); await f(p, p.world.db); }, { 길이: 80000 }]]);
   하나('답만 끊긴 부탁', '원두를 걸거나 취소할 때 답만 끊기면 된 것으로 나오고 원두가 한 번만 나가고 한 번만 돌아옴', async (p, db) => {
     await openCafe(p); const id = await 이름표(p), 수 = () => Object.keys(db.get('v2/asks/' + id) || {}).length; await 올림(p); await 끊기(p, 'asks/', 0); await 걸기(p); await p.sees('인증을 부탁했어요', { in: '#xinfo', ms: 6000 }); same(수(), 1, '서버의 부탁'); await 그대로(() => 쓴(p), 5000, '쓴 원두'); await p.tap('확인', { in: '#xinfo' });
     await 끊기(p, 'asks/', 0); await 취소(p); await p.sees(/부탁을 취소했어요/, { ms: 6000 }); same(수(), 0, '취소한 뒤 서버의 부탁'); await 그대로(() => 쓴(p), 3000, '취소한 뒤 쓴 원두');
@@ -108,4 +108,30 @@ export default function (add) {
     const nm = await openCafe(p), id = await 이름표(p), 첫 = () => Object.values(내것(p).log || {}).filter((e) => e.r === '첫 콘센트 인증').length; await p.move(await spotOf(p, nm), { speed: null }); await 올림(p); await 끊기(p, 'seats/', 1); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.tap({ css: '#osheet .oshop' }, { nth: 0 }); await p.tap('인증하기', { in: '#osheet .oshgo, #osheet' }); await cheer(p); await 잇기(p);
     await p.go(''); await 그대로(첫, 1, '받은 원두'); await p.until('(localStorage.getItem("cafemap.seatPend")||"{}").length<3', 9000, '다시 올릴 인증이 남음'); same(Object.keys(db.get('v2/seats/' + id)).length, 1, '서버의 인증'); same(Object.keys(db.get('v2/kd/' + ME.u)).length, 1, '그날 쓴 횟수');
   });
+  // B1324 사진을 번호로 세는 가짜 사진 서버. 앱이 보낸 n으로 번호를 만들고, n이나 번호로 지운다
+  const 사진서버 = (p) => {
+    const 남음 = {}, 칸 = (b, k) => (new RegExp('name="' + k + '"\\r\\n\\r\\n([^\\r]*)').exec(b) || [])[1] || '', 앞 = (b) => 칸(b, 'c') ? '11112222' : 'aaaabbbb', 글 = (w, at) => w.asked.filter((x) => x.p === at).pop().body; let 수 = 0;
+    p.answer('/pic', (q, now, b, w) => { const s = 글(w, '/pic'), id = 앞(s) + (칸(s, 'n') || String(++수).padStart(10, '0')); 남음[id] = 1; return { ok: 1, id }; });
+    p.answer('/pic/del', (q, now, b, w) => { const s = 글(w, '/pic/del'), id = 칸(s, 'id') || 앞(s) + 칸(s, 'n'), gone = 남음[id] ? 1 : 0; delete 남음[id]; return { ok: 1, gone }; }); return 남음;
+  };
+  const 사진붙이기 = async (p, css) => { await p.run((css) => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 400; c.height = 500; x.fillStyle = '#c9b79c'; x.fillRect(0, 0, 400, 500); const a = Uint8Array.from(atob(c.toDataURL('image/jpeg').split(',')[1]), (v) => v.charCodeAt(0)), d = new DataTransfer(); d.items.add(new File([a], 'a.jpg', { type: 'image/jpeg' })); const i = document.querySelector(css); i.files = d.files; i.dispatchEvent(new Event('change')); }, css); await wait(1500); };
+  const 사진피드 = async (p) => { await p.go(''); await openCafe(p); await 올림(p); await p.tap('피드', { in: '.otseg' }); await p.tap('첫 피드 올리기', { in: '#panel' }); await 사진붙이기(p, '.fdw input[type=file]'); await p.type('창가 자리가 넓고 조용해요', '.cmta'); }, 피드사진 = (db) => Object.values(db.get('v2/comm') || {}).map((x) => Object.values(x.p || {}).join()).join('|'), 번호 = (o) => Object.keys(o).join();
+  하나('답만 끊긴 피드 사진', '피드 사진의 답만 끊겨 다시 올려도 서버에 사진이 한 장만 남음', async (p, db) => {
+    const o = 사진서버(p); await 사진피드(p); await 끊기(p, '/pic', 0); await p.tap('올리기', { in: '.fdw' }); await p.sees(/다시 (올려|해) 주세요/, { ms: 8000 }); ok(!db.get('v2/comm'), '사진 없이 글이 올라감'); await p.tap('올리기', { in: '.fdw' }); await p.sees('피드를 올렸어요', { ms: 8000 });
+    await 그대로(() => Object.keys(o).length, 1, '서버의 사진 수'); same(피드사진(db), 번호(o), '피드에 적힌 사진');
+  }, 'B1324');
+  하나('올리지 못한 피드의 사진', '사진은 올라갔는데 글을 못 올렸으면 그 사진을 지우고, 글이 올라갔으면 지우지 않음', async (p, db) => {
+    const o = 사진서버(p); await 사진피드(p); p.world.slow.set('/v2/comm', 'cut'); try { await p.tap('올리기', { in: '.fdw' }); await p.sees(/다시 (올려|해) 주세요/, { ms: 8000 }); same(Object.keys(o).length, 1, '글보다 먼저 올라간 사진'); } finally { p.world.slow.delete('/v2/comm'); }
+    await 되면(() => Object.keys(o).length, 0, '글이 없는 사진'); await 사진피드(p); await 끊기(p, '/v2/comm/', 1); await p.tap('올리기', { in: '.fdw' }); await 되면(() => Object.keys(db.get('v2/comm') || {}).length, 1, '서버의 글'); await p.sees(/다시 (올려|해) 주세요/, { ms: 8000 }); await 잇기(p); await p.go(''); await wait(3000); await 그대로(() => Object.keys(o).length, 1, '글에 쓰인 사진'); same(피드사진(db), 번호(o), '피드에 적힌 사진');
+  }, 'B1324');
+  하나('지우지 못한 피드 사진', '피드를 지울 때 사진을 못 지웠으면 앱에 다시 들어왔을 때 지움', async (p, db) => {
+    const o = 사진서버(p); await 사진피드(p); await p.tap('올리기', { in: '.fdw' }); await p.sees('피드를 올렸어요', { ms: 8000 }); same(Object.keys(o).length, 1, '올린 사진'); p.world.slow.set('/pic/del', 'cut');
+    try { await p.tap(/창가 자리가 넓고/, { in: '#panel' }); await p.tap({ css: '#fdview .psmore, #fdview .fdp .cmpa button' }); await p.tap('지우기', { in: '#fdview' }); await p.tap('한 번 더 누르면 지워져요', { in: '#fdview' }); await p.gone({ css: '#fdview' }); ok(!db.get('v2/comm'), '글이 남음'); same(Object.keys(o).length, 1, '아직 못 지운 사진'); await p.go('', { fly: false }); await wait(1000); } finally { p.world.slow.delete('/pic/del'); }
+    await 되면(() => Object.keys(o).length, 0, '지운 피드의 사진', 15000);
+  }, 'B1324');
+  하나('답만 끊긴 영업시간 사진', '영업시간 제보의 사진이나 제보의 답이 끊겨 다시 보내도 서버에 사진이 한 장만 남음', async (p, db) => {
+    const o = 사진서버(p); await openCafe(p); const id = await 이름표(p), t = p.net.clock.now() - 9 * 864e5, 적힘 = () => Object.values(db.get('v2/hrs/' + id) || {}).map((x) => x.p || '').join(); await p.home(); db.set('v2/hrsdec/' + id, { d: 1, h: '0900-2200,'.repeat(6) + 'x', t, a: t }); await p.go(''); await openCafe(p); await 올림(p); await p.tap(/에 닫아요|쉬는 날|에 열어요/, { in: '#panel .obasic' }); await p.tap('시간이 달라요', { in: '#panel' }); await p.tap('일', { in: '#xinfo .dys' }); await 사진붙이기(p, '#xinfo input[type=file]');
+    await 끊기(p, '/pic', 0); await p.tap('보내기', { in: '#xinfo' }); await p.sees(/보내지 못했어요|다시 올려 주세요/, { ms: 8000 }); await 끊기(p, 'hrs/', 1); await p.tap('보내기', { in: '#xinfo' }); await p.sees(/보내지 못했어요/, { ms: 8000 }); await wait(500); await 잇기(p); await p.tap('보내기', { in: '#xinfo' }); await p.sees('영업시간 제보를 보냈어요', { in: '#xinfo', ms: 8000 });
+    await 그대로(() => Object.keys(o).length, 1, '서버의 사진 수'); same(적힘(), 번호(o), '제보에 적힌 사진');
+  }, 'B1324');
 }

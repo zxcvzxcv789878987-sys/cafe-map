@@ -774,4 +774,9 @@ export default [
   ['B1317 다시 올린 링크가 이미 올라왔다고만 나옴', '후기 링크의 답과 확인이 다 끊겨 다시 올려도 링크와 원두가 하나씩임', "d.why === 'dup' && old", "d.why === 0 && old"],
   ['B1317 답이 끊긴 끌어올리기의 원두가 안 빠짐', '글을 끌어올렸는데 답만 끊기면 된 것으로 나오고 원두가 한 번 나감', 'x.ud === v.ud && x.uc >= v.uc', 'x.ud === 0'],
   ['B1317 답이 끊긴 영업시간 제보를 못 보냈다고 함', '영업시간 제보의 답만 끊기면 보낸 것으로 나오고 제보가 하나임', "x.h === h && (x.p || '')", "x.h === 0 && (x.p || '')"],
+  ['B1324 답이 끊긴 사진이 서버에 남음', '피드 사진의 답만 끊겨 다시 올려도 서버에 사진이 한 장만 남음', "if (e.why === 'net') netMiss('picLost', picFix); else picLost(q);", "picLost(q);"],
+  ['B1324 글이 없는 사진이 서버에 남음', '사진은 올라갔는데 글을 못 올렸으면 그 사진을 지우고, 글이 올라갔으면 지우지 않음', "function (e) { end(); if (ids.length) netMiss", "function (e) { end(1); if (ids.length) netMiss"],
+  ['B1324 글에 쓰인 사진까지 지움', '사진은 올라갔는데 글을 못 올렸으면 그 사진을 지우고, 글이 올라갔으면 지우지 않음', "if (x && JSON.stringify(x.p || '').indexOf(v.id) >= 0) {", "if (x && x.p === 0) {"],
+  ['B1324 못 지운 사진이 서버에 남음', '피드를 지울 때 사진을 못 지웠으면 앱에 다시 들어왔을 때 지움', "function () { picKeep([id], c); return false; }", "function () { return false; }"],
+  ['B1324 답이 끊긴 영업시간 사진이 서버에 남음', '영업시간 제보의 사진이나 제보의 답이 끊겨 다시 보내도 서버에 사진이 한 장만 남음', "if (e.lost) picKeep([pid, prev && prev.p].filter(Boolean), k, 'hrs/' + k + '/' + a); else if", "if (e.lost) picKeep([], k, ''); else if"],
 ];
