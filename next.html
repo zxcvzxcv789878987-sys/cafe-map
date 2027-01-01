@@ -26334,18 +26334,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // srch: 검색 결과에서 열었다. 뒤로를 누르면 문의와 제보가 아니라 검색 결과로 돌아간다(B1047)
   function openCafeAdd(srch) {
     var old = $('xinfo'); if (old) old.remove();
-    var o = el('div'), box = el('div', 'xbox cafadd'), hd = el('div', 'xhead'), bd = el('span', 'xbadge pic'), sending = false;
+    var o = el('div'), box = el('div', 'xbox cafadd'), hd = el('div', 'xhead'), bd = el('span', 'xbadge pic'), sending = false, nm0 = srch ? $('q').value.trim().replace(/\s+/g, ' ').slice(0, 40).trim() : '';   // B1306 검색한 이름을 가게 이름 칸에
     o.id = 'xinfo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '없는 카페 제보');
-    o._dirty = function () { return !sending && [fName, fPlace, fSay].some(function (f) { return !!f.value.trim(); }); };   // B1012
+    o._dirty = function () { return !sending && (fName.value.trim() !== nm0 || !!fPlace.value.trim() || !!fSay.value.trim()); };   // B1012. 검색한 이름이 미리 적힌 것만으로는 묻지 않는다
     o.addEventListener('click', function (e) { if (e.target === o) leaveIf(o, function () { o.remove(); }); });
     bd.appendChild(fxStill('rp_a_send')); hd.appendChild(bd); hd.appendChild(el('h2', null, '없는 카페 제보')); box.appendChild(hd);
     var exp = el('p', 'xexp');
-    var ex2 = el('span', 'ks', '운영자가 확인하고 지도에 넣으면 ');
-    exp.appendChild(el('span', 'ks', '지도에 없는 카페를 알려 주세요.')); exp.appendChild(document.createTextNode(' '));
+    var ex2 = el('span', 'ks', '지도에 넣으면 ');   // B1307(사용자 2027-01-01 시안 1안) 두 문장을 한 줄씩
     keepIn(ex2, bean(el('b', null, fmt(CAFE_ADD_XP) + ' 원두')), '를 드려요.'); exp.appendChild(ex2);
     box.appendChild(exp);
     // 빵집은 카카오맵이 카페로 분류한 곳만 넣어서 빠져 있을 수 있다(사용자 2026-12-02 A15: 제보창 안내에 두기)
-    box.appendChild(el('p', exp.className, '빵집은 카카오맵에서 카페로 분류된 곳만 넣어요. 앉아서 커피를 마실 수 있는 빵집이 빠져 있으면 알려 주세요.'));
+    box.appendChild(el('p', exp.className, '앉아서 커피를 마실 수 있는 빵집도 알려 주세요.'));
     var field = function (label, max, ph, area) {
       var f = document.createElement(area ? 'textarea' : 'input');
       if (!area) f.type = 'text';
@@ -26356,6 +26355,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 이름, 주소 글자 사이의 보이지 않는 띄움(​)은 브라우저가 내 이름과 집 주소를 자동으로 채우려 들지 않게 하려는 것(검색 칸과 같다).
     // 예시는 특정 가게가 아닌 공용 문구로(사용자 2026-12-02 A15)
     var fName = field('가게 이​름', 40, '예: 가게 이름과 지점');
+    fName.value = nm0;
     var fPlace = field('위치나 주​소', 120, '예: 도로명 주소나 근처 건물, 층');
     var fSay = field('한마디 (안 써도 돼요)', 300, '예: 빵집이지만 앉아서 커피를 마실\u00a0수\u00a0있어요', true);
     var two = el('div', 'two'), send = btn('btn pri', '보내기', function () {
@@ -30953,6 +30953,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (words.length === 1) words = nameCut(words[0]);
     // "연남동 카페", "강남역 근처"처럼 뒤에 붙인 흔한 낱말은 빼고 찾는다. 그 낱말만 쳤으면 그대로 찾는다(B10 점검 8: 지역이 안 나왔다).
     var core = words.filter(function (x) { return !SEARCH_FILLER[x]; });
+    var nearW = !rt && core.length && words.some(function (x) { return /^(카페|카페들|커피|커피숍|근처|주변|cafe)$/.test(x); });
     if (core.length && core.length < words.length) words = core;
     if (searchMoreQ !== qv.trim()) { searchMore = {}; searchMoreQ = qv.trim(); }
     var h = null; if (!rt) { h = head('검색 결과'); h.appendChild(closeBtn(srchX)); }
@@ -31118,6 +31119,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (ch.j >= 0) sec('chcafe', ch.name, ch.cafes.map(function (i) { return [i, 0]; }), function (x) { return cafeRow(x[0], true, 'search', hlw); });
         else sec('chplace', ch.name, ch.list, function (x) { return placeRow(chainPl(ch, x), hlw); });
       } else { sc.appendChild(chainRow(ch, hlw, function () { if (rt) { searchMore.chain = true; rtRes(); return; } qPickLog(qv.trim(), ch.name); recentAdd(qv.trim()); chainGo(ch); })); shown++; }
+    }
+    // B1306(사용자 2027-01-01 시안) "서현역 카페"처럼 역과 카페를 같이 치면 맨 위에 그 역 근처 카페를 여는 줄
+    if (nearW && /.역$/.test(joined)) {
+      var stAl = SUB_ALIAS[joined.slice(0, -1)] || [], stN = [];
+      subs.forEach(function (st) {
+        if (stName(st).toLowerCase() !== joined && stAl.indexOf(st[2]) < 0) return;
+        var ls = st[3].map(function (L) { return L[0]; }), o = stN.filter(function (x) { return distM(x.lat, x.lng, st[1] / 1e5, st[0] / 1e5) < 300; })[0];
+        if (o) ls.forEach(function (L) { if (o.ls.indexOf(L) < 0) o.ls.push(L); }); else if (stN.length < 3) stN.push({ name: stName(st), lat: st[1] / 1e5, lng: st[0] / 1e5, ls: ls });
+      });
+      stN.forEach(function (x) { var row = placeRow({ name: x.name, kind: x.ls.join(', '), dong: '', lat: x.lat, lng: x.lng, ic: 'subway' }); row.querySelector('.name').textContent = x.name + ' 근처 카페'; sc.appendChild(row); });
+      if (stN.length) shown++;
     }
     secs.map(function (x, n) { return [x[0], n, x[1]]; }).sort(function (p, q) { return p[0] - q[0] || p[1] - q[1]; }).forEach(function (x) { x[2](); });
     var busy = stops === null || routes === null || parks === null || taxis === null || (placeQ.q === qv.trim() && placeQ.list === null) || (joined.length >= 2 && placeQ.q !== qv.trim() && placeReady());
