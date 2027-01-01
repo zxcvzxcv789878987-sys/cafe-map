@@ -389,6 +389,10 @@ export default function (add) {
       await p.back(); await p.tap(/^문의하기/, { in: '#xinfo' }); await p.type('글씨가 겹쳐 보여요', '#xinfo textarea'); await p.tap('보내기', { in: '#xinfo' }); await p.sees('문의를 보냈어요'); await p.calm(1500); await p.look();
       same(await p.run('[].map.call(document.querySelectorAll("#xinfo .xexp"), function(e){return e.textContent.replace(/\u00a0/g," ")}).pop()'), '답변은 마이의 문의와 제보에서 볼 수 있어요.', '보낸 뒤 창의 글');
     }, { 길이: 40000 }],
+    ['B1325', '닉네임을 바꾼 지 6개월이 안 됐으면 6개월마다 무료라는 것과 다시 무료인 날, 바꾸는 값을 보여 줌', async (p) => {
+      const k = 'v2/xp/' + ME.u, 전 = p.world.db.get(k); p.world.db.set(k, { ...전, nickT: Date.now(), nickOk: 1 }); await p.go(''); await settings(p); await p.tap('바꾸기', { in: '#panel' });
+      await p.sees(/6개월마다 무료로 바꿀 수 있어요\. \d+년 \d+월 \d+일부터 다시 무료예요\./, { in: '#xinfo' }); await p.sees(/지금 바꾸는 값\s*50,000/, { in: '#xinfo' }); await p.look(); p.world.db.set(k, 전);
+    }, { 길이: 40000 }],
   ]);
   add('로그인하지 않은 문의', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
     ['B826', '로그인하지 않고 보낸 문의는 서버가 받고, 문의함에 바로 쓰지 않음', async (p) => {

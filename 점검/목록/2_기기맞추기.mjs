@@ -36,7 +36,7 @@ export default function (add) {
   add('인증을 기다리는 피드를 두 기기에서', { phone: phone(ME, SPOT.강남), 전체: true, seed: (db, now) => people(db, now, ME, PAL) }, [
     ['B1176', '폰에서 피드를 올리고 다른 폰에서 그 카페를 인증해도 피드 원두를 한 번 받음', async (p, cast) => {
       const 센 = () => Object.values((p.world.db.get('v2/xp/' + ME.u) || {}).log || []).filter((e) => /피드 올리기$/.test(e.r)).length;
-      await p.go(''); const nm = await openCafe(p); await 올림(p); await p.tap('피드', { in: '.otseg' }); await p.tap('첫 피드 올리기', { in: '#panel' }); await p.sees('피드를 먼저 올리면 원두는 나중에 콘센트 인증할 때 받아요'); await p.type('창가 자리가 넓고 조용해요', '.cmta'); await p.tap('올리기', { in: '.fdw' }); await p.sees(/피드를 올렸어요/); await wait(2000); same(센(), 0, '인증하기 전 피드 원두');
+      await p.go(''); const nm = await openCafe(p); await 올림(p); await p.tap('피드', { in: '.otseg' }); await p.tap('첫 피드 올리기', { in: '#panel' }); await p.sees('원두는 이 카페를 인증하면 받아요'); await p.type('창가 자리가 넓고 조용해요', '.cmta'); await p.tap('올리기', { in: '.fdw' }); await p.gone({ css: '.fdw' }); await wait(2500); await p.sees(/창가 자리가 넓고/, { in: '#panel' }); same(센(), 0, '인증하기 전 피드 원두');
       const c = await cast.phone(둘째); await c.go(''); await wait(1500); await c.move(await spotOf(c, nm), { speed: null }); await openCafe(c, nm); await 올림(c); await c.tap('콘센트 인증하기', { in: '#panel' }); await c.tap('기록 없이 방문 인증', { in: '#osheet' }); await c.tap('인증하기', { in: '#osheet .oshgo, #osheet' }); await 되면(센, 1, '다른 폰에서 인증한 뒤 피드 원두', 15000);
       await p.go(''); await wait(14500); same(센(), 1, '피드를 올린 폰으로 다시 들어온 뒤 피드 원두');
     }, { 길이: 90000 }],

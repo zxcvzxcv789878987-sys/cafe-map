@@ -129,7 +129,7 @@ export default function (add) {
   add('부탁 취소를 두 번 누르기', { phone: phone(ME), seed, 전체: true }, [
     ['B900', '30일이 지난 부탁에서 취소하기를 두 번 눌러도 원두가 한 번만 돌아옴', async (p) => {
       await p.home(); const db = p.world.db; db.set('v2/asks', null); await p.go(''); const nm = await openCafe(p), id = await cid(p), t = ago(p, 31); await p.home();
-      db.set('v2/asks', { [id]: { [own(db, ME, id)]: { a: 2000, t } } }); db.set('v2/xp/' + ME.u, { ...db.get('v2/xp/' + ME.u), sp: 2000, spl: [{ t, a: 2000, r: '인증 부탁', c: nm, k: id }] }); await p.go(''); await p.sees(/30일 동안 아직 아무도/, { in: '#xinfo', ms: 15000 }); await wait(500); const give = held(p, ['/v2/asks']);
+      db.set('v2/asks', { [id]: { [own(db, ME, id)]: { a: 2000, t } } }); db.set('v2/xp/' + ME.u, { ...db.get('v2/xp/' + ME.u), sp: 2000, spl: [{ t, a: 2000, r: '인증 부탁', c: nm, k: id }] }); await p.go(''); await p.sees(/30일 동안 아무도/, { in: '#xinfo', ms: 15000 }); await wait(500); const give = held(p, ['/v2/asks']);
       try { const q = await p.aim('취소하기', { in: '#xinfo' }); await p.tapAt(q.x, q.y); await wait(150); await p.tapAt(q.x, q.y); await wait(300); give(); await wait(2500); same(Object.values(db.get('v2/xp/' + ME.u).spl).filter((x) => x.r === '부탁 취소' && x.k === id).length, 1, '원두를 돌려받은 수'); } finally { give(); db.set('v2/asks', null); }
     }],
   ]);
@@ -451,7 +451,7 @@ export default function (add) {
     }, { 길이: 50000 }],
   ]);
   const 로그인 = async (p) => { await p.until('window.__gsi', 6000, '구글 로그인을 못 불러옴'); await p.run(() => { window.__xs = []; new MutationObserver(() => { const x = document.querySelector('#xinfo h2'), t = document.querySelector('#toast'); for (const s of [x && x.innerText, t && !t.hidden && t.innerText]) if (s && !__xs.includes(s)) __xs.push(s); }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true }); __gsi.callback({ credential: 'x' }); }); };
-  const 닉네임만 = async (p) => { await p.sees('닉네임 정하기', { in: '#xinfo', ms: 9000 }); await p.look(); await p.tap('정하기', { in: '#xinfo' }); await p.gone({ css: '#xinfo' }); await wait(700); ok(!await p.has({ css: '#xinfo' }), '닉네임을 정한 뒤 창이 또 뜸'); same((await p.run('__xs')).join(' / '), '로그인 보너스 +1,000 원두를 받았어요 / 닉네임 정하기 / 닉네임을 정했어요', '처음 로그인하는 동안 뜬 창과 토스트'); };
+  const 닉네임만 = async (p) => { await p.sees('닉네임 정하기', { in: '#xinfo', ms: 9000 }); await p.look(); await p.tap('정하기', { in: '#xinfo' }); await p.gone({ css: '#xinfo' }); await wait(700); ok(!await p.has({ css: '#xinfo' }), '닉네임을 정한 뒤 창이 또 뜸'); same((await p.run('__xs')).join(' / '), '로그인 보너스 +1,000 원두를 받았어요 / 닉네임 정하기', '처음 로그인하는 동안 뜬 창과 토스트'); };
   add('처음 로그인', { phone: phone(null, SPOT.강남) }, [
     ['B1047', '하트를 누르다 처음 로그인하면 찜이 되고 닉네임 창 하나만 뜸', async (p) => { await openCafe(p); await p.tap({ css: '#panel .cbar .ohw' }); await 로그인(p); await 닉네임만(p); await p.until('document.querySelector("#panel .cbar .ohw.on, #panel .cbar .ohw .on, #panel .cbar .ohw[aria-pressed=true]")', 3000, '로그인한 뒤 찜이 안 됨'); }],
   ]);
