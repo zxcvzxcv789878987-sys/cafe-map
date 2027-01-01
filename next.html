@@ -1831,6 +1831,7 @@ button.nearpin { pointer-events: auto; border: 0; background: none; padding: 0; 
 /* B797 브랜드 지점 핀과, 목록을 내렸을 때 맨 아래에 남는 이름 줄 */
 .chpin button { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; border: 2px solid #fff; border-radius: 50% 50% 50% 4px; background: var(--pri); color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); transform: rotate(-45deg); margin-bottom: 5px; cursor: pointer; }
 .chpin.big { z-index: 2; } .chpin.big button { width: 36px; height: 36px; margin-bottom: 7px; }
+body.chpk .nearpin.pk { display: none; }
 .chpin svg.i { width: 13px; height: 13px; transform: rotate(45deg); } .chpin.big svg.i { width: 18px; height: 18px; }
 #chbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 27; display: flex; align-items: center; padding: 16px 12px calc(12px + var(--sab, env(safe-area-inset-bottom, 0px))) 0; border-radius: 20px 20px 0 0; background: var(--surface); box-shadow: 0 -4px 20px rgba(0, 0, 0, .12); touch-action: none; }
 #chbar::before { content: ''; position: absolute; left: 50%; top: 8px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line-2); }
@@ -15612,7 +15613,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     //  동이 보이는 배율(POINT_ZOOM, 14)보다 멀리서는 카페를 그리지 않고(길찾기의 도착 카페만 남김),
     //  그만큼 확대하면 고른 지역과 상관없이 화면 안의 카페를 점으로 그린다(노선 지도).
     //  길찾기 중 카페 보기를 켜면 고른 지역, 필터, 배율을 평소 지도처럼 따른다(B1179, 사용자 2026-12-27. 전에는 컴퓨터에서 화면 안의 카페가 모두 점으로 나왔다).
-    rtCafeSync(); var hid = rtHid(), focus = !!routeBar || hid, rtc = rtWide() ? routeInfo.i : -1, chK = chainOn() && chain.j < 0;   // B786, B797 카카오 브랜드의 지점을 보는 동안은 카페를 그리지 않는다
+    rtCafeSync(); var hid = rtHid(), focus = !!routeBar || hid, rtc = rtWide() ? routeInfo.i : -1, chP = chainOn() && !focus && (chain.j >= 0 || !!chain.pk), chK = chainOn() && chain.j < 0;   // B1297 chP: 지점을 핀으로 그린다. B786, B797 카카오 브랜드의 지점을 보는 동안은 카페를 그리지 않는다
     var z = map.getZoom(), scale = 512 * Math.pow(2, z), ct = map.getCenter();
     var ox = (ct.lng + 180) / 360 * scale - W / 2, oy = mercY(ct.lat) * scale - H / 2;
     slideZ = zoomMove ? -1 : z; slideX = ox + W / 2; slideY = oy + H / 2;
@@ -15658,6 +15659,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     indiv = focus || chK || (S.reg >= 0 && rLeaf[S.reg] === 1) || (bndAll() && canShowAll()) || z >= POINT_ZOOM || (vcIn <= 150 && (anyFilter() || chainOn() || !!S.bonus));
     // B226(사용자 2026-12-11): 필터를 걸었으면 전국, 도처럼 멀리서도 걸린 카페를 아이콘 없이 작은 점으로만 찍는다(필터 없을 때는 지역 이름표 그대로)
     var farDots = !indiv && (!!anyFilter() || chainOn() || bndAll());   // B580 경계를 끄면 시, 도, 전국도 이름표 대신 작은 점
+    if (chP && chain.j >= 0 && !(z >= POINT_ZOOM || vcIn <= 150)) { farDots = true; chP = false; }   // B1297 핀이 겹칠 만큼 멀리서는 작은 점으로
     if (farDots) indiv = true;
     hits = [];
     focusClear();
@@ -15674,7 +15676,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     else if (S.reg >= 0 && bndAll() && !focus) { var sh5 = shapeOf(S.reg); if (sh5) drawRings(sh5, scale, ox, oy, false, true); }   // B580 칠 없이 선만
 
     var gN = indiv && !farDots && bndAll() && z < POINT_ZOOM;
-    gLight(!sNone && !focus && !chK && (!indiv || farDots || gN), !!anyFilter() || chainOn(), gN);
+    gLight(!sNone && !focus && !chK && !chP && (!indiv || farDots || gN), !!anyFilter() || chainOn(), gN);
     var tags = null, tagLay = function () {
       // 멀리서 볼 때: 지역 이름표에 개수만 적는다.
       if (hoverPill >= 0) drawExtent(hoverPill, z, scale, ox, oy, x0, x1, y0, y1);
@@ -15717,7 +15719,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         hits.push({ x0: bx, y0: by, x1: bx + tg.w, y1: by + tg.h, reg: tg.r });
       }
     };
-    if (sNone) dotFrame += 2;   // B543 위치 공유 중 전국에서는 지역 이름표도 카페도 그리지 않는다
+    if (chP) dotFrame += 2;   // B1297 핀은 chainDraw가 그린다
+    else if (sNone) dotFrame += 2;   // B543 위치 공유 중 전국에서는 지역 이름표도 카페도 그리지 않는다
     else if (!indiv) {
       dotFrame += 2;   // 카페별로 그리지 않는 동안: 다시 카페별로 돌아왔을 때 예전 상태와 잇지 않는다
       tagLay(); tagDraw();
@@ -15952,7 +15955,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // B566(사용자 2026-12-17: 지도 위 아이콘은 모두 모핑으로) 고른 카페는 지도 점 크기에서 0.3초 동안 큰 동그라미로 커지고(정류장 표시와 같은 시간),
     //  카드를 닫거나 다른 카페를 고르면 전 카페는 0.25초 동안 점 크기로 줄어든다. 이름도 같이 비키고 돌아온다(B845)
     var rB = S.same ? SAME_R : ICON_R, selMore = false;
-    if (selOutI >= 0 && selOutI !== big && !hideCafes) {
+    if (chP && chain.j >= 0 && selOutI >= 0 && selOutI !== big && D.brand[selOutI] === chain.j) { if (REDUCE || nowB - selOutT >= 250) selOutI = -1; }   // B1297
+    else if (selOutI >= 0 && selOutI !== big && !hideCafes) {
       var tOut = (nowB - selOutT) / 250;
       if (tOut < 1 && !REDUCE) {
         var eo = selOutE * (1 - easeOut(tOut));
@@ -15965,7 +15969,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         selMore = true;
       } else selOutI = -1;
     } else selOutI = -1;
-    if (big >= 0) {
+    if (chP && chainDraw(z, scale, ox, oy, W, H, M, [x0, x1, y0, y1], big, nowB, fxE)) selMore = true;
+    if (big >= 0 && !(chP && chain.j >= 0 && D.brand[big] === chain.j)) {
       px = mx[big] * scale - ox; py = my[big] * scale - oy; if (RB) { rp(px, py); px = RPX; py = RPY; }
       var ofb = big === sel && offs.get(big); if (ofb) { px += ofb.x; py += ofb.y; }   // B743 고른 카페도 옮긴 자리에(길찾기의 도착 카페는 길 끝에 맞게 실제 자리)
       var bo = 17, bi = bo;   // B785 흰 고리 없이. B1144 길 판의 도착 카페(전에는 23)도 고른 카페와 같은 크기로
@@ -15990,6 +15995,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
 
   // 시험(B2): 화면 가운데에서 가까운 카페 점 하나의 화면 자리와 번호, 지금 고른 카페
   if (TEST) window.testHitNear = function () { var b = null, bd = 1e9; hits.forEach(function (h) { if (h.i === undefined || h.r < 9) return; var d = Math.hypot(h.x - boxW / 2, h.y - boxH / 2); if (d < bd) { bd = d; b = h; } }); return b && { x: b.x, y: b.y, i: b.i, name: D.name[b.i] }; };
+  window.testPins = function () { return hits.filter(function (h) { return h.pk || h.pin; }).map(function (h) { return { x: h.x, y: h.y, r: h.r, n: h.pk ? h.pk[2] : D.name[h.pile ? h.pile[0] : h.i] }; }); };   // 시험: B1297 지도에 그린 핀
   if (TEST) window.testSel = function () { return sel; };
   function hit(p) {
     for (var k = hits.length - 1; k >= 0; k--) {
@@ -18780,7 +18786,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var parkSelKey = null;
   function parkSelSet(k) {
     if (parkSelKey === k) return;
-    parkSelKey = k;
+    parkSelKey = k; if (chain && chain.pk) requestDraw();   // B1297
     var ch = false;
     parkFC.features.forEach(function (ft) { var st = (parkTiles[ft.properties.k] || [])[ft.properties.j]; var v = st && parkKeyOf(st) === k ? 1 : 0; if (ft.properties.s !== v) { ft.properties.s = v; ch = true; } });
     var s2 = ch && mapSrc('lm-parks'); if (s2) parkPut(s2);
@@ -19742,6 +19748,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // B394(사용자 2026-12-15) 폰에서 길찾기 판이 떠 있을 때 지도를 누르면 위아래 판만 비키고 카페, 정류장 점은 눌리지 않는다. 판이 비킨 뒤부터 점이 눌린다
     if (rtSheet() && !rtHide) { rtMapTap(); return; }
     var h = hit(e.point);
+    if (h && h.pk) { closePile(); parkTap(h.pk); return; }   // B1297
     // B675 지도를 덮지 않는 교통 카드(nlite)가 떠 있을 때: 다른 교통 아이콘은 아래에서 그 카드로 바꾸고, 그 밖(빈 곳, 카페, 내 장소)은 카드를 먼저 닫는다.
     //  빈 곳은 전에 어두운 바탕을 누른 것과 같이 카드만 닫는다(그 아래 카페 카드는 남는다)
     var nl = $('nsheet'); nl = nl && !nl._gone && (nl.classList.contains('nlite') || !mobile.matches) && nl.classList.contains('on') ? nl : null;   // B887 넓은 화면은 노선, 시간표 창도 지도를 덮지 않는다
@@ -28907,7 +28914,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 지도를 미는 동안 매 프레임 불리므로 바뀐 것만 넣고, 개수는 글자만 바꾼다(B2, 2026-12-03: 매번 속성을 다시 넣고 아이콘째 새로 만들어 프레임마다 배치 계산이 돌았다).
     // B215(사용자 2026-12-11): 이 화면에는 없지만 다른 곳에는 있으면 개수 단추 자리에 바로 전국, 가까운 곳 단추를 띄운다
     //  (예전 상자 A10처럼 글을 쓰지 않고 단추 둘만). 가까운 곳 거리는 지도 가운데가 1km쯤 움직일 때만 다시 잰다
-    var ng = $('nohere'), none = !hide && !hid && !routing() && !vcIn && fTotal > 0;
+    var ng = $('nohere'), none = !hide && !hid && !routing() && !vcIn && fTotal > 0 && !(chainOn() && chain.j < 0);
     if (ng.hidden === none) ng.hidden = !none;
     if (none) {
       var cc = nearBase(), nk = fTotal + '|' + Math.round(cc[0] * 1000) + ',' + Math.round(cc[1] * 1000);
@@ -29686,6 +29693,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var alts = words.map(wordAlts);
     // 공영, 민영, 주차장 같은 낱말은 빼고 찾는다(이름에 그 말이 없는 주차장이 많다. "공영주차장"은 위에서 "공영"이 된다. 사용자 2026-11-29: "청계2 공영주차장"이 안 나왔다).
     var as = alts.filter(function (a, k) { return !/^((공영|민영)(주차장?)?|주차장?)$/.test(words[k]); });
+    if (!as.length && !pre) {   // B1297 이름 없이 주차장만 찾으면 지도 둘레의 주차장을 가까운 순으로. 전에는 이름에 주차장이 든 곳만 나와 8km 밖이 맨 위에 왔다
+      var cc = srchCenter(), my0 = myLoc && !hereOff ? myLonLat() : null, near = null; if (my0 && chainM(my0.lat, my0.lng, cc) < 1500) cc = my0;
+      for (var rd = 1; rd <= 4 && !near; rd += 3) {
+        var da = .02 * rd, dn = .025 * rd, pk = busKeys(cc.lng - dn, cc.lat - da, cc.lng + dn, cc.lat + da);
+        if (pk.some(function (k) { return !parkTiles[k]; })) { parkLoad(pk, srchAgain); return null; }
+        near = []; pk.forEach(function (k) { (parkTiles[k] || []).forEach(function (st, j) { if (Math.abs(st[0] / 1e5 - cc.lat) >= da || Math.abs(st[1] / 1e5 - cc.lng) >= dn) return; var q = [st[2], '', st[3], k, j, st[0], st[1], st[4]]; q.near = 1; q.d = Math.pow(st[0] / 1e5 - cc.lat, 2) + Math.pow((st[1] / 1e5 - cc.lng) * .8, 2); near.push(q); }); });
+        if (near.length < 2) near = null;
+      }
+      if (near) return near.sort(function (a, b) { return a.d - b.d; });
+    }
     if (!as.length) as = alts;
     var files = [];
     as.forEach(function (a) { a.forEach(function (w) { if (isCho(w)) return; var f = 'n' + w.charAt(0).toLowerCase().charCodeAt(0).toString(16); if (files.indexOf(f) < 0) files.push(f); }); });
@@ -30856,7 +30873,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function chainRow(ch, hl, go) {
     var i = ch.j >= 0 ? ch.cafes[0] : -1, x = i < 0 ? ch.list[0] : null, full = i >= 0 ? D.name[i] : x.name, ll = i >= 0 ? [D.lat[i] / 1e5, D.lng[i] / 1e5] : [x.lat, x.lng];
     var r = btn('row chrow', null, go), pin = i >= 0 ? pinEl(i) : el('span', 'pin'), b = el('span', 'body'), nm = el('span', 'name'), mt = el('span', 'meta');
-    if (x) { pin.style.setProperty('--c', 'var(--pri-soft, #efe9ff)'); pin.style.setProperty('--t', 'var(--pri-t)'); pin.appendChild(icon('pin')); }
+    if (ch.pk) pin = rowPin('park'); else if (x) { pin.style.setProperty('--c', 'var(--pri-soft, #efe9ff)'); pin.style.setProperty('--t', 'var(--pri-t)'); pin.appendChild(icon('pin')); }
     var short = full.indexOf(ch.name) === 0 ? full.slice(ch.name.length).replace(/^(커피|카페|coffee)(?=\s)/i, '').trim() || full : full;   // 이디야로 찾은 이디야커피는 커피까지 뺀다
     nm.appendChild(hlText(ch.name, hl)); b.appendChild(nm); mt.appendChild(el('span', null, '가장 가까운 곳은 ' + short)); b.appendChild(mt);
     r.appendChild(pin); r.appendChild(b);
@@ -30894,17 +30911,102 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     chain = ch;
     var open = function () {
       if (chain !== ch || !chainOn() || (P.kind && !(dock() && dockAuto && P.kind === 'search'))) return;   // B1109 컴퓨터에서는 지점을 받는 사이에 왼쪽 칸의 목록이 저절로 다시 떠 있다. 전에는 그것 때문에 지점 핀을 찍지 않았다
-      if (ch.j < 0) chainPins();
+      if (ch.j < 0 && !ch.pk) chainPins();
       refilter(); renderChips(); requestDraw();
       hereKind = 'cafe'; searchGuide = false; openPanel('search'); chainFit(4, true);
     };
-    if (ch.j < 0) chainMore(ch, c, open); else open();
+    if (ch.j < 0 && !ch.pk) chainMore(ch, c, open); else open();
   }
   function chainPins() {
     chain.mk = chain.list.map(function (x, k) {
       var w = el('div', 'chpin' + (k ? '' : ' big')), b = btn(null, null, function (e) { e.stopPropagation(); chainPick(x); }); b.setAttribute('aria-label', x.name); b.appendChild(icon('pin')); w.appendChild(b);
       return new maplibregl.Marker({ element: w, anchor: 'bottom' }).setLngLat([x.lng, x.lat]).addTo(map);
     });
+  }
+  // B1297(사용자 2027-01-01 "주차장도 카페 프랜차이즈도 일반장소처럼 여러핀 동시에", "폰화면에 보이는곳을 모두 넣어") 카페 프랜차이즈와 주차장은 수를 자르지 않고 화면에 보이는 곳을 모두 핀으로 그린다.
+  //  지도를 옮기면 그 동네의 핀이 나온다. 150곳이 넘게 보일 만큼 멀리서는 작은 점으로 그린다
+  function logoRound(im) {   // 모서리가 비어 있는 둥근 로고(스타벅스)는 핀에 꽉 채워도 잘리지 않는다
+    if (im.rnd === undefined) try {
+      var c = im.cv, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, a, x, y, o; im.rnd = true;
+      for (a = 0; a < 360; a += 5) { x = Math.round((1 + 1.06 * Math.cos(a * Math.PI / 180)) * c.width / 2); y = Math.round((1 + 1.06 * Math.sin(a * Math.PI / 180)) * c.height / 2); if (x < 0 || y < 0 || x >= c.width || y >= c.height) continue; o = (y * c.width + x) * 4; if (d[o + 3] * (255 - Math.min(d[o], d[o + 1], d[o + 2])) > 60 * 255) { im.rnd = false; break; } }
+    } catch (e) { im.rnd = false; }
+    return im.rnd;
+  }
+  function chainPin(i, px, py, h) {   // i: 카페 번호, 주차장은 -1. h: 핀 머리의 반지름. 끝이 (px, py)에 닿는다
+    var hb = h <= 13 ? 13 : h <= 16 ? 16 : 21, g = i < 0 ? 0 : grp[i], im = i < 0 || g === 2 ? null : brandImC(i), key = 'cp' + hb + (i < 0 ? 'p' : im && im.ok ? (isAlt(i) ? 'a' : 'b') + D.brand[i] : 'g' + g), sp = dotSprites[key], R = hb * 1.42 + 9, k = h / hb;
+    if (!sp) {
+      sp = dotSprites[key] = document.createElement('canvas'); nDotSprites++; sp.width = sp.height = Math.ceil(R * 2 * DPR);
+      var keep = ctx, drop = function (s, c) { ctx.beginPath(); ctx.arc(0, 0, s, Math.PI, Math.PI * 2.5); ctx.lineTo(4 - s, s); ctx.quadraticCurveTo(-s, s, -s, s - 4); ctx.closePath(); ctx.fillStyle = c; ctx.fill(); };
+      ctx = sp.getContext('2d'); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.translate(R, R); ctx.rotate(-Math.PI / 4);
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 6 * DPR; ctx.shadowOffsetY = 2 * DPR; drop(hb, '#fff'); ctx.restore();
+      if (i < 0) drop(hb - 2, '#3f74c8');
+      ctx.rotate(Math.PI / 4);
+      if (i < 0) { ctx.font = '800 ' + Math.round(hb * 1.08) + 'px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('P', 0, .5); }
+      else if (im && im.ok) { var q = (hb - 2) * (im.full ? 1 : logoRound(im) ? .96 : .7); ctx.beginPath(); ctx.arc(0, 0, hb - 2, 0, 6.2832); ctx.clip(); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im.cv, -q, -q, q * 2, q * 2); }
+      else paintDot(i, 0, 0, hb - 2);
+      ctx = keep;
+    }
+    ctx.drawImage(sp, px - R * k, py - (hb * 1.414 - 1.66) * k - R * k, R * 2 * k, R * 2 * k);
+  }
+  function chainParks(b) {   // 지금 보이는 칸의 주차장. 없는 칸은 받아서 다시 그린다
+    var w = mercToLngLat(b[0], b[3]), e = mercToLngLat(b[1], b[2]), keys = busKeys(w[0], w[1], e[0], e[1]), ch = chain, out = [];
+    if (keys.length > 24) keys = Object.keys(parkTiles);
+    else { var need = keys.filter(function (k) { return !parkTiles[k]; }), nk = need.join(','); if (nk && ch.need !== nk) { ch.need = nk; parkLoad(need, function () { if (chain === ch) requestDraw(); }); } }
+    keys.forEach(function (k) { (parkTiles[k] || []).forEach(function (s) {
+      if (ch.pf && s[4] !== ch.pf) return;
+      if (s.mx === undefined) { s.mx = (s[1] / 1e5 + 180) / 360; s.my = mercY(s[0] / 1e5); }
+      if (s.mx >= b[0] && s.mx < b[1] && s.my >= b[2] && s.my < b[3]) out.push(s);
+    }); });
+    return out;
+  }
+  function chainDraw(z, scale, ox, oy, W, H, M, b, big, now, fxE) {   // 고른 곳은 커지고, 고른 곳이 없으면 가장 가까운 곳이 크다. 커지거나 줄어드는 중이면 true
+    var ch = chain, a = [], k, i, pk = !!ch.pk, e = big >= 0 && big === sel ? selFxE + (1 - selFxE) * fxE(now - selFxT, 300) : 0, eo = selOutI >= 0 ? selOutE * (1 - fxE(now - selOutT, 250)) : 0, rest = 1 - Math.max(e, eo), seen = {};
+    if (pk) {
+      var L = chainParks(b), n0 = 0, on = parkSelKey !== null;
+      L.forEach(function (s) { var x = s.mx * scale - ox, y = s.my * scale - oy; if (RB) { rp(x, y); x = RPX; y = RPY; } if (x > 0 && x < W && y > 0 && y < H) n0++; var c = on && parkSelKey === parkKeyOf(s); a.push([x, y, c || !on && ch.near === parkKeyOf(s) ? 1 : 0, -1, s, c ? 1 : 0]); });
+      if (z < POINT_ZOOM && n0 > 150) {
+        ctx.globalAlpha = .7; ctx.fillStyle = '#3f74c8'; ctx.beginPath(); a.forEach(function (p) { ctx.moveTo(p[0] + 2.4, p[1]); ctx.arc(p[0], p[1], 2.4, 0, 6.2832); }); ctx.fill(); ctx.globalAlpha = 1;
+        a = a.filter(function (p) { return p[5]; });
+      }
+    } else {
+      for (k = 0; k < vc; k++) {
+        i = viewIdx[k]; if (D.brand[i] !== ch.j) continue;   // 카카오의 실제 자리를 기다리는 동안도 지우지 않는다. 지우면 목록을 내린 뒤 몇 초 동안 몇 곳만 보였다
+        var pl = pileOf[i] >= 0 && !unPiled(i) ? pileOf[i] : -1; if (pl >= 0 && seen[pl]) { seen[pl][6].push(i); if (i === big) { seen[pl][2] = e; seen[pl][5] = 1; } continue; }
+        var x = mx[i] * scale - ox, y = my[i] * scale - oy; if (RB) { rp(x, y); x = RPX; y = RPY; }
+        var q = [x, y, i === big ? e : i === selOutI ? eo : i === ch.cafes[0] ? rest : 0, i, null, i === big ? 1 : 0, [i]]; if (i === ch.cafes[0]) q[2] = Math.max(q[2], rest);
+        a.push(q); if (pl >= 0) seen[pl] = q;
+      }
+    }
+    a.sort(function (p, q) { return p[5] - q[5] || p[2] - q[2] || p[1] - q[1]; });   // 아래쪽 핀이 위로, 큰 핀이 맨 위로
+    a.forEach(function (p) {
+      if (p[0] < -M - 30 || p[0] > W + M + 30 || p[1] < -M - 10 || p[1] > H + M + 60) return;
+      var h0 = pk ? 13 : 16, h = h0 + ((pk ? 18 : 21) - h0) * p[2], cy = p[1] - h * 1.3;
+      if (p[5] && !pk && S.names === 'tap') tapName(p[3], p[0], cy, e);
+      chainPin(p[3], p[0], p[1], h);
+      if (pk) hits.push({ x: p[0], y: cy, r: h + 3, pk: p[4] }); else if (p[6].length > 1) hits.push({ x: p[0], y: cy, r: h + 2, pile: p[6], pin: 1 }); else hits.push({ x: p[0], y: cy, r: h + 2, i: p[3], pin: 1 });
+    });
+    return e > 0 && e < 1 || eo > 0;
+  }
+  // "주차장", "공영주차장"처럼 이름 없이 주차장만 찾으면 가까운 곳들을 한 줄로 묶는다
+  function chainPark(words, list, name) {
+    if (!/주차/.test(words.join('')) || !words.every(function (w) { return /^((공영|민영)(주차장?)?|주차장?)$/.test(w); })) return null;
+    var t = /공영/.test(words.join('')) ? '공영' : /민영/.test(words.join('')) ? '민영' : '', L = (list || []).filter(function (o) { return o.near && (!t || o[7] === t); });
+    if (L.length < 2) return null;
+    L = L.map(function (o) { return { name: parkName(o[0], o[7]), lat: o[5] / 1e5, lng: o[6] / 1e5, o: o, kind: '' }; });
+    return { name: name, j: -1, pk: 1, pf: t, list: L, near: L[0].o[0] + '|' + L[0].o[5] + '|' + L[0].o[6] };
+  }
+  function chainParkGo(o) {   // 목록에서 고르면 그 자리로 간 뒤 주차장 창을 연다. 닫으면 목록으로 돌아온다
+    var ch = chain, pv = navPrev(); ch.hold = true; closePanel(); ch.hold = false; parkLiveAll(function () {});
+    parkLoad([o[3]], function () {
+      var st = (parkTiles[o[3]] || [])[o[4]]; if (!st) { toast('주차장 정보를 불러오지 못했어요. 다시 찾아 주세요'); return; }
+      busFlyThen([st[1] / 1e5, st[0] / 1e5], function () { parkTap(st); }, pv);
+    });
+  }
+  var chLayOn = false;
+  function chainLay(on) {
+    if (!on && !chLayOn) return;
+    if (on !== chLayOn) document.body.classList.toggle('chpk', on);
+    chLayOn = on; ['lm-parking', 'lm-parking-old', 'lm-kparking', 'lm-parking-sel'].forEach(function (id) { var v = on || /^lm-k?parking$/.test(id) && map.getLayer('lm-bus') && map.getLayoutProperty('lm-bus', 'visibility') === 'none' ? 'none' : 'visible'; if (map.getLayer(id) && (map.getLayoutProperty(id, 'visibility') || 'visible') !== v) map.setLayoutProperty(id, 'visibility', v); });
   }
   function chainPick(x) { var ch = chain; ch.hold = true; placePick(x); ch.hold = false; ch.from = place; }   // 고른 지점의 근처 카페 판을 닫으면 지점 목록으로 돌아온다(chainBack)
   function chainBack() { if (!chain) return; $('q').value = chain.name; $('qClear').hidden = false; chain.from = null; refilter(); requestDraw(); }
@@ -30916,6 +31018,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 그릴 때마다: 검색어가 바뀌었으면 끝낸다. 판이 닫혀 있으면 맨 아래에 이름 줄(누르거나 끌어 올리면 목록)
   function chainSync() {
+    chainLay(chainOn() && !!chain.pk);
     if (chain && !chain.hold && !chainOn() && !(place && place === chain.from)) { setTimeout(chainEnd, 0); }
     var on = chainOn() && !P.kind && mobile.matches, b = $('chbar');
     document.body.classList.toggle('chainmap', on);
@@ -30937,8 +31040,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var all = ch.j >= 0 ? ch.cafes : ch.list, at = 0, end = el('div', 'smend'); sc.appendChild(end);
     var more = function () {
       all.slice(at, at + 40).forEach(function (z) {
-        var r = ch.j >= 0 ? cafeRow(z, true, 'search') : placeRow(chainPl(ch, z));
-        if (ch.j < 0) r.addEventListener('click', function (e) { e.stopImmediatePropagation(); chainPick(z); }, true);
+        var r = ch.j >= 0 ? cafeRow(z, true, 'search') : ch.pk ? parkSearchRow(z.o) : placeRow(chainPl(ch, z));
+        if (ch.j < 0) r.addEventListener('click', function (e) { e.stopImmediatePropagation(); if (ch.pk) chainParkGo(z.o); else chainPick(z); }, true);
         sc.insertBefore(r, end);
       });
       at += 40; if (at >= all.length) { io.disconnect(); end.remove(); }
@@ -31142,6 +31245,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     ];
     // B797 검색어가 브랜드 이름이면 맨 위에 한 줄로 묶고, 그 지점들은 아래 카페와 장소 묶음에서 뺀다. 길찾기 칸에서는 줄을 누르면 가까운 지점이 그 자리에 펼쳐진다
     var ch = joined.length >= 2 && words.length === 1 ? chainFind(joined, alts[0], myLoc ? myLonLat() : rt ? rt.c : srchCenter(), placeOk ? placeQ.list : []) : null, chP = placeOk ? placeQ.list : [];
+    if (!ch && !rt && parks) { ch = chainPark(words, parks, qv.trim()); if (ch) parks = []; }   // B1297
     if (ch) {
       if (ch.j >= 0) { byName = byName.filter(function (f) { return D.brand[f[1]] !== ch.j; }); byAddr = byAddr.filter(function (f) { return D.brand[f[1]] !== ch.j; }); }
       else chP = chP.filter(function (x) { return ch.list.indexOf(x) < 0; });
@@ -35877,7 +35981,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var key = busPinKey(ll), sat = so && busIconAt(so), h = pinFeat(sat || ll, op); if (h) ll = h.ll; else if (sat) ll = sat;
     var pin = document.createElement('div'), ic = el('span', 'ic img'), q = pinImg(op), im = icImgK(h ? h.img : q.id, PIN_BIG), w = 31, ht = 31;   // B674 커진 크기로 그린 그림
     if (h) q = { id: h.img, k: pinZ(map.getLayoutProperty(h.ly, 'icon-size')) };
-    pin.className = 'nearpin morph';   // B470 morph
+    pin.className = 'nearpin morph' + (op.ic === 'park' ? ' pk' : '');   // B470 morph
     if (im) {
       var cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
       cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.data), im.width, im.height), 0, 0);
