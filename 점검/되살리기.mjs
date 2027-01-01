@@ -734,4 +734,12 @@ export default [
   ['B1280 누적 순위를 미리 받지 않음', '마이에 들어와 있는 동안 전체 랭킹의 이번 주 순위를 모두 미리 받음', "if (RK.p === 'w') rkList(RK.t).catch(function () {});", ""],
   ['B1280 도감의 나머지 칸을 그리지 않음', '브랜드 도감은 보이는 칸부터 그리고, 나머지도 곧 차례대로 다 나옴', "restT = setTimeout(function () { step(40); }, 40); }", "}"],
   ['B1280 접속일의 굽은 길을 곧게 잼', '누적 접속일의 선물 상자와 컵이 길 위의 제 날짜 자리에 놓임', "for (var i = 1; i <= 64; i++) { var t = i / 64,", "for (var i = 64; i <= 64; i++) { var t = i / 64,"],
+  ['B1298 묻지 않고 바로 함', 'B1298', "function frAsk(t, yes, go) { ", "function frAsk(t, yes, go) { go(); return; "],
+  ['B1298 묻는 동안 뒤의 창이 보임', '나가기와 약속 장소 지우기는 한 번 묻고, 묻는 동안 뒤의 창은 안 보이며, 취소하면 그대로 있음', "body:has(> #fral.one) > #xinfo", "body:has(> #fral.none) > #xinfo"],
+  ['B1299 위를 보는 중에 온 메시지를 알리지 않음', 'B1299', "nw.hidden = !lk || !born[lk] || lq.u === who.u;", "nw.hidden = true;"],
+  ['B1299 꾹 눌러 복사한 글이 비어 있음', 'B1299', "clipCopy(q.x, function (ok)", "clipCopy('', function (ok)"],
+  ['B1300 제목이 닫기 아랫줄에 있음', 'B1300', ".xbox.frd.onpg > .frpg > h3:first-child { margin: -44px 48px 0 0;", ".xbox.frd.onpg > .frpg > h3:first-child { margin: 0;"],
+  ['B1300 친구 신청의 제목이 위 막대에 가림', 'B1300', "#xinfo:not(.xpage) > .xbox.frd.onpg > .frpg > h3:first-child", "#xinfo > .xbox.frd.onpg > .frpg > h3:first-child"],
+  ['B1300 어두운 모드의 메뉴가 바탕과 같은 색', 'B1299', ":root[data-theme=dark] .frmenu { background: var(--surface-2); }", ""],
+  ['B1304 지도 모양을 받는 중에 글꼴이 오면 멈춤', 'B1304', "if (!map.getStyle()) { map.once('style.load', stRedraw); return; }", ""],
 ];

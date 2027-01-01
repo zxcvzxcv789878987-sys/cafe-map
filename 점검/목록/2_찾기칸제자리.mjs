@@ -22,12 +22,12 @@ export default function (add) {
       await p.tap('#q'); await 봄('지도 검색 기록', '#panel .recl'); await p.go('');
       await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^정보 수정 제안/, { in: '#xinfo' }); await p.type('커피', '#xinfo .gfind input'); await 봄('정보 수정 제안', '#xinfo .gfl:not(:empty)'); await p.go('');
       await p.tap('[data-tab=me]'); await p.tap(/^친구 관리/, { in: '#panel' }); await 봄('친구 관리', '#xinfo .frcsw'); await p.go('');
-      await p.tap('[data-tab=route]'); await p.tap(/^위치 공유/, { in: '#panel' }); await p.tap('위치 공유 중', { in: '#xinfo' }); await p.tap('친구 초대', { in: '#xinfo' }); await 봄('친구 초대', '#xinfo .frinv .frpick');
+      await p.tap('[data-tab=route]'); await p.tap(/^위치 공유/, { in: '#panel' }); await p.sees('위치 공유 중', { in: '#xinfo' }); await p.tap('친구 초대', { in: '#xinfo' }); await 봄('친구 초대', '#xinfo .frinv .frpick');
     }, { 길이: 60000 }],
   ]);
   add('친구 초대의 찾기 칸', { phone: phone(ME, SPOT.강남), seed: (db, now) => { 친구들(db, now); sharing(db, now, ME, PAL); }, 전체: true }, [
     ['B1272', '친구 초대에서 친구를 넘겨도 찾기 칸이 제자리에 남음', async (p) => {
-      await p.tap('[data-tab=route]'); await p.tap(/^위치 공유/, { in: '#panel' }); await p.tap('위치 공유 중', { in: '#xinfo' }); await p.tap('친구 초대', { in: '#xinfo' }); await p.sees('초대 보내기', { in: '#xinfo' }); await p.calm(1000);
+      await p.tap('[data-tab=route]'); await p.tap(/^위치 공유/, { in: '#panel' }); await p.sees('위치 공유 중', { in: '#xinfo' }); await p.tap('친구 초대', { in: '#xinfo' }); await p.sees('초대 보내기', { in: '#xinfo' }); await p.calm(1000);
       await 밀기(p, 560); const r = await p.run(() => { const s = document.querySelector('#xinfo .frpg > .frsrch').getBoundingClientRect(), h = document.querySelector('#xinfo .xpghd, #xinfo .xmbar').getBoundingClientRect(), f = document.querySelector('#xinfo .frpick .frrow').getBoundingClientRect(); return [s.top - h.bottom, f.top - s.top].map(Math.round); }); await p.look(); ok(r[1] < 0, '친구가 넘어가지 않음 ' + r); ok(r[0] >= -1, '찾기 칸이 맨 위 막대 뒤로 올라감 ' + r);
     }],
   ]);

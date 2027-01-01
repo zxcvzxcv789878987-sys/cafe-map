@@ -18,6 +18,14 @@ export default function (add) {
       await p.run(() => { __held.splice(0).forEach((f) => f()); }); for (let k = 0; k < 100 && await 폭(p) !== b; k++) await wait(100); same(await 폭(p), b, '글꼴이 온 뒤 이름표의 폭'); await p.look();
     }, { 길이: 40000 }],
   ]);
+  add('지도 모양을 받는 중에 온 글꼴', 폰(), [
+    ['B1304', '지도 모양을 받는 중에 글꼴이 와도 오류가 없고, 다 받으면 역 이름표가 제 폭으로 바뀜', async (p) => {
+      await p.before(() => { window.__held = []; window.__bad = []; addEventListener('unhandledrejection', (e) => __bad.push(String(e.reason && e.reason.message || e.reason))); const L = FontFaceSet.prototype.load; FontFaceSet.prototype.load = function (...a) { return window.__go ? L.apply(this, a) : new Promise((ok) => __held.push(() => ok(L.apply(this, a)))); }; });
+      await p.go(''); await p.calm(2000, 1); await 글꼴끔(p); await 지도(p); await p.until('window.__held.length > 0', 20000, '글꼴 미리 받기가 시작되지 않음'); const a = await 폭(p); await 글꼴옴(p); const b = await 제폭(p); ok(a !== b, '글꼴이 없는데도 폭이 같아 점검이 되지 않음 ' + a);
+      await p.run(() => { cafeMap.style._loaded = false; __held.splice(0).forEach((f) => f()); }); await wait(1500); same(await p.run('__bad.join()'), '', '받는 중에 난 오류');
+      await p.run(() => { cafeMap.style._loaded = true; cafeMap.fire('style.load'); }); for (let k = 0; k < 50 && await 폭(p) !== b; k++) await wait(100); same(await 폭(p), b, '지도 모양을 다 받은 뒤 이름표의 폭');
+    }, { 길이: 40000, 전체: true }],
+  ]);
   add('글꼴이 온 뒤 어둡게로 바꾼 역 이름표', 폰(), [
     ['B1208', '이름표를 그린 뒤 글꼴이 와도 어둡게로 바꾸면 지도 오류 없이 제 폭으로 바뀜', async (p) => {
       await p.go(''); await p.calm(2000, 1); await 글꼴끔(p); await 지도(p); const a = await 폭(p); await 글꼴옴(p); const b = await 제폭(p); ok(a !== b, '글꼴이 없는데도 폭이 같아 점검이 되지 않음 ' + a);

@@ -70,7 +70,7 @@ export default function (add) {
       await q.type('거의 다 왔어', '#xinfo .chin input'); await q.tap('보내기', { in: '#xinfo' }); await p.sees('거의 다 왔어', { in: '#xinfo .chls', ms: 6000 });
     }],
     ['', '채팅에서 지도까지 한 칸씩 뒤로', async (p, cast) => { await p.back1(/나가기/); await p.back1({ css: '#xinfo .frshare' }); await p.back1({ css: '#panel' }); await p.back1(); same(await p.top(), 'map', '위치 공유에서 뒤로 가면'); await p.look(); await cast.q.home(); }],
-    ['', '나가면 공유가 끝남', async (p, cast) => { const q = cast.q; await q.tap('.frmapbtn'); await q.tap('나가기', { in: '#xinfo' }); await q.calm(1500); await q.home(); await q.gone({ css: '.frmapbtn' }, { ms: 5000 }); ok(!q.world.db.get('v2/lgc/' + PAL.u), '나간 것이 서버에 남음'); }],
+    ['', '나가면 공유가 끝남', async (p, cast) => { const q = cast.q; await q.tap('.frmapbtn'); await q.tap('나가기', { in: '#xinfo' }); await q.tap('나가기', { in: '#fral' }); await q.calm(1500); await q.home(); await q.gone({ css: '.frmapbtn' }, { ms: 5000 }); ok(!q.world.db.get('v2/lgc/' + PAL.u), '나간 것이 서버에 남음'); }],
   ]);
   add('커뮤니티', { keep: true, phone: phone(ME), seed: (db, now) => people(db, now, ME, PAL) }, [
     ['', '카페에 피드를 올리고 하트와 댓글을 남김', async (p, cast) => {
