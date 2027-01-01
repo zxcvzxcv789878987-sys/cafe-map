@@ -21,7 +21,7 @@ export default function (add) {
   add('걷는 길에서 벗어났을 때', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'transit' } }), seed }, [
     ['B1166', '걷는 길에서 벗어나면 다시 찾을지 묻고, 취소하면 칩과 길이 그대로이고, 다시 찾기를 누르면 지금 자리에서 찾음', async (p) => {
       const at = SPOT.판교, 밖 = async () => { for (let k = 0; k < 4; k++) { await p.move([at[0] + .02, at[1] - .012 - k * .0004], { speed: 1.2 }); await wait(350); } };
-      await route(p, '강남역', '도보'); await wait(500); await 남김(p); await p.move([at[0] + .00005, at[1]], { speed: 1 }); await wait(400); await 밖(); await p.sees('걷는 길 경로를 벗어났어요', { what: '걷는 길인데 묻지 않음' }); await p.sees('현위치에서 길을 다시 찾을까요?'); await p.look(); await p.tap('취소'); await p.calm(1500);
+      await route(p, '강남역', '도보'); await wait(500); await 남김(p); await p.move([at[0] + .00005, at[1]], { speed: 1 }); await wait(400); await 밖(); await p.sees('걷는 길에서 벗어났어요', { what: '걷는 길인데 묻지 않음' }); await p.sees('현위치에서 길을 다시 찾을까요?'); await p.look(); await p.tap('취소'); await p.calm(1500);
       same(await 칩(p), '강남역까지', '취소한 뒤의 칩'); ok(await p.run("!!cafeMap.getSource('walk')"), '취소했는데 길이 지워짐'); await 밖(); ok(!await p.has(/길을 다시 찾을까요/), '취소했는데 또 물음'); await p.look();
       await p.move([at[0] + .00005, at[1]], { speed: 1 }); await wait(600); await 밖(); await p.sees('현위치에서 길을 다시 찾을까요?', { what: '돌아왔다가 또 벗어났는데 묻지 않음' });
       const n = p.asked('/walk').length; await p.tap('다시 찾기'); await p.sees({ css: '#rttop' }, { ms: 8000, what: '다시 찾은 길이 없음' }); await p.calm(2500, 1); const q = p.asked('/walk').slice(n); ok(q.length, '길을 다시 묻지 않음'); await p.look();
@@ -31,7 +31,7 @@ export default function (add) {
     ['B1166', '멀리 있는 걷는 길을 찾아 남겨도 벗어났는지 묻지 않고, 그 길에 가서 걷다가 벗어나면 물음', async (p) => {
       const at = SPOT.판교; await p.tap('[data-tab=route]'); await p.tap({ css: '#panel .grgo' }); await p.calm(2500); if (await p.has('도보', '.rtseg')) await p.tap('도보', { in: '.rtseg' }); await p.calm(2500); await 남김(p); same(await 칩(p), '사당역까지', '길 칩');
       for (let k = 0; k < 6; k++) { await p.move([at[0] + k * .0002, at[1]], { speed: 1.2 }); await wait(400); } ok(!await p.has(/길을 다시 찾을까요/), '그 길에 간 적이 없는데 물음'); await p.look();
-      await p.move([127.02762, 37.49794], { speed: 1 }); await wait(500); for (let k = 0; k < 4; k++) { await p.move([127.0335, 37.4905 + k * .0003], { speed: 1.2 }); await wait(400); } await p.sees('걷는 길 경로를 벗어났어요', { what: '그 길을 걷다가 벗어났는데 묻지 않음' }); await p.tap('취소');
+      await p.move([127.02762, 37.49794], { speed: 1 }); await wait(500); for (let k = 0; k < 4; k++) { await p.move([127.0335, 37.4905 + k * .0003], { speed: 1.2 }); await wait(400); } await p.sees('걷는 길에서 벗어났어요', { what: '그 길을 걷다가 벗어났는데 묻지 않음' }); await p.tap('취소');
     }, { 길이: 40000 }],
   ]);
   // 동쪽으로 400m 갔다가 25m 옆길로 300m 되돌아오는 걷는 길

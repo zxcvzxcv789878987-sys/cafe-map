@@ -1,5 +1,5 @@
 // 지도에 그린 버스 노선, 길찾기와 지도의 정류장 자리(B848). 버스와 길은 모두 지어낸 것이고 정류장 이름과 자리만 공개 자료다.
-import { ok, same, near, see, route, search, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, see, route, search, openCafe, wait, 사람 } from '../틀/손.mjs';
 import { RELAY } from '../예시/답.mjs';
 const { ME, SPOT, phone, people } = 사람;
 const 노선지도 = async (p) => { await search(p, '강남역', /정류장 번호/); await p.tap(/^146/, { in: '#nsheet' }); await p.tap('지도로 노선보기', { ms: 6000 }); await p.sees({ css: '#rbar' }, { ms: 6000 }); await p.calm(2500, 1); };
@@ -31,6 +31,25 @@ export default function (add) {
       await p.back(); await p.gone({ css: '#rbar' }); await p.sees('9404', { in: '#panel' });
     }, { 길이: 40000 }],
   ]);
+  add('작은 창 바깥을 두 번 누르기', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B1284', '작은 창 바깥을 빠르게 두 번 눌러 닫아도 오류가 나거나 아래 지도가 확대되지 않음', async (p) => {
+      // 바깥을 누르면 바로 닫히는 창을 지도 위에 잠깐 띄운다
+      await p.calm(2500, 1); const 배율 = () => p.run('cafeMap.getZoom().toFixed(2)'), 전 = await 배율(), a = { x: 150, y: 420 };
+      await p.run(() => { const o = document.createElement('div'); o.id = 'chk1284'; o.style.cssText = 'position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.3)'; o.onclick = () => o.remove(); document.body.appendChild(o); });
+      const 손 = (type, t, a) => p.cdp('Input.dispatchTouchEvent', { type, timestamp: t, touchPoints: a ? [{ ...a, id: 0 }] : [] }), T = Date.now() / 1000;
+      const t = Promise.all([손('touchStart', T, a), 손('touchEnd', T + .02)]); await wait(150); await Promise.all([t, 손('touchStart', T + .17, a), 손('touchEnd', T + .19)]); await p.calm(2500);
+      ok(!await p.has({ css: '#chk1284' }), '창이 안 닫힘'); same(await 배율(), 전, '두 번 누른 뒤 지도 배율'); await p.look();
+    }],
+  ]);
+  add('노선 띠의 이름', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B1294', '지도로 노선보기 위쪽 띠의 이름이 자리가 남으면 여러 줄로 꺾이지 않음', async (p) => { await 노선지도(p); await p.run('document.querySelector("#rbar .rbt b").textContent="상계주공7단지행 노선"'); near(await p.run('document.querySelector("#rbar .rbt b").getBoundingClientRect().height'), 20, 5, '이름의 높이'); ok(await p.run('(function(){var r=document.querySelector("#rbar").getBoundingClientRect();return r.left>=5&&r.right<=innerWidth-5})()'), '띠가 화면 밖으로 나감'); await p.look(); }],
+  ]);
+  add('카페의 주차장 길찾기', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B1288', '카페의 주차장 길찾기는 차 길을 걷는 길과 같이 물어 기다리는 시간이 더해지지 않음', async (p) => {
+      await openCafe(p); await p.move([127.0560, 37.5085]); await p.drag(188, 440, 188, 60, 160); await p.calm(1500); await p.tap('매장 정보', { in: '.otseg' }); await p.tap(/주차/, { in: '#panel .onear' }); await p.sees({ css: '#nsheet .nshends' }); p.world.slow.set('/walk', 1500);
+      await p.tap('도착', { in: '#nsheet', calm: 0 }); await wait(700); same(p.asked('/walk').length, 1, '걷는 길을 물은 수'); same(p.asked('/drive').length, 1, '걷는 길을 기다리는 동안 차 길을 물은 수'); await p.until('cafeMap.getLayer("drive")', 6000, '차 길이 지도에 없음'); same(p.asked('/drive').length, 1, '차 길을 물은 수'); await p.look(); p.world.slow.delete('/walk');
+    }, { 길이: 40000 }],
+  ]);
   add('지도로 노선보기의 버스', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
     ['B981', '버스 노선의 화살표가 선 가장자리에 닿지 않음', async (p) => { await 노선지도(p); for (const [a, w] of await 화살(p, 'br-arrow', 'br-arrow', 'br-line', [14.5, 15.5, 17])) ok(a > 1.8 && a < w * .7, '화살표 폭 ' + a + ', 선 굵기 ' + w); await p.home(); }],
     ['B971 B1237', '노선 지도의 버스 위치는 새로고침을 누를 때만 새로 받고, 빈 답이 와도 버스가 사라지지 않음', async (p) => {
@@ -52,6 +71,13 @@ export default function (add) {
       v = [[2, 0, 0, '경기70바0001', 2], [6, 0, 0, '경기70바0002', 0], [9, ...자(9), '대구70자0003'], [11, 0, 0, '경기70바0004']]; await 지남(p); const h = 간(a, await 자리()); ok(h.every((x) => Math.abs(x) < 6), '새로고침을 누르지 않았는데 버스가 움직임 ' + h); await 새로고침(p);
       const c = (await 자리()).map(순번); ok([2, 6, 9, 11].every((x, i) => Math.abs(c[i] - x) < .05), '새 자료가 온 뒤 버스가 받은 정류장에 있지 않음 ' + c.map((x) => x.toFixed(2))); p.world.answers.delete('/route');
     }, { 길이: 60000 }],
+    ['B1283', '막차까지 지나가 버스가 없어지면 깜박이던 구간과 다음 정류장 이름표도 지도에서 없어짐', async (p) => {
+      let v = [[2, 0, 0, '경기70바0001', 2], [6, 0, 0, '경기70바0002', 0]]; p.answer('/route', (q, now) => ({ ...RELAY['/route'](q, now), b: [], v }));
+      const 셈 = () => p.run(() => ['.rbus.maplibregl-marker', '#brseg g', '.rbse'].map((q) => document.querySelectorAll(q).length).join());
+      await 노선지도(p); await p.until('document.querySelectorAll(".rbus.maplibregl-marker").length===2', 6000, '노선 지도에 버스 두 대가 없음'); await p.until('document.querySelectorAll("#brseg g").length===2', 3000, '다음 정류장까지의 구간이 없음'); same(await 셈(), '2,2,2', '버스, 구간, 이름표의 수');
+      v = []; await 새로고침(p); same(await 셈(), '2,2,2', '빈 답이 한 번 온 뒤 버스, 구간, 이름표의 수'); await p.run(() => { const f = performance.now.bind(performance); performance.now = () => f() + 95000; });
+      await 새로고침(p); await wait(300); const a = await 셈(); await p.run(() => { delete performance.now; }); same(a, '0,0,0', '버스가 없어진 뒤 버스, 구간, 이름표의 수'); p.world.answers.delete('/route');
+    }, { 길이: 40000 }],
     ['B1237', '노선을 지도로 열어도 보던 자리 그대로이고, 새로고침을 누르면 버스가 미끄러지지 않고 새 자리에 있음', async (p) => {
       let v = [[3, 0, 0, '경기70바0001', 1], [9, 0, 0, '경기70바0002', 1]], 막 = 0; p.answer('/route', (q, now) => 막 && q.p === '1' ? null : { ...RELAY['/route'](q, now), b: [], v });
       const 곳 = () => p.run(() => { const c = cafeMap.getCenter(); return [c.lng, c.lat, cafeMap.getZoom()]; }), 순번 = (la) => (la - 37.4700) / .0045 + 1;
