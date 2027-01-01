@@ -1,5 +1,5 @@
 // 길찾기와 승하차 알림에서 B848(출시 전 버그 찾기) 때 찾은 버그를 한 줄씩
-import { ok, same, near, openCafe, route, search, spotOf, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, openCafe, route, search, settings, spotOf, wait, 사람 } from '../틀/손.mjs';
 import { RELAY } from '../예시/답.mjs';
 const { ME, SPOT, phone, people } = 사람;
 const seed = (db, now) => people(db, now, ME);
@@ -164,5 +164,22 @@ export default function (add) {
   add('태블릿의 길과 알림', { phone: wide({ w: 820, h: 1180 }), seed, 전체: true }, [
     ['B911', '태블릿에서 도착 핀이 판에 가리지 않음', async (p) => { for (const m of ['도보', '대중교통', '자동차']) { if (m === '도보') await route(p, '강남역', m); else await p.tap(m, { in: '.rtseg' }); await p.calm(3000, 1); await wait(700); const r = (await p.rect('#panel')).r, x = await p.run('Math.round(Math.min.apply(null,[].map.call(document.querySelectorAll(".rtpin"),function(e){return e.getBoundingClientRect().left})))'); ok(x >= r, m + ' 길의 핀(' + x + ')이 판(' + r + ')에 가림'); } await p.look(); await p.home(); }],
     ['B920', '태블릿에서 펼친 알림이 폰 크기이고 버튼 옆에 있음', async (p) => { await card(p, '태블릿의'); }],
+  ]);
+  for (const [기기, x] of [['폰', { w: 375, h: 812 }], ['컴퓨터', { phone: 'pc', w: 1280, h: 800 }]]) add('길이 없을 때의 지도 앱, ' + 기기, { phone: { ...phone(ME, SPOT.강남, { store: { 'cafemap.rtLast': 'transit', 'cafemap.v6': { nav: 'naver' } } }), ...x }, seed }, [
+    ['B1296', 기기 + (기기 === '폰' ? '에서 길이 없으면 카카오맵과 네이버지도 버튼이 나란히 나오고 둘 다 그 도착지로 이어짐' : '에서 길이 없으면 카카오맵 버튼만 나옴'), async (p) => {
+      p.answer('/transit', () => ({ r: [] })); await p.go(''); await route(p, '서울역'); await p.sees('대중교통으로 가는 길이 없어요', { in: '#panel', ms: 8000 }); await p.calm(1500);
+      const a = await p.run(() => [...document.querySelectorAll('#panel .extgo a')].filter((e) => e.offsetWidth).map((e) => { const r = e.getBoundingClientRect(), s = e.querySelector('span'); return { 말: e.innerText.trim(), x: r.left, r: r.right, y: r.top, b: r.bottom, w: r.width, 넘침: s.scrollWidth > s.clientWidth + 1 || e.scrollWidth > e.clientWidth + 1, 그림: !!e.querySelector('.nvlg'), to: decodeURIComponent(e.href), H: innerHeight }; }));
+      same(a.map((e) => e.말).join(), 기기 === '폰' ? '카카오맵,네이버지도' : '카카오맵', '지도 앱 버튼'); ok(a.every((e) => !e.넘침 && e.그림 && e.b <= e.H), '버튼의 글자나 그림이 잘림 ' + JSON.stringify(a));
+      ok(/^https:\/\/map\.kakao\.com\/link\/by\/traffic\/.*서울역/.test(a[0].to), '카카오맵 주소가 다름 ' + a[0].to);
+      if (a[1]) { ok(/^nmap:\/\/route\/public\?.*dname=서울역/.test(a[1].to), '네이버지도 주소가 다름 ' + a[1].to); near(a[0].w, a[1].w, 1, '두 버튼의 폭'); near(a[0].y, a[1].y, 1, '두 버튼의 높이 자리'); ok(a[1].x - a[0].r >= 6, '두 버튼이 붙음'); }
+      await p.look(); p.world.answers.delete('/transit'); await p.home();
+    }, { 길이: 40000 }],
+    ['B1277', 기기 + '에서 가까워서 대중교통 길이 없으면 도보 길 보기를 눌러 도보 길을 봄', async (p) => {
+      p.answer('/transit', () => ({ r: [] })); await p.go(''); await route(p, '예시빌딩'); await p.sees('가까워서 대중교통 길이 없어요', { in: '#panel', ms: 8000 }); await p.calm(1500); same(await p.run(() => getComputedStyle(document.querySelector('#panel .trmsg')).backgroundColor), 'rgba(0, 0, 0, 0)', '안내 글의 바탕'); await p.look();
+      await p.tap('도보 길 보기', { in: '#panel' }); await p.calm(2500); same(await p.run(() => document.querySelector('.rtseg [role=tab][aria-selected=true]').textContent.trim()), '도보', '고른 탭'); await p.sees(/\d+분/, { in: '#panel', ms: 6000 }); ok(!await p.has('도보 길 보기', '#panel'), '도보 길을 보는데 안내가 남음'); p.world.answers.delete('/transit'); await p.home();
+    }, { 길이: 40000 }],
+    ['B1296', 기기 + '의 설정에 다른 앱으로 길찾기가 없고 내비 앱과 열차 예매는 그대로 있음', async (p) => {
+      await settings(p); await p.sees('내비 앱', { in: '#panel' }); await p.sees('열차 예매', { in: '#panel' }); ok(!await p.has('다른 앱으로 길찾기', '#panel'), '뺀 설정이 남음'); await p.look(); await p.home();
+    }],
   ]);
 }

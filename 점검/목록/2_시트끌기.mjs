@@ -11,12 +11,12 @@ const 끌어닫기 = async (p, 이름, 잡을곳, css = 시트) => {
 };
 export default function (add) {
   add('설정의 앱 고르는 시트', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
-    ['B1198', '설정에서 앱을 고르는 시트 세 가지가 손잡이와 앱 줄 어디를 잡고 내려도 닫히고, 조금만 내리면 제자리로 돌아옴', async (p) => {
+    ['B1198', '설정에서 앱을 고르는 시트 두 가지가 손잡이와 앱 줄 어디를 잡고 내려도 닫히고, 조금만 내리면 제자리로 돌아옴', async (p) => {
       await settings(p); const 열기 = async (n) => { await p.tap(n, { in: '#panel' }); await p.sees({ css: '#vsheet .nvr' }); await p.calm(900); };
       await 열기('내비 앱'); const g = await 자리(p, 시트), 전 = await p.text('#vsheet .nvr[aria-checked=true]'); await p.drag(188, g.y + 12, 188, g.y + 52, 300, { stay: 120 }); near((await 자리(p, 시트)).y, g.y, 1, '조금 내렸다 놓은 시트의 위 끝'); await p.look();
       await 끌어닫기(p, '내비 앱 시트', '#vsheet .oshgrab'); await 열기('내비 앱'); await 끌어닫기(p, '내비 앱 시트의 앱 줄', '#vsheet .nvr:nth-of-type(2)');
       await 열기('내비 앱'); same(await p.text('#vsheet .nvr[aria-checked=true]'), 전, '끌기만 했는데 고른 앱'); await p.tapAt(188, 120); await p.gone({ css: '#vsheet' });
-      for (const n of ['다른 앱으로 길찾기', '열차 예매']) { await 열기(n); await 끌어닫기(p, n + ' 시트', '#vsheet .oshgrab'); }
+      for (const n of ['열차 예매']) { await 열기(n); await 끌어닫기(p, n + ' 시트', '#vsheet .oshgrab'); }
     }, { 전체: true, 길이: 40000 }],
     ['B1198', '앱을 고른 뒤 화면을 다시 그리느라 늦어져도 시트가 화면 아래까지 다 내려간 뒤 사라짐', async (p) => {
       await settings(p);

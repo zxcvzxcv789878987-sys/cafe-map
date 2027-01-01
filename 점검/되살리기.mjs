@@ -751,4 +751,6 @@ export default [
   ['B1301 전부터 허용한 사람의 알림을 켬', '전부터 알림을 허용해 두고 켜지 않은 사람의 알림은 켜지지 않음', "!== 'granted' || !load('cafemap.ntAsk') || !setOn", "!== 'granted' || load('cafemap.ntAsk') === 0 || !setOn"],
   ['B1301 다른 기기에서 쓰던 사람의 알림을 더 켬', '다른 기기에서 알림을 쓰던 사람은 이 기기에서 처음 허용해도 켜 둔 것과 방금 켠 것만 켜짐', 'if (!had) { NT_FIRST', 'if (1) { NT_FIRST'],
   ['B1301 끈 알림을 0으로 남기지 않음', '폰 알림을 처음 허용하면 동네 새 카페, 지난주 3위 안, 새 소식만 빼고 모두 켜지고, 끈 것은 다시 들어와도 꺼져 있음', 'ks.forEach(function (x) { NT[x] = 0; });', 'ks.forEach(function (x) { delete NT[x]; });'],
+  ["B1296 네이버지도 버튼이 안 나옴", "폰에서 길이 없으면 카카오맵과 네이버지도 버튼이 나란히 나오고 둘 다 그 도착지로 이어짐", "(mobile.matches ? ['kmap', 'nmap'] : ['kmap'])", "(['kmap'])"],
+  ["B1277 도보 길 보기 버튼이 없음", "폰에서 가까워서 대중교통 길이 없으면 도보 길 보기를 눌러 도보 길을 봄", "if (T.err === 'none') sc.appendChild(btn('btn ext', '도보 길 보기'", "if (T.err === 'x') sc.appendChild(btn('btn ext', '도보 길 보기'"]
 ];
