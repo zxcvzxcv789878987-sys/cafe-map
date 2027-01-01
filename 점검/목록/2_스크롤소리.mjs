@@ -36,5 +36,24 @@ export default function (add) {
       await p.go(''); await p.tap('[data-tab=want]'); await p.sees({ css: '#panel .mcrow' }); await p.calm(1200); await p.run(() => { window.__쉼 = 0; const f = AudioContext.prototype.suspend; AudioContext.prototype.suspend = function () { window.__쉼++; return f.call(this); }; });
       await 넘김(p, '#panel .scroll', '.mcrow', 200, '찜 목록'); await p.until('window.__쉼 === 1', 11000, '8초 쉬어도 소리 장치를 놓지 않음'); await p.run('document.querySelector("#panel .scroll").scrollTop=0'); await wait(400); ok((await 넘김(p, '#panel .scroll', '.mcrow', 200, '쉰 뒤 찜 목록')).틱 >= 1, '쉰 뒤에 다시 밀어도 틱이 나지 않음');
     }, { 전체: true, 길이: 80000 }],
+    ['B1302', '화면을 껐다 켜거나 다른 앱에 다녀온 뒤, 소리 장치가 끼어들기로 멈춘 뒤에도 열려 있던 목록을 밀면 바로 소리가 남', async (p) => {
+      await settings(p); if (!await 켜짐(p)) await p.tap('스크롤 소리', { in: '#panel' }); await p.go('');
+      // 아이폰처럼: 새로 연 소리 장치는 눌렀을 때(click)만 켜지고, 한 번 켜진 장치는 누르지 않아도 다시 켜진다
+      await p.run(() => { const A = window.AudioContext; let 누름 = false; window.addEventListener('click', () => { 누름 = true; setTimeout(() => { 누름 = false; }, 0); }, true); window.__연 = [];
+        window.AudioContext = class extends A { constructor(o) { super(o); this.막 = !누름; this.멈 = null; window.__연.push(this); } get state() { return this.막 ? 'suspended' : this.끼 || super.state; } get currentTime() { return this.멈 === null ? super.currentTime : this.멈; } suspend() { this.멈 = null; return super.suspend(); } resume() { if (누름) this.막 = false; if (this.막) return new Promise(() => {}); this.끼 = ''; return super.resume(); } }; });
+      await p.tap('#count'); await p.sees({ css: '#panel .hrow' }); await p.calm(1200); 같음(await 넘김(p, '#panel .scroll', '.row', 220, '이 화면 목록'));
+      const 가림 = (v) => p.run((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => h ? 'hidden' : 'visible' }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+      const 밀기 = async (말) => { await p.run('document.querySelector("#panel .scroll").scrollTop=0'); await wait(500); 같음(await 넘김(p, '#panel .scroll', '.row', 220, 말)); };
+      await 가림(true); await wait(600); same(await p.run('window.__연.filter((a) => a.state === "running").length'), 0, '화면이 꺼진 동안 도는 소리 장치'); await 가림(false); await wait(300); await 밀기('화면을 껐다 켠 뒤 목록');
+      await p.run(() => { window.__연[window.__연.length - 1].끼 = 'interrupted'; }); await 밀기('전화가 끼어든 뒤 목록');
+      await p.run(() => { const a = window.__연[window.__연.length - 1]; a.멈 = a.currentTime; }); await 밀기('시계가 멈춘 뒤 목록'); same(await p.run('window.__연[window.__연.length - 1].멈'), null, '도는 척하며 멈춘 소리 장치를 껐다 켜지 않음'); same(await p.run('window.__연.length'), 1, '연 소리 장치 수');
+    }, { 전체: true, 길이: 80000 }],
+    ['B1303', '소리를 직접 내는 안드로이드 앱에서는 앱에 소리를 맡기고 웹의 소리 장치를 열지 않으며, 앱이 소리를 받지 못하면 소리 없이 둠', async (p) => {
+      await settings(p); if (!await 켜짐(p)) await p.tap('스크롤 소리', { in: '#panel' }); await p.go('');
+      const 앱 = (됨) => p.run((v) => { window.__앱 = { set: [], play: [], 연: 0 }; const A = window.AudioContext; window.AudioContext = class extends A { constructor(o) { super(o); window.__앱.연++; } }; window.CafeApp = Object.assign(window.CafeApp || {}, { sndSet(k, b) { window.__앱.set.push([k, atob(b).length]); return v; }, sndPlay(...a) { window.__앱.play.push(a); } }); }, 됨);
+      await 앱(true); await p.tap('#count'); await p.sees({ css: '#panel .hrow' }); await p.calm(1200); await p.run('window.__앱.play.length=0'); await p.drag(188, 620, 188, 300, 900, { stay: 200 }); await wait(900); const a = await p.run('window.__앱');
+      ok(a.play.length >= 2, '앱에 맡긴 틱이 ' + a.play.length + '번'); same(a.set.length, 1, '앱에 소리를 넘긴 수'); ok(a.set[0][0] === 'tick' && a.set[0][1] > 1000, '넘긴 소리 ' + a.set[0]); same(a.연, 0, '연 웹 소리 장치'); ok(a.play.every((x) => x[0] === 'tick' && Number.isInteger(x[1]) && x[1] >= 0 && x[1] <= 50 && x[2] >= .03 && x[2] <= .051), '틱의 때와 크기 ' + JSON.stringify(a.play.slice(0, 5)));
+      await p.go(''); await 앱(false); await p.tap('#count'); await p.sees({ css: '#panel .hrow' }); await p.calm(1200); await p.drag(188, 620, 188, 300, 900, { stay: 200 }); await wait(900); const b = await p.run('window.__앱'); same(b.play.length + b.연, 0, '앱이 소리를 받지 못했을 때 낸 소리와 연 장치');
+    }, { 전체: true, 길이: 60000 }],
   ]);
 }
