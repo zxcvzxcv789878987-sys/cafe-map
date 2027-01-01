@@ -5,7 +5,7 @@ const 친구들 = (db, now) => { people(db, now, ME, PAL); for (let k = 0; k < 1
 const 자리 = (p, ...ss) => p.run((ss) => ss.map((s) => { const e = document.querySelector(s); return e ? Math.round(e.getBoundingClientRect().top) : null; }).join(), ss);
 const 내림 = (p, s) => p.run((s) => Math.round(document.querySelector(s).scrollTop), s);
 const 밀기 = async (p, y = 640) => { await p.drag(188, y, 188, y - 170, 500, { stay: 200 }); await wait(700); };
-const 소리켜기 = async (p) => { await settings(p); if (!await p.run('localStorage["cafemap.v1"]&&JSON.parse(localStorage["cafemap.v1"]).tick')) await p.tap('스크롤 소리', { in: '#panel' }); await p.go(''); };
+const 소리켜기 = async (p) => { await settings(p); if (!await p.run('[].filter.call(document.querySelectorAll("#panel .switch"),function(l){return l.textContent==="스크롤 소리"})[0].querySelector("input").checked')) await p.tap('스크롤 소리', { in: '#panel' }); await p.go(''); };
 const 세기 = (p) => p.run(() => { window.__틱 = 0; const f = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (t) { window.__틱++; return f.call(this, t); }; });
 export default function (add) {
   add('친구 관리의 찾기 칸', { phone: phone(ME, SPOT.강남), seed: 친구들 }, [

@@ -689,7 +689,7 @@ export default [
   ["B1230 곧 도착인 버스에도 승차 알림이 걸림", "카드가 곧 도착이 됐는데 승차 알림이 안 울렸으면 서버에 바로 확인시키고, 두 번을 넘기지 않고, 곧 도착인 버스에는 새로 걸 수 없음", "return c[1] === 1 && !c[2] ? 0 : Math.max(", "return Math.max("],
   ['B1272 친구를 넘기면 찾기 칸까지 같이 넘어감', '친구 관리에서 친구를 넘겨도 찾기 칸과 친구 신청은 제자리이고, 한 명에 한 번 소리가 나고, 친구 신청에 다녀와도 보던 자리', '.frmg > .frres, .frmg .frlists > .frcsw { overflow-x: hidden; overflow-y: auto;', '.frmg > .frres, .frmg .frlists > .frcsw { flex: none !important; overflow-x: hidden; overflow-y: visible;'],
   ['B1271 검색 기록과 내 장소가 같이 넘어감', '지도 검색과 길찾기에서 검색 기록을 넘겨도 내 장소는 제자리이고, 한 줄에 한 번 소리가 나고, 하나 지워도 보던 자리', '#panel .scroll.recs .recl { overflow-y: auto;', '#panel .scroll.recs .recl { overflow-y: visible; flex: none !important;'],
-  ['B1249 스크롤 소리를 켜도 한 줄에 두 번 남', '스크롤 소리는 처음에 꺼져 있고, 켜면 이 화면 목록과 검색 결과에서 한 줄에 한 번 남', 'if (d && d < 9 && own) tkrPlay(Math.min(3, d));', 'if (d && d < 9 && own) tkrPlay(d * 2);'],
+  ['B1249 스크롤 소리를 켜도 한 줄에 두 번 남', '스크롤 소리는 끄면 나지 않고, 켜면 이 화면 목록과 검색 결과에서 한 줄에 한 번 남', 'if (d && d < 9 && own) tkrPlay(Math.min(3, d));', 'if (d && d < 9 && own) tkrPlay(d * 2);'],
   ['B1263 숫자가 서버를 기다렸다가 뜸', '처음 들어간 내 피드와 링크도 창과 숫자가 같이 뜨고, 링크 사진은 부르는 사이트를 알리지 않고 받음', 'calSt = {}, was = myflNum();', 'calSt = {}, was = null;'],
   ['B1231 유튜브 버튼이 있는데 우리 버튼도 둠', '컴퓨터: 가로 영상과 쇼츠 모두 유튜브 버튼만 두고, 쇼츠 창이 그 버튼이 나오는 너비임', 'if ((ytNoFs() || ytPad()) && !ytOwnFs()) a.appendChild(fb);', 'if (v.sh || (ytNoFs() || ytPad()) && !ytOwnFs()) a.appendChild(fb);'],
   ['B1231 쇼츠 창이 좁아 유튜브 버튼이 안 나옴', '폰: 가로 영상과 쇼츠 모두 유튜브 버튼만 두고, 쇼츠 창이 그 버튼이 나오는 너비임', '.obyt.sh { width: max(62%, 250px);', '.obyt.sh { width: 62%;'],
@@ -744,4 +744,11 @@ export default [
   ['B1304 지도 모양을 받는 중에 글꼴이 오면 멈춤', 'B1304', "if (!map.getStyle()) { map.once('style.load', stRedraw); return; }", ""],
   ["B1297 프랜차이즈 지점이 핀으로 안 나옴", "폰에서 카페 프랜차이즈를 찾으면 화면에 보이는 지점이 모두 핀으로 나오고, 지도를 옮기면 그 동네 핀이 나옴", "chP = chainOn() && !focus && (chain.j >= 0", "chP = chainOn() && !focus && (chain.j > 1e9"],
   ["B1297 고른 주차장에 P가 두 개 겹침", "폰에서 주차장을 찾으면 한 줄로 묶이고, 누르면 가까운 곳부터 목록과 핀으로 나오고, 고른 주차장을 닫으면 목록으로 돌아옴", "chainLay(chainOn() && !!chain.pk);", "chainLay(false);"]
+  ['B1301 쓰던 기기의 스크롤 소리를 켜지 않음', '전부터 쓰던 기기에서 켠 적 없는 사람의 스크롤 소리는 켜짐', "if (!load('cafemap.tickOn')) {", "if (0) {"],
+  ['B1301 직접 끈 스크롤 소리를 다시 켬', '전부터 쓰던 기기에서 로그인하지 않고 끈 사람의 스크롤 소리는 꺼짐 그대로', "if (!S.tick && !(d.p && d.p.tick) && ", "if (!S.tick && "],
+  ['B1301 처음 허용해도 누른 알림만 켜짐', '폰 알림을 처음 허용하면 동네 새 카페, 지난주 3위 안, 새 소식만 빼고 모두 켜지고, 끈 것은 다시 들어와도 꺼져 있음', "NT_FIRST.forEach(function (k) { if (free(k)) NT[k] = 1; });", ""],
+  ['B1301 다른 기기에서 끈 알림을 켬', '폰 설정에서 알림을 처음 허용하고 돌아와도 켜지고, 다른 기기에서 끈 알림은 꺼져 있음', "setOn = 1; setBase(); setSync(); pushSync(true);   // 계정", "setOn = 1; setBase(); pushSync(true);   // 계정"],
+  ['B1301 전부터 허용한 사람의 알림을 켬', '전부터 알림을 허용해 두고 켜지 않은 사람의 알림은 켜지지 않음', "!== 'granted' || !load('cafemap.ntAsk') || !setOn", "!== 'granted' || load('cafemap.ntAsk') === 0 || !setOn"],
+  ['B1301 다른 기기에서 쓰던 사람의 알림을 더 켬', '다른 기기에서 알림을 쓰던 사람은 이 기기에서 처음 허용해도 켜 둔 것과 방금 켠 것만 켜짐', 'if (!had) { NT_FIRST', 'if (1) { NT_FIRST'],
+  ['B1301 끈 알림을 0으로 남기지 않음', '폰 알림을 처음 허용하면 동네 새 카페, 지난주 3위 안, 새 소식만 빼고 모두 켜지고, 끈 것은 다시 들어와도 꺼져 있음', 'ks.forEach(function (x) { NT[x] = 0; });', 'ks.forEach(function (x) { delete NT[x]; });'],
 ];

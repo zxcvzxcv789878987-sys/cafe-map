@@ -1,5 +1,5 @@
 // 지도 검색과 길찾기 첫 화면에서 내 장소는 그대로 있고 검색 기록만 넘어감(B1271). 스크롤 소리도 기록 한 줄에 한 번
-import { ok, same, near, settings, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, wait, 사람 } from '../틀/손.mjs';
 const { ME, SPOT, phone, people } = 사람;
 const 기록 = Array.from({ length: 24 }, (_, i) => '예시 검색 ' + (i + 1)), 길 = Array.from({ length: 20 }, (_, i) => ({ f: { me: true }, t: { name: '예시 도착 ' + (i + 1), lat: 37.4 + i / 100, lng: 127.02 }, at: 1e12 + i }));
 const store = { 'cafemap.recentQ': 기록, 'cafemap.recentRt': 길 }, seed = (db, now) => people(db, now, ME);
@@ -8,7 +8,6 @@ const 열기 = async (p, k) => { await p.go(''); await p.tap(k === '검색' ? '#
 export default function (add) {
   add('내 장소와 검색 기록', { phone: phone(ME, SPOT.강남, { store }), seed }, [
     ['B1271', '지도 검색과 길찾기에서 검색 기록을 넘겨도 내 장소는 제자리이고, 한 줄에 한 번 소리가 나고, 하나 지워도 보던 자리', async (p) => {
-      await settings(p); await p.tap('스크롤 소리', { in: '#panel' });
       for (const k of ['검색', '길찾기']) {
         await 열기(p, k); await p.run(() => { window.__틱 = 0; const f = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (t) { window.__틱++; return f.call(this, t); }; });
         const a = await 재기(p); await p.drag(188, 640, 188, 620, 120); await wait(400); await p.run('window.__틱=0'); const m = await 재기(p); await p.drag(188, 680, 188, 460, 800, { stay: 200 }); await wait(900); const b = await 재기(p), n = await p.run('window.__틱');

@@ -1,4 +1,4 @@
-// 스크롤 소리(B1249): 한 줄이 지나갈 때 틱 한 번. 고르려고 넘기는 목록(이 화면 N곳, 검색 결과, 찜 목록, 브랜드 목록)과 휠에서 나고 처음에는 꺼져 있다
+// 스크롤 소리(B1249): 한 줄이 지나갈 때 틱 한 번. 고르려고 넘기는 목록(이 화면 N곳, 검색 결과, 찜 목록, 브랜드 목록)과 휠에서 나고 처음에는 켜져 있다(B1301)
 import { ok, same, route, settings, wait, 사람 } from '../틀/손.mjs';
 const { ME, SPOT, phone, people } = 사람;
 const 세기 = (p) => p.run(() => { if (!window.__틱) { window.__틱 = { n: 0, max: 0 }; const f = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (t) { window.__틱.n++; return f.call(this, t); }; } window.__틱.n = 0; });
@@ -16,7 +16,8 @@ const 같음 = (r) => { ok(r.줄 >= 2, r.이름 + '을 밀어도 줄이 지나�
 const 찜 = Array.from({ length: 16 }, (_, i) => [3745119 + i * 900, 12715946, '예시 정류장 ' + (i + 1), 'SEB2040001' + (10 + i), '11', String(48010 + i)]);
 export default function (add) {
   add('스크롤 소리', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'transit', 'cafemap.busfav': 찜 } }), seed: (db, now) => people(db, now, ME) }, [
-    ['B1249', '스크롤 소리는 처음에 꺼져 있고, 켜면 이 화면 목록과 검색 결과에서 한 줄에 한 번 남', async (p) => {
+    ['B1249', '스크롤 소리는 끄면 나지 않고, 켜면 이 화면 목록과 검색 결과에서 한 줄에 한 번 남', async (p) => {
+      await settings(p); if (await 켜짐(p)) await p.tap('스크롤 소리', { in: '#panel' }); await p.go('');
       await p.tap('#count'); await p.sees({ css: '#panel .hrow' }); await p.calm(1200); const c0 = await 넘김(p, '#panel .scroll', '.row', 260, '이 화면 목록'); ok(c0.줄 >= 2, '목록이 밀리지 않음 ' + JSON.stringify(c0)); same(c0.틱, 0, '꺼져 있을 때 틱');
       await p.go(''); await settings(p); await p.tap('스크롤 소리', { in: '#panel' }); await p.look(); same(await 켜짐(p), true, '켠 스위치');
       await p.go(''); await p.tap('#count'); await p.sees({ css: '#panel .hrow' }); await p.calm(1200); 같음(await 넘김(p, '#panel .scroll', '.row', 260, '이 화면 목록'));
