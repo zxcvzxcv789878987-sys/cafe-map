@@ -62,4 +62,22 @@ export default function (add) {
       await p.tap({ css: '#__row .pcar.r' }); await wait(700); const b = await c(); ok(b.x > 150 && !b.l, '화살표를 눌러도 넘어가지 않음 ' + JSON.stringify(b)); await p.run('document.getElementById("__row").remove()');
     }],
   ]);
+  const 멀리 = async (p) => { await p.run(() => { window.cafeMap.jumpTo({ center: [126.9237, 37.5572], zoom: 14 }); }); await p.calm(2500); };   // 날아가는 동안에 눌러 보려면 지도가 먼 곳에 있어야 한다
+  for (const [nm, o] of [['컴퓨터', pc], ['가로 태블릿', { ...phone(ME, SPOT.강남), w: 1180, h: 820 }]]) add(nm + '에서 역을 고른 뒤 다시 검색', { phone: o, seed }, [
+    ['B1295', nm + '에서 역이나 정류장을 고르고 카드가 뜨기 전에 다른 말을 검색하면 늦게 온 카드가 결과를 덮지 않음', async (p) => {
+      let 셈 = 0; for (const pick of [/^강남역.*신분당/, /정류장 번호/]) for (const ms of [200, 600, 1000]) {   // 자료를 받는 동안, 날아가기 시작할 때, 날아가는 도중
+        await 멀리(p); await p.tap('#q'); await p.type('강남역'); await wait(500); await p.tap(pick, { in: '#panel', ms: 8000, calm: 0 }); await wait(ms);
+        if (!await p.has({ css: '#nsheet.on' })) { 셈++; await p.tap('#q', { calm: 0 }); await p.type('스타벅스'); await wait(4600); ok(!await p.has({ css: '#nsheet.on' }), '고르고 ' + ms / 1000 + '초 뒤에 다시 검색하니 늦게 온 카드가 결과를 덮음'); await p.sees(/스타벅스/, { in: '#panel' }); } await p.home();
+      } ok(셈 >= 3, '카드가 먼저 떠서 시험이 안 됨 ' + 셈);
+      await search(p, '강남역', /^강남역.*신분당/); await p.sees({ css: '#nsheet.on' }, { ms: 9000, what: '그냥 고르면 역 카드가 떠야 함' });
+    }, { 전체: true, 길이: 90000 }],
+  ]);
+  for (const [nm, o] of [['컴퓨터', pc], ['세로 태블릿', { ...phone(ME, SPOT.강남), w: 820, h: 1180 }]]) add(nm + '에서 역을 고른 뒤 처음부터', { phone: o, seed }, [
+    ['B1295', nm + '에서 역이나 정류장을 고르고 처음부터를 누르면 가는 도중이던 카드도 떠 있던 카드도 남지 않음', async (p) => {
+      for (const pick of [/^강남역.*신분당/, /정류장 번호/]) for (const 뜬뒤 of [false, true]) {
+        await 멀리(p); await p.tap('#q'); await p.type('강남역'); await wait(500); await p.tap(pick, { in: '#panel', ms: 8000, calm: 0 }); if (뜬뒤) { await p.sees({ css: '#nsheet.on' }, { ms: 9000 }); await wait(500); } else await wait(150);
+        await p.tap('#navHome'); await wait(뜬뒤 ? 1500 : 4600); ok(!await p.has({ css: '#nsheet.on' }), 뜬뒤 ? '떠 있던 카드가 전국 지도에 남음' : '늦게 온 카드가 전국 지도 위에 뜸'); await p.home(); await p.spot();
+      }
+    }, { 전체: true, 길이: 80000 }],
+  ]);
 }
