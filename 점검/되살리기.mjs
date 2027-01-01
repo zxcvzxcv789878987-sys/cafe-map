@@ -786,4 +786,10 @@ export default [
   ['B1322 다시 잡은 앱 고르는 시트가 그대로 닫힘', '내려가는 이 화면 목록, 필터, 앱 고르는 시트도 다시 잡으면 그 자리에서 멈춤', 'go = true; clearTimeout(sT);', 'go = true;'],
   ['B1322 맨 위에서 더 늘린 정류장 창이 안 돌아옴', '다 올라온 시트를 더 올리면 조금만 따라왔다가 제자리로 돌아옴', 'v == null ? fullH() : Math.max(FH, halfH())', 'fullH()'],
   ['B1322 멈췄던 시간까지 빠르기에 넣음', '콘센트 인증 시트도 잠깐 멈췄다가 빠르게 내리면 닫히고, 많이 내렸다가 되올리며 놓으면 안 닫힘', 'while (a.length > 2 && e.timeStamp - a[0][0] > 100) a.shift();', ''],
+  ['B1327 가만히 있어도 나침반이 화면을 새로 그림', '폰이 가만히 있으면 나침반이 와도 화면을 새로 그리지 않고, 돌리면 부채꼴이 따라옴', 'if (headRaf || headSame()) return;', 'if (headRaf) return;'],
+  ['B1327 조금 돌려도 부채꼴이 안 따라옴', '폰이 가만히 있으면 나침반이 와도 화면을 새로 그리지 않고, 돌리면 부채꼴이 따라옴', '!headNear(headConeAt, d, 1) || !headNear(headEyeAt, d, 2)) return false;', '!headNear(headConeAt, d, 9)) return false;'],
+  ['B1327 가려져도 나침반을 들음', '다른 화면이 내 위치를 가리면 나침반을 듣지 않고, 지도로 돌아오면 바로 다시 들음', 'setInterval(headRest, 2000);', ''],
+  ['B1327 지도로 돌아와도 나침반을 안 들음', '다른 화면이 내 위치를 가리면 나침반을 듣지 않고, 지도로 돌아오면 바로 다시 들음', "function headWake() { if (headNap) {", "function headWake() { if (headNap === 2) {"],
+  ['B1327 반짝이를 1초에 60번 그림', '마이를 켜 두면 처음 움직임이 끝난 뒤 반짝이를 1초에 열 번쯤만 그림', 'if (!REDUCE) fxSlow(w); return w;', 'return w;'],
+  ['B1327 카드를 바로 열면 같은 이름 수가 틀림', '앱을 열자마자 연 카드도 같은 이름 카페 수를 맞게 보냄', 'return (dupOne[k] = n || 1);', 'return (dupOne[k] = n + 1);'],
 ];

@@ -190,9 +190,10 @@ export default function (add) {
   ]);
   add('안 보일 때 쉬는 레벨 캐릭터', { 전체: true, phone: phone(ME), seed: (db, now) => people(db, now, ME, PAL) }, [
     ['B1052', '마이의 레벨 캐릭터는 페이지에 덮이거나 위로 밀려 올라가면 쉬고, 다시 보이면 움직임', async (p) => {
-      const 도는 = 'document.getAnimations().filter(function(a){return a.playState==="running"&&a.effect.getTiming().iterations===Infinity&&a.effect.target.closest("#panel .xtierw")}).length', 밀기 = (y) => p.run((y) => { document.querySelector('#panel .scroll').scrollTop = y; }, y);
-      await 마이(p); await p.until(도는 + '>0', 4000, '마이에서 레벨 캐릭터가 움직이지 않음'); await p.tap('전체 랭킹', { in: '#panel' }); await p.sees('보리', { in: '#xinfo' }); same(await p.run(도는), 0, '페이지에 덮인 동안 도는 움직임');
-      await p.back1('원두 모으는 법'); await p.until(도는 + '>0', 4000, '돌아온 뒤에 움직이지 않음'); await 밀기(9999); await p.until(도는 + '===0', 4000, '위로 밀려 올라간 뒤에도 움직임'); await 밀기(0); await p.until(도는 + '>0', 4000, '다시 내려온 뒤에 움직이지 않음');
+      const 모양 = () => p.run(() => [].map.call(document.querySelectorAll('#panel .xtierw .sp'), (e) => getComputedStyle(e).transform + getComputedStyle(e).opacity).join()), 도나 = async () => { const a = await 모양(); await wait(450); return a !== await 모양(); }, 밀기 = (y) => p.run((y) => { document.querySelector('#panel .scroll').scrollTop = y; }, y);
+      const 될때까지 = async (v, 말) => { for (const t = Date.now(); Date.now() - t < 5000;) if (await 도나() === v) return; ok(false, 말); };
+      await 마이(p); ok(await 모양(), '레벨 캐릭터에 반짝이가 없음'); await wait(3600); await 될때까지(true, '마이에서 레벨 캐릭터가 움직이지 않음'); await p.tap('전체 랭킹', { in: '#panel' }); await p.sees('보리', { in: '#xinfo' }); await wait(300); ok(!await 도나(), '페이지에 덮인 동안에도 움직임');
+      await p.back1('원두 모으는 법'); await 될때까지(true, '돌아온 뒤에 움직이지 않음'); await 밀기(9999); await 될때까지(false, '위로 밀려 올라간 뒤에도 움직임'); await 밀기(0); await 될때까지(true, '다시 내려온 뒤에 움직이지 않음');
     }, { 길이: 40000 }],
   ]);
   add('지도에서 없어진 카페', { 전체: true, phone: phone(ME, SPOT.강남), seed: (db, now, w) => { people(db, now, ME, PAL); w.inbox = [{ t: now - 6e5, k: 'gone', ti: '보내신 정보 수정 제안대로 예시 카페를 지도에서 뺐어요', bo: '', go: 'cafe', id: 'zzzzzz' }]; } }, [

@@ -8622,7 +8622,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       else setTimeout(function () { g.classList.add('go'); }, fxQuiet ? Math.max(0, 1000 - (performance.now() - fxT0)) : 1000);   // B250 다시 그릴 때는 처음 그린 때에 맞춰
       return g;
     }
-    var w = el('div', 'fx fxd ' + FX.cls[k]); w.innerHTML = FX.art[k].replace(/__ID__/g, String(++fxN)); return w; }
+    var w = el('div', 'fx fxd ' + FX.cls[k]); w.innerHTML = FX.art[k].replace(/__ID__/g, String(++fxN)); if (!REDUCE) fxSlow(w); return w; }
   // 움직이지 않는 작은 그림(목록의 아이콘 자리): 움직임이 끝난 모양으로 바로 보인다.
   // 목록과 표 머리의 작은 그림: 창이 열릴 때 한 번 움직이고, 누르면 처음부터 다시 움직인다(줄을 누른 것으로 치지 않는다).
   // B256 이름표(사용자 2026-12-12): 달성 보너스 숫자(XP.mv 등)가 3, 10, 30, 100에 닿으면 받는다. 컵 캐릭터 그림 32개, 그림마다 움직임이 다르다.
@@ -10415,12 +10415,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var TIERS = [[1, '씨앗'], [5, '촉촉한 씨앗'], [10, '싹 튼 씨앗'], [20, '새싹'], [30, '자란 새싹'], [40, '어린 나무'], [50, '커피나무'], [60, '꽃봉오리'], [70, '커피꽃'], [80, '초록 열매'], [100, '빨간 열매'], [120, '열매 바구니'], [140, '생두'], [160, '볶은 콩'], [180, '커피 자루'], [200, '그라인더'], [240, '에스프레소'], [280, '아메리카노'], [320, '아이스 아메리카노'], [360, '카페라떼'], [400, '카푸치노'], [450, '카페모카'], [500, '콜드브루'], [550, '아인슈페너'], [600, '바리스타'], [650, '라떼 아티스트'], [700, '로스터'], [800, '커피 마스터'], [900, '커피 GOD'], [1000, "'커피' 그 자체"]];
   function tierOf(lv) { var t = 0; for (var k = 1; k < TIERS.length; k++) if (lv >= TIERS[k][0]) t = k; return t; }
   function tierPic(t) { return 'tier' + (t + 1); }
+  // B1327 남은 반짝이는 0.9초에 1px도 안 되게 변하는데 초당 60번 그려서, 마이를 켜 두기만 해도 시험용 탭의 크롬이 CPU를 130% 넘게 썼다. 처음 움직임이 끝나면 초당 10번만 그린다(50%쯤)
+  function fxSlow(w) {
+    setTimeout(function () {
+      if (!w.isConnected || !w.classList.contains('keep') || w.classList.contains('still') || !w.getAnimations) return;
+      var pick = function () { l = w.getAnimations({ subtree: true }).filter(function (a) { return a.animationName === 'fxTw'; }); l.forEach(function (a) { a.pause(); }); }, l, was = performance.now(); pick(); if (!l.length) return;
+      var iv = setInterval(function () {
+        var t = performance.now(), d = t - was; was = t; if (!w.isConnected) { clearInterval(iv); return; }
+        if (document.hidden || getComputedStyle(w).getPropertyValue('--fxp').trim() === 'paused') return;
+        if (!l.length || l[0].playState === 'idle') pick();   // 숨겼다 다시 보이면 움직임이 새로 생긴다
+        l.forEach(function (a) { a.currentTime += Math.min(d, 200); });
+      }, 100);
+    }, 3000);
+  }
   function fxRest(w) {   // B1052 화면 밖에 있는 동안 끝없는 움직임을 쉰다
     if (!window.IntersectionObserver) return;
-    var on = true, nap = false, put = function () { w.classList.toggle('fxoff', nap || !on); };
-    new IntersectionObserver(function (es) { on = es[es.length - 1].isIntersecting; put(); }).observe(w);
-    // 처음 움직임이 끝난 뒤 0.05초 쉬었다 이으면 크롬이 남은 반짝임을 화면 합성에 맡긴다. 보이는 동안에도 1초에 60번 모양을 다시 셈하던 것이 없어진다
-    setTimeout(function () { nap = true; put(); setTimeout(function () { nap = false; put(); }, 50); }, 3000);
+    new IntersectionObserver(function (es) { w.classList.toggle('fxoff', !es[es.length - 1].isIntersecting); }).observe(w);
   }
   // D21 프로필 사진(2026-12-05 사용자): 사진 번호(XP.pp, 랭킹 칸 p)는 중계 서버 /pic의 번호. 시험 모드는 이 기기에만 둔 사진(XP.ppd).
   var PP_RE = /^[0-9a-f]{8}[0-9a-z]{10}$/;
@@ -37044,6 +37054,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     for (; dupAt < N && (until < 0 || performance.now() < until); dupAt++) { var nk = normName(D.name[dupAt]); dupTmp[nk] = (dupTmp[nk] || 0) + 1; }
     if (dupAt >= N && !nameDup) nameDup = dupTmp;
   }
+  // B1327 표를 다 만들기 전에 카드를 열면 그 이름만 센다(전에는 남은 이름을 모두 그 자리에서 다듬어 느린 폰에서 카드가 0.3초 늦게 열렸다)
+  var dupOne = {};
+  function dupOf(i) {
+    var k = normName(D.name[i]); if (nameDup) return nameDup[k] || 1; if (dupOne[k]) return dupOne[k];
+    var a = k.charAt(0), z = k.charAt(k.length - 1), A = a.toUpperCase(), Z = z.toUpperCase(), n = 0;
+    for (var j = 0; j < N; j++) { var t = String(D.name[j]); if (t.length >= k.length && (t.indexOf(a) >= 0 || t.indexOf(A) >= 0) && (t.indexOf(z) >= 0 || t.indexOf(Z) >= 0) && normName(t) === k) n++; }
+    return (dupOne[k] = n || 1);
+  }
   // B346 켜는 속도: 바탕 지도를 받아 그리는 동안 끼어들지 않게 켠 뒤 8초부터 센다(태블릿에서 모두 0.3초쯤 든다).
   setTimeout(function dupIdle() {
     if (nameDup) { flatIdle(); return; }
@@ -37051,7 +37069,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     ric(function (dl) { dupStep(performance.now() + Math.max(4, Math.min(12, dl.timeRemaining()))); if (!nameDup) dupIdle(); else flatIdle(); }, { timeout: 3000 });
   }, 8000);
   function blogQuery(i) {
-    if (!nameDup) dupStep(-1);
     var dn = D.dong[D.dongOf[i]], sg = D.sgg[dn[1]], sido = D.sido[sg[1]], toks = [SIDO_ADDR[sido] || String(sido).slice(0, 2)];
     String(sg[0]).split(' ').forEach(function (t) { var u = t.replace(/(특별자치시|특별시|광역시|시|군|구)$/, ''); if (u.length >= 2) toks.push(u); });
     var d0 = dn[0].replace(/[0-9.]+/g, ''), d1 = d0.replace(/(동|가|읍|면|리)$/, '');
@@ -37063,7 +37080,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var bj = D.brand[i];
     return '?v=3&q=' + encodeURIComponent(D.name[i]) + '&a=' + encodeURIComponent(blogAreas(i).join(',')) + '&ar=' + encodeURIComponent(toks.join(',')) +
       (bj >= 0 ? '&b=' + encodeURIComponent(D.brands[bj][0]) : '') + (rd ? '&r=' + encodeURIComponent(rd[1] + ' ' + rd[2]) : '') +
-      '&s=' + ((D.since && D.since[i]) || 0) + '&u=' + (nameDup[normName(D.name[i])] || 1);
+      '&s=' + ((D.since && D.since[i]) || 0) + '&u=' + dupOf(i);
   }
   // 같은 카페를 받는 중에 또 부르면(카드를 닫았다 바로 다시 열 때) 새로 묻지 않고 그 답을 같이 받는다.
   var blogWait = {};
@@ -38903,7 +38920,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var eyes = d.querySelectorAll('.dot > .fxs circle'), eg = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       eg.setAttribute('class', 'eyes'); eyes[0].parentNode.insertBefore(eg, eyes[0]); eg.appendChild(eyes[0]); eg.appendChild(eyes[1]);
       blinkLoop();
-      me = new maplibregl.Marker({ element: d }).setLngLat(ll).addTo(map);
+      me = new maplibregl.Marker({ element: d }).setLngLat(ll).addTo(map); headWake();
     } else meGlide(ll);
     miApply();   // B484
     frArrows();
@@ -39198,12 +39215,33 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function headStyle() { document.body.classList.toggle('hdarw', S.head === 'arrow'); }   // B423
   headStyle(); frcApply();   // B483
   setInit();   // B831
+  // B1327 나침반은 폰이 가만히 있어도 초당 30~60번 오고, 그때마다 화면을 새로 그리게 했다. 부채꼴과 눈이 그대로일 방향이면 그리지 않는다
+  function headSame() {
+    if (mipvHead || !me) return !mipvHead;
+    var d = (headDeg - map.getBearing() + 360) % 360, r = me.getElement(), c = r.querySelector('.cone');
+    if (!c || !c._tf || !r.classList.contains('has-dir') || !headNear(headConeAt, d, 1) || !headNear(headEyeAt, d, 2)) return false;
+    frHeadPush(); return true;
+  }
+  // 내 위치 아이콘이 다른 화면에 가려 있거나 지도 밖에 있으면 나침반을 듣지 않는다. 손을 대거나 뒤로 가거나 앱에 들어오면 바로 다시 듣는다. 위치 공유 중에는 친구에게 방향을 보내야 해서 늘 듣는다
+  //  아이폰은 허용받은 듣기를 다시 걸면 조용해질 수 있어 그대로 둔다
+  var headNap = false, HEADEV = 'deviceorientationabsolute', HEADAND = 'ondeviceorientationabsolute' in window;
+  function headWake() { if (headNap) { headNap = false; window.addEventListener(HEADEV, onHeading); } }
+  function headSeen() {   // 아이콘과 부채꼴의 가운데와 네 귀퉁이 가운데 한 곳이라도 지도 위에 보이면
+    if (!me) return false; var r = me.getElement().getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, c = map.getContainer();
+    return [[0, 0], [-30, -30], [30, -30], [-30, 30], [30, 30]].some(function (q) { var a = x + q[0], b = y + q[1], z = a > 0 && b > 0 && a < innerWidth && b < innerHeight && document.elementFromPoint(a, b); return !!z && c.contains(z); });
+  }
+  function headRest() {
+    if (!headListen || document.hidden) return;
+    if (mipvHead || FR.ok && frActive().length || headSeen()) { headWake(); return; }
+    if (!headNap) { headNap = true; window.removeEventListener(HEADEV, onHeading); }
+  }
+  if (HEADAND) { ['pointerdown', 'click', 'popstate', 'focus'].forEach(function (n) { window.addEventListener(n, headWake, true); }); document.addEventListener('visibilitychange', headWake); map.on('moveend', headWake); setInterval(headRest, 2000); }
   function onHeading(e) {
     var h = typeof e.webkitCompassHeading === 'number' ? e.webkitCompassHeading : (e.absolute || e.type === 'deviceorientationabsolute') && typeof e.alpha === 'number' ? 360 - e.alpha : null;
     if (h === null || isNaN(h)) return;
     var turn = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
     headDeg = (h + turn + 360) % 360;
-    if (headRaf) return;
+    if (headRaf || headSame()) return;
     headRaf = requestAnimationFrame(function () {
       headRaf = 0;
       if (mipvHead) mipvHead();   // B1025

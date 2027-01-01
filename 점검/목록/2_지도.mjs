@@ -191,4 +191,29 @@ export default function (add) {
       await go('밝게'); same(await 빛층(p), '', '밝게로 돌아온 지도의 빛'); await p.look();
     }],
   ]);
+  // B1327 가만히 둘 때 쉬지 않고 그리는 것. 방향 이벤트를 보내고 앱이 읽은 수와, 읽은 뒤 건 장면 수를 센다
+  const 방향 = (p, 도들) => p.run((도들) => new Promise((done) => {
+    let 읽음 = 0, 장면 = 0, k = 0, 안 = 0; const R = window.requestAnimationFrame; window.requestAnimationFrame = function (f) { if (안) 장면++; return R.call(window, f); };
+    const go = () => { if (k >= 도들.length) { window.requestAnimationFrame = R; setTimeout(() => { const m = new DOMMatrix(getComputedStyle(document.querySelector('.me .cone')).transform); done({ 읽음, 장면, 도: Math.round((Math.atan2(m.b, m.a) * 180 / Math.PI + 360) % 360) }); }, 200); return; }
+      const a = 도들[k++], e = new Event('deviceorientationabsolute'); Object.defineProperty(e, 'absolute', { value: true }); Object.defineProperty(e, 'alpha', { get: () => { 읽음++; return (360 - a) % 360; } }); 안 = 1; dispatchEvent(e); 안 = 0; setTimeout(go, 20); }; go();
+  }), 도들);
+  const 가만 = (a, n) => Array.from({ length: n }, (x, k) => a + (k % 3 - 1) * .3);
+  add('가만히 둘 때 쉬기', { 전체: true, phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B1327', '폰이 가만히 있으면 나침반이 와도 화면을 새로 그리지 않고, 돌리면 부채꼴이 따라옴', async (p) => {
+      await p.until('!!document.querySelector(".me .cone")', 9000, '내 위치 아이콘이 없음'); await p.calm(2500, 1); await 방향(p, 가만(90, 5)); const a = await 방향(p, 가만(90, 50)); ok(a.읽음 >= 50, '나침반을 듣지 않음 ' + JSON.stringify(a)); ok(a.장면 <= 2, '가만히 있는데 건 장면 ' + a.장면); near(a.도, 90, 2, '가만히 있을 때 부채꼴');
+      near((await 방향(p, [110, 140, 170, 200])).도, 200, 1.5, '돌린 뒤 부채꼴'); near((await 방향(p, [203])).도, 203, 1.5, '조금 돌린 뒤 부채꼴'); await p.run('(cafeMap.jumpTo({bearing:60}),0)'); near((await 방향(p, [203, 203])).도, 143, 1.5, '지도를 돌린 뒤 부채꼴'); await p.run('(cafeMap.jumpTo({bearing:0}),0)');
+    }],
+    ['B1327', '다른 화면이 내 위치를 가리면 나침반을 듣지 않고, 지도로 돌아오면 바로 다시 들음', async (p) => {
+      await p.until('!!document.querySelector(".me .cone")', 9000, '내 위치 아이콘이 없음'); await p.run('(cafeMap.jumpTo({bearing:0}),0)'); await p.calm(2500, 1); await 방향(p, [30, 30]); await p.tap('[data-tab=me]'); await wait(4300); same((await 방향(p, [60, 90, 120])).읽음, 0, '마이를 보는 동안 읽은 나침반');
+      await p.tap('[data-tab=map]'); const a = await 방향(p, [250, 250, 250]); ok(a.읽음 >= 3, '지도로 돌아왔는데 나침반을 듣지 않음'); near(a.도, 250, 1.5, '돌아온 지도의 부채꼴'); await wait(4300); ok((await 방향(p, [250, 250])).읽음 >= 2, '지도를 보고 있는데 나침반을 듣지 않음');
+      await p.run('(cafeMap.jumpTo({center:[129.0756,35.1796]}),0)'); await wait(4300); same((await 방향(p, [60, 90])).읽음, 0, '내 위치가 지도 밖에 있는 동안 읽은 나침반'); await p.run((c) => { cafeMap.jumpTo({ center: c }); }, SPOT.강남); await wait(300); near((await 방향(p, [70, 70])).도, 70, 1.5, '지도를 되돌린 뒤 부채꼴');
+    }, { 길이: 40000 }],
+    ['B1327', '마이를 켜 두면 처음 움직임이 끝난 뒤 반짝이를 1초에 열 번쯤만 그림', async (p) => {
+      await p.tap('[data-tab=me]'); await p.sees({ css: '#panel .xtierw .sp' }); await wait(4200); const r = await p.run(() => new Promise((done) => { const e = document.querySelector('#panel .xtierw .sp'), s = [], t0 = performance.now(), go = (n) => { s.push(getComputedStyle(e).transform); if (n - t0 < 2000) requestAnimationFrame(go); else done({ 바뀜: s.filter((x, i) => i && x !== s[i - 1]).length, 장면: s.length }); }; requestAnimationFrame(go); }));
+      ok(r.바뀜 >= 8 && r.바뀜 <= 24, '2초 동안 반짝이가 바뀐 수 ' + JSON.stringify(r));
+    }],
+    ['B1327', '앱을 열자마자 연 카드도 같은 이름 카페 수를 맞게 보냄', async (p) => {
+      await openCafe(p); await p.until(() => !!document.querySelector('#panel h1.hcopy'), 4000, '카드가 안 열림'); await wait(800); const q = p.asked('/blog').filter((x) => x.q.u)[0].q; const n = await p.run((q) => { const f = (t) => String(t).replace(/[\s\p{P}\p{S}_]+/gu, '').toLowerCase(), k = f(q); return [].filter.call(window.CAFES.name, (x) => f(x) === k).length; }, q.q); same(+q.u, n, q.q + '의 같은 이름 수');
+    }, { 길이: 30000 }],
+  ]);
 }
