@@ -44,7 +44,7 @@ export default function (add) {
   add('컴퓨터의 새 소식', { phone: 기기('컴퓨터'), seed }, [
     ['B1109', '컴퓨터에서도 띄우기로 한 새 소식이 창으로 뜸', async (p) => {
       await p.before(() => { let N; Object.defineProperty(window, 'NEWS', { configurable: true, get: () => N, set: (v) => { if (Array.isArray(v) && v[0]) v[0].pop = true; N = v; } }); });
-      await p.run('localStorage.setItem("cafemap.news",\'"2026-12-01"\')'); await p.go(''); await p.sees({ css: '#xinfo .xbox.news' }, { ms: 12000, what: '새 소식 창이 안 뜸' }); await p.look();
+      await p.run('localStorage.setItem("cafemap.news",\'"2026-11-01"\')'); await p.go(''); await p.sees({ css: '#xinfo .xbox.news' }, { ms: 12000, what: '새 소식 창이 안 뜸' }); await p.look();
     }],
   ]);
   add('컴퓨터에서 카페가 아닌 브랜드', { phone: 기기('컴퓨터'), seed }, [
