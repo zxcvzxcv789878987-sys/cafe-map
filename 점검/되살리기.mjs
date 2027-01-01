@@ -743,7 +743,7 @@ export default [
   ['B1300 어두운 모드의 메뉴가 바탕과 같은 색', 'B1299', ":root[data-theme=dark] .frmenu { background: var(--surface-2); }", ""],
   ['B1304 지도 모양을 받는 중에 글꼴이 오면 멈춤', 'B1304', "if (!map.getStyle()) { map.once('style.load', stRedraw); return; }", ""],
   ["B1297 프랜차이즈 지점이 핀으로 안 나옴", "폰에서 카페 프랜차이즈를 찾으면 화면에 보이는 지점이 모두 핀으로 나오고, 지도를 옮기면 그 동네 핀이 나옴", "chP = chainOn() && !focus && (chain.j >= 0", "chP = chainOn() && !focus && (chain.j > 1e9"],
-  ["B1297 고른 주차장에 P가 두 개 겹침", "폰에서 주차장을 찾으면 한 줄로 묶이고, 누르면 가까운 곳부터 목록과 핀으로 나오고, 고른 주차장을 닫으면 목록으로 돌아옴", "chainLay(chainOn() && !!chain.pk);", "chainLay(false);"]
+  ["B1297 고른 주차장에 P가 두 개 겹침", "폰에서 주차장을 찾으면 한 줄로 묶이고, 누르면 가까운 곳부터 목록과 핀으로 나오고, 고른 주차장을 닫으면 목록으로 돌아옴", "chainLay(chainOn() && !!chain.pk);", "chainLay(false);"],
   ['B1301 쓰던 기기의 스크롤 소리를 켜지 않음', '전부터 쓰던 기기에서 켠 적 없는 사람의 스크롤 소리는 켜짐', "if (!load('cafemap.tickOn')) {", "if (0) {"],
   ['B1301 직접 끈 스크롤 소리를 다시 켬', '전부터 쓰던 기기에서 로그인하지 않고 끈 사람의 스크롤 소리는 꺼짐 그대로', "if (!S.tick && !(d.p && d.p.tick) && ", "if (!S.tick && "],
   ['B1301 처음 허용해도 누른 알림만 켜짐', '폰 알림을 처음 허용하면 동네 새 카페, 지난주 3위 안, 새 소식만 빼고 모두 켜지고, 끈 것은 다시 들어와도 꺼져 있음', "NT_FIRST.forEach(function (k) { if (free(k)) NT[k] = 1; });", ""],
@@ -752,5 +752,5 @@ export default [
   ['B1301 다른 기기에서 쓰던 사람의 알림을 더 켬', '다른 기기에서 알림을 쓰던 사람은 이 기기에서 처음 허용해도 켜 둔 것과 방금 켠 것만 켜짐', 'if (!had) { NT_FIRST', 'if (1) { NT_FIRST'],
   ['B1301 끈 알림을 0으로 남기지 않음', '폰 알림을 처음 허용하면 동네 새 카페, 지난주 3위 안, 새 소식만 빼고 모두 켜지고, 끈 것은 다시 들어와도 꺼져 있음', 'ks.forEach(function (x) { NT[x] = 0; });', 'ks.forEach(function (x) { delete NT[x]; });'],
   ["B1296 네이버지도 버튼이 안 나옴", "폰에서 길이 없으면 카카오맵과 네이버지도 버튼이 나란히 나오고 둘 다 그 도착지로 이어짐", "(mobile.matches ? ['kmap', 'nmap'] : ['kmap'])", "(['kmap'])"],
-  ["B1277 도보 길 보기 버튼이 없음", "폰에서 가까워서 대중교통 길이 없으면 도보 길 보기를 눌러 도보 길을 봄", "if (T.err === 'none') sc.appendChild(btn('btn ext', '도보 길 보기'", "if (T.err === 'x') sc.appendChild(btn('btn ext', '도보 길 보기'"]
+  ["B1277 도보 길 보기 버튼이 없음", "폰에서 가까워서 대중교통 길이 없으면 도보 길 보기를 눌러 도보 길을 봄", "if (T.err === 'none') sc.appendChild(btn('btn ext', '도보 길 보기'", "if (T.err === 'x') sc.appendChild(btn('btn ext', '도보 길 보기'"],
 ];
