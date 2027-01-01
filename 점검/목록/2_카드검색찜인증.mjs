@@ -321,6 +321,25 @@ export default function (add) {
       await search(p, '스타벅스 강남'); await p.sees('검색 결과', { in: '#panel' }); for (const type of ['keyDown', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(500); await p.calm(); same(await p.run('document.getElementById("q").value'), '', 'Esc를 누른 뒤 검색칸의 글자'); ok(!await p.has('검색 결과', '#panel'), 'Esc를 눌러도 찾던 결과가 남음'); ok(await p.has({ css: '#panel .hkindb' }), 'Esc를 누른 뒤 처음 목록이 안 나옴'); await p.look();
     }],
   ]);
+  add('첫 검색', { phone: phone(ME, SPOT.강남), seed }, [
+    ['B1285', '검색칸을 누르면 택시 목록을, 글자를 치면 바로 정류장과 주차장 목록을 받고, 카페 표를 다 만들기 전에 찾아도 결과가 같음', async (p) => {
+      await p.before(() => { const r = window.requestIdleCallback; window.requestIdleCallback = (f, o) => setTimeout(() => r.call(window, f, o), 12000); }); await p.go(''); await p.run(() => { performance.clearResourceTimings(); performance.setResourceTimingBufferSize(5000); }); await p.tap('#q'); await wait(300);
+      const 받음 = (w) => p.run((w) => performance.getEntriesByType('resource').filter((e) => e.name.includes(w)).map((e) => e.startTime)[0] || 0, w); ok(await 받음('/taxi/idx.json'), '검색칸을 눌러도 택시 목록을 안 받음');
+      const 치기 = (w) => p.run((w) => { const q = document.getElementById('q'); q.value = w; const t = performance.now(); q.dispatchEvent(new Event('input', { bubbles: true })); return t; }, w), 수 = async () => { await p.until('[...document.querySelectorAll("#panel .ssec b")].some((e)=>/^카페 [0-9,]+곳$/.test(e.textContent))', 9000, '카페 묶음이 안 나옴'); await p.calm(2500); return p.run(() => [...document.querySelectorAll('#panel .ssec b')].map((e) => e.textContent).filter((x) => /^카페 [\d,]+곳$/.test(x))[0]); };
+      const t = await 치기('강남역'), a = await 수(); for (const w of ['/busidx/', '/parkidx/']) { const x = await 받음(w); ok(x && x - t < 120, w + ' 목록을 글자를 치고 ' + Math.round(x - t) + '밀리초 뒤에 받기 시작'); }
+      await wait(6000); await 치기('역삼'); await 수(); await 치기('강남역'); same(await 수(), a, '나중에 다시 찾은 수');
+    }, { 길이: 40000 }],
+    ['B1285', '지도를 옮기고 같은 말을 찾으면 그곳에서 가까운 차례로 나옴', async (p) => {
+      await p.go(''); const 첫줄 = async () => { await p.tap('#q'); await p.run(() => { const q = document.getElementById('q'); q.value = '로스터스'; q.dispatchEvent(new Event('input', { bubbles: true })); }); await p.until('[...document.querySelectorAll("#panel .ssec b")].some((e)=>/^카페 [0-9,]+곳$/.test(e.textContent))', 9000, '카페 묶음이 안 나옴'); await wait(1500); return p.run(() => [...document.querySelectorAll('#panel .ssec')].find((e) => /^카페 [\d,]+곳/.test(e.textContent)).nextElementSibling.textContent); };
+      const a = await 첫줄(); await p.home(); await p.run(() => cafeMap.jumpTo({ center: [129.06, 35.158], zoom: 15 })); await wait(300); const b = await 첫줄(); ok(/부산/.test(b) && !/부산/.test(a), '옮긴 뒤 첫 줄: ' + b + ' / 전: ' + a);
+    }, { 길이: 40000 }],
+  ]);
+  add('시험 모드의 찜', { 전체: true, phone: phone(ME, SPOT.강남), seed }, [
+    ['B1287', '시험 모드에서 누른 찜이 다시 들어와도 그대로임', async (p) => {
+      const 들어감 = async (q) => { await p.go(q); await p.tap('닫기', { in: '[aria-label="상황 시험 모드"]' }); await p.calm(500); }; await 들어감('?test'); const nm = await openCafe(p); await p.tap({ css: '#panel .cbar .ohw' }); await wait(800);
+      const 찜 = () => p.run('document.querySelector("#panel .ohw").getAttribute("aria-label")'); ok(/^찜 취소/.test(await 찜()), '찜이 안 눌림'); await 들어감('?test'); await openCafe(p, nm); await wait(1500); ok(/^찜 취소/.test(await 찜()), '다시 들어오니 찜이 풀림');
+    }, { 길이: 40000 }],
+  ]);
   add('인터넷이 끊긴 사이에 한 것', { 전체: true, phone: phone(ME, SPOT.강남), seed }, [
     ['B1107', '끊긴 사이에 한 콘센트 인증과 찜이 이어지면 앱에서 나가지 않아도 서버에 올라감', async (p) => {
       const db = p.world.db, nm = await openCafe(p), id = await cid(p); await p.home(); await p.move(await spotOf(p, nm), { speed: null }); await openCafe(p, nm); await up(p); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.tap({ css: '#osheet .oshop' }, { nth: 0 });
@@ -340,6 +359,11 @@ export default function (add) {
     ['B1107', '끊긴 사이에 한 정류장 찜이 이어지면 서버에 올라감', async (p) => {
       const db = p.world.db; await search(p, '강남역', /정류장 번호/); await p.sees('지나는 버스', { in: '#nsheet' }); 끊(p); try { await p.tap('정류장 찜', { in: '#nsheet' }); await wait(500); ok(!db.get('v2/favx/' + ME.u), '끊기지 않아 볼 수 없음'); } finally { await 잇(p); } await 까지(() => db.get('v2/favx/' + ME.u), 6000, '이어진 뒤에도 정류장 찜이 서버에 안 올라감');
     }],
+    ['B1286', '끊긴 채 연 카드의 찜한 사람 수가 이어지면 나옴', async (p) => {
+      const nm = await openCafe(p), id = await cid(p); await p.home(); p.world.db.set('v2/wantn/' + id, { a1: true, a2: true, a3: true }); const 글 = () => p.run('document.querySelector("#panel .ohw").getAttribute("aria-label")');
+      끊(p); try { await p.go('?cafe=' + id, { fly: false }); await p.sees(nm, { in: '#panel' }); await wait(900); ok(!/3명/.test(await 글()), '끊기지 않아 볼 수 없음'); } finally { await 잇(p); }
+      await p.until('/3명/.test(document.querySelector("#panel .ohw").getAttribute("aria-label"))', 6000, '이어진 뒤에도 찜한 사람 수가 안 나옴'); p.errs.length = 0;
+    }, { 길이: 40000 }],
     ['B1108', '끊긴 채 연 카드의 사진, SNS 후기, 피드가 이어지면 스스로 나옴', async (p) => {
       const db = p.world.db, nm = await openCafe(p), id = await cid(p); await p.home(); db.set('v2/comm/excafefeed01', { a: PAL.u, n: '보리', lv: 6, c: id, cn: nm, d: '11680101', x: '창가가 조용해서 좋았어요', t: ago(p, 1) });
       끊(p); try { await p.go('?cafe=' + id, { fly: false }); await p.sees(nm, { in: '#panel' }); await up(p); await wait(900); ok(!await p.has(/다녀온 날/, '#panel'), '끊기지 않아 볼 수 없음'); await tab(p, '피드'); await p.sees('피드를 불러오지 못했어요', { in: '#panel' }); await p.look(); } finally { await 잇(p); }

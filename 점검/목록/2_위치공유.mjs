@@ -16,6 +16,13 @@ export default function (add) {
     ['B644 B648', '창이 떠 있어도 친구가 참여하면 6초 안에 창 위로 알림이 보임', async (p) => {
       await open(p); lg(p, 'm/' + PAL2.u, KEY); p.world.db.set('v2/lgc/' + PAL2.u, G); p.world.db.set('v2/lgm/' + PAL2.u + '/' + G, now(p) + hour); await p.sees('들깨 님이 위치 공유에 참여했어요', { ms: 8000 }); ok(await seen(p, '#toast'), '알림이 창 뒤에 깔림'); lg(p, 'm/' + PAL2.u, null); await wait(300);
     }],
+    ['B1290', '위치 공유 중에도 브랜드를 검색해 누르면 지도에 지점이 찍힘', async (p) => {
+      await p.go(''); await p.run('document.querySelector("#navHome").click()'); await wait(2300); await p.calm(3000, 1); await search(p, '스타벅스'); await p.tap({ css: '#panel .chrow' }, { ms: 8000 }); await p.sees(/^스타벅스/, { in: '#panel .head, #panel' }); await wait(2500); await p.calm(3000, 1); await p.run('cafeMap.jumpTo({zoom:12.5})'); await wait(1500);
+      const r = await p.run(() => {
+        const C = CAFES, d = document.getElementById('dots'), g = d.getContext('2d'), R = d.getBoundingClientRect(), M = cafeMap.getContainer().getBoundingClientRect(), k = d.width / R.width, top = document.getElementById('panel').getBoundingClientRect().top, o = [0, 0];
+        for (let i = 0; i < C.name.length; i++) { if (C.name[i].indexOf('스타벅스') !== 0) continue; const q = cafeMap.project([C.lng[i] / 1e5, C.lat[i] / 1e5]), x = q.x + M.left, y = q.y + M.top; if (x < 12 || x > innerWidth - 12 || y < 120 || y > top - 12) continue; o[0]++; const a = g.getImageData(Math.round((x - R.left) * k) - 4, Math.round((y - R.top) * k) - 4, 9, 9).data; for (let j = 3; j < a.length; j += 4) if (a[j] > 60) { o[1]++; break; } }
+        return o; }); ok(r[0] >= 1 && r[1] >= Math.ceil(r[0] * .7), '보이는 자리의 지점 ' + r[0] + '곳 가운데 점이 찍힌 곳 ' + r[1]); await p.look();
+    }, { 길이: 40000 }],
     ['B615', '위치 공유 버튼이 지도 버튼들과 겹치지 않음', async (p) => { await p.sees({ css: '.frmapbtn' }); await p.look(); const a = await p.rect('.frmapbtn'), b = await p.rect('#locate'); ok(a.b <= b.y || a.y >= b.b, '내 위치 버튼과 겹침 ' + a.y + '~' + a.b + ', ' + b.y + '~' + b.b); await p.drag(188, 400, 120, 360, 200); await p.calm(1500, 1); same(await p.run('document.querySelectorAll(".frmapbtn").length'), 1, '위치 공유 버튼 수'); await p.look(); }],
     ['B337 B424', '5분 넘게 안 바뀐 친구는 지도에서 회색', async (p) => { p.world.db.set('v2/lgl/' + G + '/' + PAL.u + '/t', now(p) - 6 * 6e4); await p.go(''); await p.sees({ css: '.frmk.old .frme' }, { ms: 24000, what: '오래된 친구 위치가 회색이 아님' });   // 앱에 들어온 뒤 15초는 넣어 둔 위치라 회색으로 하지 않는다
       p.world.db.set('v2/lgl/' + G + '/' + PAL.u + '/t', now(p)); }],

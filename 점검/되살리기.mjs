@@ -716,4 +716,10 @@ export default [
   ['B1252 연결하지 못한 이유를 가리지 않음', '연결하지 못하면 인터넷, 지난 로그인, 서버 가운데 무엇 때문인지 알려 줌', "return e instanceof TypeError ? 'net' : ", "return "],
   ['B1252 두 계정이 다 있어도 합칠지 묻지 않음', '로그인하다 구글과 카카오에 쓰던 계정이 다 있는 것을 알면 그 자리에서 합칠지 물음', "done: x.both && function () {", "done: 0 && function () {"],
   ['B1252 로그인하는 동안 사용법이 먼저 뜸', '카카오 로그인이 오래 걸려도 사용법이 먼저 떠서 연결했다는 창을 덮지 않음', " || Date.now() - kkoOn < 3e4;", ";"],
+  ["B1285 글자를 쳐도 기다렸다 받음", "검색칸을 누르면 택시 목록을, 글자를 치면 바로 정류장과 주차장 목록을 받고, 카페 표를 다 만들기 전에 찾아도 결과가 같음", "busFind(qcw.length ? qcw : qws, null, 1); parkFind(qcw.length ? qcw : qws, 1);", ""],
+  ["B1285 만들던 표로 찾음", "검색칸을 누르면 택시 목록을, 글자를 치면 바로 정류장과 주차장 목록을 받고, 카페 표를 다 만들기 전에 찾아도 결과가 같음", "function flatMake() { flatStep(-1); }", "function flatMake() { flatStep(0); for (var z = flatAt; z < N; z++) flat[z] = ''; flatAt = N; }"],
+  ["B1285 다른 곳에서 찾은 것을 그대로 씀", "지도를 옮기고 같은 말을 찾으면 그곳에서 가까운 차례로 나옴", "[words.join(' '), thinVer, scC.lng, scC.lat]", "[words.join(' '), thinVer]"],
+  ["B1286 찜 수를 다시 안 받음", "끊긴 채 연 카드의 찜한 사람 수가 이어지면 나옴", "missIn(box, 'wantn', function () { pullWantN(i, done, box); });", ""],
+  ["B1287 시험 모드의 찜이 풀림", "시험 모드에서 누른 찜이 다시 들어와도 그대로임", "save('cafemap.testMine', mt); return {};", "return {};"],
+  ["B1290 위치 공유 중 지점을 안 찍음", "위치 공유 중에도 브랜드를 검색해 누르면 지도에 지점이 찍힘", "sfar = shareFar && !focus && !chD;", "sfar = shareFar && !focus;"],
 ];

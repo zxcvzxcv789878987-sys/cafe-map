@@ -7583,7 +7583,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function setGoneLocal(i, v) {
     var k = cidOf(i);
     v = v === 2 ? 2 : v ? 1 : 0;
-    myGone[i] = v;
+    myGone[i] = v; scanMem = null;
     if (v) goneMine[k] = v; else delete goneMine[k];
     save('cafemap.gone', goneMine);
   }
@@ -11964,12 +11964,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 카드에 보일 수: 서버의 수에서 내 것을 빼고 지금 내 찜을 더한다(누르자마자 숫자가 바로 바뀌게).
   function wantCount(i) { var w = wantN[cidOf(i)]; return w ? Math.max(0, w.n - (w.me ? 1 : 0) + (want[i] === 1 ? 1 : 0)) : 0; }
-  function pullWantN(i, done) {
+  function pullWantN(i, done, box) {
     if (!loginOn) return;
     var k = cidOf(i);
     fetch(SHARE.db + '/v2/wantn/' + k + '.json?shallow=true').then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); })
       .then(function (o) { o = o || {}; var a = myK(k); wantN[k] = { n: Object.keys(o).length, me: !!(a && o[a]) }; done(); })
-      .catch(function () { /* 수를 못 받으면 하트만 보인다 */ });
+      .catch(function () { missIn(box, 'wantn', function () { pullWantN(i, done, box); }); });   // 수를 못 받으면 하트만 보이다가, B1286 받아지면 수를 보인다
   }
   // 교통(역, 정류장, 택시 승강장)과 주차장 찜도 계정에 저장한다(사용자 2026-12-11: 폰에서 찜한 역이 컴퓨터에 안 나왔다).
   //  v2/favx/<내 계정>/<종류 한 글자 + 이름표>: '{"r":찜 한 줄,"t":찜한 때}' 글자. 나만 읽고 쓴다. 종류 s 역, b 정류장, t 택시 승강장, p 주차장.
@@ -13155,7 +13155,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     mine = {}; goneMine = {}; save('cafemap.seat2', mine); save('cafemap.gone', goneMine);
     // 찜도 계정에 있는 것이므로 이 기기에서는 비운다.
     wanted = {}; want.fill(0); save('cafemap.want', wanted); save('cafemap.wantSynced', null);
-    kept = {}; keep.fill(0); save('cafemap.save', kept); save('cafemap.saveSynced', null);   // B136 저장도 계정의 것
+    kept = {}; keep.fill(0); save('cafemap.save', kept); save('cafemap.saveSynced', null); wantInfo = {}; save('cafemap.wantinfo', wantInfo);   // B136 저장도 계정의 것
     // B1003(2026-12-24) 역, 정류장, 택시 승강장, 주차장 찜과 최근 길찾기도 계정의 것. 전에는 이 기기에 남아서 다음에 로그인한 다른 계정에 합쳐졌다
     subFavs = []; busFavs = []; taxiFavs = []; parkFavs = []; taxiFavIndex(); parkFavIndex(); seatPend = {};
     ['cafemap.subfav', 'cafemap.busfav', 'cafemap.taxifav', 'cafemap.parkfav', 'cafemap.favxSynced', 'cafemap.recentRt', 'cafemap.rtrSync', 'cafemap.seatPend'].forEach(function (k) { save(k, null); });
@@ -15635,8 +15635,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (farDots) indiv = true;
     hits = [];
     focusClear();
-    var sfar = shareFar && !focus;   // B543
-    var sNone = (sfar && (S.reg < 0 || bndBig() || !S.outline)) || (mobile.matches && rtKept && routeOn && !focus && bndBig() && z < POINT_ZOOM);   // B655 더(사용자 2026-12-18): 길찾기 길을 지도에 띄워 두었으면 보통 때도 시 단위 이상에서 경계와 이름표 없이. B655 위치 공유 중 시 단위 이상이거나 경계를 끄면 경계, 카페 점, 이름표 없이 내 위치, 친구, 길만
+    var chD = chainOn(), sfar = shareFar && !focus && !chD;   // B543, B1290 브랜드로 찾은 지점은 위치 공유 중이거나 길을 남겨 두었어도 찍는다. 전에는 목록만 나오고 지도가 비어 있었다
+    var sNone = (sfar && (S.reg < 0 || bndBig() || !S.outline)) || (mobile.matches && rtKept && routeOn && !focus && !chD && bndBig() && z < POINT_ZOOM);   // B655 더(사용자 2026-12-18): 길찾기 길을 지도에 띄워 두었으면 보통 때도 시 단위 이상에서 경계와 이름표 없이. B655 위치 공유 중 시 단위 이상이거나 경계를 끄면 경계, 카페 점, 이름표 없이 내 위치, 친구, 길만
     if (sfar && !sNone) { farDots = true; indiv = true; }   // B624(사용자 2026-12-18 시안 확인) 위치 공유 중 멀리서는 지역 알약 없이 고른 지역 경계와 그 안 카페를 작은 점으로(전체 보기처럼).
     //  지역을 고르지 않은 전국에서는 전처럼 아무것도 그리지 않는다(카페 12만 곳이 다 점으로 깔려 내 위치, 친구가 묻힌다)
     if (sNone) { }
@@ -16113,7 +16113,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     requestDraw();
   }
   // B764 커피빈 매장의 지금 이름이 커피서울이면 바꾼다(다른 이름 차이는 그대로 둔다)
-  function altLive(i, nm) { if (D.brand[i] !== ALT_B || ALT_B < 0 || isAlt(i) || !nm || nm.indexOf(ALT_N) !== 0) return; kqName(i, nm); flat = null; flatCho = null; }
+  function altLive(i, nm) { if (D.brand[i] !== ALT_B || ALT_B < 0 || isAlt(i) || !nm || nm.indexOf(ALT_N) !== 0) return; kqName(i, nm); if (i < flatAt) flat[i] = flatOf(i); flatCho = scanMem = null; }
   function kqAsk(i) {
     var alt = ALT_B >= 0 && D.brand[i] === ALT_B && D.kid[i] && !isAlt(i);
     if (!alt && (!kqSet || !kqSet.has(i)) || kqDone[i] || !liveKey || liveCapped()) return;
@@ -18667,11 +18667,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var taxiIdx = null, taxiIdxWait = null;
   // 검색에서 고른 카카오 승강장 하나(지도에 그리려고 메모리에만 둔다. 카카오 자료는 저장하지 않는다).
   var taxiKk = null;
+  function taxiIdxLoad() { if (taxiIdx || taxiIdxWait) return; var tb = {}, put = function () { taxiIdx = tb.idx.concat(TAXI_AIR); taxiIdxWait = null; srchAgain(); }; taxiIdxWait = cellGet('taxi', 'idx', tb, put).then(put); }
   function taxiFind(words, alts) {
-    if (!taxiIdx) {
-      if (!taxiIdxWait) { var tb = {}, put = function () { taxiIdx = tb.idx.concat(TAXI_AIR); taxiIdxWait = null; srchAgain(); }; taxiIdxWait = cellGet('taxi', 'idx', tb, put).then(put); }
-      return null;
-    }
+    if (!taxiIdx) { taxiIdxLoad(); return null; }
     alts = alts || words.map(function (w) { return [w]; });
     var q = words.join(''), ct = map.getCenter(), out = [];
     taxiIdx.forEach(function (s) {
@@ -26548,6 +26546,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   function testMock(url, m) {
     var path = url.replace(/^https:\/\/[^/]+/, '').split('?')[0];
+    // B1287 시험 모드에서 누른 찜이 몇 초 뒤 풀렸다. 가짜 서버가 찜을 늘 비었다고 답하고, 교통과 주차장 찜은 진짜 서버에 물어 거절당해 계속 다시 받았다. 이 기기에 적어 둔다
+    var mk = /^\/v2\/(want|save|favx)\/[^/]+?(?:\/([^/]+))?\.json$/.exec(path);
+    if (mk) {
+      var mt = load('cafemap.testMine') || {}, mo = mt[mk[1]] = mt[mk[1]] || {}, mv = null; if (m === 'GET') return mo;
+      try { mv = JSON.parse(testBody || 'null'); } catch (e) { /* 그냥 둔다 */ }
+      if (m === 'PATCH') Object.assign(mo, mv); else if (m === 'DELETE') delete mo[mk[2]]; else if (mk[2]) mo[mk[2]] = mv;
+      save('cafemap.testMine', mt); return {};
+    }
     if (/googleapis\.com/.test(url)) return {};
     if (m === 'GET') {
       if (/^\/v2\/xp\//.test(path)) {
@@ -26655,7 +26661,6 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         for (var fk in all) if (all[fk].u === 'test-user') mineOnly[fk] = all[fk];
         return mineOnly;
       }
-      if (/^\/v2\/want\//.test(path)) return {};
       return undefined;
     }
     var mi2 = path.match(/^\/v2\/fbimg\/([^/]+)\.json$/);
@@ -29530,18 +29535,16 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  한 줄: [이름, 도시, [[칸, 칸 안 순번, 정류장 번호], ...]]. 칸과 순번으로 bus/칸.json의 정류장을 찾아 연다.
   var busIdx = {}, busIdxWait = {};
   function srchAgain() { if (P.kind === 'search') renderLate(); }
-  function busFind(words, alts) {
+  function idxLoad(dir, files, box, run) {   // 아직 없는 파일을 받는다. 받는 중인 것이 있으면 true
+    return files.filter(function (f) { if (box[f]) return false; if (!run[f]) run[f] = cellGet(dir, f, box, srchAgain).then(function () { delete run[f]; srchAgain(); }); return true; }).length > 0;
+  }
+  function busFind(words, alts, pre) {   // pre: 파일만 받아 둔다(B1285)
     alts = alts || words.map(function (w) { return [w]; });
     var q = words.join(''), num = /^\d{2,}$/.test(q), files = [];
     if (num) files.push('a' + q.slice(0, 2));
     else alts.forEach(function (a) { a.forEach(function (w) { if (isCho(w)) return; var f = 'n' + w.charAt(0).toLowerCase().charCodeAt(0).toString(16); if (files.indexOf(f) < 0) files.push(f); }); });
-    var wait = false;
-    files.forEach(function (f) {
-      if (busIdx[f]) return;
-      wait = true;
-      if (!busIdxWait[f]) busIdxWait[f] = cellGet('busidx', f, busIdx, srchAgain).then(function () { delete busIdxWait[f]; srchAgain(); });
-    });
-    if (wait) return null;
+    var wait = idxLoad('busidx', files, busIdx, busIdxWait);
+    if (wait || pre) return null;
     var out = [], seen = {}, ct = srchCenter();   // B618
     files.forEach(function (f) {
       busIdx[f].forEach(function (e) {
@@ -29588,12 +29591,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 색인 파일(parkidx/, 데이터 만들기/park_tiles.py)을 찾는 낱말의 첫 글자에 맞는 것만 그때 받는다. 이름 조각과 지역 낱말(서울, 용산구)로 나뉘어 있다.
   //  한 줄: [이름, 지역, 무료|유료|혼합, 칸, 칸 안 순번, 위도*1e5, 경도*1e5, 공영|민영]. "용산 주차장"처럼 주차장이라는 낱말은 빼고 찾는다(이름에 주차장이 없는 곳이 많다).
   var parkIdx = {}, parkIdxWait = {};
-  function parkFind(words) {
+  function parkFind(words, pre) {
     // "시영주차장"처럼 붙여 쓴 낱말은 주차장을 뗀다.
     words = words.map(function (w) { return w.length > 3 ? w.replace(/주차장$/, '') : w; });
     // 실시간 남은 자리가 나오는 주차장 찾기(사용자 2026-11-29: "서울 시영주차장"이 안 나온다): 시영, 실시간, 빈자리, 남은자리라는 낱말이 있으면
     //  지도 숫자에 쓰는 실시간 목록(/parks)에서 찾는다. 나머지 낱말(서울, 종로 등)은 이름과 지역으로 좁힌다.
     if (words.some(function (w) { return /^(시영|실시간|빈자리|남은자리|남은)$/.test(w); })) {
+      if (pre) return null;
       if (!parkLiveL || Date.now() - parkLiveT >= 120000) { parkLiveAll(function () { if (P.kind === 'search') renderLate(); }); if (!parkLiveL) return null; }
       var fs = words.filter(function (w) { return !/^(시영|실시간|빈자리|남은자리|남은|자리|(공영)?주차장?)$/.test(w); }), ct0 = srchCenter();   // B618
       var lv = parkLiveL.filter(function (x) {
@@ -29611,13 +29615,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (!as.length) as = alts;
     var files = [];
     as.forEach(function (a) { a.forEach(function (w) { if (isCho(w)) return; var f = 'n' + w.charAt(0).toLowerCase().charCodeAt(0).toString(16); if (files.indexOf(f) < 0) files.push(f); }); });
-    var wait = false;
-    files.forEach(function (f) {
-      if (parkIdx[f]) return;
-      wait = true;
-      if (!parkIdxWait[f]) parkIdxWait[f] = cellGet('parkidx', f, parkIdx, srchAgain).then(function () { delete parkIdxWait[f]; srchAgain(); });
-    });
-    if (wait) return null;
+    var wait = idxLoad('parkidx', files, parkIdx, parkIdxWait);
+    if (wait || pre) return null;
     var out = [], seen = {}, ct = srchCenter();   // B618
     files.forEach(function (f) {
       parkIdx[f].forEach(function (e) {
@@ -30405,7 +30404,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // ----- 검색 -----
   // 결과는 탭 없이 묶음(카페, 장소, 지역, 교통, 노선, 주차장)으로 한 목록에 보여 준다(renderSearch).
-  var flat = null, flatCho = null, qTimer = 0;
+  var flat = null, flatAt = 0, flatCho = null, qTimer = 0;
   // ----- 검색어 넓히기(2026-11-29 사용자: "성대 1호선"처럼 줄여 써도 잡히게, 예를 하나하나 말할 수 없으니 포털 방식으로) -----
   //  다음(카카오)은 줄임말, 영어와 한글을 섞어 쓴 낱말에 동의어 사전을 쓰고, 초성 검색과 한영 자판 오타 고침도 쓴다. 우리 자료에 맞게 다섯 가지를 넣었다.
   //  1) 한영 자판 오타: 영어 자판 그대로 친 것(tjdeo)을 한글(성대)로도 찾는다. 바꾼 글자가 모두 온전한 글자일 때만.
@@ -30858,7 +30857,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B618(사용자 2026-12-18) 검색 결과의 가까운 순 기준은 그 검색어를 처음 띄운 때의 지도 가운데로 고정한다. 결과에서 먼 곳을 열어 지도가 날아갔다가 돌아와도 처음 목록 그대로
   var srchAt = null;
   function srchCenter() { var v = $('q').value.trim(); if (P.kind !== 'search') return map.getCenter(); if (!srchAt || srchAt.q !== v) srchAt = { q: v, c: map.getCenter() }; return srchAt.c; }
-  function flatMake() { if (flat) return; flat = new Array(N); for (var k = 0; k < N; k++) { var nl = D.name[k].toLowerCase(); flat[k] = nl + ' ' + nl.replace(/\s/g, '') + ' ' + (regPath(dongReg[D.dongOf[k]]) + ' ' + D.road[k]).toLowerCase(); } }
+  // B1285 찾는 글자 표(카페 5만여 곳)를 첫 검색 때 한꺼번에 만들어 느린 폰에서 화면이 멈췄다. 앱이 한가할 때와 검색 칸을 누른 뒤에 조금씩 나눠 만들고, 다 만들기 전에 찾으면 남은 것만 그 자리에서 만든다
+  var flatReg = {}, flatIdleOn = 0;
+  function regLow(g) { var r = flatReg[g]; if (r === undefined) r = flatReg[g] = regPath(g).toLowerCase(); return r; }
+  // 정류장, 장소, 주차장이 하나씩 올 때마다 목록을 다시 그리는데(검색 한 번에 네다섯 번) 그때마다 카페 5만여 곳을 다시 훑었다. 같은 검색이면 8초 동안은 찾아 둔 것을 쓴다
+  var scanMem = null;
+  function flatOf(k) { var nl = D.name[k].toLowerCase(), r = regLow(dongReg[D.dongOf[k]]); return nl + ' ' + nl.replace(/\s/g, '') + ' ' + r + ' ' + D.road[k].toLowerCase(); }
+  function flatStep(until) { if (!flat) flat = new Array(N); for (; flatAt < N; flatAt++) { if (until >= 0 && !(flatAt & 63) && performance.now() >= until) return; flat[flatAt] = flatOf(flatAt); } }
+  function flatMake() { flatStep(-1); }
+  function flatIdle() {
+    if (flatIdleOn || flatAt >= N) return; flatIdleOn = 1;
+    (window.requestIdleCallback || function (f) { return setTimeout(function () { f({ timeRemaining: function () { return 8; } }); }, 50); })(function (dl) { flatIdleOn = 0; flatStep(performance.now() + Math.max(4, Math.min(12, dl.timeRemaining()))); flatIdle(); }, { timeout: 500 });
+  }
   // B1128 "강남역스타벅스", "역삼동메가"처럼 곳 이름 뒤에 브랜드나 카페를 붙여 치면 둘로 나눠 찾는다. 전에는 "스타벅스강남역"만 나오고 거꾸로 쓰면 아무것도 안 나왔다. 친 그대로 든 카페가 있으면 나누지 않는다
   var cutNames = null;
   function nameCut(w) {
@@ -30888,7 +30898,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var alts = words.map(wordAlts), hlw = [];   // 낱말마다 같은 뜻으로 볼 낱말들, 굵게 칠할 낱말들
     alts.forEach(function (a) { a.forEach(function (x) { if (!isCho(x) && hlw.indexOf(x) < 0) hlw.push(x); }); });
     for (k = 0; k < NR && !rt; k++) {
-      var nm = regPath(k).toLowerCase(); ok = true;
+      var nm = regLow(k); ok = true;
       for (w = 0; w < words.length; w++) if (!hayHas(nm, alts[w])) { ok = false; break; }
       if (ok) regs.push(k);
     }
@@ -30910,7 +30920,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 카페: 이름에 찾은 글자가 다 든 곳(이름으로 찾은 카페)을 먼저, 동네나 도로명 주소까지 합쳐야 맞는 곳(주소로 찾은 카페)을 그 아래 따로.
     //  찾은 글자는 이름과 주소에서 굵게 칠한다(사용자 2026-11-28: "하슬"로 찾았는데 왜 트라디시옹이 나왔는지 몰랐다. 주소가 하슬라로).
     var byName = [], byAddr = [];
-    if (joined.length >= 2) {
+    var scC = rt ? rt.c : srchCenter(), scKey = joined.length >= 2 ? [words.join(' '), thinVer, scC.lng, scC.lat].join('|') : '';
+    if (scKey && scanMem && scanMem.k === scKey && performance.now() - scanMem.t < 8000) { byName = scanMem.n; byAddr = scanMem.a; hlw = hlw.concat(scanMem.h); }
+    else if (scKey) {
+      var hlN = hlw.length;
       // 이름은 띄어 쓴 것과 붙여 쓴 것 둘 다 넣는다(스타벅스강남 → 스타벅스 강남역점).
       flatMake();
       var anyCho = alts.some(function (a) { return a.some(isCho); });
@@ -30945,6 +30958,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       // 줄임말로 찾은 카페는 이름으로 찾은 카페 바로 뒤에(이름에 그대로 든 것이 먼저).
       byAbbr.sort(function (p, q) { return p[0] - q[0]; }); byName = byName.concat(byAbbr);
       if (byJm && byJm.length && !byName.length && !byAddr.length) { byName = byJm.sort(function (p, q) { return p[0] - q[0]; }); jm.forEach(function (x) { if (x) hlw.push(x); }); }
+      scanMem = { k: scKey, t: performance.now(), n: byName, a: byAddr, h: hlw.slice(hlN) };
     }
     // 탭 없이 한 목록(2026-11-28 사용자와 정한 시안): 카페, 장소, 지역, 교통, 노선, 주차장을 묶음으로 위에서 세 개씩.
     //  묶음 오른쪽 더 보기를 누르면 그 묶음을 그 자리에서 펼친다(검색어가 바뀌면 다시 접힌다).
@@ -31069,7 +31083,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (place && this.value !== place.name) placeClear();   // 글자를 고치면 고른 장소는 풀린다
     clearTimeout(qTimer);
     // B154 속도: 카카오 장소 검색은 결과 판을 다시 그릴 때(0.14초 뒤) 부르던 것을 지금 바로 부른다(그 안에서 0.3초 멈춤을 센다). 조건은 renderSearch와 같다.
-    if (v && !mypSet) { var qws = v.toLowerCase().split(/\s+/), qcw = qws.filter(function (x) { return !SEARCH_FILLER[x]; }); if ((qcw.length ? qcw : qws).join('').length >= 2) placeAsk(v); }
+    if (v && !mypSet) { var qws = v.toLowerCase().split(/\s+/), qcw = qws.filter(function (x) { return !SEARCH_FILLER[x]; }); if ((qcw.length ? qcw : qws).join('').length >= 2) { placeAsk(v); busFind(qcw.length ? qcw : qws, null, 1); parkFind(qcw.length ? qcw : qws, 1); } }   // B1285 정류장과 주차장 목록 파일도 바로 받기 시작한다
     // 반만 열린 지금 화면에서 글자를 치면 검색 결과는 전체 화면 검색으로 펼친다.
     if (v && hereHalf && P.kind === 'search') { hereHalf = false; panel.removeAttribute('data-snap'); panel.style.removeProperty('--snapoff'); panel.style.transition = 'transform .3s cubic-bezier(.35, 0, .35, 1)'; panel.style.transform = ''; }
     // 글자를 지우면 닫지 않고 지금 화면으로(사용자 2026-11-28, 가안)
@@ -31156,7 +31170,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return true;
   }
   $('q').addEventListener('focus', function () {
-    syncSearchBox(); legalLoad(); if (tabInto()) return;
+    syncSearchBox(); legalLoad(); flatIdle(); taxiIdxLoad(); if (tabInto()) return;
     if (P.kind !== 'search') { qTrail = []; searchGuide = true; srchAt = null; openPanel('search'); return; }   // B618 새로 연 검색은 기준도 새로
     if (!searchGuide && !$('q').value.trim()) { searchGuide = true; if (!hereHalf) renderPanel(); }
     if (hereHalf) { hereHalf = false; panel.removeAttribute('data-snap'); panel.style.removeProperty('--snapoff'); panel.style.transition = 'none'; panel.style.transform = ''; panel.classList.remove('rise'); void panel.offsetWidth; panel.classList.add('rise'); renderPanel(); }
@@ -36471,9 +36485,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // B346 켜는 속도: 바탕 지도를 받아 그리는 동안 끼어들지 않게 켠 뒤 8초부터 센다(태블릿에서 모두 0.3초쯤 든다).
   setTimeout(function dupIdle() {
-    if (nameDup) return;
+    if (nameDup) { flatIdle(); return; }
     var ric = window.requestIdleCallback || function (f) { return setTimeout(function () { f({ timeRemaining: function () { return 8; } }); }, 200); };
-    ric(function (dl) { dupStep(performance.now() + Math.max(4, Math.min(12, dl.timeRemaining()))); if (!nameDup) dupIdle(); }, { timeout: 3000 });
+    ric(function (dl) { dupStep(performance.now() + Math.max(4, Math.min(12, dl.timeRemaining()))); if (!nameDup) dupIdle(); else flatIdle(); }, { timeout: 3000 });
   }, 8000);
   function blogQuery(i) {
     if (!nameDup) dupStep(-1);
@@ -37940,7 +37954,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         hw.setAttribute('aria-label', (on ? '찜 취소' : '찜') + (n ? ', ' + fmt(n) + '명이 찜했어요' : '')); hw.title = hw.getAttribute('aria-label');
         if (hw._tap) numRoll(hn, t, on); else if (hn._n !== t) { clearTimeout(hn._nt); hn.classList.remove('nroll'); hn.style.width = ''; hn._n = hn.textContent = t; }   // B734 내가 누를 때만 굴린다(열 때, 서버 수가 올 때는 바로)
       };
-      hw._sync(); pullWantN(i, hw._sync);
+      hw._sync(); pullWantN(i, hw._sync, hw);
     }
     var more = actBtn('omore', icon('more'), act.memo ? '메모, 공유' : '공유', cardMenu);   // B737 하트 오른쪽
     // 닫기는 사진 칸 오른쪽 위 흰 동그라미(B552)
