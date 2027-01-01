@@ -1,5 +1,5 @@
 // 마이와 설정에서 들어간 목록 화면의 모양, 랭킹 보상 창, 피드 달력(B1277, B1278)
-import { ok, same, settings, wait, 사람 } from '../틀/손.mjs';
+import { ok, openCafe, same, settings, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람, D = 864e5;
 const 색 = (p, css) => p.run((c) => { const e = document.querySelector(c); return e ? getComputedStyle(e).backgroundColor : '없음 ' + c; }, css);
 export default function (add) {
@@ -44,6 +44,25 @@ export default function (add) {
     ['B1277', '이번 달에 올린 피드가 없으면 달력이 피드가 있는 가장 최근 달부터 보이고, 다음 달 버튼으로 이번 달까지 갈 수 있음', async (p) => {
       await p.tap('[data-tab=me]'); await p.tap('내 피드와 링크', { in: '#panel' }); await p.sees({ css: '.fdcal .fdmo' }); await p.calm(900); const 달 = () => p.run(() => document.querySelector('.fdmo b').textContent);
       same(await 달(), '11월', '처음 보이는 달'); await p.look(); await p.run(() => document.querySelectorAll('.fdmo .ib')[1].click()); same(await 달(), '12월', '다음 달');
+    }],
+  ]);
+  // 마우스를 올린 바탕은 칸 자체가 아니라 그 위에 까는 둥근 칸(::after)이나 둥근 모서리로 나온다
+  const 올림 = async (p, css, 이름) => {
+    await p.run((s) => [...document.querySelectorAll(s)].find((e) => e.getClientRects().length).scrollIntoView({ block: 'center' }), css); await p.calm(1200);
+    const r = await p.run((s) => { const q = [...document.querySelectorAll(s)].find((e) => e.getClientRects().length).getBoundingClientRect(); return [q.left + q.width * .4, q.top + q.height / 2]; }, css);
+    await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r[0], y: r[1] }); await wait(400);
+    const c = await p.run((s) => { const e = [...document.querySelectorAll(s)].find((e) => e.getClientRects().length), a = getComputedStyle(e), b = getComputedStyle(e, '::after'), 없음 = (x) => x === 'rgba(0, 0, 0, 0)'; return { 올라감: e.matches(':hover'), 칸: !없음(a.backgroundColor), 칸둥글기: parseFloat(a.borderTopLeftRadius), 위칸: b.content !== 'none' && !없음(b.backgroundColor), 위칸둥글기: parseFloat(b.borderTopLeftRadius) }; }, css);
+    ok(c.올라감, 이름 + '에 마우스가 올라가지 않음'); ok(c.칸 || c.위칸, 이름 + '에 마우스를 올려도 바탕이 그대로임'); ok(!(c.칸 && c.칸둥글기 < 6), 이름 + '의 바탕이 네모남'); ok(!(c.위칸 && c.위칸둥글기 < 6), 이름 + '의 바탕이 네모남');
+  };
+  add('마우스를 올린 바탕', { phone: phone(ME, SPOT.강남, { o: { phone: 'pc', w: 1280, h: 800 } }), seed: (db, now) => people(db, now, ME, PAL) }, [
+    ['B1316', '컴퓨터에서 길찾기 칸, 내 프로필, 부탁 내역, 계정 삭제, 평수, 지난주에 마우스를 올리면 바탕이 둥글게 나옴', async (p) => {
+      await openCafe(p); await 올림(p, 'button.obig', '평수'); await p.home(); await p.tap('[data-tab=route]'); await 올림(p, '.rtbox .end.to', '도착지 칸'); await p.home();
+      await p.tap('[data-tab=me]'); await 올림(p, 'button.xlvbtn', '내 프로필'); await 올림(p, '.xrow.askrw', '부탁 내역'); await p.tap(/^전체 랭킹/, { in: '#panel' }); await 올림(p, '.rkper button:not(.on)', '지난주'); await p.home(); await settings(p); await 올림(p, '.mbox > .link', '계정 삭제');
+    }, { 길이: 90000 }],
+  ]);
+  add('누르고 돌아온 계정 삭제', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B1316', '폰에서 계정 삭제를 눌렀다가 뒤로 나오면 회색 바탕이 남지 않음', async (p) => {
+      await settings(p); await p.run(() => document.querySelector('.mbox > .link').scrollIntoView({ block: 'center' })); await wait(400); await p.tap('계정 삭제', { in: '#panel' }); await p.back1('계정 삭제'); await wait(400); same(await 색(p, '.mbox > .link'), 'rgba(0, 0, 0, 0)', '계정 삭제의 바탕');
     }],
   ]);
 }

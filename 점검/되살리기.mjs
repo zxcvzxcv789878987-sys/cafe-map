@@ -779,4 +779,6 @@ export default [
   ['B1324 글에 쓰인 사진까지 지움', '사진은 올라갔는데 글을 못 올렸으면 그 사진을 지우고, 글이 올라갔으면 지우지 않음', "if (x && JSON.stringify(x.p || '').indexOf(v.id) >= 0) {", "if (x && x.p === 0) {"],
   ['B1324 못 지운 사진이 서버에 남음', '피드를 지울 때 사진을 못 지웠으면 앱에 다시 들어왔을 때 지움', "function () { picKeep([id], c); return false; }", "function () { return false; }"],
   ['B1324 답이 끊긴 영업시간 사진이 서버에 남음', '영업시간 제보의 사진이나 제보의 답이 끊겨 다시 보내도 서버에 사진이 한 장만 남음', "if (e.lost) picKeep([pid, prev && prev.p].filter(Boolean), k, 'hrs/' + k + '/' + a); else if", "if (e.lost) picKeep([], k, ''); else if"],
+  ['B1316 마우스를 올린 바탕이 네모남', '컴퓨터에서 길찾기 칸, 내 프로필, 부탁 내역, 계정 삭제, 평수, 지난주에 마우스를 올리면 바탕이 둥글게 나옴', "  .trrow:hover, .mypi:hover,", "  .askrw:hover, .trrow:hover, .mypi:hover,"],
+  ['B1316 폰에서 계정 삭제에 회색이 남음', '폰에서 계정 삭제를 눌렀다가 뒤로 나오면 회색 바탕이 남지 않음', "@media (hover: hover) { .link:hover {", "@media all { .link:hover {"],
 ];
