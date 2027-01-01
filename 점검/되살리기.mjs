@@ -757,4 +757,8 @@ export default [
   ['B1311 색 띠가 도는 동안 판을 다시 그림', '내 위치 색을 넘기는 사이에 서버 답이 와도 고른 색이 그대로임', ".frsw.mv, .fcsw.mv, .nbgo", ".frsw.mv, .nbgo"],
   ['B1277 피드 달력이 늘 이번 달부터', '이번 달에 올린 피드가 없으면 달력이 피드가 있는 가장 최근 달부터 보이고, 다음 달 버튼으로 이번 달까지 갈 수 있음', "    if (!st.m) st.m = Object.keys(by)", "    if (0) st.m = Object.keys(by)"],
   ['B1278 프로필 제목이 이름으로', '프로필의 제목은 프로필이고 이름은 한 번만 보이며, 제목 줄의 더 보기로 신고하기가 나옴', "ps ? '프로필' : ", ""],
+  ['B1314 건너뛰면 다시 보는 곳을 알려 주지 않음', '로그인 없이 보기로 들어와 사용법에서 건너뛰기를 누르면 다시 보는 곳을 알려 주고, 시작하기를 누르면 끝남', "if (steps || opts.rewatch) done(); else go(L.length - 1);", "done();"],
+  ['B1314 마지막 장에 건너뛰기가 남음', '로그인 없이 보기로 들어와 사용법에서 건너뛰기를 누르면 다시 보는 곳을 알려 주고, 시작하기를 누르면 끝남', "if (opts.memo || step < L.length - 1) row.appendChild(btn('link', '건너뛰기'", "row.appendChild(btn('link', '건너뛰기'"],
+  ['B1314 마지막 장의 버튼이 왼쪽으로 감', '로그인 없이 보기로 들어와 사용법에서 건너뛰기를 누르면 다시 보는 곳을 알려 주고, 시작하기를 누르면 끝남', "#coach .cbtns { display: flex; gap: 6px; margin-left: auto; }", "#coach .cbtns { display: flex; gap: 6px; }"],
+  ['B1314 다시 볼 때도 건너뛰면 끝나지 않음', "컴퓨터에서 처음 안내의 건너뛰기에 초점을 두고 Enter를 누르면 안내가 끝남", "if (steps || opts.rewatch) done(); else go(L.length - 1);", "go(L.length - 1);"],
 ];

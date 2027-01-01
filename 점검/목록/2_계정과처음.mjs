@@ -5,6 +5,13 @@ const { ME, PAL, SPOT, phone, people, keyOf, own } = 사람, C0 = 'examplecafe0'
 const 남긴것 = (db, now) => { const k = own(db, ME, C0), t = now - 864e5, a = { a: 1000, t }; for (const [n, v] of [['seats', { o: 1, c: 'n', t: now }], ['wantn', true], ['gone', { t }], ['hrs', { h: Array(7).fill('0900-2200').join(), p: 'a'.repeat(18), t }], ['asks', a], ['pasks', a], ['rasks', a]]) db.set('v2/' + n + '/' + C0 + '/' + k, v); db.set('v2/kd/' + ME.u, { a: { c: C0, t: Math.floor((now + 324e5) / 864e5) * 864e5 - 324e5 } });
   const c = { n: ME.n, c: C0, cn: '예시 카페', d: '1165010100', x: '예시로 쓴 피드', t }; db.set('v2/comm/examplepost01', { ...c, a: ME.u }); db.set('v2/comm/examplepost02', { ...c, a: PAL.u, n: PAL.n }); db.set('v2/cmt/examplecmt01', { p: 'examplepost02', d: c.d, a: ME.u, n: ME.n, lv: 1, t, x: '예시 댓글' }); db.set('v2/like/' + C0 + '/examplepost02/' + k, 1); db.set('v2/likeby/' + ME.u + '/examplepost02', C0); };
 // B1251 처음 들어온 사람이 보는 차례. 위치는 아직 묻지 않은 것으로
+// B1314 건너뛰기를 누르면 다시 보는 곳을 알려 주는 마지막 장이 나오는지, 그 장의 말풍선과 밝힌 줄이 화면 안에 있는지
+const 마지막장 = async (p) => {
+  await p.sees(/마이의 사용법에서 다시 볼 수 있어요/, { in: '#coach', ms: 9000, what: '건너뛰었는데 다시 보는 곳을 알려 주지 않음' }); await p.until('(function(){var t=document.querySelector("#coach .ctip");return t&&!t.classList.contains("hid")&&+getComputedStyle(t).opacity>.95})()', 9000, '마지막 장의 말풍선이 안 나옴'); await wait(400);
+  const g = await p.run(() => { const t = document.querySelector('#coach .ctip'), r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }; return { t: r(t), h: [].map.call(document.querySelectorAll('#coach .mr rect'), r), n: t.querySelector('.ccnt').textContent, b: [].map.call(t.querySelectorAll('button'), (x) => x.textContent), r: Math.round(t.getBoundingClientRect().right - t.querySelector('.btn.pri').getBoundingClientRect().right), W: innerWidth, H: innerHeight }; });
+  same(g.b.join(), '이전,시작하기', '마지막 장의 버튼'); const [x, y] = g.n.split(' / '); same(x, y, '마지막 장의 번호'); ok(g.r < 24, '마지막 장의 버튼이 오른쪽에 있지 않음 ' + g.r); ok(g.t[0] >= 0 && g.t[1] >= 0 && g.t[2] <= g.W && g.t[3] <= g.H, '마지막 장의 말풍선이 화면 밖 ' + g.t);
+  same(g.h.length, 1, '마지막 장에서 밝힌 칸 수'); for (const r of g.h) ok(g.t[3] <= r[1] + 1 || g.t[1] >= r[3] - 1 || g.t[2] <= r[0] + 1 || g.t[0] >= r[2] - 1, '마지막 장의 말풍선이 사용법 줄을 덮음');
+};
 const NEW = { u: 'u-new', n: '새싹', s: 'snew' + 'a'.repeat(20) }, 처음 = { 'cafemap.coach': undefined, 'cafemap.locAsk': undefined, 'cafemap.locOk': undefined, 'cafemap.lastMe': undefined };   // NEW: 가짜 구글 로그인이 주는 계정
 const 묻기전 = async (p) => { await p.before(() => { Permissions.prototype.query = function (d) { return Promise.resolve({ state: d.name === 'geolocation' ? 'prompt' : 'granted', addEventListener() {} }); }; }); await p.cdp('Page.navigate', { url: 'https://cafemap.kr/' }); await p.sees('로그인 없이 보기', { in: '#login.first', ms: 12000 }); await p.until('!document.getElementById("splash")', 9000, '시작 화면이 걷히지 않음'); };
 const 구글 = async (p) => { await p.until('window.__gsi', 6000, '구글 로그인을 못 불러옴'); await p.run(() => { __gsi.callback({ credential: 'x' }); }); };
@@ -33,7 +40,7 @@ export default function (add) {
       await 묻기전(p); await p.look(); ok(!await p.has({ css: '#coach' }), '로그인 화면 뒤에서 사용법이 뜸'); await 구글(p);
       await p.sees('닉네임 정하기', { in: '#xinfo', ms: 9000 }); ok(!await p.has({ css: '#coach' }), '닉네임 창과 사용법이 같이 뜸'); await p.look(); await p.tap('정하기', { in: '#xinfo', calm: 0 });
       await p.sees('내 근처 카페부터 보여 드릴게요', { in: '#xinfo', ms: 6000 }); ok(!await p.has({ css: '#coach' }), '위치 창과 사용법이 같이 뜸'); await p.tap('위치 허용', { in: '#xinfo', calm: 0 });
-      await p.sees({ css: '#coach .ctip:not(.hid)' }, { ms: 9000, what: '사용법이 이어서 뜨지 않음' }); await p.tap('건너뛰기', { in: '#coach', calm: 0 }); await p.gone({ css: '#coach' }); await wait(4000); ok(!await p.has({ css: '#xinfo' }), '끝난 뒤에 창이 또 뜸'); await p.look();
+      await p.sees({ css: '#coach .ctip:not(.hid)' }, { ms: 9000, what: '사용법이 이어서 뜨지 않음' }); await p.tap('건너뛰기', { in: '#coach', calm: 0 }); await 마지막장(p); await p.tap('시작하기', { in: '#coach', calm: 0 }); await p.gone({ css: '#coach' }); await wait(4000); ok(!await p.has({ css: '#xinfo' }), '끝난 뒤에 창이 또 뜸'); await p.look();
     }, { 길이: 70000 }],
   ]);
   add('처음 쓰는 사람의 차례: 로그인하지 않음', { 전체: true, phone: phone(null, SPOT.강남, { store: 처음 }), start: async () => {} }, [
@@ -59,6 +66,21 @@ export default function (add) {
       }
       ok(n >= 4, '안내가 ' + n + '단계뿐'); ok(lit >= 3, '밝힌 칸이 있는 안내가 ' + lit + '단계뿐'); ok(!await p.has({ css: '#coach' }), '안내가 끝나지 않음'); await wait(2300); await p.calm(3000, 1); await p.look(); same(await p.top(), 'map', '안내가 끝난 뒤');
     }],
+  ]);
+  add('처음 쓰는 사람: 건너뛰기', { phone: phone(null, SPOT.강남, { store: 처음 }), 전체: true, start: async () => {} }, [
+    ['B1314', '로그인 없이 보기로 들어와 사용법에서 건너뛰기를 누르면 다시 보는 곳을 알려 주고, 시작하기를 누르면 끝남', async (p) => {
+      await 묻기전(p); await p.tap('로그인 없이 보기', { calm: 0 }); await p.sees('내 근처 카페부터 보여 드릴게요', { in: '#xinfo', ms: 6000 }); await p.tap('나중에', { in: '#xinfo', calm: 0 }); await p.sees({ css: '#coach .ctip:not(.hid)' }, { ms: 9000, what: '사용법이 이어서 뜨지 않음' }); await wait(600);
+      await p.tap('건너뛰기', { in: '#coach', calm: 0 }); await 마지막장(p); await p.tap('시작하기', { in: '#coach', calm: 0 }); await p.gone({ css: '#coach' }); await wait(1500); same(await p.top(), 'map', '시작하기를 누른 뒤'); await p.go('', { fly: false }); await wait(5000); ok(!await p.has({ css: '#coach' }), '다시 들어오니 사용법이 또 나옴');
+    }, { 길이: 70000 }],
+  ]);
+  for (const [이름, 폰] of [['폰', phone(null, SPOT.강남, { store: { 'cafemap.hello': 1, 'cafemap.coach': undefined } })], ['컴퓨터', { ...phone(null, SPOT.강남, { store: { 'cafemap.hello': 1, 'cafemap.coach': undefined } }), phone: 'pc', w: 1366, h: 768 }]]) add('건너뛰기와 다시 보기: ' + 이름, { phone: 폰, 전체: true }, [
+    ['B1314', 이름 + '에서 지도를 옮긴 네 번째 장에서 건너뛰어도 마지막 장이 나오고, 끝나면 지도가 처음 자리로 돌아옴. 사용법에서 다시 볼 때는 건너뛰기를 누르면 바로 끝남', async (p) => {
+      await p.sees({ css: '#coach .ctip:not(.hid)' }, { ms: 12000, what: '처음 안내가 뜨지 않음' });
+      for (let n = 1; n < 4; n++) { await p.until('(function(){var t=document.querySelector("#coach .ccnt");return t&&t.textContent.slice(0,2)==="' + n + ' "&&!document.querySelector("#coach .ctip").classList.contains("hid")})()', 9000, n + '째 장이 안 나옴'); await wait(400); await p.tap('다음', { in: '#coach', calm: 0 }); }
+      await p.until('(function(){var t=document.querySelector("#coach .ccnt");return t&&t.textContent.slice(0,2)==="4 "&&!document.querySelector("#coach .ctip").classList.contains("hid")})()', 9000, '4째 장이 안 나옴'); await wait(400); const 먼 = await p.run('[cafeMap.getCenter().lng,cafeMap.getCenter().lat]');
+      await p.tap('건너뛰기', { in: '#coach', calm: 0 }); await 마지막장(p); await p.tap('시작하기', { in: '#coach', calm: 0 }); await p.gone({ css: '#coach' }); await p.calm(4000, 1); const 끝 = await p.run('[cafeMap.getCenter().lng,cafeMap.getCenter().lat]'); ok(Math.hypot(먼[0] - 끝[0], 먼[1] - 끝[1]) > .01, '끝났는데 지도가 설명하던 자리에 남음 ' + 끝);
+      await p.tap('[data-tab=me]'); await p.tap(/^사용법/, { in: '#panel' }); await wait(400); await p.tap(/처음 안내 다시 보기/); await p.sees({ css: '#coach .ctip:not(.hid)' }, { ms: 9000 }); await wait(500); await p.tap('건너뛰기', { in: '#coach', calm: 0 }); await p.until('!document.getElementById("coach")', 3000, '사용법에서 다시 볼 때 건너뛰기를 눌러도 끝나지 않음');
+    }, { 길이: 70000 }],
   ]);
   add('처음 쓰는 사람: 보다가 나감', { phone: phone(null, SPOT.강남, { store: { 'cafemap.hello': 1, 'cafemap.coach': undefined } }), 전체: true }, [
     ['B1251', '사용법을 보다가 나가도 다시 들어왔을 때 또 나오지 않음', async (p) => {
