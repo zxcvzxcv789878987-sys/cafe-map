@@ -118,4 +118,39 @@ export default function (add) {
       await p.look(); p.world.answers.delete('/transit');
     }, { 길이: 40000 }],
   ]);
+  for (const [기기, x] of [['폰', { w: 375, h: 812 }], ['컴퓨터', { phone: 'pc', w: 1280, h: 800 }]]) add('브랜드와 주차장의 핀, ' + 기기, { phone: { ...phone(ME, SPOT.강남), ...x }, seed: (db, now) => people(db, now, ME) }, [
+    ['B1297', 기기 + '에서 카페 프랜차이즈를 찾으면 화면에 보이는 지점이 모두 핀으로 나오고, 지도를 옮기면 그 동네 핀이 나옴', async (p) => {
+      // 화면 안에 있는 지점 가운데 핀이 없는 곳(핀의 끝이 그 자리에 닿아야 한다)
+      const 견줌 = () => p.run(() => { const C = window.CAFES, m = cafeMap.getContainer(), P = window.testPins(), j = C.brands.findIndex((b) => b[0] === '스타벅스'), 없음 = []; let n = 0;
+        for (let i = 0; i < C.lng.length; i++) { if (C.brand[i] !== j) continue; const q = cafeMap.project([C.lng[i] / 1e5, C.lat[i] / 1e5]); if (q.x < 10 || q.x > m.clientWidth - 10 || q.y < 10 || q.y > m.clientHeight - 10) continue; n++; if (!P.some((a) => Math.abs(a.x - q.x) < 4 && q.y - a.y > 12 && q.y - a.y < 32)) 없음.push(C.name[i]); } return { n, 없음, 핀: P.length }; });
+      await search(p, '스타벅스'); await p.tap({ css: '#panel .chrow' }, { ms: 8000 }); await p.calm(4500, 1);
+      if (기기 === '폰') { await p.back(); await p.sees({ css: '#chbar' }); await p.calm(3500, 1); const a = await 견줌(); ok(a.n >= 20 && !a.없음.length, '목록을 내린 직후 지점 ' + a.n + '곳 가운데 핀이 없는 곳 ' + a.없음.length + '곳'); }
+      for (const [곳, c, z] of [['강남', [127.0283, 37.4985], 14.2], ['종로', [126.9850, 37.5700], 14.2], ['수원', [127.0005, 37.2660], 13.2]]) {
+        await p.run((c, z) => { cafeMap.jumpTo({ center: c, zoom: z }); }, c, z); await wait(1200); await p.calm(2500, 1); const a = await 견줌(); ok(a.n >= 2, 곳 + ' 화면에 지점이 ' + a.n + '곳뿐'); ok(!a.없음.length, 곳 + '의 지점 ' + a.n + '곳 가운데 핀이 없는 곳 ' + a.없음.slice(0, 4).join(', ')); }
+      await p.look();
+    }, { 길이: 40000 }],
+    ['B1297', 기기 + '에서 주차장을 찾으면 한 줄로 묶이고, 누르면 가까운 곳부터 목록과 핀으로 나오고, 고른 주차장을 닫으면 목록으로 돌아옴', async (p) => {
+      await p.home(); await p.run((c) => { cafeMap.jumpTo({ center: c, zoom: 15 }); }, [127.0283, 37.4985]); await wait(600);
+      await search(p, '주차장'); await p.tap({ css: '#panel .chrow' }, { ms: 8000 }); await p.calm(4500, 1); await wait(600);
+      const 줄 = await p.run(() => [...document.querySelectorAll('#panel .row .meta')].slice(0, 8).map((e) => { const m = /([\d.]+)(km|m)$/.exec(e.innerText.trim()); return m ? m[1] * (m[2] === 'km' ? 1000 : 1) : null; }));
+      ok(줄.length >= 5 && 줄.every((v) => v !== null), '주차장 목록이 나오지 않음 ' + JSON.stringify(줄)); ok(줄.every((v, i) => !i || v >= 줄[i - 1] - 60), '가까운 순이 아님 ' + JSON.stringify(줄)); ok(줄[0] < 1000, '가장 가까운 주차장이 ' + 줄[0] + 'm');
+      await p.run((c) => { cafeMap.jumpTo({ center: c, zoom: 13.2 }); }, [126.9850, 37.5700]); await wait(1500); await p.calm(2500, 1);
+      const a = await p.run(async () => { const m = cafeMap.getContainer(), P = window.testPins(), b = cafeMap.getBounds(), 없음 = []; let n = 0;
+        for (let y = Math.floor(b.getSouth() * 20); y <= Math.floor(b.getNorth() * 20); y++) for (let x = Math.floor(b.getWest() * 20); x <= Math.floor(b.getEast() * 20); x++) { const r = await fetch('park/' + y + '_' + x + '.json'); if (!r.ok) continue;
+          for (const s of await r.json()) { const q = cafeMap.project([s[1] / 1e5, s[0] / 1e5]); if (q.x < 10 || q.x > m.clientWidth - 10 || q.y < 10 || q.y > m.clientHeight - 10) continue; n++; if (!P.some((a) => Math.abs(a.x - q.x) < 2 && q.y - a.y > 10 && q.y - a.y < 30)) 없음.push(s[2]); } } return { n, 없음 }; });
+      ok(a.n >= 20, '종로에 주차장이 ' + a.n + '곳뿐'); ok(!a.없음.length, '주차장 ' + a.n + '곳 가운데 핀이 없는 곳 ' + a.없음.slice(0, 4).join(', ')); await p.look();
+      const 첫 = await p.run(() => document.querySelector('#panel .row .name').innerText.trim()); await p.tap({ css: '#panel .row' }); await p.sees({ css: '#nsheet.on .oshbox' }, { ms: 9000, what: '주차장 창이 뜨지 않음' }); await p.calm(2500, 1); ok(!await p.run(() => [...document.querySelectorAll('.nearpin')].some((e) => e.offsetWidth) || cafeMap.queryRenderedFeatures({ layers: ['lm-parking', 'lm-parking-sel', 'lm-kparking'].filter((i) => cafeMap.getLayer(i)) }).length), '고른 주차장에 P가 두 개 겹침'); await p.look();
+      await p.back(); await p.gone({ css: '#nsheet.on .oshbox' }); await p.calm(2500, 1); same(await p.run(() => { const e = document.querySelector('#panel .row .name'); return e && e.innerText.trim(); }), 첫, '창을 닫은 뒤 목록의 첫 줄');
+    }, { 길이: 50000 }],
+  ]);
+  add('주차장 핀 누르기', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B1297', '목록을 내리고 주차장 핀이나 지점 핀을 누르면 그곳의 창이 열리고, 닫으면 핀이 그대로', async (p) => {
+      for (const [말, 창, 이름] of [['주차장', '#nsheet.on .oshbox', null], ['스타벅스', '#panel h1.hcopy', '#panel h1.hcopy']]) {
+        await p.home(); await search(p, 말); await p.tap({ css: '#panel .chrow' }, { ms: 8000 }); await p.calm(4500, 1); await p.back(); await p.calm(3500, 1); await p.sees({ css: '#chbar' });
+        const P = await p.run(() => window.testPins()), q = P.filter((a) => a.x > 60 && a.x < 300 && a.y > 160 && a.y < 640).find((a) => P.every((b) => b === a || Math.hypot(a.x - b.x, a.y - b.y) > 30)); ok(q, 말 + ' 핀이 화면에 없음. 모두 ' + P.length);
+        await p.tapAt(q.x, q.y); await p.sees({ css: 창 }, { ms: 6000, what: 말 + ' 핀을 눌러도 창이 뜨지 않음' }); await p.calm(2000, 1); ok((await p.text(이름 || '#nsheet')).replace(/\s/g, '').includes(q.n.replace(/\s/g, '')), 말 + ' 누른 핀은 ' + q.n + '인데 열린 것은 ' + (await p.text(이름 || '#nsheet')).slice(0, 40)); await p.look();
+        await p.back(); await p.gone({ css: 창 }); await p.calm(2000, 1); await p.sees({ css: '#chbar' }); ok((await p.run(() => window.testPins().length)) >= 3, 말 + ' 창을 닫으니 핀이 사라짐'); await p.tap({ css: '#chbar .ib' }); await p.gone({ css: '#chbar' }); same(await p.run(() => window.testPins().length), 0, 말 + ' 보기를 끝낸 뒤 남은 핀');
+      }
+    }, { 길이: 60000 }],
+  ]);
 }

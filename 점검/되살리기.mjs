@@ -742,4 +742,6 @@ export default [
   ['B1300 친구 신청의 제목이 위 막대에 가림', 'B1300', "#xinfo:not(.xpage) > .xbox.frd.onpg > .frpg > h3:first-child", "#xinfo > .xbox.frd.onpg > .frpg > h3:first-child"],
   ['B1300 어두운 모드의 메뉴가 바탕과 같은 색', 'B1299', ":root[data-theme=dark] .frmenu { background: var(--surface-2); }", ""],
   ['B1304 지도 모양을 받는 중에 글꼴이 오면 멈춤', 'B1304', "if (!map.getStyle()) { map.once('style.load', stRedraw); return; }", ""],
+  ["B1297 프랜차이즈 지점이 핀으로 안 나옴", "폰에서 카페 프랜차이즈를 찾으면 화면에 보이는 지점이 모두 핀으로 나오고, 지도를 옮기면 그 동네 핀이 나옴", "chP = chainOn() && !focus && (chain.j >= 0", "chP = chainOn() && !focus && (chain.j > 1e9"],
+  ["B1297 고른 주차장에 P가 두 개 겹침", "폰에서 주차장을 찾으면 한 줄로 묶이고, 누르면 가까운 곳부터 목록과 핀으로 나오고, 고른 주차장을 닫으면 목록으로 돌아옴", "chainLay(chainOn() && !!chain.pk);", "chainLay(false);"]
 ];

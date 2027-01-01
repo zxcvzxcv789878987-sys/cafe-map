@@ -32,7 +32,7 @@ export default function (add) {
   ]);
   add('지난 버그: 컴퓨터 화면', { 전체: true, phone: { ...phone(ME), phone: 'pc', w: 1280, h: 800 }, seed: 가족 }, [
     ['B883', '컴퓨터에서 검색한 정류장, 역, 주차장의 창이 뜸', async (p) => {
-      for (const [말, 줄, 이름] of [['강남역', /정류장 번호/, '정류장'], ['강남역', /^강남역.*신분당/, '역'], ['공영주차장', /^역삼문화공원 제1호/, '주차장']]) { await search(p, 말, 줄); await p.sees({ css: '#nsheet .oshbox' }, { ms: 5000, what: 이름 + ' 창이 뜨지 않음' }); await p.back(); await p.gone({ css: '#nsheet .oshbox' }); }
+      for (const [말, 줄, 이름] of [['강남역', /정류장 번호/, '정류장'], ['강남역', /^강남역.*신분당/, '역'], ['역삼문화공원 주차장', /^역삼문화공원 제1호/, '주차장']]) { await search(p, 말, 줄); await p.sees({ css: '#nsheet .oshbox' }, { ms: 5000, what: 이름 + ' 창이 뜨지 않음' }); await p.back(); await p.gone({ css: '#nsheet .oshbox' }); }
     }, { 길이: 40000 }],
   ]);
 }
