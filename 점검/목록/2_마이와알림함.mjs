@@ -383,6 +383,12 @@ export default function (add) {
       await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^문의하기/, { in: '#xinfo' }); await p.type('글씨가 겹쳐 보여요', '#xinfo textarea'); await p.tap('보내기', { in: '#xinfo' }); await p.sees('문의를 보냈어요'); await p.calm(1500);
       same(await p.run(() => [...document.querySelectorAll('#xinfo h2')].filter((e) => e.textContent.trim() === '문의를 보냈어요' && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').length), 1, '문의를 보냈어요 제목이 보이는 수');
     }, { 길이: 40000 }],
+    ['B1323', '쓰는 창에 안 써도 된다는 말이 없고, 문의를 보낸 뒤 창의 글이 한 문장임', async (p) => {
+      await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^없는 카페 제보/, { in: '#xinfo' }); await p.sees('한마디', { in: '#xinfo' }); await p.look();
+      ok(!await p.run('/안 써도|선택[)]/.test([].map.call(document.querySelectorAll("#xinfo, #xinfo textarea, #xinfo input"), function(e){return (e.innerText||"")+(e.placeholder||"")}).join(" "))'), '안 써도 된다는 말이 남음');
+      await p.back(); await p.tap(/^문의하기/, { in: '#xinfo' }); await p.type('글씨가 겹쳐 보여요', '#xinfo textarea'); await p.tap('보내기', { in: '#xinfo' }); await p.sees('문의를 보냈어요'); await p.calm(1500); await p.look();
+      same(await p.run('[].map.call(document.querySelectorAll("#xinfo .xexp"), function(e){return e.textContent.replace(/\u00a0/g," ")}).pop()'), '답변은 마이의 문의와 제보에서 볼 수 있어요.', '보낸 뒤 창의 글');
+    }, { 길이: 40000 }],
   ]);
   add('로그인하지 않은 문의', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
     ['B826', '로그인하지 않고 보낸 문의는 서버가 받고, 문의함에 바로 쓰지 않음', async (p) => {
