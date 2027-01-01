@@ -754,4 +754,5 @@ export default [
   ['B1301 끈 알림을 0으로 남기지 않음', '폰 알림을 처음 허용하면 동네 새 카페, 지난주 3위 안, 새 소식만 빼고 모두 켜지고, 끈 것은 다시 들어와도 꺼져 있음', 'ks.forEach(function (x) { NT[x] = 0; });', 'ks.forEach(function (x) { delete NT[x]; });'],
   ["B1296 네이버지도 버튼이 안 나옴", "폰에서 길이 없으면 카카오맵과 네이버지도 버튼이 나란히 나오고 둘 다 그 도착지로 이어짐", "(mobile.matches ? ['kmap', 'nmap'] : ['kmap'])", "(['kmap'])"],
   ["B1277 도보 길 보기 버튼이 없음", "폰에서 가까워서 대중교통 길이 없으면 도보 길 보기를 눌러 도보 길을 봄", "if (T.err === 'none') sc.appendChild(btn('btn ext', '도보 길 보기'", "if (T.err === 'x') sc.appendChild(btn('btn ext', '도보 길 보기'"],
+  ['B1311 색 띠가 도는 동안 판을 다시 그림', '내 위치 색을 넘기는 사이에 서버 답이 와도 고른 색이 그대로임', ".frsw.mv, .fcsw.mv, .nbgo", ".frsw.mv, .nbgo"],
 ];

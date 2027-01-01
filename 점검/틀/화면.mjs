@@ -57,8 +57,8 @@ export class Phone {
   // 될 때까지 기다린다. 안 되면 what이 적힌 실패
   async until(f, ms = 4000, what = '기다린 것', ...a) {
     const src = typeof f === 'function' ? '(' + f + ')(' + a.map((x) => JSON.stringify(x)).join(',') + ')' : f;
-    const t = Date.now(); let v = null;   // 기다리는 동안 앱이 스스로 다시 불러와도(켜다 막힌 때) 이어서 기다린다
-    for (let left = ms; left > 0; left = ms - (Date.now() - t)) try { v = await this.run('new Promise(function(ok){var t0=performance.now(),go=function(){var v;try{v=(' + src + ')}catch(e){v=null}if(v)return ok(typeof v==="object"?1:v);if(performance.now()-t0>' + left + ')return ok(null);setTimeout(go,30)};go()})'); break; } catch (e) { if (!/navigated or closed|context/.test(e.message)) throw e; await wait(60); }
+    const t = Date.now(); let v = null;   // 기다리는 동안 앱이 스스로 다시 불러와도(켜다 막힌 때) 이어서 기다린다. 크롬은 30초 안에 답이 없으면 끊으니 한 번에 20초씩 묻는다
+    for (let left = ms; left > 0; left = ms - (Date.now() - t)) try { v = await this.run('new Promise(function(ok){var t0=performance.now(),go=function(){var v;try{v=(' + src + ')}catch(e){v=null}if(v)return ok(typeof v==="object"?1:v);if(performance.now()-t0>' + Math.min(left, 20000) + ')return ok(null);setTimeout(go,30)};go()})'); if (v) break; } catch (e) { if (!/navigated or closed|context/.test(e.message)) throw e; await wait(60); }
     if (!v) throw new Fail(what + ' (' + ms / 1000 + '초 기다림)'); return v;
   }
   async go(search = '', o = {}) { const t = Date.now(); try { return await this.go0(search, o); } finally { this.tm.go += Date.now() - t; } }

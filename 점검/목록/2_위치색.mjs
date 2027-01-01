@@ -13,6 +13,14 @@ export default function (add) {
       await p.tap('초기화', { in: '#panel' }); await wait(900); same(await 이름(p), '다홍', '초기화한 뒤의 색'); await p.look();
     }],
   ]);
+  add('위치 색을 넘기는 사이 서버 답', { phone: phone(ME), seed: (db, now) => people(db, now, ME) }, [
+    ['B1311', '내 위치 색을 넘기는 사이에 서버 답이 와도 고른 색이 그대로임', async (p) => {
+      await settings(p); await p.tap('내 위치 아이콘', { in: '#panel' }); await p.calm(1500); same(await 이름(p), '다홍', '처음 색');
+      // 앱에 10분 만에 돌아온 것처럼 해서, 색을 넘긴 지 [ms] 뒤에 서버에 다시 묻고 화면을 그리게 한다
+      const l = []; for (const ms of [40, 100, 150, 190]) { await p.run((ms) => { const f = Date.now; Date.now = () => f() + 66e4; document.querySelector('#panel .fcrow .next').click(); setTimeout(() => document.dispatchEvent(new Event('visibilitychange')), ms); }, ms); await wait(1300); l.push(await 이름(p)); }
+      same(l.join(), '살구,레몬,연두,민트', '넘긴 색');
+    }, { 전체: true }],
+  ]);
   // 테두리(첫 그림자)를 지도 바탕(bg) 위에 겹친 색과 그 바탕의 명도 대비
   const 테두리 = (p, css, nth = 0, bg = '#2a3250') => p.run((c, n, bg) => { const e = document.querySelector(c); if (!e) return -1; const l = getComputedStyle(e).boxShadow.match(/(?:color|rgba?)\([^)]*\)/g) || [], cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), px = (x) => { cv.fillStyle = bg; cv.fillRect(0, 0, 1, 1); if (x) { cv.fillStyle = x; cv.fillRect(0, 0, 1, 1); } return [...cv.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0); }; const a = px(l[n]) + .05, b = px() + .05; return +(Math.max(a, b) / Math.min(a, b)).toFixed(2); }, css, nth, bg);
   for (const [이름표, 색, 모드] of [['어두운 모드의 진한 색', '#33389A', 'dark'], ['어두운 모드의 밝은 색', '#8FA2FF', 'dark'], ['밝은 모드의 진한 색', '#33389A', 'light'], ['밝은 모드의 밝은 색', '#8FA2FF', 'light']]) add('위치 테두리 ' + 이름표, { phone: phone(ME, SPOT.강남, { store: { 'cafemap.theme': JSON.stringify(모드) } }), seed: (db, now) => { people(db, now, ME, PAL); db.set('v2/xp/' + ME.u + '/seen', { me: { c: 색, ct: now - 9e6 } }); db.set('v2/rank/' + ME.u + '/fc', 색); db.set('v2/rank/' + PAL.u + '/fc', 색); sharing(db, now, ME, PAL, { at: [127.0290, 37.4990] }); } }, [
