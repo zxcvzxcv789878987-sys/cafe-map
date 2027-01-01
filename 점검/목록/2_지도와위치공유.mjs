@@ -39,7 +39,7 @@ const 몰린바퀴 = (p, at, n) => p.run((at, n) => new Promise(async (done) => 
     for (let j = 0; j < 90 && [...document.querySelectorAll('.fredge')].some((e) => e._sj || e._d); j++) await next();   // 자리를 옮기는 동안은 기다린다
     const l = [...document.querySelectorAll('.fredge')].map((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, e]; }); let a = 999, b = 999, c = 0;
     l.forEach((u, i) => { l.slice(0, i).forEach((v) => { a = Math.min(a, Math.hypot(u[0] - v[0], u[1] - v[1])); }); const z = document.elementFromPoint(u[0], u[1]); if (!z || z.closest('.fredge') !== u[2]) c++;
-      for (const e of document.querySelectorAll('#ctrl .cbtn, .npair .nbtn, #north, #panel')) { const q = e.getBoundingClientRect(); if (!q.height || e.hidden || getComputedStyle(e).visibility === 'hidden' || q.right <= cafeMap.getContainer().getBoundingClientRect().left) continue; const m = Math.min(20, q.height / 2), dx = Math.max(q.left + m - u[0], u[0] - q.right + m, 0), dy = Math.max(q.top + m - u[1], u[1] - q.bottom + m, 0); b = Math.min(b, Math.hypot(dx, dy) - m); } });
+      for (const e of document.querySelectorAll('#ctrl .cbtn, .npair .nbtn, #north, #panel, #dkfold')) { const q = e.getBoundingClientRect(); if (!q.height || e.hidden || getComputedStyle(e).visibility === 'hidden' || q.right <= cafeMap.getContainer().getBoundingClientRect().left) continue; const m = Math.min(20, q.height / 2), dx = Math.max(q.left + m - u[0], u[0] - q.right + m, 0), dy = Math.max(q.top + m - u[1], u[1] - q.bottom + m, 0); b = Math.min(b, Math.hypot(dx, dy) - m); } });
     o.push([Math.round(k * 360 / n), l.length, Math.round(a * 10) / 10, c, Math.round(b)]);
   }
   done(o);
@@ -259,6 +259,9 @@ export default function (add) {
   ]);
   for (const [이름, o] of [['폰', { w: 375, h: 812 }], ['태블릿', { w: 820, h: 1180 }], ['컴퓨터', { phone: 'pc', w: 1366, h: 768 }]]) add('위치 공유 모양: 몰린 풍선 ' + 이름, { phone: 넓은(o), seed: 몰림, 전체: true }, [
     ['B989', 이름 + '에서 친구와 약속 장소의 풍선이 같은 쪽에 몰려도 겹치지 않고 모두 눌림', 안겹침, { 길이: 60000 }],
+    ...(o.phone === 'pc' ? [['B989', '컴퓨터에서 왼쪽 칸을 접은 뒤에도 친구와 약속 장소의 풍선이 겹치지 않고 모두 눌림', async (p) => { await p.tap('#dkfold'); await p.calm(1500); await 안겹침(p); same(await p.run(() => document.documentElement.classList.contains('dkf')), true, '접힌 채로 있음');
+      const 떨어짐 = await p.run(() => new Promise((ok) => { const m = cafeMap.getContainer().getBoundingClientRect(); cafeMap.jumpTo({ center: [127.0287 + Math.hypot(innerWidth, innerHeight) * .85 * 62097 / 2 ** 15 / 88300, 37.4989], zoom: 15 }); setTimeout(() => ok([...document.querySelectorAll('.fredge')].map((e) => Math.round(e.getBoundingClientRect().left - m.left)).sort((a, b) => a - b)), 2000); }));
+      ok(떨어짐.length === 5 && 떨어짐[4] < 60, '접은 뒤 왼쪽 풍선이 지도 왼쪽 끝에서 떨어져 있음 ' + JSON.stringify(떨어짐)); await p.look(); }, { 길이: 60000 }]] : []),
   ]);
   for (const [이름, w, h] of [['폰', 375, 812], ['폭이 320인 폰', 320, 568]]) add('위치 공유 모양: 버튼 ' + 이름, { phone: 넓은({ w, h }), seed: (db, t) => people(db, t, ME, PAL, PAL2), 전체: true }, [
     ['B990', 이름 + '에서 위치 공유 창의 버튼이 모두 높이 48px, 글자 16px, 모서리 14px이고 한 줄', async (p) => {

@@ -108,6 +108,17 @@ export default function (add) {
       await 접(); await openCafe(p); await 폄('카페'); await 접(); for (const t of ['route', 'want', 'me', 'map']) { await p.tap('[data-tab=' + t + ']'); await 폄(t + ' 탭'); await 접(); }
       await p.tap('#q'); await 폄('검색창'); await 접(); await p.tap('.frmapbtn'); await 폄('위치 공유'); await 접(); await search(p, '강남역', /정류장 번호/); await p.sees({ css: '#nsheet.on' }, { ms: 9000 }); await 폄('정류장');
     }, { 길이: 90000 }],
+    ['B1309', nm + '에서 접기 버튼을 누르면 왼쪽 칸과 버튼이 붙은 채 미끄러지고, 움직이는 도중에 다시 눌러도 그 자리에서 돌아옴', async (p) => {
+      await p.before(() => { window.__밀림 = (누르기) => new Promise((done) => { const l = [], b = document.getElementById('dkfold'), s = document.getElementById('side'), t0 = performance.now(); let n = 0; b.click(); const f = () => { const t = performance.now() - t0, c = getComputedStyle(s); l.push([Math.round(s.getBoundingClientRect().left), Math.round(b.getBoundingClientRect().left), c.visibility === 'visible' ? 1 : 0]); if (누르기 && !n && Math.abs(l[l.length - 1][1] - l[0][1]) > 20) { n = l.length; b.click(); } if (t < 900) requestAnimationFrame(f); else done({ l, n, 남음: document.documentElement.classList.contains('dkgo') || !!document.getElementById('dkpic') }); }; requestAnimationFrame(f); }); }); await p.go(''); await p.calm(2000);
+      const 봄 = (r, 말, 끝) => { const 보임 = r.l.filter((a) => a[2]), 어긋남 = 보임.filter((a) => Math.abs(a[1] - a[0] - 400) > 2); ok(new Set(보임.map((a) => a[0])).size >= 4, 말 + ' 때 미끄러지지 않고 바로 바뀜 ' + JSON.stringify(r.l.slice(0, 8))); ok(!어긋남.length, 말 + ' 때 버튼이 칸의 끝에서 떨어짐 ' + JSON.stringify(어긋남.slice(0, 4))); same(r.l[r.l.length - 1][1], 끝, 말 + ' 뒤 버튼의 자리'); ok(!r.남음, 말 + ' 뒤에 움직이던 것이 남음'); };
+      봄(await p.run('__밀림(0)'), '접을', 76); 봄(await p.run('__밀림(0)'), '펼', 476);
+      const r = await p.run('__밀림(1)'), d = r.l.slice(1).map((a, i) => Math.abs(a[1] - r.l[i][1])); 봄(r, '접다가 펼', 476); ok(Math.abs(r.l[r.n][1] - r.l[r.n - 1][1]) < 150, '도중에 누르니 자리가 튐 ' + JSON.stringify(r.l.slice(r.n - 2, r.n + 3)));
+    }, { 전체: true }],
+    ['B1309', nm + '에서 지도 중심 순으로 두고 접거나 펴면 지도 중심 점이 보이는 지도의 가운데로 옮겨 감', async (p) => {
+      const 벗어남 = () => p.run(() => { const d = document.querySelector('.hcdot'), m = cafeMap.getContainer().getBoundingClientRect(), r = d && d.getBoundingClientRect(); return d ? Math.round(r.left + r.width / 2 - m.left - m.width / 2) : '점 없음'; });
+      await p.tap({ css: '#panel .hbaseb' }); await p.tap('지도 중심', { in: '#omenu' }); await p.calm(1500); same(await 벗어남(), 0, '펼친 지도에서 점이 가운데에서 벗어난 거리');
+      await p.tap('#dkfold'); await p.calm(1500); same(await 벗어남(), 0, '접은 지도에서 점이 가운데에서 벗어난 거리'); await p.tap('#dkfold'); await p.calm(1500); same(await 벗어남(), 0, '다시 편 지도에서 점이 가운데에서 벗어난 거리');
+    }],
     ['B1309', nm + '에서 접은 채 필터를 열고 닫거나 지도를 누르고 옮겨도 접힌 그대로이고, 좁은 창으로 바꾸면 보통 배치로 돌아감', async (p) => {
       await p.tap('#dkfold'); await p.calm(1200); await p.tap({ css: '#chips [data-act=filter]' }); await p.sees({ css: '#panel .fchips' }); await p.look(); same((await 왼칸(p)).지도, 76, '필터를 연 지도의 왼쪽 끝'); await p.tap({ css: '#chips [data-act=filter]' }); await p.calm(1200); let a = await 왼칸(p); ok(a.지도 === 76 && !a.판, '필터를 닫으니 왼쪽 칸이 보임 ' + JSON.stringify(a));
       await p.run('(cafeMap.panBy([180,0],{duration:0}),0)'); await wait(900); a = await 왼칸(p); ok(a.지도 === 76 && !a.판, '지도를 옮기니 왼쪽 칸이 보임');
