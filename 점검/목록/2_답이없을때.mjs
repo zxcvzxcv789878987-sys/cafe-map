@@ -35,7 +35,7 @@ export default function (add) {
   add('답만 끊긴 글', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME, PAL) }, [
     ['B1315', '답만 끊겨 올리지 못했다고 나온 피드와 댓글을 다시 올려도 하나만 올라감', async (p) => {
       await p.before(답끊기); await p.go(''); await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); await p.tap('첫 피드 올리기', { in: '#panel' }); await p.type('창가 자리가 넓고 조용해요', '.cmta');
-      await 끊기(p, '/v2/comm/', 1); await p.tap('올리기', { in: '.fdw' }); await p.sees(/올리지 못했어요/, { ms: 8000 }); same(몇(p, 'v2/comm', '창가'), 1, '서버에 남은 피드'); await 잇기(p); await p.tap('올리기', { in: '.fdw' }); await p.sees(/피드를 올렸어요/, { ms: 8000 }); same(몇(p, 'v2/comm', '창가'), 1, '다시 올린 뒤 피드');
+      await 끊기(p, '/v2/comm/', 1); await p.tap('올리기', { in: '.fdw' }); await p.sees(/올리지 못했어요/, { ms: 8000 }); same(몇(p, 'v2/comm', '창가'), 1, '서버에 남은 피드'); await 잇기(p); await p.tap('올리기', { in: '.fdw' }); await p.gone({ css: '.fdw' }); await p.sees('창가 자리가 넓고 조용해요', { in: '#panel', ms: 8000 }); same(몇(p, 'v2/comm', '창가'), 1, '다시 올린 뒤 피드');
       await p.tap(/창가 자리가 넓고/, { in: '#panel' }); await p.tap(/^댓글/, { in: '#fdview' }); await p.type('콘센트도 많아요', '.cmtta'); await 끊기(p, '/v2/cmt/', 1); await p.tap('올리기', { in: '.cmtsheet' }); await p.sees(/올리지 못했어요/, { ms: 8000 });
       await 잇기(p); await p.tap('올리기', { in: '.cmtsheet' }); await p.until('!document.querySelector(".cmtta").value', 8000, '다시 올린 댓글이 입력칸에 남음'); await p.sees('콘센트도 많아요', { in: '.cmtlist' }); same(몇(p, 'v2/cmt', '콘센트도'), 1, '다시 올린 뒤 댓글');
     }, { 전체: true, 길이: 60000 }],
@@ -98,7 +98,7 @@ export default function (add) {
     const h = ((p.world.over && p.world.over['index.html']) || await p.net.file('index.html')).toString('utf8'), a = 'COMM_STAGE = (function () {'; same(h.split(a).length, 2, '커뮤니티를 여는 자리'); p.world.files.set('index.html', () => Buffer.from(h.replace(a, 'COMM_STAGE = 2 || (function () {')));
     const g = 'examplepost01', 동네 = () => p.asked('/v2/comm.json').map((x) => x.q).filter((q) => q.orderBy === '"d"').pop(); await p.go(''); await p.tap('[data-tab=comm]'); for (let k = 0; k < 60 && !동네(); k++) await wait(50);
     db.set('v2/comm/' + g, { a: ME.u, n: ME.n, lv: 3, t: p.net.clock.now() - 864e5, x: '창가 자리가 넓고 조용해요', d: JSON.parse(동네().equalTo), dn: '역삼동' }); await p.go(''); await p.tap('[data-tab=comm]'); await p.tap('끌어올리기', { in: '#panel' });
-    await 끊기(p, '/v2/comm/', 못봄); await p.tap(/내고 맨 위로/); if (못봄) { await p.sees(/끌어올리지 못했어요/, { ms: 6000 }); same(쓴(p), 3000, '확인하기 전 쓴 원두'); await 잇기(p); } else await p.sees('맨 위로 올렸어요', { ms: 6000 }); same(db.get('v2/comm/' + g).uc, 1, '끌어올린 수'); await 그대로(() => 쓴(p), 4000, '쓴 원두'); await p.until('[].some.call(document.querySelectorAll("#panel .cmlink"),function(e){return /분 뒤 끌어올리기/.test(e.textContent)})', 4000, '끌어올린 글인데 또 끌어올리는 버튼이 나옴');
+    await 끊기(p, '/v2/comm/', 못봄); await p.tap(/내고 맨 위로/); if (못봄) { await p.sees(/끌어올리지 못했어요/, { ms: 6000 }); same(쓴(p), 3000, '확인하기 전 쓴 원두'); await 잇기(p); } else await 되면(() => db.get('v2/comm/' + g).uc, 1, '끌어올린 수'); same(db.get('v2/comm/' + g).uc, 1, '끌어올린 수'); await 그대로(() => 쓴(p), 4000, '쓴 원두'); await p.until('[].some.call(document.querySelectorAll("#panel .cmlink"),function(e){return /분 뒤 끌어올리기/.test(e.textContent)})', 4000, '끌어올린 글인데 또 끌어올리는 버튼이 나옴');
   });
   하나('답만 끊긴 영업시간 제보', '영업시간 제보의 답만 끊기면 보낸 것으로 나오고 제보가 하나임', async (p, db) => {
     await openCafe(p); const id = await 이름표(p), t = p.net.clock.now() - 9 * 864e5; await p.home(); db.set('v2/hrsdec/' + id, { d: 1, h: '0900-2200,'.repeat(6) + 'x', t, a: t }); await p.go(''); await openCafe(p); await 올림(p); await p.tap(/에 닫아요|쉬는 날|에 열어요/, { in: '#panel .obasic' }); await p.tap('시간이 달라요', { in: '#panel' }); await p.tap('일', { in: '#xinfo .dys' });
@@ -117,7 +117,7 @@ export default function (add) {
   const 사진붙이기 = async (p, css) => { await p.run((css) => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 400; c.height = 500; x.fillStyle = '#c9b79c'; x.fillRect(0, 0, 400, 500); const a = Uint8Array.from(atob(c.toDataURL('image/jpeg').split(',')[1]), (v) => v.charCodeAt(0)), d = new DataTransfer(); d.items.add(new File([a], 'a.jpg', { type: 'image/jpeg' })); const i = document.querySelector(css); i.files = d.files; i.dispatchEvent(new Event('change')); }, css); await wait(1500); };
   const 사진피드 = async (p) => { await p.go(''); await openCafe(p); await 올림(p); await p.tap('피드', { in: '.otseg' }); await p.tap('첫 피드 올리기', { in: '#panel' }); await 사진붙이기(p, '.fdw input[type=file]'); await p.type('창가 자리가 넓고 조용해요', '.cmta'); }, 피드사진 = (db) => Object.values(db.get('v2/comm') || {}).map((x) => Object.values(x.p || {}).join()).join('|'), 번호 = (o) => Object.keys(o).join();
   하나('답만 끊긴 피드 사진', '피드 사진의 답만 끊겨 다시 올려도 서버에 사진이 한 장만 남음', async (p, db) => {
-    const o = 사진서버(p); await 사진피드(p); await 끊기(p, '/pic', 0); await p.tap('올리기', { in: '.fdw' }); await p.sees(/다시 (올려|해) 주세요/, { ms: 8000 }); ok(!db.get('v2/comm'), '사진 없이 글이 올라감'); await p.tap('올리기', { in: '.fdw' }); await p.sees('피드를 올렸어요', { ms: 8000 });
+    const o = 사진서버(p); await 사진피드(p); await 끊기(p, '/pic', 0); await p.tap('올리기', { in: '.fdw' }); await p.sees(/다시 (올려|해) 주세요/, { ms: 8000 }); ok(!db.get('v2/comm'), '사진 없이 글이 올라감'); await p.tap('올리기', { in: '.fdw' }); await 되면(() => Object.keys(db.get('v2/comm') || {}).length, 1, '서버의 피드');
     await 그대로(() => Object.keys(o).length, 1, '서버의 사진 수'); same(피드사진(db), 번호(o), '피드에 적힌 사진');
   }, 'B1324');
   하나('올리지 못한 피드의 사진', '사진은 올라갔는데 글을 못 올렸으면 그 사진을 지우고, 글이 올라갔으면 지우지 않음', async (p, db) => {
@@ -125,7 +125,7 @@ export default function (add) {
     await 되면(() => Object.keys(o).length, 0, '글이 없는 사진'); await 사진피드(p); await 끊기(p, '/v2/comm/', 1); await p.tap('올리기', { in: '.fdw' }); await 되면(() => Object.keys(db.get('v2/comm') || {}).length, 1, '서버의 글'); await p.sees(/다시 (올려|해) 주세요/, { ms: 8000 }); await 잇기(p); await p.go(''); await wait(3000); await 그대로(() => Object.keys(o).length, 1, '글에 쓰인 사진'); same(피드사진(db), 번호(o), '피드에 적힌 사진');
   }, 'B1324');
   하나('지우지 못한 피드 사진', '피드를 지울 때 사진을 못 지웠으면 앱에 다시 들어왔을 때 지움', async (p, db) => {
-    const o = 사진서버(p); await 사진피드(p); await p.tap('올리기', { in: '.fdw' }); await p.sees('피드를 올렸어요', { ms: 8000 }); same(Object.keys(o).length, 1, '올린 사진'); p.world.slow.set('/pic/del', 'cut');
+    const o = 사진서버(p); await 사진피드(p); await p.tap('올리기', { in: '.fdw' }); await 되면(() => Object.keys(db.get('v2/comm') || {}).length, 1, '서버의 피드'); same(Object.keys(o).length, 1, '올린 사진'); p.world.slow.set('/pic/del', 'cut');
     try { await p.tap(/창가 자리가 넓고/, { in: '#panel' }); await p.tap({ css: '#fdview .psmore, #fdview .fdp .cmpa button' }); await p.tap('지우기', { in: '#fdview' }); await p.tap('한 번 더 누르면 지워져요', { in: '#fdview' }); await p.gone({ css: '#fdview' }); ok(!db.get('v2/comm'), '글이 남음'); same(Object.keys(o).length, 1, '아직 못 지운 사진'); await p.go('', { fly: false }); await wait(1000); } finally { p.world.slow.delete('/pic/del'); }
     await 되면(() => Object.keys(o).length, 0, '지운 피드의 사진', 15000);
   }, 'B1324');

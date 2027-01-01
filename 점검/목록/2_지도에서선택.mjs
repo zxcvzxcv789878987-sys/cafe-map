@@ -15,7 +15,7 @@ export default function (add) {
     ['B1239', 기기 + '에서 약속 장소를 지도에서 고르다 뒤로 가면 약속 장소 검색으로 돌아가고, 정하면 핀이 가리킨 자리가 약속 장소가 됨', async (p) => {
       await 약속열기(p); await p.look(); await p.back(); await p.gone({ css: '#mpk' }); await wait(500); same(await 검색글(p), '약속 장소 검색', '뒤로 간 뒤 검색창 안내 글');
       await p.tap('지도에서 선택'); await p.sees('약속 장소 선택'); await p.calm(1200, 1); await p.run(() => { cafeMap.panBy([70, 50], { duration: 0 }); }); await p.calm(1500, 1); await wait(800); const a = await 끝(p), t = await p.text('.mpkad'); ok(/예시로/.test(t), '카드에 주소가 없음 ' + t);
-      await p.tap('약속 장소로 정하기'); await p.gone({ css: '#mpk' }); await p.sees('약속 장소를 정했어요'); await p.sees({ css: '.frdpin' }); await p.calm(1500, 1); await wait(600); await p.look();
+      await p.tap('약속 장소로 정하기'); await p.gone({ css: '#mpk' }); await p.sees({ css: '.frdpin' }); await p.calm(1500, 1); await wait(600); await p.look();
       const d = p.world.db.get('v2/lg/' + G + '/d'); near(d.o * 1e5, a[0] * 1e5, 8, '저장된 약속 장소의 경도'); near(d.a * 1e5, a[1] * 1e5, 8, '저장된 약속 장소의 위도');
     }, { 길이: 60000 }],
   ]);

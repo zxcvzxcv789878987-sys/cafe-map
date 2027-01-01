@@ -62,7 +62,7 @@ export default function (add) {
       await p.tap('꾸미기', { in: '.stkp' }); await p.sees({ css: '.stkw .stktr button' }); await p.calm(600); await p.back1('피드 올리기'); await p.sees({ css: '.stkbig' });
       await p.tap('꾸미기', { in: '.stkp' }); await p.calm(600); await p.run(() => document.querySelector('.stktr button').click()); await wait(400); await p.tap('완료', { in: '.stkw' }); await wait(500);
       await p.run(() => { const i = document.querySelector('.stkday input'); i.value = '2026-12-20'; i.dispatchEvent(new Event('change')); }); same(await p.text('.stkday span'), '12월 20일 일요일', '고른 날');
-      await p.type('창가 자리가 넓고 조용해요', '.cmta'); await p.tap('올리기', { in: '.fdw' }); await p.sees(/올렸어요/, { ms: 10000 }); await wait(1500);
+      await p.type('창가 자리가 넓고 조용해요', '.cmta'); await p.tap('올리기', { in: '.fdw' }); await p.gone({ css: '.fdw' }, { ms: 10000 }); for (let k = 0; k < 100 && !(((p.world.db.get('v2/xp/' + ME.u) || {}).seen || {}).stk); k++) await wait(100); await wait(500);
       const post = Object.keys(p.world.db.get('v2/comm') || {})[0], s = ((p.world.db.get('v2/xp/' + ME.u) || {}).seen || {}).stk || {}; ok(post && s[post], '계정에 스티커가 없음 ' + JSON.stringify(s)); same(s[post].d, '2026-12-20', '마신 날'); ok(/^abcdef01/.test(s[post].i), '스티커 사진 번호'); ok(p.world.db.get('v2/comm/' + post + '/p/0') !== s[post].i, '피드 사진 자리에 스티커가 들어감');
     }, { 길이: 60000 }],
   ]);
@@ -137,7 +137,7 @@ export default function (add) {
   add('내 피드의 달력에서 지우기', { phone: phone(ME, SPOT.강남), seed: 달 }, [
     ['B1250', '피드를 지우면 스티커 사진도 서버에서 지우고 계정에서 뺌', async (p) => {
       p.answer('/pic/del', () => ({ ok: 1 })); await p.tap('[data-tab=me]'); await p.tap('내 피드와 링크', { in: '#panel' }); await p.sees({ css: '.fdcg .d.on' }); await p.run(() => document.querySelectorAll('.fdcg .d.on')[2].click()); await p.sees({ css: '#fdview .fdp' }); await p.calm(500);
-      await p.run(() => { const b = [...document.querySelectorAll('#fdview .psmenu button')].find((b) => b.textContent === '지우기'); b.click(); b.click(); }); await p.sees('피드를 지웠어요'); await wait(1500);
+      await p.run(() => { const b = [...document.querySelectorAll('#fdview .psmenu button')].find((b) => b.textContent === '지우기'); b.click(); b.click(); }); await wait(1500);
       const s = p.world.db.get(X + '/seen/stk') || {}; ok(!s.mypost00 && s.mypost01, '계정에 남은 스티커 ' + Object.keys(s)); same(p.world.asked.filter((x) => x.p === '/pic/del').length, 1, '지운 사진'); same(await p.run(() => document.querySelectorAll('.fdcg .d.on').length), 2, '달력에 남은 날');
     }],
   ]);

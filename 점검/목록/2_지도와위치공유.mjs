@@ -161,14 +161,14 @@ export default function (add) {
   add('버그 찾기: 시작하다 끊긴 위치 공유', { phone: phone(ME), seed: (db, t) => { 가족(db, t); db.set('v2/lg/' + 반쪽, { o: ME.u, e: t + 300 * 864e5, t: t - 9e5, k: KEY, m: { [ME.u]: KEY } }); db.set('v2/lgc/' + ME.u, 반쪽); }, 전체: true }, [
     ['B944', '시작하다 끊겨 반만 만들어진 위치 공유가 서버에 남아도 다시 시작할 수 있고, 혼자 나가면 서버에 남지 않음', async (p) => {
       await 시작창(p); await p.tap('위치 공유 시작', { in: '#xinfo' }); await p.sees('위치 공유 중', { in: '#xinfo', ms: 8000, what: '반만 만들어진 위치 공유에 막혀 시작하지 못함' }); let l = 방들(p); ok(l.length === 1 && l[0] !== 반쪽, '시작한 뒤 서버에 있는 위치 공유 ' + l.join());
-      await p.tap('위치 공유 중', { in: '#xinfo' }); await p.tap('나가기', { in: '#xinfo' }); await p.tap('나가기', { in: '#fral' }); await p.sees('위치 공유에서 나갔어요'); await wait(400); same(방들(p).length, 0, '혼자 나간 뒤 서버에 남은 위치 공유 수');
+      await p.tap('위치 공유 중', { in: '#xinfo' }); await p.tap('나가기', { in: '#xinfo' }); await p.tap('나가기', { in: '#fral' }); await p.gone({ css: '#fral' }, { ms: 8000 }); await wait(400); same(방들(p).length, 0, '혼자 나간 뒤 서버에 남은 위치 공유 수');
       p.world.slow.set('/v2/lg/', 'deny'); await p.tap('보리', { in: '#xinfo' }); await p.tap('위치 공유 시작', { in: '#xinfo' }); await p.sees(/하지 못했어요/, { ms: 6000 }); p.world.slow.delete('/v2/lg/'); await wait(500); same(방들(p).length, 0, '시작하지 못한 뒤 서버에 남은 위치 공유 수');
       await p.tap('위치 공유 시작', { in: '#xinfo' }); await p.sees('위치 공유 중', { in: '#xinfo', ms: 8000, what: '한 번 실패한 뒤 다시 눌러도 시작하지 못함' }); same(방들(p).length, 1, '다시 시작한 뒤 서버에 있는 위치 공유 수'); p.world.db.log.splice(0);
     }, { 길이: 60000 }],
   ]);
   add('버그 찾기: 받은 초대', { phone: phone(ME), seed: (db, t) => { people(db, t, ME, PAL, PAL2); const e = t + 5 * 36e5; db.set('v2/lg/' + G, { o: PAL.u, e, t: t - 6e5, k: KEY, m: { [PAL.u]: KEY }, i: { [ME.u]: t - 5e5 } }); db.set('v2/lgc/' + PAL.u, G); db.set('v2/lgm/' + PAL.u + '/' + G, e); db.set('v2/lgi/' + ME.u + '/' + G, { f: PAL.u, e: t + 36e5, k: KEY, t: t - 5e5 }); db.set('v2/lgi/' + ME.u + '/' + 반쪽, { f: PAL2.u, e: t + 300 * 864e5, k: KEY, t: t - 9e5 }); }, 전체: true }, [
     ['B945', '초대한 뒤 연장한 위치 공유에도 참여할 수 있고, 없어진 위치 공유의 초대는 뜨지 않음', async (p) => {
-      await p.sees('보리 님이 위치 공유에 초대했어요', { in: '#fral', ms: 12000, what: '보리의 초대가 뜨지 않음(없어진 들깨의 초대가 먼저 뜨거나)' }); await p.look(); await p.tap('참여', { in: '#fral' }); await p.sees('위치 공유에 참여했어요', { ms: 8000, what: '연장한 위치 공유의 초대로 참여하지 못함' });
+      await p.sees('보리 님이 위치 공유에 초대했어요', { in: '#fral', ms: 12000, what: '보리의 초대가 뜨지 않음(없어진 들깨의 초대가 먼저 뜨거나)' }); await p.look(); await p.tap('참여', { in: '#fral' }); await p.gone({ css: '#fral' }, { ms: 8000 });
       ok(p.world.db.get('v2/lg/' + G + '/m/' + ME.u), '서버에 참여한 사람으로 적히지 않음'); await wait(3000); ok(!await p.has({ css: '#fral' }), '없어진 위치 공유의 초대가 뜸'); ok(!p.world.db.get('v2/lgi/' + ME.u), '지난 초대가 서버에 남음');
     }, { 길이: 40000 }],
   ]);
@@ -182,7 +182,7 @@ export default function (add) {
     ['B945', '서버가 잠깐 오류로 답해도 친구와 위치 공유가 그대로 있고, 나간 뒤에 늦게 온 위치가 친구를 다시 그리지 않음', async (p) => {
       const 단추 = () => p.run(() => { const b = document.querySelector('.frmapbtn'); return !!b && !b.hidden; }), 친구들 = () => p.run('document.querySelectorAll(".frmk").length'); await 답바꾸기(p); await p.sees({ css: '.frmk .dot' }, { ms: 9000 });
       p.world.slow.set('firebase', 'err'); await 다시읽기(p); await wait(2500); const a = await 단추(), b = await 친구들(); p.world.slow.delete('firebase'); ok(a, '서버 오류 한 번에 위치 공유가 사라짐'); same(b, 1, '서버 오류 뒤 지도의 친구 수');
-      await wait(1600); await p.run(() => { window.__late = [['/v2/lgl/', 3500]]; }); await 다시읽기(p); await wait(900); await p.tap('.frmapbtn'); await p.tap('나가기', { in: '#xinfo' }); await p.tap('나가기', { in: '#fral' }); await p.sees('위치 공유에서 나갔어요'); for (let k = 0; k < 16; k++) { same(await 친구들(), 0, '나간 뒤 ' + k / 4 + '초에 지도의 친구 수'); await wait(250); } p.world.db.log.splice(0);
+      await wait(1600); await p.run(() => { window.__late = [['/v2/lgl/', 3500]]; }); await 다시읽기(p); await wait(900); await p.tap('.frmapbtn'); await p.tap('나가기', { in: '#xinfo' }); await p.tap('나가기', { in: '#fral' }); await p.gone({ css: '#fral' }, { ms: 8000 }); for (let k = 0; k < 16; k++) { same(await 친구들(), 0, '나간 뒤 ' + k / 4 + '초에 지도의 친구 수'); await wait(250); } p.world.db.log.splice(0);
     }, { 길이: 40000 }],
   ]);
   add('버그 찾기: 답이 없는 채팅', { phone: phone(ME), seed: 공유, 전체: true }, [
@@ -440,7 +440,7 @@ export default function (add) {
     }, { 길이: 60000 }],
     ['B1090', '약속 장소를 정하는 순간 인터넷이 끊기면 고른 곳과 단추가 그대로 남아 다시 누르면 정해짐', async (p) => {
       const 곳 = () => p.world.db.get('v2/lg/' + G + '/d'); await p.home(); await p.tap('.frmapbtn'); await p.tap(/^약속 장소/, { in: '#xinfo' }); await p.type('예시빌딩', '#q'); await wait(500); await p.tap(/^예시빌딩/, { in: '#panel' }); await p.calm(4000, 1); await p.sees('약속 장소로 정하기'); ok(!곳(), '벌써 약속 장소가 있음'); p.world.slow.set('firebase', 'cut'); await p.tap('약속 장소로 정하기', { calm: 0 }); await p.sees('약속 장소를 정하지 못했어요. 인터넷을 확인해 주세요', { ms: 9000 }); p.world.slow.delete('firebase');
-      await p.sees('약속 장소로 정하기', { ms: 3000, what: '못 정한 뒤 약속 장소로 정하기가 사라짐' }); await wait(3500); await p.tap('약속 장소로 정하기'); await p.sees('약속 장소를 정했어요', { ms: 9000 }); same(곳() && 곳().n, '예시빌딩', '서버에 적힌 약속 장소'); same(await p.run('document.getElementById("q").placeholder'), '카페, 장소, 버스 검색', '정한 뒤 검색창의 글'); await p.home();
+      await p.sees('약속 장소로 정하기', { ms: 3000, what: '못 정한 뒤 약속 장소로 정하기가 사라짐' }); await wait(3500); await p.tap('약속 장소로 정하기'); await p.until('document.getElementById("q").placeholder !== "약속 장소 검색"', 9000, '약속 장소 고르기가 끝나지 않음'); same(곳() && 곳().n, '예시빌딩', '서버에 적힌 약속 장소'); same(await p.run('document.getElementById("q").placeholder'), '카페, 장소, 버스 검색', '정한 뒤 검색창의 글'); await p.home();
     }, { 길이: 40000 }],
     ['B1089', '폰에서 역이나 정류장 카드를 연 채 검색창을 누르면 카드가 닫혀 검색 결과를 덮지 않음', async (p) => {
       for (const re of [/호선/, /정류장 번호/]) { await search(p, '강남역', re); await p.sees({ css: '#nsheet.on' }); await p.calm(4000, 1); await p.tap('#q'); await p.gone({ css: '#nsheet' }, { ms: 3000, what: '검색창을 눌러도 카드가 검색 판을 덮고 있음' }); await p.type('예시빌딩', '#q'); await p.sees(/예시빌딩.*강남대로/, { in: '#panel' }); await p.look(); await p.home(); }
@@ -514,7 +514,7 @@ export default function (add) {
       const 자리 = () => p.run(() => { const e = [...document.querySelectorAll('#xinfo .chls .chx')].filter((x) => x.textContent === '앞 이야기 23')[0].getBoundingClientRect(); return [e.x + e.width / 2, e.y + e.height / 2]; }), 칸 = 'v2/lg/' + G + '/m/' + ME.u;
       await p.tap('.frmapbtn'); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' }); await wait(900); ok(!await p.has({ css: '#xinfo .chday' }), '오늘 메시지뿐인데 날짜가 나옴');
       const r = await 자리(); await p.hold(r[0], r[1], 900); await p.tap('차단하기'); await p.sees('보리 님을 차단할까요?', { in: '#fral' }); await p.tap('차단하기', { in: '#fral' }); await p.sees('보리 님에게 내 위치가 계속 보여요. 위치 공유에서 나갈까요?', { in: '#fral' }); await p.look();
-      ok(p.world.db.get(칸), '묻기도 전에 나감'); await p.tap('나가기', { in: '#fral' }); await p.sees('위치 공유에서 나갔어요'); ok(!p.world.db.get(칸), '나가기를 눌렀는데 서버에 남음'); ok(!await p.has({ css: '#xinfo' }), '나간 뒤에도 채팅 창이 남음');
+      ok(p.world.db.get(칸), '묻기도 전에 나감'); await p.tap('나가기', { in: '#fral' }); await p.gone({ css: '#fral' }, { ms: 8000 }); ok(!p.world.db.get(칸), '나가기를 눌렀는데 서버에 남음'); ok(!await p.has({ css: '#xinfo' }), '나간 뒤에도 채팅 창이 남음');
     }, { 길이: 40000 }],
   ]);
   add('한 번 묻기', { phone: phone(ME), seed: (db, now) => { 가족(db, now); sharing(db, now, ME, PAL, { at: 친구, d: { n: '스타벅스 강남역점', a: 37.4985, o: 127.0262 } }); } }, [
@@ -522,9 +522,9 @@ export default function (add) {
       const 칸 = 'v2/lg/' + G + '/m/' + ME.u, 뒤창 = () => p.run('getComputedStyle(document.getElementById("xinfo")).visibility');
       await p.tap('.frmapbtn'); await p.tap('나가기', { in: '#xinfo' }); await p.sees('위치 공유에서 나갈까요?', { in: '#fral' }); same(await 뒤창(), 'hidden', '묻는 동안 뒤의 창'); await p.look(); ok(p.world.db.get(칸), '묻기도 전에 나감');
       await p.tap('취소', { in: '#fral' }); await p.gone({ css: '#fral' }); same(await 뒤창(), 'visible', '취소한 뒤의 창'); await wait(500); ok(p.world.db.get(칸), '취소했는데 나감');
-      await p.tap(/^약속 장소/, { in: '#xinfo' }); await p.tap('약속 장소 지우기', { in: '#xinfo' }); await p.sees('약속 장소를 지울까요?', { in: '#fral' }); ok(p.world.db.get('v2/lg/' + G + '/d'), '묻기도 전에 지움'); await p.tap('지우기', { in: '#fral' }); await p.sees('약속 장소를 지웠어요'); ok(!p.world.db.get('v2/lg/' + G + '/d'), '지운 약속 장소가 서버에 남음');
-      await p.tap('나가기', { in: '#xinfo' }); p.world.slow.set('firebase', 'cut'); await p.tap('나가기', { in: '#fral' }); await p.sees(/하지 못했어요/, { ms: 9000 }); await p.gone({ css: '#fral' }); await p.sees('위치 공유 중', { in: '#xinfo' }); p.world.slow.delete('firebase');
-      await p.tap('나가기', { in: '#xinfo' }); await p.tap('나가기', { in: '#fral' }); await p.sees('위치 공유에서 나갔어요', { ms: 9000 }); ok(!p.world.db.get(칸), '나갔는데 서버에 남음'); await p.gone({ css: '#fral' });
+      await p.tap(/^약속 장소/, { in: '#xinfo' }); await p.tap('약속 장소 지우기', { in: '#xinfo' }); await p.sees('약속 장소를 지울까요?', { in: '#fral' }); ok(p.world.db.get('v2/lg/' + G + '/d'), '묻기도 전에 지움'); await p.tap('지우기', { in: '#fral' }); await p.gone({ css: '#fral' }, { ms: 8000 }); ok(!p.world.db.get('v2/lg/' + G + '/d'), '지운 약속 장소가 서버에 남음');
+      await p.tap('나가기', { in: '#xinfo' }); p.world.slow.set('firebase', 'cut'); await p.tap('나가기', { in: '#fral' }); await p.sees(/하지 못했어요/, { ms: 9000 }); await p.sees('위치 공유에서 나갈까요?', { in: '#fral' }); p.world.slow.delete('firebase');
+      await p.tap('나가기', { in: '#fral' }); await p.gone({ css: '#fral' }, { ms: 9000 }); ok(!p.world.db.get(칸), '나갔는데 서버에 남음'); await p.gone({ css: '#fral' });
     }, { 길이: 60000, 전체: true }],
   ]);
   add('친구 삭제와 차단을 한 번 묻기', { phone: phone(ME), seed: 가족 }, [
