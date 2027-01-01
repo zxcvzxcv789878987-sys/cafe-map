@@ -113,7 +113,7 @@ export default function (add) {
   ]);
   add('마이에 온 뒤 끊긴 전체 랭킹', { phone: phone(ME), seed: (db, now) => people(db, now, ME, PAL) }, [
     ['B1097', '마이에 온 뒤 인터넷이 끊기면 전체 랭킹에 나 혼자 1등으로 나오지 않음', async (p) => {
-      await 마이(p); await wait(1500); p.world.slow.set('firebase', 'cut'); try { await p.tap('전체 랭킹', { in: '#panel' }); await p.sees('랭킹을 불러오지 못했어요', { in: '#xinfo' }); ok(!await p.has('누군가', '#xinfo'), '못 받았는데 빈자리를 그림'); } finally { p.world.slow.delete('firebase'); }
+      p.world.slow.set('/v2/rank', 'cut'); try { await 마이(p); await wait(1500); await p.tap('전체 랭킹', { in: '#panel' }); await p.sees('랭킹을 불러오지 못했어요', { in: '#xinfo' }); ok(!await p.has('누군가', '#xinfo'), '못 받았는데 빈자리를 그림'); } finally { p.world.slow.delete('/v2/rank'); }
       await p.sees('보리', { in: '#xinfo', ms: 17000 }); p.errs.length = 0;
     }, { 길이: 30000 }],
     ['B1097', '지난주 순위를 본 뒤 인터넷이 끊겨도 지난주 순위에서 내가 0으로 나오지 않음', async (p) => {

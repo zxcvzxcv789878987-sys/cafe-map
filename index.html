@@ -11418,6 +11418,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         c.setAttribute('aria-label', dexNo(j) + ' ' + b[0] + (on ? ', 모음' : ', 아직'));
         return c;
       }
+      var rest = null, restT = 0, drawn = false;
       function fill() {
         var q = dexKey(dexQ), got = 0, all = 0, L = [];
         dexOrder().forEach(function (j) {
@@ -11433,15 +11434,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         [].forEach.call(tabs.children, function (x) { x.setAttribute('aria-pressed', String(x.dataset.k === dexKind)); });
         var tn = [0, 0, 0, 0], tg = [0, 0, 0, 0];
         D.brands.forEach(function (b, j) { if ((dexIn(j) || has(j)) && (b[1] === 'L') === (dexKind === 'L')) { var t = dexTier(j); tn[t]++; if (has(j)) tg[t]++; } });
-        var last = null, frag = document.createDocumentFragment();
-        L.forEach(function (j) {
-          var k = dexTier(j);
-          if (!q && k !== last) { last = k; var hs = el('h3', 'dxsec', DEX_TIER[k]); hs.appendChild(el('span', null, tg[k] + ' / ' + tn[k])); frag.appendChild(hs); }
-          frag.appendChild(cell(j));
-        });
+        // B1280 화면에 보이는 칸을 먼저 그리고 나머지는 이어서 붙인다. 느린 폰에서 한꺼번에 그리느라 늦게 열렸다
+        var last = null, frag, at = 0, more = function (n) {
+          frag = document.createDocumentFragment();
+          for (; n > 0 && at < L.length; n--) {
+            var j = L[at++], k = dexTier(j);
+            if (!q && k !== last) { last = k; var hs = el('h3', 'dxsec', DEX_TIER[k]); hs.appendChild(el('span', null, tg[k] + ' / ' + tn[k])); frag.appendChild(hs); }
+            frag.appendChild(cell(j));
+          }
+        }, step = function (n) { clearTimeout(restT); more(n); g.appendChild(frag); if (at < L.length && g.isConnected) restT = setTimeout(function () { step(40); }, 16); else rest = null; };
+        clearTimeout(restT); rest = null; more(dexAt >= 0 ? L.length : Math.ceil(innerWidth * innerHeight / 10000));
+        if (at < L.length) { rest = function () { step(L.length); }; restT = setTimeout(function () { step(40); }, 40); }
         if (!L.length) frag.appendChild(el('p', 'xnone', dexQ ? '찾는 브랜드가 없어요' : dexView === 'got' ? '아직 모은 브랜드가 없어요' : '다 모았어요'));
         g.appendChild(frag);
-        g.scrollTop = 0;
+        if (drawn) g.scrollTop = 0; drawn = true;   // 새로 만든 목록은 이미 맨 위라 자리를 묻지 않는다(물으면 그 자리에서 배치를 다시 한다)
         if (dexAt >= 0) {   // 칸에서 들어갔다가 뒤로 오면 보던 자리 그대로
           var t = dexTop;
           requestAnimationFrame(function () { g.scrollTop = t; });
@@ -11455,7 +11461,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       function nwOf(k) { return dexOrder().filter(function (j) { return isNew(j) && (D.brands[j][1] === 'L') === (k === 'L'); }).sort(function (a, b) { return XP.br[D.brands[b][0]] - XP.br[D.brands[a][0]]; }); }
       function nwLook(ms) {
         setTimeout(function () {
-          var j = nwOf(dexKind)[0], c = j === undefined || !g.isConnected || dexQ ? null : g.querySelector('.dxlook[data-j="' + j + '"]'); if (!c) return;
+          var j = nwOf(dexKind)[0], c = j === undefined || !g.isConnected || dexQ ? null : (rest && rest(), g.querySelector('.dxlook[data-j="' + j + '"]')); if (!c) return;
           var r = c.getBoundingClientRect(), q = g.getBoundingClientRect(); if (r.top >= q.top && r.bottom <= q.bottom - 60) return;
           g.scrollTo({ top: g.scrollTop + r.top - q.top - (g.clientHeight - r.height) / 2, behavior: REDUCE ? 'auto' : 'smooth' });
         }, ms);
@@ -12334,7 +12340,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (v) { save('cafemap.mypn', { u: u, rv: v.rv, ln: v.ln }); return v; }
     o = load('cafemap.mypn'); return o && o.u === u && o.rv >= 0 && o.ln >= 0 ? o : null;
   }
-  function myflAdd(k, d) { var o = myflNum(); if (!o) return; o[k] = Math.max(0, o[k] + d); myflNum(o); }
+  var myflKeep = {};   // B1280 이번에 받은 내 피드와 링크(글자로). 다시 들어오면 먼저 보이고 뒤에서 새로 받는다. 올리거나 지우면 비운다
+  function myflAdd(k, d) { myflKeep = {}; var o = myflNum(); if (!o) return; o[k] = Math.max(0, o[k] + d); myflNum(o); }
   function myflFeeds(ob) { return commFromSrv(ob, true).filter(function (p) { return p.c; }).sort(function (a, b) { return (b.t || 0) - (a.t || 0); }); }
   function myflLinks() {
     return token().then(function (t) { return fetch(SHARE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ mine: 1, t: t }) }); }).then(function (r) { if (!r.ok) throw new Error('srv'); return r.json(); }).then(function (d) { return (d && d.p) || []; });
@@ -12373,7 +12380,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var shut = function () { o.remove(); };
     o.addEventListener('click', function (e) { if (e.target === o) shut(); });
     bd.appendChild(fxStill('rv')); hd.appendChild(bd); hd.appendChild(el('h2', null, '내 피드와 링크')); box.appendChild(hd);
-    var seg = el('div', 'otseg askseg'), list = el('div', 'xll askpgl mypl'), tb = {}, got = { rv: null, ln: null }, lnN = null, calSt = {}, was = myflNum();
+    var seg = el('div', 'otseg askseg'), list = el('div', 'xll askpgl mypl'), tb = {}, got = { rv: null, ln: null }, raw = {}, lnN = null, calSt = {}, was = myflNum();
     seg.setAttribute('role', 'tablist');
     [['rv', '피드'], ['ln', '링크']].forEach(function (q) { var b = btn(null, q[1], function () { tab = q[0]; draw(); list.scrollTop = 0; }); b.setAttribute('role', 'tab'); tb[q[0]] = b; seg.appendChild(b); });
     box.appendChild(seg); box.appendChild(list); box.appendChild(btn('btn pri', '닫기', shut));
@@ -12388,7 +12395,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var num = function (k) { return got[k] ? got[k].length : got[k] === false ? false : k === 'ln' && lnN !== null ? lnN : was ? was[k] : null; };
     var tabs = function () { var both = num('rv') !== null && num('ln') !== null; if (got.rv && (got.ln || lnN !== null)) myflNum({ rv: got.rv.length, ln: num('ln') }); ['rv', 'ln'].forEach(function (k) { tb[k].classList.toggle('on', tab === k); tb[k].setAttribute('aria-selected', String(tab === k)); tb[k].textContent = (k === 'rv' ? '피드' : '링크') + (both && num(k) !== false ? ' ' + num(k) : ''); }); };
     var put = function (k, v) {   // B904 다시 받은 것이 같으면 그대로 둔다(보던 자리와 틀던 영상이 끊기지 않게)
-      var same = got[k] !== null && JSON.stringify(got[k]) === JSON.stringify(v); got[k] = v; if (!o.isConnected || same) return;
+      if (v === false && raw[k]) return;
+      var s2 = JSON.stringify(v), same = got[k] !== null && (raw[k] || JSON.stringify(got[k])) === s2; if (v) { raw[k] = s2; if (signedIn()) myflKeep[k + who.u] = s2; } if (same) return; got[k] = v; if (!o.isConnected) return;
       if (tab === k) draw(); else tabs();
     };
     function draw() {
@@ -12435,6 +12443,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         list.appendChild(w);
       });
     }
+    if (!TEST && signedIn()) ['rv', 'ln'].forEach(function (k) { var s2 = myflKeep[k + who.u]; if (s2) { raw[k] = s2; got[k] = JSON.parse(s2); } });
     draw();
     if (TEST) { var ex = myPostEx(); setTimeout(function () { got.rv = ex.rv; got.ln = ex.ln; if (o.isConnected) draw(); }, 400); return; }
     var getRv = function () {
@@ -24877,6 +24886,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     box.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
     o.appendChild(box); document.body.appendChild(o);
   }
+  // B1280 길(곧은 줄과 굽이)을 잘게 나눠 길이를 잰다. getPointAtLength를 점마다 부르면 느린 폰에서 그만큼 늦게 열렸다
+  function atWalk(d) {
+    var P = [], S = [0], x = 0, y = 0, add = function (a, b) { var n = P.length; if (n) S.push(S[n - 1] + Math.sqrt((a - x) * (a - x) + (b - y) * (b - y))); P.push([a, b]); x = a; y = b; };
+    d.match(/[MLC][^MLC]*/g).forEach(function (q) {
+      var v = q.slice(1).trim().split(/\s+/).map(Number), a = x, b = y;
+      if (q[0] !== 'C') return add(v[0], v[1]);
+      for (var i = 1; i <= 64; i++) { var t = i / 64, u = 1 - t, c0 = u * u * u, c1 = 3 * u * u * t, c2 = 3 * u * t * t, c3 = t * t * t; add(c0 * a + c1 * v[0] + c2 * v[2] + c3 * v[4], c0 * b + c1 * v[1] + c2 * v[3] + c3 * v[5]); }
+    });
+    var f = function (l) { var i = 1; while (i < S.length - 1 && S[i] < l) i++; var k = Math.max(0, Math.min(1, (l - S[i - 1]) / (S[i] - S[i - 1]))), p = P[i - 1], q = P[i]; return { x: p[0] + (q[0] - p[0]) * k, y: p[1] + (q[1] - p[1]) * k }; };
+    f.L = S[S.length - 1]; return f;
+  }
   function openAttend() {
     var old = $('xinfo'); if (old) old.remove();
     var o = el('div'), box = el('div', 'xbox att'), hd = el('div', 'xhead'), bd = el('span', 'xbadge pic'), n = XP.ad || 0, nx = attendNext(n);
@@ -24928,9 +24948,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     box.appendChild(btn('btn pri', '닫기', function () { o.remove(); }));
     o.appendChild(box); document.body.appendChild(o);
     // 길이는 창이 화면에 붙은 뒤에 잰다. 점이 줄 위면 글씨는 점 아래, 굽이 위면 길 안쪽 옆에.
-    var pa = way.querySelector('.atwk'), L = pa.getTotalLength(), dmax = ATT_GOALS[ATT_GOALS.length - 1][0], sg = '', labs = [];
+    var pa = way.querySelector('.atwk'), atP = atWalk(AD), L = atP.L, dmax = ATT_GOALS[ATT_GOALS.length - 1][0], sg = '', labs = [];
     ATT_GOALS.forEach(function (g) {
-      var q = pa.getPointAtLength(L * g[0] / dmax), x = q.x, y = q.y, st = n >= g[0] ? 'got' : nx && nx[0] === g[0] ? 'next' : 'yet';
+      var q = atP(L * g[0] / dmax), x = q.x, y = q.y, st = n >= g[0] ? 'got' : nx && nx[0] === g[0] ? 'next' : 'yet';
       var tx = x, ty = y + 32, an = 'middle', tm = Y0 + Math.floor((y - Y0) / RH) * RH + (DY + RH) / 2 - 4;   // tm: 그 굽이의 가운데 높이
       if (g[0] === dmax) { tx = x - 30; ty = y - 44; an = 'end'; }   // 길 끝은 카페 왼쪽 위(B479)
       else if (x > RX + 4) { tx = RX + 6; ty = tm; an = 'end'; }   // 오른쪽 굽이: 글씨는 굽이 안쪽 가운데
@@ -24952,7 +24972,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     way.querySelector('.atscn').innerHTML = scn;
     var len = L * Math.min(n, dmax) / dmax;
     pa.setAttribute('stroke-dasharray', len + ' ' + L);
-    var cp = pa.getPointAtLength(len);
+    var cp = atP(len);
     cup.style.left = (cp.x / AW * 100) + '%'; cup.style.top = (cp.y / AH * 100) + '%';
     sc.scrollTop = Math.max(0, cp.y / AH * way.offsetHeight - sc.clientHeight * .45);
   }
@@ -24973,7 +24993,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var RKALL = null, RKALLT = 0;
   var RKPRE = {};   // B154 랭킹 줄 받기: Firebase(미국)까지 0.5~1.8초라 마이 메뉴를 열 때 미리 받아 두고 30초 안에는 그것을 쓴다
   function rkList(t, wk) { var u = SHARE.db + (wk === undefined ? '/v2/rank' : '/v2/week/' + wk) + '.json?orderBy=%22' + t + '%22&limitToLast=' + RK_SHOW, c = RKPRE[u]; if (c && Date.now() - c.t < 30000) return c.p; var p = fetch(u).then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); }); p.catch(function () { delete RKPRE[u]; }); RKPRE[u] = { t: Date.now(), p: p }; return p; }
-  function rkWarm() { if (!SHARE.db) return; var cur = wkNo(Date.now()); rkList(RK.t, RK.p === 'w' ? cur : RK.p === 'l' ? cur - 1 : undefined).catch(function () {}); rkAllRows(); }   // B154 마지막으로 본 탭과 사진 칸을 미리
+  function rkWarm() { if (!SHARE.db) return; var cur = wkNo(Date.now()); rkList(RK.t, RK.p === 'w' ? cur : RK.p === 'l' ? cur - 1 : undefined).catch(function () {}); if (RK.p === 'w') rkList(RK.t).catch(function () {}); rkAllRows(); }   // B154 마지막으로 본 탭과 사진 칸을 미리
   function rkAllRows() {
     if (!RKALL || Date.now() - RKALLT > 300000) {
       RKALLT = Date.now();
@@ -25345,15 +25365,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 앱을 열 때 새 답변이 있는지 본다. 있으면 마이 탭에 빨간 점.
   // B904 내 문의와 내 없는 카페 제보의 목록 칸을 채운다. 못 받은 것이 있으면 그렇게 알리고, 목록을 보는 동안 다시 받아 바뀐 때만 새로 그린다(한 건을 보는 중이면 그대로)
   function fbList(ll, none, miss, pick, put) {
-    var was = '', get = function () {
+    var was = '', kept = null, get = function () {
       fbLoad().then(function (all) {
         if (!ll.isConnected || ll.className !== 'xll') return;
-        if (all.bad) missIn(ll, 'fbl', get);
+        if (all.bad) { missIn(ll, 'fbl', get); if (kept) return; }
         var list = all.filter(pick), now = JSON.stringify([all.bad, list]); if (now === was) return; was = now;
         ll.textContent = '';
         if (list.length) put(list, all); else ll.appendChild(el('p', 'xnone', all.bad ? miss : none));
       });
     };
+    // B1280 답까지 받아 둔 목록이 있으면 먼저 보이고 뒤에서 새로 받는다. 방금 보낸 것이 아직 그 목록에 없으면 받을 때까지 기다린다
+    if (fbLast && !fbLast.bad && fbMine().every(function (x) { return x.acc && !(signedIn() && x.acc === who.u) || fbLast.some(function (y) { return y.id === x.id; }); })) {
+      kept = fbLast.filter(pick); if (!kept.length) kept = null; else { was = JSON.stringify([0, kept]); ll.textContent = ''; put(kept, fbLast); }
+    }
     get();
   }
   function fbCheck() {
