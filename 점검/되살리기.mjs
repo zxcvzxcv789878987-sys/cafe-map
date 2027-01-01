@@ -761,4 +761,7 @@ export default [
   ['B1314 마지막 장에 건너뛰기가 남음', '로그인 없이 보기로 들어와 사용법에서 건너뛰기를 누르면 다시 보는 곳을 알려 주고, 시작하기를 누르면 끝남', "if (opts.memo || step < L.length - 1) row.appendChild(btn('link', '건너뛰기'", "row.appendChild(btn('link', '건너뛰기'"],
   ['B1314 마지막 장의 버튼이 왼쪽으로 감', '로그인 없이 보기로 들어와 사용법에서 건너뛰기를 누르면 다시 보는 곳을 알려 주고, 시작하기를 누르면 끝남', "#coach .cbtns { display: flex; gap: 6px; margin-left: auto; }", "#coach .cbtns { display: flex; gap: 6px; }"],
   ['B1314 다시 볼 때도 건너뛰면 끝나지 않음', "컴퓨터에서 처음 안내의 건너뛰기에 초점을 두고 Enter를 누르면 안내가 끝남", "if (steps || opts.rewatch) done(); else go(L.length - 1);", "go(L.length - 1);"],
+  ['B1315 답이 끊기면 못 보낸 것으로 보고 새 번호로 또 보냄', 'B1315', 'if (!e || !e.net) throw e;', 'throw e;'],
+  ['B1315 다시 올린 글이 두 번 올라감', '답만 끊겨 올리지 못했다고 나온 피드와 댓글을 다시 올려도 하나만 올라감', 'var old = noAns[at], got', 'var old = 0, got'],
+  ['B1315 다시 보낸 문의가 두 번 감', '답만 끊겨 보내지 못했다고 나온 문의와 카페 제보를 다시 보내도 하나만 감', 'var old = noAns[at], got', 'var old = 0, got'],
 ];
