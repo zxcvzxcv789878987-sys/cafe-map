@@ -17841,13 +17841,19 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var setH = function (h, anim) { sh.style.transition = anim ? '' : 'none'; sh.style.height = Math.round(h) + 'px'; };
     // B986 줄이 두세 개뿐인 주차장(열에 일곱)과 자료가 없는 공항 택시는 카드 위 끝이 뒤로, 집 단추 가운데를 지나 단추가 잘려 보였다. 줄인 택시 카드(B469)처럼 단추를 카드 위로 올린다
     var lowH = 0, low = function (h) { var l = !!sh._fit || h < lowH; sh.classList.toggle('fit', l); if (l) document.body.style.setProperty('--nshFit', Math.round(h) + 'px'); };
-    var go = function (s) { st = s; sh.classList.toggle('full', s === 'full'); sh.style.transform = ''; var h = s === 'full' ? fullH() : halfH(); low(h); setH(h, true); };
-    if (two) { sh._half = halfH; sh._refit = function () { if (!dragOn && tst !== 1) go(st); }; }   // B727
-    var shut = function () {
+    var go = function (s, v) {   // v: 손을 놓은 빠르기(B1322)
+      st = s; sh.classList.toggle('full', s === 'full'); var h = s === 'full' ? v == null ? fullH() : Math.max(FH, halfH()) : halfH(); low(h);   // 맨 위에서 더 늘린 채로는 fullH가 늘린 높이를 잰다
+      if (v == null) { sh.style.transform = ''; setH(h, true); return; }
+      shGo(sh, shEase(-vis, -Math.round(h), v)); sh.style.transform = ''; sh.style.height = Math.round(h) + 'px';
+    };
+    if (two) { sh._half = halfH; sh._refit = function () { if (!dragOn && tst !== 1 && !shutT) go(st); }; }   // B727
+    var shut = function (v) {
       if (P.kind === 'route' && document.body.classList.contains('nsunder')) { sh.style.transition = 'none'; sh.style.height = Math.max(60, Math.round(window.innerHeight - sh.getBoundingClientRect().top)) + 'px'; sh.style.transform = ''; close(); return; }   // B777 놓은 자리에서 길찾기 판으로
-      sh.style.transition = 'transform .2s cubic-bezier(.35, 0, 1, 1)'; sh.style.transform = 'translateY(100%)'; nshDragEnd = document.body.classList.contains('nsunder'); close(); };   // B510. B710 더 끌어내려 닫음
+      var k = shEase(-vis, 30, v, 0); shGo(sh, k); sh.style.transform = 'translateY(' + (sh.offsetHeight + 30) + 'px)';   // B1322
+      shutT = setTimeout(function () { shutT = 0; if (!o.isConnected || !o.classList.contains('on')) return; nshDragEnd = document.body.classList.contains('nsunder'); close(); }, k.ms); };   // B710 더 끌어내려 닫음
     var noClick = function () { var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); }; sh.addEventListener('click', stop, { capture: true, once: true }); setTimeout(function () { sh.removeEventListener('click', stop, true); }, 400); };
-    var dragOn = false, x0 = 0, y0 = 0, t0 = 0, dy = 0, H0 = 0, FH = 0, soft = false, moved = false, pid = 0, from = st, grab = false, tst = 0;
+    var dragOn = false, x0 = 0, y0 = 0, dy = 0, H0 = 0, FH = 0, soft = false, moved = false, pid = 0, from = st, grab = false, tst = 0;
+    var vis = 0, shutT = 0, live = false, tk = shTrack();   // B1322 vis: 지금 보이는 높이, shutT: 내려가 닫히는 중
     if (two) {
       [].forEach.call(document.querySelectorAll('.npair, #ctrl'), function (e) { if (e.offsetHeight) lowH = Math.max(lowH, window.innerHeight - e.getBoundingClientRect().top); });
       sh.classList.toggle('full', st === 'full');
@@ -17864,8 +17870,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       //  B986 sh._late: 주차장의 남은 자리, 공항의 대기 택시처럼 연 뒤에 줄이 더 들어온 카드는 한 번만 열 때처럼 다시 맞춘다(낮추지는 않는다). 전에는 그 아래 줄이 반쯤 잘렸다
       var fitQ = 0;
       new MutationObserver(function () {
-        if (fitQ || dragOn || tst === 1) return;
-        fitQ = requestAnimationFrame(function () { fitQ = 0; if (dragOn || tst === 1) return; if (st !== 'full') { if (fitOk && !sh._late) return; var h0 = halfFit, h1 = parseFloat(sh.style.height) || 0; if (sh._late) { sh._late = 0; fitHalf(); halfFit = Math.max(halfFit, Math.round(h1)); } else fitHalf(h1); if (!scr.querySelector('.skl')) fitOk = true; if (halfFit !== h0 && Math.abs(halfH() - parseFloat(sh.style.height)) > 2) { low(halfH()); setH(halfH(), true); sh._halfTo = Math.round(halfH()); } return; } var h = fullH(); if (Math.abs(h - parseFloat(sh.style.height)) > 2) setH(h, true); });
+        if (fitQ || dragOn || tst === 1 || shutT) return;
+        fitQ = requestAnimationFrame(function f() { if (shLive(sh)) { fitQ = requestAnimationFrame(f); return; } fitQ = 0; if (dragOn || tst === 1 || shutT) return;   /* B1322 놓은 뒤 움직이는 동안은 높이를 잘못 재니 멈춘 뒤에 */ if (st !== 'full') { if (fitOk && !sh._late) return; var h0 = halfFit, h1 = parseFloat(sh.style.height) || 0; if (sh._late) { sh._late = 0; fitHalf(); halfFit = Math.max(halfFit, Math.round(h1)); } else fitHalf(h1); if (!scr.querySelector('.skl')) fitOk = true; if (halfFit !== h0 && Math.abs(halfH() - parseFloat(sh.style.height)) > 2) { low(halfH()); setH(halfH(), true); sh._halfTo = Math.round(halfH()); } return; } var h = fullH(); if (Math.abs(h - parseFloat(sh.style.height)) > 2) setH(h, true); });
       }).observe(scr, { childList: true, subtree: true });
     }
     nshPrevH = 0;
@@ -17876,32 +17882,34 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (go || REDUCE) { o.remove(); document.body.classList.remove('osh-on'); nsunderOff(!go); return; }
       nshGrow(o, sh);   // B710 더
     }).observe(o, { attributes: true, attributeFilter: ['class'] });   // B524
-    var begin = function () { H0 = sh.offsetHeight; from = st; FH = two ? fullH() : 0; sh.style.transition = 'none'; };
+    var begin = function () { clearTimeout(shutT); shutT = 0; H0 = sh.offsetHeight - shY(sh); from = st; if (two && !(FH && shLive(sh))) FH = fullH(); shHold(sh); follow(0); };   // B1322 움직이는 중이면 지금 보이는 높이에서 이어진다
     var follow = function (d) {
       dy = d;
-      if (!two) { sh.style.transform = 'translateY(' + Math.max(0, d) + 'px)'; return; }
-      var hh = halfH(), h = Math.min(Math.max(FH, hh), H0 - d);
+      if (!two) { var y = sh.offsetHeight - H0 + d; vis = H0 - d; shPut(sh, y); return; }
+      var hh = halfH(), top = Math.max(FH, hh), h = H0 - d; if (h > top) h = top + shRub(h - top);
+      vis = h;
       if (h < hh) { sh.style.height = hh + 'px'; sh.style.transform = 'translateY(' + (hh - h) + 'px)'; }
       else { sh.style.height = h + 'px'; sh.style.transform = ''; }
     };
     var finish = function (v) {
-      var down = dy > 80 || (v > .5 && dy > 24), up = dy < -50 || (v < -.5 && dy < -20);
-      if (!two) { sh.style.transition = ''; if (dy > 80) shut(); else sh.style.transform = ''; return; }
-      if (from === 'half') { if (down) shut(); else go(up && FH > halfH() + 8 ? 'full' : 'half'); }
-      else go(down ? 'half' : 'full');
+      var k = shPick((two ? from === 'half' ? halfH() : FH : sh.offsetHeight) - (H0 - dy), v);
+      if (k > 0 && (!two || from === 'half')) shut(v);
+      else if (!two) { shGo(sh, shEase(shY(sh), 0, v)); sh.style.transform = ''; }
+      else if (from === 'half') go(k < 0 && FH > halfH() + 8 ? 'full' : 'half', v);
+      else go(k > 0 ? 'half' : 'full', v);
     };
     sh.addEventListener('pointerdown', function (e) {
       var t = e.target;
       if (e.button || !mobile.matches || t.closest('input, textarea, select')) return;   // B887 왼쪽 칸에 붙은 창은 끌어내리지 않는다
       if (scr && scr.contains(t) && (!two || st === 'full')) return;   // 다 늘어난 카드의 내용 칸은 스크롤이다(맨 위에서 아래로 끌기는 아래 touch가 맡는다)
-      soft = !!t.closest('button, a, [role=button], .rt, .rs, .nshseg') || (two && !!scr && scr.contains(t));
+      live = shLive(sh); soft = !live && (!!t.closest('button, a, [role=button], .rt, .rs, .nshseg') || (two && !!scr && scr.contains(t)));
       grab = !!t.closest('.oshgrab');
-      dragOn = true; moved = false; x0 = e.clientX; y0 = e.clientY; t0 = e.timeStamp; dy = 0; pid = e.pointerId;
+      dragOn = true; moved = false; x0 = e.clientX; y0 = e.clientY; dy = 0; pid = e.pointerId; tk.on(e, y0);
       if (!soft) { begin(); try { sh.setPointerCapture(pid); } catch (err) { /* 그대로 둔다 */ } }
     });
     sh.addEventListener('pointermove', function (e) {
       if (!dragOn) return;
-      var d = e.clientY - y0, dx = e.clientX - x0;
+      var d = e.clientY - y0, dx = e.clientX - x0; tk.put(e, e.clientY);
       if (soft && !moved) {
         if (Math.abs(dx) >= 8 && Math.abs(dx) > Math.abs(d)) { dragOn = false; return; }   // 옆으로 미는 중(노선이 많은 역의 탭 넘기기)
         if (Math.abs(d) < 8) return;
@@ -17913,26 +17921,27 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var pend = function (e) {
       if (!dragOn) return; dragOn = false;
       if (soft && !moved) return;   // 단추나 줄을 톡 누름
-      if (!moved) { if (two && grab) go(st === 'full' ? 'half' : 'full'); else { sh.style.transition = ''; sh.style.transform = ''; if (two) setH(parseFloat(sh.style.height), true); } return; }
-      if (soft) noClick();
-      finish(dy / Math.max(1, e.timeStamp - t0));
+      if (!moved && !live) { if (two && grab) go(st === 'full' ? 'half' : 'full'); else { sh.style.transition = ''; sh.style.transform = ''; if (two) setH(parseFloat(sh.style.height), true); } return; }
+      if (soft || live) noClick();
+      finish(tk.v(e));
     };
     sh.addEventListener('pointerup', pend); sh.addEventListener('pointercancel', pend);
     if (!two) return;
-    var ty0 = 0, tx0 = 0, tt0 = 0;
+    var ty0 = 0, tx0 = 0;
     scr.addEventListener('touchstart', function (e) {
       tst = (st !== 'full' || e.touches.length !== 1 || scr.scrollTop > 0) ? -1 : 0;
-      ty0 = e.touches[0].clientY; tx0 = e.touches[0].clientX; tt0 = e.timeStamp;
+      ty0 = e.touches[0].clientY; tx0 = e.touches[0].clientX; tk.on(e, ty0);
+      if (!tst && shLive(sh)) { tst = 1; begin(); }   // B1322
     }, { passive: true });
     scr.addEventListener('touchmove', function (e) {
       if (tst < 0) return;
-      var y = e.touches[0].clientY, d = y - ty0;
+      var y = e.touches[0].clientY, d = y - ty0; tk.put(e, y);
       if (!tst) { if (Math.abs(e.touches[0].clientX - tx0) > Math.abs(d) || d <= 0 || scr.scrollTop > 0) { tst = -1; return; } tst = 2; }
       if (e.cancelable) e.preventDefault();
-      if (tst === 2) { if (d < 8) return; tst = 1; ty0 = y; begin(); }
-      follow(y - ty0);
+      if (tst === 2) { if (d < 8) return; tst = 1; begin(); }
+      follow(d);
     }, { passive: false });
-    var tend = function (e) { var w = tst; tst = 0; if (w !== 1) return; noClick(); finish(dy / Math.max(1, e.timeStamp - tt0)); };
+    var tend = function (e) { var w = tst; tst = 0; if (w !== 1) return; noClick(); finish(tk.v(e)); };
     scr.addEventListener('touchend', tend); scr.addEventListener('touchcancel', tend);
   }
   function subSheet(st, li, ci) {
@@ -20120,17 +20129,18 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   var rtMin = false, rtHide = false, rtTapT = 0, rtMk = '', rtMinT = 0;
   function rtSheet() { return mobile.matches && P.kind === 'route' && !!routeInfo; }
   function rtFade() { if (!REDUCE) Array.prototype.forEach.call(panel.children, function (c) { c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' }); }); }
-  function rtToMin() {
+  function rtToMin(v) {
     // 판을 가장 낮은 단계의 높이까지 미끄러뜨린 뒤 내용을 시간 줄로 바꾼다(손잡이 자리는 그대로)
     var h0 = panel.offsetHeight; panel.classList.add('rtmin'); var h1 = panel.offsetHeight; rtMinY = panel.offsetTop; panel.classList.remove('rtmin');
     rtMin = true; rtRefit(); panel.classList.remove('rise'); rtSnapOff();
-    panel.style.transition = 'transform .3s cubic-bezier(.35, 0, .35, 1)'; panel.style.transform = 'translateY(' + Math.max(0, h0 - h1) + 'px)';
+    var ms = 300; if (v == null) panel.style.transition = 'transform .3s cubic-bezier(.35, 0, .35, 1)'; else ms = shGo(panel, shEase(shY(panel), Math.max(0, h0 - h1), v));   // B1322
+    panel.style.transform = 'translateY(' + Math.max(0, h0 - h1) + 'px)';
     clearTimeout(rtMinT); rtMinT = setTimeout(function () {
       if (!rtMin || !rtSheet() || rtHide) return;
       panel.style.transition = 'none'; panel.classList.add('rtmin'); panel.style.transform = '';
       var sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = 0;
       rtFade();
-    }, 310);
+    }, ms + 10);
   }
   function rtToFull() {
     var h1 = panel.offsetHeight; panel.classList.remove('rtmin'); rtMin = false; var h0 = panel.offsetHeight;
@@ -20323,7 +20333,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     P.kind = kind; P.anchor = anchor || null; eggIdleArm();
     if (kind === 'detail' && P.cafe >= 0) eggCardOpen(P.cafe);
     lift = 0;
-    clearTimeout(closeTimer);
+    clearTimeout(closeTimer); clearTimeout(sdShutT); sdShutT = 0;   // B1322 내려가는 사이에 다른 카페를 누르면 새로 연 카드까지 닫지 않는다
     // 컴퓨터에서 닫히며 흐려지던 중에 다시 열면 그 흐려짐을 멈춘다(CSS 움직임은 그대로 둔다).
     panel.getAnimations().forEach(function (a) { if (!(window.CSSAnimation && a instanceof CSSAnimation) && !(window.CSSTransition && a instanceof CSSTransition)) a.cancel(); });
     // 카페 카드가 아닌 다른 카드(필터, 지역, 목록)를 열면 보던 카페의 선택을 푼다.
@@ -20394,15 +20404,67 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  판을 옮기는 곳이 많아 판의 style이 바뀔 때마다 같은 움직임(시간, 곡선)으로 맞춘다. 화면을 그리기 전에 불려서 어긋나 보이지 않는다
   function cbarSync() {
     var b = panel.querySelector('.dbody > .cbar'); if (!b) return;
-    var two = twoStage() && panel.hasAttribute('data-snap'), m = /translateY\((-?[\d.]+)(px|%)\)/.exec(panel.style.transform || ''), y = !two || !m ? 0 : m[2] === '%' ? null : Math.min(+m[1], snapOffset('half'));
+    var two = twoStage() && panel.hasAttribute('data-snap'), m = /translateY\((-?[\d.]+)(px|%)\)/.exec(panel.style.transform || ''), y = !two || !m ? 0 : m[2] === '%' ? null : Math.max(0, Math.min(+m[1], snapOffset('half')));
     if (y === null) { if (b._on) return; y = snapOffset('half'); }
     var t = y ? 'translateY(' + -y + 'px)' : ''; if (b._on && b.style.transform === t) return;
     b.style.transition = b._on && two ? panel.style.transition : 'none'; b.style.transform = t;
     if (!b._on) { b._on = true; void b.offsetWidth; }
   }
   new MutationObserver(cbarSync).observe(panel, { attributes: true, attributeFilter: ['style'], childList: true });
+  // B1322(사용자 2027-01-02 시안 확인 "시안대로 바꾸기") 시트를 손으로 끄는 움직임은 어느 시트든 여기 한 벌을 쓴다. 전에는 시트마다 따로라 닫히는 거리가 80, 90, 110px로 달랐고,
+  //  손을 놓으면 멈췄다가 다시 출발했고, 움직이는 시트를 잡으면 위로 튀면서 그대로 닫혔다.
+  //  놓으면 그 자리와 손의 빠르기에서 이어져 튕기지 않고 멈춘다. 마지막 0.1초(그사이 방향을 바꿨으면 바꾼 뒤)의 빠르기로 0.15초 더 갔을 자리가 90px 넘게 아래면 내리고, 60px 넘게 위면 올린다. 맨 위에서 더 올리면 조금만 따라온다
+  function shY(e) { var m = getComputedStyle(e).transform; return m && m !== 'none' ? new DOMMatrixReadOnly(m).m42 : 0; }   // 지금 화면에서 내려가 있는 만큼(움직이는 중에도)
+  function shRub(d) { return d * 165 / (300 + .55 * d); }
+  function shPick(d, v) { var p = d + v * 150; return p > 90 ? 1 : p < -60 ? -1 : 0; }
+  function shTrack() {
+    var a = [];
+    return { on: function (e, y) { a = [[e.timeStamp, y]]; }, put: function (e, y) { a.push([e.timeStamp, y]); while (a.length > 2 && e.timeStamp - a[0][0] > 100) a.shift(); },
+      v: function (e) { var q = a[a.length - 1], p = q; a.forEach(function (x) { if (Math.abs(x[1] - q[1]) > Math.abs(p[1] - q[1])) p = x; }); return !p || /cancel/.test(e.type) || e.timeStamp - q[0] > 60 || q[0] - p[0] < 8 ? 0 : (q[1] - p[1]) / (q[0] - p[0]); } };
+  }
+  // a에서 b로 가는 용수철을 CSS 곡선으로 적는다. v는 px/ms, lim을 넘으면(화면 밖) 거기서 끝낸다
+  function shEase(a, b, v, lim) {
+    var w = 2 * Math.PI / .3, A = a - b, V = v * 1000 + w * A, t = 0, x, z, q = [0];
+    if (REDUCE || Math.abs(A) < 1) return { ms: 0, css: '0s' };
+    do { t += 1 / 60; z = Math.exp(-w * t); x = (A + V * t) * z; q.push(+(1 - x / A).toFixed(4)); } while (t < .8 && (lim == null ? Math.abs(x) > .4 || Math.abs(V - w * (A + V * t)) * z > 15 : b + x < lim));
+    if (lim == null) q[q.length - 1] = 1;
+    var old = !(window.CSS && CSS.supports && CSS.supports('transition-timing-function', 'linear(0, 1)'));   // 아이폰 17.1까지
+    return { ms: Math.round(t * 1000), css: Math.round(t * 1000) + 'ms ' + (old ? 'cubic-bezier(.25, ' + Math.max(0, Math.min(1, -.25 * v * 1000 * t / A)).toFixed(3) + ', .3, 1)' : 'linear(' + q.join(', ') + ')') };
+  }
+  // 움직임을 건다(자리는 부른 쪽이 바로 뒤에 적는다). 끝나면 after로 되돌린다
+  function shGo(e, k, after) {
+    void e.offsetWidth; e.style.transition = 'transform ' + k.css + ', height ' + k.css; e._shS = e.style.transition; e._shT = performance.now() + k.ms;
+    clearTimeout(e._shC); e._shC = setTimeout(function () { shBare(e); if (e.style.transition === e._shS) e.style.transition = after || ''; }, k.ms + 20);
+    return k.ms;
+  }
+  function shLive(e) { return performance.now() < (e._shT || 0) && e.style.transition === e._shS; }   // 놓은 뒤 아직 움직이는 중
+  function shHold(e) { clearTimeout(e._shC); e._shT = 0; e.style.transition = 'none'; }
+  function shPut(e, y) {
+    if (y < 0 && !e._shU) { var c = getComputedStyle(e); e._shU = 1; e.style.boxShadow = '0 160px 0 ' + c.backgroundColor + (c.boxShadow === 'none' ? '' : ', ' + c.boxShadow); }   // 맨 위에서 더 올린 동안 시트 아래로 지도가 비치지 않게
+    e.style.transform = 'translateY(' + (y < 0 ? -shRub(-y) : y) + 'px)';
+  }
+  function shBare(e) { if (e._shU) { e._shU = 0; e.style.boxShadow = ''; } }
+  // 판(#panel): 잡기, 닫기, 놓기
+  var sdShutT = 0;
+  function sdGrab() {
+    clearTimeout(sdShutT); sdShutT = 0;
+    var y = shY(panel); if (panel.hasAttribute('data-snap')) panelAnimStop();
+    panel.classList.remove('rise'); shHold(panel); shPut(panel, y); return y;
+  }
+  function sdShut(v) {
+    if (rtSheet()) { rtToMin(v); return; }   // B169, B966 길 판은 닫지 않고 가장 낮은 단계로
+    var lim = window.innerHeight - panel.offsetTop, k = shEase(shY(panel), lim + 30, v, lim);
+    shGo(panel, k); panel.style.transform = 'translateY(' + (lim + 30) + 'px)';
+    clearTimeout(sdShutT); sdShutT = setTimeout(function () { sdShutT = 0; closePanel(true); }, k.ms);
+  }
+  function sdEnd(y, v) {
+    var two = twoStage(), k = shPick(y - (two ? snapOffset(snap) : 0), v);
+    if (k > 0 && (!two || snap === 'half')) sdShut(v);
+    else if (two) setSnap(snap === 'half' ? k < 0 ? 'full' : 'half' : k > 0 ? 'half' : 'full', true, v);
+    else { shGo(panel, shEase(shY(panel), 0, v)); panel.style.transform = ''; }
+  }
   function snapOffset(which) { return which === 'full' ? 0 : Math.max(0, panel.offsetHeight - halfPx() - lift); }
-  function setSnap(which, animate) {
+  function setSnap(which, animate, v) {   // v: 손을 놓은 빠르기(B1322)
     snap = which;
     // animate가 'slow'이면 카페정보 판이 여닫히는 움직임과 같은 시간, 같은 곡선으로 움직인다.
     // B510(사용자 2026-12-17 "속도 통일, 다 해야 된다"): 높이 단계를 옮기는 것은 큰 변화라 0.3초, SEED의 고른 곡선. 'slow'도 같은 값이다.
@@ -20410,6 +20472,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 표시(data-snap)를 먼저 붙인다. 지금 화면 판은 이 표시가 있어야 전체 높이가 되어, 밀어 둘 거리를 바르게 잰다(A1).
     panel.setAttribute('data-snap', which);
     if (which === 'half' && P.kind === 'route') { var rb0 = panel.querySelector('.rtbody'); if (rb0 && rb0.scrollTop) rb0.scrollTo({ top: 0, behavior: animate && !REDUCE ? 'smooth' : 'auto' }); }   // B1037 반만 연 길 판은 스크롤이 안 되어, 내려간 채 두면 맨 위의 시간과 도착 시각을 볼 수 없다
+    if (v != null) { var tr0 = panel.style.transition; panel.style.transition = 'none'; shGo(panel, shEase(shY(panel), snapOffset(which), v), tr0); }
     panel.style.transform = 'translateY(' + snapOffset(which) + 'px)';
     // 반만 열렸을 때 판의 아랫부분은 화면 밖이라, 그만큼 목록 아래에 여백을 두어 마지막 줄까지 스크롤해 볼 수 있게 한다(사용자 2026-11-28: 찜 목록이 끝까지 안 내려간다).
     panel.style.setProperty('--snapoff', (which === 'full' ? 0 : snapOffset(which)) + 'px');
@@ -20426,6 +20489,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function closePanel(now) { dkBack++; try { closePanelDo(now); } finally { dkBack--; } }
   function closePanelDo(now) {
     nsunderOff();   // B524
+    clearTimeout(sdShutT); sdShutT = 0;   // B1322
     if (frDst || $('frdbar')) setTimeout(frDstBar, 30);   // B495
     if (!P.kind) return;
     frDstTagOff();   // B1147
@@ -23973,36 +24037,44 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B295 위치 공유 바텀 시트를 아래로 끌면 닫힌다(사용자 2026-12-13). 단추 위에서 시작해도 8px 넘게 내려야 끌기, 가로로 넘기거나 목록을 스크롤하면 끌지 않는다
   // B1198(사용자 2026-12-28 "앱들 고르는 바텀시트가 다 안내려감") o: 아래에서 올라오는 다른 시트(설정의 앱 고르기, 공유하기, 시간표, 커뮤니티)의 창. 손잡이만 있고 끌리지 않던 것들. 놓으면 바탕도 같이 걷히고, 안의 목록은 맨 위일 때만 끌린다
   function frSwipe(p, shut, o) {
-    var on = false, go = false, y0 = 0, x0 = 0, dy = 0, t0 = 0;
+    var on = false, go = false, flat = false, y0 = 0, x0 = 0, y = 0, b0 = 0, sT = 0, tk = shTrack();   // flat: 스크롤되는 목록 위가 아니라 위로도 끌 수 있다(B1322)
+    var dim = function (off) { if (o) { o.style.transition = 'background-color .2s cubic-bezier(.35, 0, 1, 1)'; o.style.backgroundColor = off ? 'transparent' : ''; } };
+    var take = function (e) {
+      go = true; clearTimeout(sT); if (sT) dim(false); sT = 0;
+      try { p.setPointerCapture(e.pointerId); } catch (er) { /* 잡지 못해도 계속 */ }
+      y = b0 = shY(p); p.style.animation = 'none'; shHold(p); shPut(p, y);
+    };
     p.addEventListener('pointerdown', function (e) {
       if (e.button > 0 || e.target.closest('input, .frwc')) return;   // B487 휠을 돌리는 손은 시트 끌기로 받지 않는다
       var l = e.target.closest('.frpick'); if (l && l.scrollTop > 0) return;
       if (o) { if (!mobile.matches || p.classList.contains('fdw') || e.target.closest('textarea, select, .atcol')) return; for (l = e.target; l && l !== o; l = l.parentElement) if (l.scrollTop > 0) return; }
-      on = true; go = false; y0 = e.clientY; x0 = e.clientX; dy = 0; t0 = e.timeStamp;
+      for (flat = true, l = e.target; flat && l && l !== p.parentElement; l = l.parentElement) if (l.scrollHeight > l.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(l).overflowY)) flat = false;
+      on = true; go = false; y0 = e.clientY; x0 = e.clientX; tk.on(e, y0);
+      if (shLive(p)) take(e);
     });
     p.addEventListener('pointermove', function (e) {
       if (!on) return;
-      var ny = e.clientY - y0, nx = e.clientX - x0;
+      var ny = e.clientY - y0, nx = e.clientX - x0; tk.put(e, e.clientY);
       if (!go) {
         if (Math.abs(nx) > 8 && Math.abs(nx) > Math.abs(ny)) { on = false; return; }
-        if (ny < 8) { if (ny < -8) on = false; return; }
-        go = true; t0 = e.timeStamp; y0 = e.clientY; ny = 0;
-        try { p.setPointerCapture(e.pointerId); } catch (er) { /* 잡지 못해도 계속 */ }
-        p.style.animation = 'none'; p.style.transition = 'none';
+        if (ny < 8 && !(flat && ny < -8)) { if (ny < -8) on = false; return; }
+        take(e);
       }
-      dy = Math.max(0, ny); p.style.transform = 'translateY(' + dy + 'px)';
+      y = b0 + ny; shPut(p, y);
     });
     var end = function (e) {
       if (!on) return; on = false; if (!go) return;
       var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); };   // 끌고 난 뒤의 누름은 막는다
       p.addEventListener('click', stop, { capture: true, once: true }); setTimeout(function () { p.removeEventListener('click', stop, true); }, 400);
-      var v = dy / Math.max(1, e.timeStamp - t0);
-      var off = dy > 90 || (v > .5 && dy > 30);   // B572 이름이 go면 위의 go를 가려 끌어도 닫히지 않았다
-      p.style.transition = 'transform .2s ' + (off ? 'cubic-bezier(.35, 0, 1, 1)' : 'cubic-bezier(.35, 0, .35, 1)');   // B510 닫힐 때는 사라지는 곡선
-      if (off && o) { p.style.transform = 'translateY(100%)'; shut(); if ($('lvask')) p.style.transform = ''; }   // 쓰던 글이 있어 묻는 창이 뜨면 제자리로
-      else if (off) { p.style.transform = 'translateY(110%)'; setTimeout(shut, 190); } else p.style.transform = '';
+      var v = tk.v(e), off = shPick(y, v) > 0, ask = off && o && o._dirty && o._dirty(), now = shY(p);
+      if (off && !ask) {
+        var lim = window.innerHeight - p.getBoundingClientRect().top + now, k = shEase(now, lim + 30, v, lim);
+        shGo(p, k); p.style.transform = 'translateY(' + (lim + 30) + 'px)'; dim(true);
+        sT = setTimeout(function () { sT = 0; if (!o || !o._gone && (!o.classList.contains('osh') || o.classList.contains('on'))) shut(); }, k.ms); return;   // 그사이 바깥을 눌러 닫았으면 두 번 닫지 않는다
+      }
+      shGo(p, shEase(now, 0, ask ? 0 : v)); p.style.transform = ''; if (ask) shut();   // 쓰던 글이 있어 묻는 창이 뜨면 제자리로
     };
-    if (o) p.addEventListener('touchmove', function (e) { var t = e.touches[0], y = t.clientY - y0; if (on && e.cancelable && (go || y > 0 && y > Math.abs(t.clientX - x0))) e.preventDefault(); }, { passive: false });   // 목록 위에서 내려도 스크롤에 뺏기지 않게
+    if (o) p.addEventListener('touchmove', function (e) { var t = e.touches[0], y = t.clientY - y0; if (on && e.cancelable && (go || (y > 0 || flat) && Math.abs(y) > Math.abs(t.clientX - x0))) e.preventDefault(); }, { passive: false });   // 목록 위에서 내려도 스크롤에 뺏기지 않게
     p.addEventListener('pointerup', end); p.addEventListener('pointercancel', end);
   }
   function frAlBox(title, sub, no, yes, go, noGo) {
@@ -36099,19 +36171,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         go.disabled = !selO || (!!mo && selO === mo && (selO !== 1 || selB === myC[i]));
         gold();
       }
-      // 아래로 끌면 닫힌다(단추 위에서 시작한 것은 단추를 누른 것으로 둔다).
-      var dragOn = false, dy0 = 0, ddy = 0;
-      sh.addEventListener('pointerdown', function (e) {
-        if (e.target.closest('button')) return;
-        dragOn = true; dy0 = e.clientY; ddy = 0; sh.style.transition = 'none';
-        try { sh.setPointerCapture(e.pointerId); } catch (err) { /* 그대로 둔다 */ }
-      });
-      sh.addEventListener('pointermove', function (e) { if (!dragOn) return; ddy = Math.max(0, e.clientY - dy0); sh.style.transform = 'translateY(' + ddy + 'px)'; });
-      var dragEnd = function () {
-        if (!dragOn) return; dragOn = false; sh.style.transition = '';
-        if (ddy > 80) close(); else sh.style.transform = '';
-      };
-      sh.addEventListener('pointerup', dragEnd); sh.addEventListener('pointercancel', dragEnd);
+      frSwipe(sh, close, o);   // B1322 다른 시트와 같은 끌기. 전에는 따로 있어 빠르게 내려도 안 닫히고 버튼 위에서는 끌리지 않았다
       o.appendChild(sh); document.body.appendChild(o); document.body.classList.add('osh-on'); show();
       requestAnimationFrame(function () { void o.offsetWidth; o.classList.add('on'); });
     }
@@ -38731,11 +38791,11 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function sheetDrag(h, opt) {
     opt = opt || {};
     if (!opt.halfOnly) h.setAttribute('data-sdrag', '');
-    var on = false, y0 = 0, dy = 0, t0 = 0, base = 0, two = false, soft = false, moved = false;
+    var on = false, y0 = 0, dy = 0, base = 0, soft = false, moved = false, live = false, tk = shTrack();   // live: 놓은 뒤 움직이던 판을 잡음(B1322)
     // 탭 위에서 시작해도 끌린다(사용자 2026-11-28: 카드가 잘 안 올라간다). 탭은 8px 넘게 움직여야 끌기로 보고, 톡 누르면 탭이 바뀐다.
     var grab = function (e) {
       try { h.setPointerCapture(e.pointerId); } catch (err) { /* 잡지 못해도 계속한다 */ }
-      panel.classList.remove('rise'); panel.style.transition = 'none';
+      base = sdGrab();
     };
     h.addEventListener('pointerdown', function (e) {
       // 탭, 사진, 단추(찜, 공유, 닫기, 길찾기, 영업시간 줄 등) 위에서 시작해도 끌린다(사용자 2026-11-28: 칸 위에서 끌어도 카드가 움직이게, 정류장 창과 같은 방식).
@@ -38749,38 +38809,22 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (trMapOn() && h.classList.contains('rtbody')) return;   // B557 고른 길 판의 내용 끌기는 touch 손길(내용 끌어내리기)이 맡는다
       if (P.kind === 'menu' || topDrop()) return;   // 페이지는 끌어서 닫지 않는다(탭으로 옮긴다, 전체 화면 검색은 뒤로 화살표로)
       if (opt.halfOnly && !(twoStage() && snap === 'half')) return;
-      on = true; y0 = e.clientY; dy = 0; t0 = e.timeStamp; soft = !!tab || !!opt.soft; moved = false;
-      two = twoStage();
-      base = two ? snapOffset(snap) : 0;
+      on = true; y0 = e.clientY; dy = 0; tk.on(e, y0); live = shLive(panel); soft = !live && (!!tab || !!opt.soft); moved = false;
       if (!soft) grab(e);
     });
     h.addEventListener('pointermove', function (e) {
       if (!on) return;
-      dy = e.clientY - y0;
+      dy = e.clientY - y0; tk.put(e, e.clientY);
       if (soft && !moved) { if (Math.abs(dy) < 8) return; moved = true; grab(e); }
-      if (!two && dy < 0) dy = 0;
-      panel.style.transform = 'translateY(' + Math.max(0, base + dy) + 'px)';
+      shPut(panel, base + dy);
     });
-    function shut() {
-      if (rtSheet()) { rtToMin(); return; }   // B966
-      panel.style.transition = 'transform .2s cubic-bezier(.35, 0, 1, 1)'; panel.style.transform = 'translateY(110%)';
-      setTimeout(function () { closePanel(true); }, 190);
-    }
     function end(e) {
       if (!on) return;
       on = false;
       if (soft && !moved) return;      // 탭을 톡 누름: 탭이 바뀐다
-      if (soft) { var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); }; h.addEventListener('click', stop, { capture: true, once: true }); setTimeout(function () { h.removeEventListener('click', stop, true); }, 400); }
-      var v = dy / Math.max(1, e.timeStamp - t0), down = dy > 110 || (v > .6 && dy > 30), up = dy < -70 || (v < -.6 && dy < -30);
-      if (!two) {
-        if (down) return rtSheet() ? rtToMin() : shut();   // B169 길 판은 닫지 않고 가장 낮은 단계로
-        panel.style.transition = 'transform .2s cubic-bezier(.35, 0, .35, 1)'; panel.style.transform = '';
-        setTimeout(function () { panel.style.transition = ''; }, 210);
-        return;
-      }
-      if (Math.abs(dy) < 6) return setSnap(snap === 'half' ? 'full' : 'half', true);     // 톡 누름
-      if (snap === 'half') { if (up) setSnap('full', true); else if (down) shut(); else setSnap('half', true); }
-      else setSnap(down ? 'half' : 'full', true);
+      if (soft || live) { var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); }; h.addEventListener('click', stop, { capture: true, once: true }); setTimeout(function () { h.removeEventListener('click', stop, true); }, 400); }
+      if (!live && Math.abs(dy) < 6 && twoStage()) return setSnap(snap === 'half' ? 'full' : 'half', true);     // 톡 누름
+      sdEnd(base + dy, tk.v(e));
     }
     h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
   }
@@ -38788,7 +38832,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  끝까지 열린 카드는 반으로, 반만 열린 목록이나 한 단계 카드는 많이 끌면 닫힌다(윗줄을 잡고 끌 때와 같은 기준).
   //  윗줄, 이름 줄처럼 이미 잡고 끄는 곳과 반만 열린 카페 카드(어디를 잡아도 끌린다)는 그쪽이 맡는다. 옆으로 미는 것은 그대로 둔다.
   (function () {
-    var sc = null, y0 = 0, x0 = 0, t0 = 0, dy = 0, base = 0, two = false, st = 0, hf = false;   // st: 0 아직 모름, 2 잡아 둠(아직 안 움직임), 1 카드를 끄는 중, -1 스크롤에 맡김. hf: 반만 연 고른 길 판(B966. 위로 밀어도 스크롤 대신 판이 올라온다)
+    var sc = null, y0 = 0, x0 = 0, dy = 0, base = 0, st = 0, hf = false, tk = shTrack();   // st: 0 아직 모름, 2 잡아 둠(아직 안 움직임), 1 카드를 끄는 중, -1 스크롤에 맡김. hf: 반만 연 고른 길 판(B966. 위로 밀어도 스크롤 대신 판이 올라온다)
     panel.addEventListener('touchstart', function (e) {
       sc = null; st = 0;
       if (!mobile.matches || e.touches.length !== 1 || !P.kind || topDrop()) return;
@@ -38802,12 +38846,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (trPage()) return;   // B391
       hf = !!rb && twoStage() && snap === 'half';
       if (box.scrollTop > 0) { if (!hf) return; box.scrollTop = 0; }
-      sc = box; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; t0 = e.timeStamp; dy = 0;
+      sc = box; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; tk.on(e, y0);
+      if (shLive(panel)) { st = 1; base = sdGrab(); }   // B1322 움직이는 중에 잡으면 바로 멈춘다
     }, { passive: true });
     panel.addEventListener('touchmove', function (e) {
       if (!sc || st < 0) return;
       var y = e.touches[0].clientY, x = e.touches[0].clientX;
-      dy = y - y0;
+      dy = y - y0; tk.put(e, y);
       // 첫 움직임에서 정한다(브라우저가 스크롤을 시작하면 그 뒤로는 막을 수 없다). 아래로 움직이기 시작하면 이 손길은 카드를 끄는 것으로 잡아 두고,
       //  8px 넘게 내려가야 카드가 따라 움직인다(톡 누름은 그대로 누름).
       if (!st) {
@@ -38817,10 +38862,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (e.cancelable) e.preventDefault();
       if (st === 2) {
         if ((hf ? Math.abs(dy) : dy) < 8) return;
-        st = 1; y0 = y; dy = 0; two = twoStage(); base = two ? snapOffset(snap) : 0;
-        panel.classList.remove('rise'); panel.style.transition = 'none';
+        st = 1; base = sdGrab();
       }
-      panel.style.transform = 'translateY(' + Math.max(0, base + dy) + 'px)';
+      shPut(panel, base + dy);
     }, { passive: false });
     var end = function (e) {
       if (!sc) return;
@@ -38828,16 +38872,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (was !== 1) return;
       var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); };
       panel.addEventListener('click', stop, { capture: true, once: true }); setTimeout(function () { panel.removeEventListener('click', stop, true); }, 400);
-      var v = dy / Math.max(1, e.timeStamp - t0), down = dy > 110 || (v > .6 && dy > 30);
-      var shut = function () { if (rtSheet()) { rtToMin(); return; } panel.style.transition = 'transform .2s cubic-bezier(.35, 0, 1, 1)'; panel.style.transform = 'translateY(110%)'; setTimeout(function () { closePanel(true); }, 190); };
-      if (!two) {
-        if (down) return rtSheet() ? rtToMin() : shut();   // B169
-        panel.style.transition = 'transform .2s cubic-bezier(.35, 0, .35, 1)'; panel.style.transform = '';
-        setTimeout(function () { panel.style.transition = ''; }, 210);
-        return;
-      }
-      if (snap === 'full') setSnap(down ? 'half' : 'full', true);
-      else if (down) shut(); else setSnap(hf && (dy < -70 || (v < -.6 && dy < -30)) ? 'full' : 'half', true);
+      sdEnd(base + dy, tk.v(e));
     };
     panel.addEventListener('touchend', end); panel.addEventListener('touchcancel', end);
   })();
