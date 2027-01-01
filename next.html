@@ -21884,31 +21884,38 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // 문의와 신고를 문의함에 넣는다. 답은 { name: 문의 번호 }. 로그인했으면 전처럼 Firebase에 바로 쓴다.
   //  B826(2026-12-22) 로그인하지 않았으면 중계 서버(/ask)가 받아 대신 넣는다. Firebase 규칙은 건수를 셀 수 없어, 누가 계속 보내면 문의함과 무료 한도가 찬다.
-  //  너무 많이 왔으면(429) busy로 알리고, 서버가 답을 못 하면 Firebase에 바로 보내 본다(규칙이 로그인 안 한 쓰기를 막은 뒤에는 이것도 거절되고 못 보냈다고 알린다).
+  //  너무 많이 왔으면(429) busy로 알린다. Firebase 규칙이 로그인하지 않은 쓰기를 막으므로(2026-12-24) 바로 보내 보지 않는다.
   var FB_BUSY = '지금은 받을 수 없어요. 로그인하면 보낼 수 있어요';
-  function fbPut(t, rec) {   // B1315 번호를 앱이 정한다(Firebase가 지어 주던 것처럼 앞 여덟 글자가 시각)
-    var C = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz', n = Date.now(), r = { id: '' }, k; for (k = 0; k < 8; k++) { r.id = C[n % 64] + r.id; n = Math.floor(n / 64); }
-    r.id += frRand(12); rec.u = who.u;
+  function fbId() {   // B1315 번호를 앱이 정한다(Firebase가 지어 주던 것처럼 앞 여덟 글자가 시각)
+    var C = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz', n = Date.now(), id = '', k; for (k = 0; k < 8; k++) { id = C[n % 64] + id; n = Math.floor(n / 64); }
+    return id + frRand(12);
+  }
+  function fbPut(t, rec) {
+    var r = { id: fbId() }; rec.u = who.u;
     return sendOnce([who.u, 'fb', rec.k, rec.to || '', rec.p || 0, rec.m].join('|'), r, function (id) { return lookUp('feedback', '?orderBy=%22u%22&equalTo=%22' + encodeURIComponent(who.u) + '%22&auth=' + encodeURIComponent(t)).then(function (o) { return (o || {})[id] || null; }); }, function () {
       return noAnsE(fetch(SHARE.db + '/v2/feedback/' + r.id + '.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }))
         .then(function (q) { if (!q.ok) throw new Error('db'); });
     }).then(function () { return { name: r.id }; });
   }
+  // B1319 로그인하지 않은 문의는 문의함을 읽을 수 없어 저장됐는지 볼 수 없다. 대신 답을 받을 때까지 같은 번호로 보낸다. 서버는 그 번호가 이미 있으면 새로 적지 않고 저장된 것으로 답한다.
+  //  서버의 답을 못 받으면 같은 번호로 한 번 더 보내 본다. 그래도 안 되면 번호를 적어 두었다가(noAns) 같은 글을 다시 보낼 때 쓴다.
   function fbPost(rec) {
-    var put = function (t) {
-      if (t) return fbPut(t, rec);
-      return fetch(SHARE.db + '/v2/feedback.json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) })
-        .then(function (r) { if (!r.ok) throw new Error('db'); return r.json(); });
-    };
     var guest = function () {
       delete rec.p;   // 사진은 로그인해야 붙는다
-      if (TEST && !window.testAsk) return put('');   // 시험 모드는 가짜 문의함에만
-      return fetch(BLOG_API.replace(/\/blog$/, '/ask'), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(rec) }).then(function (r) {
-        if (r.status === 429) { var e = new Error('busy'); e.busy = 1; throw e; }
-        if (!r.ok) throw new Error('ask'); return r.json();
-      }).catch(function (e) { if (e && e.busy) throw e; return put(''); });
+      var at = ['', 'fb', rec.k, rec.to || '', rec.m].join('|'), id = noAns[at] || (noAns[at] = fbId());
+      var ask = function () {
+        if (TEST && !window.testAsk) return fetch(SHARE.db + '/v2/feedback/' + id + '.json', { method: 'PUT', body: JSON.stringify(rec) }).then(function () { return { name: id }; });   // 시험 모드는 가짜 문의함에만
+        return fetch(BLOG_API.replace(/\/blog$/, '/ask'), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(Object.assign({ id: id }, rec)) }).then(function (r) {
+          if (r.status === 429) { var e = new Error('busy'); e.busy = 1; throw e; }
+          if (!r.ok) throw new Error('ask'); return r.json();
+        });
+      };
+      return ask().catch(function (e) {
+        if (e && e.busy) throw e;
+        return new Promise(function (f) { setTimeout(f, 800); }).then(ask);
+      }).then(function (v) { delete noAns[at]; return v; });
     };
-    return signedIn() ? token().then(put, guest) : guest();
+    return signedIn() ? token().then(function (t) { return t ? fbPut(t, rec) : guest(); }, guest) : guest();
   }
   // 문의 창. 쓴 내용은 지도 서버의 문의함(v2/feedback)에 쌓이고, 매일 도는 확인 작업이 읽어서 운영자에게 알려 준다.
   // 문의함은 아무도 읽을 수 없게 막혀 있다(운영자만 비밀 키로 읽는다). 로그인 없이도 보낼 수 있다.

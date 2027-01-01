@@ -1,5 +1,5 @@
 // 바깥 서버가 답하지 않거나 실패를 알릴 때. 불러오는 중에 멈추지 않고 이미 있는 말로 끝나는지, 못 받은 것을 없음으로 기억하지 않는지 본다(B888, B889).
-import { ok, same, search, openCafe, cheer, spotOf, sharing, chat, G, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, search, openCafe, sharing, chat, settings, G, wait, 사람, cheer, spotOf } from '../틀/손.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람;
 const never = () => new Promise(() => {});   // 끝내 답하지 않음
 // 앱이 기다리는 25초와 15초만 열 배 빨리 가게 하고 새로 켠다. 다른 시계는 그대로다
@@ -45,6 +45,20 @@ export default function (add) {
       await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^없는 카페 제보/, { in: '#xinfo' }); await p.type('예시 커피집', '#xinfo .cafin'); await p.run(() => { document.querySelectorAll('#xinfo .cafin')[1].focus(); }); await p.type('서울 강남구 역삼동 1');
       await 끊기(p, '/v2/feedback', 0); await p.tap('보내기', { in: '#xinfo' }); await p.until('!document.querySelector("#xinfo .cafin")', 8000, '간 제보를 보내지 못했다고 함'); ok(!await p.has(/보내지 못했어요/), '간 제보를 보내지 못했다고 알림'); same(몇(p, 'v2/feedback', '예시 커피집'), 1, '제보');
     }, { 전체: true, 길이: 60000 }],
+  ]);
+  // 중계 서버의 /ask 흉내. 같은 번호가 이미 있으면 새로 적지 않고 저장된 것으로 답한다(카페지도-서버/src/ask.js와 같게)
+  const 문의받기 = (q, now, b, w) => { const at = 'v2/feedback/', had = b.id && w.db.get(at + b.id); if (!had) w.db.set(at + (b.id || '-Oold' + now), { k: b.k, m: b.m, t: now }); else if (had.m !== b.m) return { __code: 502, v: { ok: 0 } }; return { ok: 1, name: b.id }; };
+  add('답만 끊긴 로그인하지 않은 문의', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
+    ['B1319', '로그인하지 않고 보낸 문의가 저장됐는데 답만 끊겨도 하나만 가고, 다시 보내도 하나만 감', async (p) => {
+      const 열기 = async (x) => { await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^문의하기/, { in: '#xinfo' }); await p.type(x, '#xinfo textarea'); }, 보내기 = () => p.tap('보내기', { in: '#xinfo' });
+      await p.before(답끊기); await p.go(''); await settings(p); await p.tap('로그아웃', { in: '#panel' }); await p.calm(1500); p.answer('/ask', 문의받기);
+      try {
+        await 열기('답만 끊긴 문의'); await 끊기(p, '/ask', 0); await 보내기(); await p.sees('문의를 보냈어요', { ms: 9000 }); same(몇(p, 'v2/feedback', '답만 끊긴'), 1, '답만 끊긴 문의');
+        await 열기('둘 다 끊긴 문의'); await 끊기(p, '/ask', 0); let n = 0; p.answer('/ask', (...a) => n++ ? { __code: 502, v: { ok: 0 } } : 문의받기(...a)); await 보내기(); await p.sees(/보내지 못했어요/, { ms: 9000 }); same(몇(p, 'v2/feedback', '둘 다 끊긴'), 1, '서버에 남은 문의');
+        p.answer('/ask', 문의받기); await 보내기(); await p.sees('문의를 보냈어요', { ms: 9000 }); same(몇(p, 'v2/feedback', '둘 다 끊긴'), 1, '다시 보낸 뒤 문의');
+        await 열기('둘 다 끊긴 문의'); await 보내기(); await p.sees('문의를 보냈어요', { ms: 9000 }); same(몇(p, 'v2/feedback', '둘 다 끊긴'), 2, '일부러 한 번 더 보낸 문의');
+      } finally { p.world.answers.delete('/ask'); }
+    }, { 전체: true, 길이: 70000 }],
   ]);
   // B1317 원두가 오가는 일. 여러 자리를 한 번에 쓰거나(PATCH) 지우는 것(DELETE)도 끊고, 보낸 글에 그 말이 있는지도 본다. blind가 글자면 그 말이 든 물음도 끊는다
   const 쓰기끊기 = "if(!window.__cutw){window.__cutw=1;let f1=window.fetch;window.fetch=function(u,o){var s=String(u&&u.url||u),m=o&&o.method||'GET',b=o&&typeof o.body==='string'?o.body:'',L=window.__lost,B=window.__blind,hit=L&&(s.indexOf(L)>=0||b.indexOf(L)>=0),cut=function(){throw new TypeError('Failed to fetch')};if(hit&&m!=='GET'&&!window.__done){window.__done=1;return f1.apply(this,arguments).then(cut)}if(B&&(hit&&m==='GET'||typeof B==='string'&&b.indexOf(B)>=0))return Promise.reject(new TypeError('Failed to fetch'));return f1.apply(this,arguments)}}";
