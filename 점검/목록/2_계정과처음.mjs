@@ -24,6 +24,7 @@ export default function (add) {
       await p.go(''); await 지난소식(p); const l = await 날짜줄(p); same(l.length, 6, '날짜 줄 수 ' + l.join(' / ')); ok(/^패치 1\.0 /.test(l[4]) && /^패치 0\.1 /.test(l[5]), '출시 날 번호 ' + l.join(' / '));
       await wait(2600); ok(!await 찾음('latest') && !await 찾음('news'), '펼치기 전에 찾은 것으로 됨');
       await p.tap({ css: '#xinfo .faq details:first-child summary' }); await 기다림('latest', '맨 위 소식을 펼쳐 봐도 소식통이 안 나옴'); ok(!await 찾음('news'), '역사학자가 같이 나옴');
+      const 칸 = await p.run(() => [...document.querySelectorAll('#xinfo .faq details')].slice(0, 4).map((d) => { d.open = true; const i = d.querySelector('.nwi'), b = i.querySelector('b').getBoundingClientRect(), r = d.getBoundingClientRect(); return [i.textContent, i.querySelectorAll('ul').length, Math.round(r.bottom - b.bottom)]; })); for (const c of 칸) ok(c[0] === '새 이스터 에그가 생겼어요' && !c[1] && c[2] < 30, '이스터 에그 소식이 한 줄이 아니거나 밑이 빔 ' + JSON.stringify(c)); await p.look(); await p.run(() => { document.querySelectorAll('#xinfo .faq details').forEach((d, k) => { d.open = !k; }); });
       await p.tap({ css: '#xinfo .faq details:first-child summary' }); await p.tap({ css: '#xinfo .faq details:last-child summary' }); await p.run(() => { const b = document.querySelector('#xinfo .xbox'); b.scrollTop = b.scrollHeight; }); await 기다림('news', '맨 아래 소식을 펼쳐 봐도 역사학자가 안 나옴');
     }, { 전체: true }],
   ]);
