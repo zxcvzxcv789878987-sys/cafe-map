@@ -15,7 +15,7 @@ import { openChrome, sweep, TMP } from './틀/크롬.mjs';
 import { Phone, Fail, wait } from './틀/화면.mjs';
 import { undone, catchUp } from './틀/옛사본.mjs';
 import { textCheck } from './틀/글검사.mjs';
-const HERE = dirname(fileURLToPath(import.meta.url)), REPO = join(HERE, '..'), T0 = Date.now(), sec = (t) => ((Date.now() - t) / 1000).toFixed(1);
+const HERE = dirname(fileURLToPath(import.meta.url)), REPO = process.env.CMREPO || join(HERE, '..'), T0 = Date.now(), sec = (t) => ((Date.now() - t) / 1000).toFixed(1);
 const args = process.argv.slice(2), room = args.find((a) => /^\d번$/.test(a)) || '', full = args.includes('전체'), rev = args.includes('되살리기'), drafts = args.includes('초안'), opt = Object.fromEntries(args.filter((a) => /^(고르기|몇|시각|그대로|되돌림)=/.test(a)).map((a) => [a.split('=')[0], a.slice(a.indexOf('=') + 1)]));
 const say = (...a) => console.log(...a), die = (m) => { say('점검을 하지 못했습니다: ' + m); process.exit(2); };
 if (!room) die('방 이름을 적어 주십시오. 예: node 점검/점검.mjs 3번 고친/index.html');
