@@ -1,5 +1,5 @@
 // 정해 둔 모양이 그대로인지: 사진 위 버튼의 진하기(B1348), 탭 모양 버튼의 안쪽 모서리(B1350), 없는 카페 제보의 여백(B1351)
-import { ok, same, near, openCafe, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, openCafe, settings, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람, 진한색 = 'rgba(20, 23, 28, 0.66)';
 const 그림 = (c) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="700" height="700"><rect width="700" height="700" fill="' + c + '"/><text x="40" y="120" font-size="60">MENU</text></svg>');
 const 사진답 = (p) => { const u = 'https://blog.naver.com/example_a/100000009'; p.answer('/blog', (q) => q.v === 'yt' ? { p: [] } : { p: [{ t: '예시 글', u, b: '예시 블로그', d: '20261120', p: 그림('white') }], i: ['white', 'snow', 'ivory', 'azure', 'mintcream', 'beige', 'linen'].map((c) => ({ s: 그림(c), i: 그림(c), u, t: '예시 글', b: '예시 블로그', w: 700, h: 700 })) }); };
@@ -22,6 +22,11 @@ export default function (add) {
       await p.tap('[data-tab=want]'); await 모서리(p, '#panel .eggseg', '찜의 탭'); await p.calm(1200); await p.look(); await p.home();
       await p.tap('[data-tab=me]'); await p.tap(/^전체 랭킹/, { in: '#panel' }); await 모서리(p, '#xinfo .rktabs', '랭킹의 탭'); await p.calm(1200); await p.look(); await p.home();
       await p.tap('[data-tab=me]'); await p.tap('부탁 내역', { in: '#panel .scroll' }); await 모서리(p, '#xinfo .cmseg, #xinfo .otseg', '부탁 내역의 탭'); await p.calm(1200); await p.look();
+    }, { 길이: 60000, 전체: true }],
+    ['B1350 메뉴', '도감의 탭, 카드의 메뉴, 닉네임 칸의 다른 이름 버튼도 안쪽 모서리가 바깥 모서리와 나란함', async (p) => {
+      await openCafe(p); await p.tap('공유', { in: '#panel' }); await p.sees({ css: '#omenu .omi' }); await p.calm(800); await 모서리(p, '#omenu', '카드의 메뉴'); await p.look(); await p.home();
+      await p.tap('[data-tab=me]'); await p.tap(/도감/, { in: '#panel' }); await 모서리(p, '.dxtabs', '도감의 탭'); await p.calm(1200); await p.look(); await p.home();
+      await settings(p); await p.tap('바꾸기', { in: '#panel' }); await p.sees({ css: '#xinfo .nkre' }); await p.calm(800); same(await p.run('getComputedStyle(document.querySelector("#xinfo .nkre")).borderTopLeftRadius'), '6px', '다른 이름 버튼의 모서리'); await p.look();
     }, { 길이: 60000, 전체: true }],
     ['B1351', '없는 카페 제보에서 이름과 제 칸은 가깝고 다른 칸과는 멀어 어느 칸의 이름인지 보임', async (p) => {
       await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^없는 카페 제보/, { in: '#xinfo' }); await p.sees({ css: '#xinfo .cafl' }); await p.calm(1500);

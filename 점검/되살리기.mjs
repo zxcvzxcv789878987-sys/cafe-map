@@ -837,4 +837,5 @@ export default [
   ['B1348 사진 위의 닫기에 마우스를 올리면 X가 안 보임', '컴퓨터에서 흰 사진 위의 닫기, 뒤로, 3열 보기, 화살표 버튼이 진해서 잘 보임', ".oin:has(> .ophbox:not([hidden])) > .ohov > button:hover, .oin >", ".oin >"],
   ['B1350 탭 모양 버튼의 안쪽 모서리가 어긋남', '카페 카드, 찜, 랭킹, 부탁 내역의 탭 모양 버튼은 안쪽 모서리가 바깥 모서리와 나란함', "height: 34px; padding: 0 4px; border: 0; border-radius: 8px;", "height: 34px; padding: 0 4px; border: 0; border-radius: 10px;"],
   ['B1351 제보 칸이 다닥다닥 붙음', '없는 카페 제보에서 이름과 제 칸은 가깝고 다른 칸과는 멀어 어느 칸의 이름인지 보임', ".xbox.cafadd .cafl { margin-top: 14px; } ", ""],
+  ['B1350 도감의 탭 모서리가 어긋남', '도감의 탭, 카드의 메뉴, 닉네임 칸의 다른 이름 버튼도 안쪽 모서리가 바깥 모서리와 나란함', ".dxtabs button { flex: 1; height: 34px; border-radius: 8px;", ".dxtabs button { flex: 1; height: 34px; border-radius: 10px;"],
 ];
