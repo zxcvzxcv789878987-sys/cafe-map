@@ -859,4 +859,9 @@ export default [
   ["B1344 카드로 돌아오면 맨 위", "카페 카드의 매장 정보를 보다가 같은 건물의 카페나 길찾기를 보고 뒤로 가면 보던 탭과 자리 그대로", "var d = v && P.kind === 'detail' && panel.querySelector('.dours'), b", "var d = null, b"],
   ["B1344 프로필로 돌아오면 원두 기록이 맨 위", "프로필의 원두 기록을 내려 보다가 동네 지도나 도감을 보고 뒤로 가면 보던 자리 그대로", "openDongMap(who2, wBack(again));", "openDongMap(who2, again);"],
   ["B1344 카페를 닫으면 길찾기가 맨 위", "컴퓨터에서 길찾기를 내려 보다가 지도의 카페를 보고 닫으면 보던 자리 그대로", "rtHoldAt = rbo && { y: rbo.scrollTop, s: snap };", "rtHoldAt = null;"],
+  ["B1365 사진과 글이 유튜브 답을 기다림", "카페 카드의 작은 사진과 글은 유튜브 답을 기다리지 않고, 영상이 오면 큰 칸에 들어가며 먼저 보인 것은 그대로", "if (!ytIs && a[0] && blogWait[c]) early(mix(a));", "if (0) early(mix(a));"],
+  ["B1365 영상이 오면 작은 사진이 바뀜", "카페 카드의 작은 사진과 글은 유튜브 답을 기다리지 않고, 영상이 오면 큰 칸에 들어가며 먼저 보인 것은 그대로", "if (!vs[0].up && ph.length > 2) ph.splice(2, 0, ph.shift());", ""],
+  ["B1365 누르는 동안 사진을 새로 그림", "사진을 누르고 있는 동안 유튜브 답이 와도 누른 사진이 열림", "if (cardHeld()) setTimeout(photoEnd, 200, d); else photoPut(d); };", "photoPut(d); };"],
+  ["B1365 역이 정류장 자료를 기다림", "위젯의 정류장 찾기에서 역은 정류장 자료를 받는 동안에도 바로 보이고, 정류장은 그 아래에 이어서 나옴", "          if (subs.length) putSub(subs);\n          var sk =", "          var sk ="],
+  ["B1365 문의의 답이 목록을 기다림", "문의의 답과 초대장은 앞의 답을 기다리지 않고 나란히 받음", "ids[x.id] = 1; ask(x); });", "ids[x.id] = 1; });"],
 ];

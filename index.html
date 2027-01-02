@@ -17709,21 +17709,17 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (!q) return;
         var words = q.toLowerCase().split(/\s+/).filter(Boolean), alts = words.map(wordAlts);
         var subs = subFind(words, alts).slice(0, 6), bus = busFind(words, alts);
-        if (bus === null) {   // 정류장 색인을 받는 중
-          res.appendChild(skelRows(3, { k: 'wsr' }));   // B650
-          var ps = Object.keys(busIdxWait).map(function (k) { return busIdxWait[k]; });
-          Promise.all(ps).then(function () { if (inp.isConnected && (ws.q || '').trim() === q) run(); });
-          return;
+        if (bus === null) {   // 정류장 색인을 받는 중. B1365 역은 앱 안의 자료라 바로 보인다(전에는 정류장을 다 받을 때까지 회색 줄뿐이었다)
+          if (subs.length) putSub(subs);
+          var sk = skelRows(3, { k: 'wsr' }); res.appendChild(sk);   // B650
+          var more = function () { Promise.all(Object.keys(busIdxWait).map(function (k) { return busIdxWait[k]; })).then(function () { if (!sk.isConnected || (ws.q || '').trim() !== q) return; bus = busFind(words, alts); if (bus === null) { more(); return; } sk.remove(); putBus(bus, subs); }); };
+          more(); return;
         }
+        if (subs.length) putSub(subs);
+        putBus(bus, subs);
+      }, putBus = function (bus, subs) {
         var seenB = {}; bus = bus.filter(function (o) { var k = o[0] + '|' + (o[2][2] || o[2][0] + ':' + o[2][1]); if (seenB[k]) return false; seenB[k] = 1; return true; }).slice(0, 30);   // 같은 정류장이 두 도시 번호로 든 것은 하나로
         if (!bus.length && !subs.length) { res.appendChild(el('p', 'wse', '찾는 정류장이나 역이 없어요')); return; }
-        if (subs.length) {   // 역은 몇 개뿐이라 먼저(정류장 30곳 아래에 묻히지 않게)
-          res.appendChild(el('div', 'mgt', '역')); var sb = el('div', 'mbox'); res.appendChild(sb);
-          subs.forEach(function (st) {
-            var nm = el('b', 'wsnb'); nm.appendChild(el('span', null, stName(st))); nm.appendChild(subBadges(st));
-            goRow(sb, 'subway', 'var(--surface-2)', 'var(--ink-2)', nm, null, function () { ws.cur = { s: st }; ws.from = 'wq'; wsGo('wr'); });
-          });
-        }
         if (bus.length) {
           res.appendChild(el('div', 'mgt', '정류장')); var bb = el('div', 'mbox'); res.appendChild(bb);
           bus.forEach(function (o) {
@@ -17735,6 +17731,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
             });
           });
         }
+      }, putSub = function (subs) {   // 역은 몇 개뿐이라 먼저(정류장 30곳 아래에 묻히지 않게)
+        res.appendChild(el('div', 'mgt', '역')); var sb = el('div', 'mbox'); res.appendChild(sb);
+        subs.forEach(function (st) {
+          var nm = el('b', 'wsnb'); nm.appendChild(el('span', null, stName(st))); nm.appendChild(subBadges(st));
+          goRow(sb, 'subway', 'var(--surface-2)', 'var(--ink-2)', nm, null, function () { ws.cur = { s: st }; ws.from = 'wq'; wsGo('wr'); });
+        });
       };
       inp.addEventListener('input', function () { ws.q = inp.value; clearTimeout(ws.qt); ws.qt = setTimeout(run, 160); });
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') inp.blur(); });
@@ -20051,6 +20053,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     wsr: { h: 58, c: 36, l: [13, 10], g: 8, pad: 0, card: 1 },   // 위젯 정류장, 역 찾기(흰 상자 안)
     wsi: { h: 41, p: [40, 21, 8], l: [11], x: 8, e: [22, 22, 11] },   // 위젯 노선 고르기
     rt: { h: 52, p: [48, 24, 6], l: [11], x: 10, e: [44, 12, 6] },   // 정류장 카드 지나는 버스
+    ob: { h: 92, l: [14, 11], g: 10, pad: 0, e: [76, 76, 12] },   // 카드 SNS 후기(오른쪽 사진)
     rs: { h: 40, l: [11], pad: 0 }   // 노선 세로 창(왼쪽 선과 점은 따로 그린다)
   };
   var SKW = [[44, 64], [58, 46], [36, 70], [52, 54], [40, 60], [62, 42]];
@@ -23787,9 +23790,10 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     var go = function () {
       open();
+      var got = TEST ? null : Promise.all([frGet('lg/' + lj.g + '/o'), frGet('lg/' + lj.g + '/e')]); if (got) got.catch(function () {});   // B1365 전에는 친구 목록을 다 받은 뒤에야 물었다
       frLoad().then(function () {
         if (TEST) { show('f4', Date.now() + 6 * 3600000); return; }
-        Promise.all([frGet('lg/' + lj.g + '/o'), frGet('lg/' + lj.g + '/e')]).then(function (v) { show(v[0], v[1]); }, function () { if (lj.done) return; shut(); toast('초대장을 열지 못했어요. 인터넷을 확인해 주세요'); });
+        got.then(function (v) { show(v[0], v[1]); }, function () { if (lj.done) return; shut(); toast('초대장을 열지 못했어요. 인터넷을 확인해 주세요'); });
       });
     };
     if (loginOn && !signedIn()) openLogin(go, 'lshare'); else go();
@@ -25739,7 +25743,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function fbLoad() {
     // B1003 로그인해서 보낸 것은 그 계정으로 로그인했을 때만 보인다
     var list = fbMine().filter(function (x) { return !x.acc || signedIn() && x.acc === who.u; }), ids = {}, bad = 0;   // bad: 못 받은 것이 있다. x.nor: 그 줄의 답을 못 받았다(B904)
-    list.forEach(function (x) { ids[x.id] = 1; });
+    var rep = {}, ask = function (x) { return rep[x.id] = rep[x.id] || fetch(SHARE.db + '/v2/fbreply/' + x.id + '.json').then(dbJson).then(function (v) { return { v: v }; }, function () { return 0; }); };   // B1365 답은 문의 목록을 기다리지 않고 나란히 받는다
+    list.forEach(function (x) { ids[x.id] = 1; ask(x); });
     var acc = !signedIn() || !SHARE.db ? Promise.resolve() : token().then(function (t) {
       return fetch(SHARE.db + '/v2/feedback.json?orderBy=%22u%22&equalTo=%22' + encodeURIComponent(who.u) + '%22&auth=' + encodeURIComponent(t));
     }).then(dbJson).then(function (all) {
@@ -25753,7 +25758,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return acc.then(function () {
       list.sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
       return Promise.all(list.map(function (x) {
-        return fetch(SHARE.db + '/v2/fbreply/' + x.id + '.json').then(dbJson).then(function (rp) { x.r = rp; }, function () { x.nor = bad = 1; });
+        return ask(x).then(function (a) { if (a) x.r = a.v; else x.nor = bad = 1; });
       })).then(function () { list.bad = bad; return list; });
     });
   }
@@ -37063,7 +37068,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     return a ? a.map(function (x) { return { s: x[0], i: x[0], u: x[2] || '', t: '', b: PUB_SRC[x[1]] || '', w: 1000, h: 750, pub: 1 }; }) : [];
   }
   setTimeout(function go() { var sc = document.createElement('script'); sc.src = 'photos.js'; sc.async = true; sc.onerror = function () { sc.remove(); netMiss('photos', go); }; document.head.appendChild(sc); }, 1500);
-  function cafeBlog(i, done, late, bare) {   // late: 유튜브 영상만 늦게 왔을 때 한 번 더 부른다(B906). bare: 블로그와 커뮤니티에 사진이 없는 것을 알자마자 부른다(B1156)
+  function cafeBlog(i, done, late, bare, early) {   // early: B1365 유튜브 답만 남았을 때 먼저 온 사진과 글로 한 번 부른다
+      // late: 유튜브 영상만 늦게 왔을 때 한 번 더 부른다(B906). bare: 블로그와 커뮤니티에 사진이 없는 것을 알자마자 부른다(B1156)
     var c = cidOf(i); if (late && blogLate[c]) blogLate[c].push(late);
     if (blogMem[c]) { done(blogMem[c]); return; }
     if (blogWait[c]) { blogWait[c].push(done); return; }
@@ -37072,10 +37078,13 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // 사용자가 올린 글(B13-3)도 같이 받아 맨 앞에 둔다. 다음 검색이 끝나도(2027-04-02) 이것은 남는다.
     var sh = fetch(SHARE_API + '?c=' + c).then(function (r) { return r.ok ? r.json() : { p: [] }; }).then(function (d) { return d.p || []; }, function () { return []; });
     var cm = commCafePics(i);   // 커뮤니티 사진(B52)
+    var ytIs = false, mix = function (a) { var d = a[0], p = d ? (Array.isArray(d) ? d : d.p || []) : [], g = d && !Array.isArray(d) && d.i || []; return { p: shareMerge(a[1], p), i: pubPics(i).concat(a[2], sharePics(a[1]), g) }; };   // 커뮤니티 사진(B52)은 공공 사진 다음
     var cut = false, bl = fetch(BLOG_API + blogQuery(i)).then(function (r) { if (!r.ok) throw new Error('blog'); return r.json(); }).then(function (d) { return d; }, function (e) { cut = e instanceof TypeError; return null; });   // cut: 인터넷이 끊겨 못 받음(B1108)
     if (bare) Promise.all([bl, cm]).then(function (a) { if (a[0] && blogWait[c] && !pubPics(i).length && !a[1].length && !(Array.isArray(a[0]) ? blogPics(a[0]) : blogPics(a[0].p || [], a[0].i)).pics.length) bare(); });
     // B514 유튜브 영상: 중계 서버가 "카페 이름 + 동네"로 찾아 그 카페 영상만 준다(한 카페는 30일에 한 번 찾는다). 못 받아도 나머지는 그대로.
     var yt = fetch(BLOG_API + blogQuery(i).replace('?v=3', '?v=yt') + '&c=' + encodeURIComponent(c)).then(okJson).then(function (d) { return (d && d.p) || []; }, function () { return []; });
+    yt.then(function () { ytIs = true; });
+    if (early) Promise.all([bl, sh, cm]).then(function (a) { if (!ytIs && a[0] && blogWait[c]) early(mix(a)); });
     // B906 유튜브 답은 나머지가 다 온 뒤 1.5초까지만 기다린다. 전에는 유튜브가 늦으면 사진과 글도 그때까지(길면 25초) 회색 칸이었다
     var ytIn = Promise.all([bl, sh, cm]).then(function () { return Promise.race([yt, new Promise(function (r) { setTimeout(r, 1500, null); })]); });
     Promise.all([bl, sh, cm, ytIn]).then(function (a) {
@@ -37084,8 +37093,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
         if (a[3] || !x.length || a[0] && blogMem[c] !== v) return;   // 제때 왔거나 영상이 없다. 그사이 글이 바뀌었으면 새로 묻는 쪽이 맡는다
         v.p = ytMerge(v.p, x); l.forEach(function (f) { f(v); });
       });
-      var d = a[0], v = d ? (Array.isArray(d) ? { p: d, i: [] } : { p: d.p || [], i: d.i || [] }) : { p: [], i: [] };
-      v.p = ytMerge(shareMerge(a[1], v.p), a[3]); v.i = pubPics(i).concat(a[2], sharePics(a[1]), v.i);   // 커뮤니티 사진(B52)은 공공 사진 다음
+      var d = a[0], v = mix(a); v.p = ytMerge(v.p, a[3]);
       if (!d && !v.p.length && !v.i.length && !cut) { fin(null); return; }
       if (d) blogMem[c] = v; else v.cut = cut;
       fin(v);
@@ -37985,14 +37993,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (y && x.v) y.sh = true;   // 서버가 세로 영상(쇼츠)이라고 알려 준 것은 세로 칸으로 튼다(B665)
       var big = y ? 'https://i.ytimg.com/vi/' + y.id + '/maxresdefault.jpg' : x.p;   // 큰 표지. 없으면 유튜브가 120px 회색 그림을 주니 작은 표지로(pic, load의 onload)
       var key = y ? 'y' + y.id : x.u; if (seen[key] || acHas('hi', x.p) || acHas('hi', big)) return; seen[key] = 1;
-      (x.sh ? sh : yt).push({ s: x.p, i: big, u: x.u, t: x.t, b: x.b, vid: k, yv: y, w: 1280, h: 720 });
+      (x.sh ? sh : yt).push({ up: x.sh, s: x.p, i: big, u: x.u, t: x.t, b: x.b, vid: k, yv: y, w: 1280, h: 720 });
     });
     return sh.concat(yt);
   }
   function picsWithVids(pics, list) {
     var vs = vidsOf(list); if (!vs.length) return pics;
     var vu = {}; vs.forEach(function (v) { vu[v.u] = 1; });
-    var ph = pics.filter(function (p) { return !vu[p.u]; }), out = [vs[0]], j = 1;   // 올라온 영상 링크의 표지가 사진으로도 들어 있던 것은 뺀다
+    var ph = pics.filter(function (p) { return !vu[p.u]; }), out = [vs[0]], j = 1; if (!vs[0].up && ph.length > 2) ph.splice(2, 0, ph.shift());   // B1365 찾은 영상이 늦게 와도 먼저 보인 작은 사진 둘이 그대로 있게 첫 사진을 그 뒤로
+      // 올라온 영상 링크의 표지가 사진으로도 들어 있던 것은 뺀다
     ph.forEach(function (p, k) { out.push(p); if ((k + 1) % 5 === 0 && j < vs.length) out.push(vs[j++]); });
     return out.concat(vs.slice(j));
   }
@@ -38000,18 +38009,20 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var p = el('span', 'vplay'); p.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="#fff"/></svg>'; a.appendChild(p);
     var lg = snsLogo(x.vid); lg.classList.add('vlogo'); a.appendChild(lg);
   }
-  function photoFill(box, list, imgs, title) {
+  function photoFill(box, list, imgs, title, part) {   // part: B1365 유튜브 답을 기다리는 동안. 큰 칸은 반짝이고 +N은 아직 적지 않는다
+    var kept = box._kept || {}; delete box._kept;
     var all = false, busy = false, MS = 340, EASE = 'cubic-bezier(.2, .8, .2, 1)';
     // 사진은 다 받고 풀린 뒤에 스르르 나타난다(반쯤 받은 흐린 모습을 보이지 않게). 받는 동안은 칸이 반짝인다.
     //  사진 줄의 큰 칸은 가장 먼저 받는다(fetchPriority). 작은 칸은 w580.
     var pic = function (cls, x, big, fn, first) {
       var a = btn(cls + ' ld', null, fn);
-      var im = document.createElement('img'); im.alt = ''; im.referrerPolicy = 'no-referrer'; im.decoding = 'async';
-      if (first) im.fetchPriority = 'high'; else if (!big) im.loading = 'lazy';
+      var kk = (first ? '0' : '') + x.s, im = kept[kk], had = im && im.complete; if (had && !im.naturalWidth) im = had = null; delete kept[kk];   // B1365 먼저 보인 사진은 그 그림을 그대로 옮겨 깜박이지 않게
+      if (!im) { im = document.createElement('img'); im.alt = ''; im.referrerPolicy = 'no-referrer'; im.decoding = 'async'; if (first) im.fetchPriority = 'high'; else if (!big) im.loading = 'lazy'; }
       im.onload = function () { if (x.vid && im.naturalWidth <= 120 && im.src !== x.s) { im.src = x.s; return; } a.classList.remove('ld'); im.classList.add('on'); };   // B716
       im.onerror = function () { if (im.src !== x.s) im.src = x.s; else { a.classList.remove('ld'); im.remove(); } };
-      im.src = first ? picBig(x) : picSized(x, 'w580') || x.i || x.s;
-      a._ph = x.s; a.appendChild(im); return a;
+      if (!im.src) im.src = first ? picBig(x) : picSized(x, 'w580') || x.i || x.s;
+      a._ph = x.s; a.appendChild(im); if (had) { a.classList.remove('ld'); if (!im.classList.contains('on')) requestAnimationFrame(function () { requestAnimationFrame(function () { im.classList.add('on'); }); }); }
+      return a;
     };
     // B149(사용자 2026-12-09: 접힐 때 둥근 모서리가 펼치면 가운데가 직각으로 뚝뚝 바뀜): 옮겨 가는 사진의 네 모서리 둥글기도 예전 모양에서 새 모양으로 같이 바꾼다.
     //  칸 자신의 둥글기, 바둑판(.obgrid)의 바깥 모서리에 닿은 칸은 바둑판의 둥글기.
@@ -38101,14 +38112,15 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     };
     var phCell = function (k, x) { var L = [].slice.call(box.querySelectorAll('.opc, .obgc')); return L[k] && L[k]._ph === x.s ? L[k] : L.filter(function (a) { return a._ph === x.s; })[0]; };   // B817 크게 보던 사진이 돌아갈 칸. B1338 신고해 빠진 뒤에는 차례가 달라져 주소로 찾는다
     var draw = function () {
-      var pics = picsWithVids(blogPics(list, imgs).pics, list), n = Math.min(3, pics.length), rest = pics.length - n;
+      var pics = picsWithVids(blogPics(list, imgs).pics, list), n = Math.min(3, pics.length), rest = pics.length - n, hold = part && !vidsOf(list).length;
       box.textContent = ''; box.hidden = !n;
       if (!rest) all = false;
       if (!all) {
         var strip = el('div', 'ophoto n' + n);
         pics.slice(0, n).forEach(function (x, k) {
-          var more = k === n - 1 && rest > 0;
-          var a = pic('opc', x, true, function () { if (more) openAll(); else openPhotoView(pics, k, title, draw, phCell); }, k === 0);
+          if (hold && !k) { var pre = pic('opc', x, true, null, true), pi = pre.querySelector('img'); pi.remove(); pi.onload = pi.onerror = null; box._pre = ['0' + x.s, pi]; pre.disabled = true; pre.setAttribute('aria-label', '불러오는 중'); strip.appendChild(pre); return; }
+          var more = !part && k === n - 1 && rest > 0;
+          var a = pic('opc', x, true, function () { if (more) openAll(); else openPhotoView(pics, k, title, part ? function () { if (box._draw) box._draw(); } : draw, phCell); }, k === 0);
           a.setAttribute('aria-label', more ? '사진 ' + pics.length + '장 모두 보기' : x.vid ? x.t + ' 영상 크게 보기' : x.b + '의 블로그 사진 크게 보기');
           if (x.vid && !more) vidMark(a, x);
           if (more) a.appendChild(el('span', 'obgm', '+' + rest));
@@ -38141,7 +38153,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var setCols = function () { cb.innerHTML = phTwo ? PH_G3 : PH_G2; cb.setAttribute('aria-label', phTwo ? '사진 3열로 보기' : '사진 2열로 보기'); };
       setCols(); box.appendChild(cb);
     };
-    draw();
+    box._draw = draw; draw();
+    if (part) { kept = {}; box.querySelectorAll('.opc').forEach(function (a, k) { var m = a.querySelector('img'); if (m) kept[(k ? '' : '0') + a._ph] = m; }); if (box._pre) kept[box._pre[0]] = box._pre[1]; delete box._pre; box._kept = kept; kept = {}; }
   }
   // 블로그 후기 칸: 글 세 개(제목, 블로그 이름, 오른쪽에 사진). 사진 바둑판은 카드 맨 위 사진 줄로 옮겼다(시안 A).
   // 네이버 블로그 후기 검색으로 가는 줄(B13-4, 사용자 2026-12-03: 다음 검색이 2027-04-02에 끝나도 후기로 가는 길을 남긴다).
@@ -38389,7 +38402,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     b.setAttribute('aria-label', '후기 링크 올리기와 링크 부탁');
     return b;
   }
-  function blogFill(box, list, imgs, title, i) {
+  function blogFill(box, list, imgs, title, i, part) {   // part: B1365 유튜브 답을 기다리는 동안. 영상이 들어갈 세 번째 줄 앞까지만 보인다
+    var kept = box._part && box._rows || {}; box._part = !!part; box._rows = {};
     box.textContent = ''; box.classList.remove('wait');
     list = list.filter(function (y) { return !(y.sh && acHas('hp', y.u)); });   // 내가 신고한 올라온 글은 뺀다
     var hd = el('div', 'obhd'), hr = el('div', 'obhr'); hd.appendChild(el('h2', null, 'SNS 후기')); hd.appendChild(hr); box.appendChild(hd);   // B512 인스타그램, 유튜브 링크도 올라오니 SNS 후기(사용자 2026-12-17)
@@ -38400,7 +38414,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     var kinds = ['blog', 'ig', 'yt', 'cl', 'ks'].filter(function (k) { return kc[k]; });
     if (kinds.length < 2 || !kc[box._kind]) box._kind = 'all';
     var vis = function () { return box._kind === 'all' ? list : list.filter(function (y) { return SNS_G[snsKind(y)] === box._kind; }); };
-    if (kinds.length >= 1) {
+    if (kinds.length >= 1 && !part) {
       var dw = el('div', 'obdd'), db = btn('obddb', null, function () { if (obMenu && obMenu._w === dw) obMenu(); else obPop(dw, menuK, dw); });
       var paintK = function () { db.textContent = ''; if (box._kind !== 'all') db.appendChild(snsLogo(SNS_GL[box._kind])); db.appendChild(document.createTextNode(SNS_GN[box._kind])); db.appendChild(icon('down')); db.setAttribute('aria-label', 'SNS 후기 종류, ' + SNS_GN[box._kind]); };
       var menuK = function () {
@@ -38419,8 +38433,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     if (i != null && preLaunch(1) && list.some(function (y) { return y.sh; })) hasThen(function () { var pn = rows.parentNode === box && preNote('l', i); if (pn) box.insertBefore(pn, rows); });   // B810 출시 전에는 부르지 않는다
     var draw = function () {
       rows.textContent = '';
-      vis().forEach(function (x) {
-        var a = document.createElement('a'); a.className = 'obp'; a.href = x.u; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      (part ? list.slice(0, 2) : vis()).forEach(function (x) {
+        if (kept[x.u]) { rows.appendChild(kept[x.u]); delete kept[x.u]; return; }
+        var a = document.createElement('a'); a.className = 'obp'; if (!x.sh) box._rows[x.u] = a; a.href = x.u; a.target = '_blank'; a.rel = 'noopener noreferrer';
         var yv = ytParse(x.u);
         if (yv && x.v === 1) yv.sh = true;   // B665(사용자 2026-12-18 시안 "시안대로 ㄱ"): 보통 영상 주소로 온 쇼츠도 서버가 세로 영상이라 하면 세로 칸으로
         a.addEventListener('click', function (e) { e.preventDefault(); if (yv) ytToggle(a, yv, x.t); else openBlogView(x.u, x.b); });   // B512 유튜브는 그 줄 아래에서 바로 튼다
@@ -38443,7 +38458,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       });
     };
     draw();
-    if (i != null) box.appendChild(naverBlogRow(i, !list.length));
+    if (part) box.appendChild(skelRows(2, { k: 'ob' }));
+    else if (i != null) box.appendChild(naverBlogRow(i, !list.length));
     box.hidden = false;
   }
   // 카페지도 정보 탭에서 쓰는 그림: 기록 없을 때 "힝..." 하는 컵(입과 눈썹 없이 큰 눈에 눈물 맺힘), 콘센트 자리 넷(2026-11-28 시안 판에서 정함: 대각선에서 본 입체, 벽면석, 바테이블석, 일반석, 집중석. 만든 코드는 작업 폴더 밖 시안 작업에 있음).
@@ -38588,15 +38604,21 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       if (RASK.total(i) !== rAt) { rAt = RASK.total(i); commRvFill(rvw, i, picsAgain); }
     };
     // B906 늦게 온 영상, B927 공유로 찜하며 막 올린 글을 SNS 칸에 다시 채운다
-    var snsRe = w._sns = function (d) { if (cardHeld()) { setTimeout(snsRe, 300, d); return; } if (blog.isConnected && !blog.querySelector('.obyt')) blogFill(blog, d.p, d.i, D.name[i], i); };
+    var snsRe = w._sns = function (d) { if (!blog.isConnected) return; if (cardHeld() || blog._part && blog.querySelector('.obyt')) { setTimeout(snsRe, 300, d); return; } if (blog.isConnected && !blog.querySelector('.obyt')) blogFill(blog, d.p, d.i, D.name[i], i); };
     // B1108 인터넷이 끊겨 사진과 SNS 후기를 못 받았으면 스스로 다시 받는다
     var blogRe = function () { missIn(blog, 'blog', function () { cafeBlog(i, function (d) { if (d && d.cut) blogRe(); else if (!blog.querySelector('.obyt')) picsAgain(); }); }); };
+    var part = 0, photoEnd = function (d) { if (!photo.isConnected) return; if (cardHeld()) setTimeout(photoEnd, 200, d); else photoPut(d); };
     cafeBlog(i, function (d) {
+      if (part && d) { if (photo._kept) photoEnd(d); else photoPut(d); if (blog._part) snsRe(d); else blogFill(blog, d.p, d.i, D.name[i], i); return; }
       if (d && d.cut) blogRe();
       // 사진 줄은 블로그 글이 없어도 공공 사진만 있으면 채운다. 블로그 칸은 글이 없어도 네이버 후기 줄 때문에 늘 보인다(B13-4).
       photoPut(d);
       blogFill(blog, d ? d.p : [], d ? d.i : [], D.name[i], i);
-    }, snsRe, function () { if (photo.isConnected) rvGo = cafeRoadview(i, photo, true); });
+    }, snsRe, function () { if (photo.isConnected) rvGo = cafeRoadview(i, photo, true); }, function (d) {   // B1365 전에는 사진과 글이 다 와도 유튜브 답이 올 때까지(0.4~1.2초) 회색 칸이었다
+      if (!photo.isConnected || rvGo) return; part = 1;
+      if (picsWithVids(blogPics(d.p, d.i).pics, d.p).length > 2) { photo.hidden = false; photoFill(photo, d.p, d.i, D.name[i], true); }
+      if (d.p.length) blogFill(blog, d.p, d.i, D.name[i], i, true);
+    });
     // 근처와 편의: 자료 파일(info/)을 받은 뒤 채운다.
     //  지하철역은 한때 뺐다가(카카오맵이 출구까지 더 정확) 역 창이 생기며 다시 넣었다(사용자 2026-11-28): 가까운 역 한 곳, 다음 열차, 누르면 역 창.
     var near = el('section', 'osec onear'), conv = el('section', 'osec'), nearNone = el('p', 'otnone', '매장 정보가 없어요');
