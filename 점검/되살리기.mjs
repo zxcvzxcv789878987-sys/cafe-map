@@ -839,4 +839,11 @@ export default [
   ['B1351 제보 칸이 다닥다닥 붙음', '없는 카페 제보에서 이름과 제 칸은 가깝고 다른 칸과는 멀어 어느 칸의 이름인지 보임', ".xbox.cafadd .cafl { margin-top: 14px; } ", ""],
   ['B1350 도감의 탭 모서리가 어긋남', '도감의 탭과 카드의 메뉴도 안쪽 모서리가 바깥 모서리와 나란함', ".dxtabs button { flex: 1; height: 34px; border-radius: 8px;", ".dxtabs button { flex: 1; height: 34px; border-radius: 10px;"],
   ['B1348 흰 사진에서 피드의 카페 이름이 흐림', '흰 사진에서도 재생 버튼, 남은 사진 수, 피드의 카페 이름과 여러 장 표시가 보임', "linear-gradient(transparent, rgba(20, 23, 28, .5) 22px)", "linear-gradient(transparent, rgba(0, 0, 0, .55))"],
+  ['B1346 동작 줄이기를 켜도 창과 알림이 움직임', 'B1346', "  body *, body *::before, body *::after { animation-duration", "  .nomove { animation-duration"],
+  ['B1346 동작 줄이기를 켜도 하트와 찜 취소 알림이 움직임', '동작 줄이기를 켜면 찜 하트, 찜 취소 알림, 작은 메뉴가 바로 제 모양으로 나오고 바로 사라짐', "  body *, body *::before, body *::after { animation-duration", "  .nomove { animation-duration"],
+  ['B1347 더보기 메뉴가 툭 사라짐', 'B1347', "function popOff(m) { popBye(m); m.remove(); }", "function popOff(m) { m.remove(); }"],
+  ['B1347 친구 메뉴가 툭 나타남', '친구 메뉴가 열릴 때와 닫힐 때 움직임', ".omenu, .frmenu { animation: omIn", ".omenu { animation: omIn"],
+  ['B1349 스티커를 만드는 동안 빛이 없음', '스티커를 만드는 동안 사진은 그대로이고 사진 가장자리에만 빛이 돌다가 끝나면 사라짐', "var glow = stkGlow(cv);", "var glow = function () {};"],
+  ['B1347 이스터 에그 창, 레벨 업 창, 초대장, 동 카드가 툭 사라짐', '이스터 에그의 안내 창, 알을 여는 창, 카드가 닫힐 때도 움직이고 뒤로 한 번에 하나만 닫힘', "if (REDUCE || uaBack || !e.isConnected) { end(); return; }", "{ end(); return; }"],
+  ['B1346 동작 줄이기를 켜도 코드로 만든 움직임이 남음', '동작 줄이기를 켜고 카드, 아래 탭, 친구 관리를 돌아다녀도 움직이는 것이 하나도 없음', "if (REDUCE && Element.prototype.animate) (function", "if (false) (function"],
 ];
