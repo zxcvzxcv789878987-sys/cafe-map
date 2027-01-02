@@ -830,4 +830,5 @@ export default [
   ["B1341 푼 찜을 또 물음", "이미 하트를 눌러 찜을 푼 문 닫은 카페는 줄을 눌러도 또 묻지 않음", "if (mineOff[pinKey('c', x.k)]) return;", ""],
   ["B1341 알 열기 창을 밀면 도감이 움직임", "아이폰에서 알 열기 창을 밀어 닫을 때 도감 페이지는 움직이지 않음", "document.querySelector('.frmapsh, .egdim') || popOn()) return null;", "document.querySelector('.frmapsh') || popOn()) return null;"],
   ["B1342 지운 글의 원두가 남음", "커뮤니티에서 카페를 붙인 글을 지우면 그 글로 받은 원두가 빠짐", "if (p.c) rvGone(p);", ""],
+  ["B1341 홈 화면 앱에 주소창을 안내", "아이폰 홈 화면에 추가한 앱에서 알림을 막아 두면 폰 설정에서 켜는 자리를 안내함", "navigator.standalone === true ? '폰 설정 > 알림 >", "0 ? '폰 설정 > 알림 >"],
 ];
