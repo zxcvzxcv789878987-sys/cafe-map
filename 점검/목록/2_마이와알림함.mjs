@@ -90,7 +90,7 @@ export default function (add) {
   add('열어 둔 창이 못 받았을 때', { 전체: true, phone: phone(ME, SPOT.강남), seed: (db, now, w) => { people(db, now, ME, PAL); sharing(db, now, ME, PAL, { at: [127.03, 37.5] }); w.inbox = [{ t: now - 6e5, k: 'join', ti: '보리 님이 위치 공유에 참여했어요', bo: '', go: 'share', id: G }, { t: now - 7e5, k: 'cmt', ti: '보리 님이 내 글에 댓글을 남겼어요', bo: '', go: 'post', id: 'excomm0001' }]; db.set('v2/pub/' + PAL.u, { log: [{ t: now - 864e5, a: 1000, r: '콘센트 인증', c: '예시 카페', d: '2026-12-22' }] }); } }, [
     ['B904', '전체 랭킹과 프로필의 원두 기록', async (p) => {
       끊(p); try { await p.tap('[data-tab=me]'); await p.tap('전체 랭킹', { in: '#panel' }); await p.tap('누적', { in: '#xinfo' }); await p.sees('랭킹을 불러오지 못했어요', { in: '#xinfo' }); } finally { 잇(p); } await 나옴(p, '보리', '#xinfo', '이어진 뒤에도 랭킹이 안 나옴'); await wait(600);
-      const no = '원두 기록을 불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요'; 끊(p); try { await p.tap('보리', { in: '#xinfo' }); await p.sees(no, { in: '#xinfo' }); } finally { 잇(p); } await p.gone(no, { in: '#xinfo', ms: 17000, what: '이어진 뒤에도 원두 기록을 다시 받지 않음' }); p.errs.length = 0;
+      const no = '원두 기록을 불러오지 못했어요'; 끊(p); try { await p.tap('보리', { in: '#xinfo' }); await p.sees(no, { in: '#xinfo' }); } finally { 잇(p); } await p.gone(no, { in: '#xinfo', ms: 17000, what: '이어진 뒤에도 원두 기록을 다시 받지 않음' }); p.errs.length = 0;
     }, { 길이: 50000 }],
     ['B904', '내 피드와 링크, 댓글', async (p) => {
       await 카드(p); await 피드(p); await p.tap('올리기', { in: '.fdw' }); await p.sees('창가 자리가 넓고 조용해요', { in: '#panel' }); 댓글(p); await p.home(); await p.tap('[data-tab=me]');
@@ -98,8 +98,8 @@ export default function (add) {
       await p.tap(/창가 자리가 넓고/, { in: '#xinfo' }); await p.sees({ css: '#fdview' }); 끊(p); try { await p.tap(/^댓글/, { in: '#fdview' }); await p.sees('댓글을 불러오지 못했어요', { in: '.cmtsheet' }); } finally { 잇(p); } await 나옴(p, '다음에 같이 가요', '.cmtsheet', '이어진 뒤에도 댓글이 안 나옴');
     }, { 길이: 60000 }],
     ['B904', '친구 관리와, 알림을 눌러 연 위치 공유 창', async (p) => {
-      const no = '불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요'; 끊(p); try { await p.go(''); await p.tap('[data-tab=me]'); await p.tap('친구 관리', { in: '#panel', calm: 0 }); await p.sees(no, { in: '#xinfo', ms: 14000 }); } finally { 잇(p); } await 나옴(p, '보리', '#xinfo', '이어진 뒤에도 친구가 안 나옴');
-      끊(p); try { await p.go(''); await p.tap('[data-tab=me]'); await p.tap('#nbBell'); await p.tap(/위치 공유에 참여했어요/, { in: '#panel', calm: 0 }); await p.sees(no, { in: '#xinfo', ms: 14000 }); } finally { 잇(p); } await 나옴(p, '보리', '#xinfo', '이어진 뒤에도 위치 공유 화면이 안 나옴');
+      const no = '친구를 불러오지 못했어요'; 끊(p); try { await p.go(''); await p.tap('[data-tab=me]'); await p.tap('친구 관리', { in: '#panel', calm: 0 }); await p.sees(no, { in: '#xinfo', ms: 14000 }); } finally { 잇(p); } await 나옴(p, '보리', '#xinfo', '이어진 뒤에도 친구가 안 나옴');
+      끊(p); try { await p.go(''); await p.tap('[data-tab=me]'); await p.tap('#nbBell'); await p.tap(/위치 공유에 참여했어요/, { in: '#panel', calm: 0 }); await p.sees('위치 공유를 불러오지 못했어요', { in: '#xinfo', ms: 14000 }); } finally { 잇(p); } await 나옴(p, '보리', '#xinfo', '이어진 뒤에도 위치 공유 화면이 안 나옴');
     }, { 길이: 70000 }],
     ['B904', '끊겼을 때 댓글 알림을 누르면 못 받았다고 알림', async (p) => { await p.go(''); await p.tap('[data-tab=me]'); await p.tap('#nbBell'); await p.sees(/내 글에 댓글을/, { in: '#panel' }); 끊(p); try { await p.tap(/내 글에 댓글을/, { in: '#panel', calm: 0 }); await p.sees('댓글을 불러오지 못했어요', { ms: 3000 }); } finally { 잇(p); } p.errs.length = 0; }],
   ]);
