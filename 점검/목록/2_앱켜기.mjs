@@ -55,12 +55,11 @@ export default function (add) {
     }, { 길이: 40000 }],
   ]);
   add('들어갈 때 지도에 쓰는 파일', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME), 전체: true, start: async () => {} }, [
-    ['B1289', '앱에 들어가면 지도를 만들기 전에 경계 파일을 한 번만 받고, 그것을 못 받아도 다시 받아 경계가 그려짐', async (p) => {
-      await p.before('Object.defineProperty(window,"cafeMap",{configurable:true,set(v){window.__mk=performance.now();Object.defineProperty(window,"cafeMap",{value:v,writable:true,configurable:true})}});');
-      await p.go(''); const r = await p.run('[performance.getEntriesByType("resource").filter(function(e){return /bounds\\.json$/.test(e.name)}).map(function(e){return e.startTime}),window.__mk]');
-      same(r[0].length, 1, '경계 파일을 받은 횟수'); ok(r[0][0] < r[1], '지도를 만든 뒤에야 경계 파일을 부름'); ok(await p.run('!!cafeMap.getLayer("boundary_3s")'), '시도 경계가 없음');
+    ['B1289', '경계 파일을 한 번만 받고, 그것을 기다리지 않고 지도를 그리고, 못 받아도 다시 받아 경계가 그려짐', async (p) => {
+      const 선 = () => p.until(() => cafeMap.getSource('off-bnd') && cafeMap.querySourceFeatures('off-bnd').length > 0, 12000, '시도, 시군구 경계가 없음');
+      await p.go(''); await 선(); same(await p.run('performance.getEntriesByType("resource").filter(function(e){return /bounds\\.json$/.test(e.name)}).length'), 1, '경계 파일을 받은 횟수'); ok(await p.run('!!cafeMap.getLayer("boundary_3s")'), '시도 경계가 없음');
       await p.before('(()=>{const f=window.fetch;let n=0;window.fetch=function(u){return /bounds\\.json$/.test(u&&u.url||u)&&!n++?Promise.reject(new TypeError("끊김")):f.apply(this,arguments)}})();');
-      await p.go(''); await p.until('!!cafeMap.getLayer("boundary_3s")', 8000, '경계 파일을 한 번 못 받으니 경계가 없음');
+      await p.go(''); await 선();
     }, { 길이: 40000 }],
   ]);
   add('앱에 들어가기', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME), 전체: true }, [

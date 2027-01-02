@@ -3,7 +3,9 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP } from './서버.mjs';
-const INNER = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '안쪽.js'), 'utf8');
+// B1367 나중에 받는 조각을 화면을 멈춘 채 받으면(동기 요청) 실패로 본다. 적힌 이름이 점검/틀/나중코드.json에 있으면 거기서 빼서 처음 코드로 옮긴다
+const SYNC = `;(function(){var X=XMLHttpRequest.prototype,f=X.open;X.open=function(m,u,a){if(a===false&&/^app\\/p[1-8]/.test(u))console.error('나중 코드를 멈춰서 받음 '+u+' '+new Error().stack.split('\\n').slice(2,8).map(function(x){return x.trim().split(' ')[1]}).join(' < '));return f.apply(this,arguments)}})();`;
+const INNER = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '안쪽.js'), 'utf8') + SYNC;
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const UA = {
   android: { userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Mobile Safari/537.36', platform: 'Linux armv81' },
@@ -58,7 +60,7 @@ export class Phone {
   async until(f, ms = 4000, what = '기다린 것', ...a) {
     const src = typeof f === 'function' ? '(' + f + ')(' + a.map((x) => JSON.stringify(x)).join(',') + ')' : f;
     const t = Date.now(); let v = null;   // 기다리는 동안 앱이 스스로 다시 불러와도(켜다 막힌 때) 이어서 기다린다. 크롬은 30초 안에 답이 없으면 끊으니 한 번에 20초씩 묻는다
-    for (let left = ms; left > 0; left = ms - (Date.now() - t)) try { v = await this.run('new Promise(function(ok){var t0=performance.now(),go=function(){var v;try{v=(' + src + ')}catch(e){v=null}if(v)return ok(typeof v==="object"?1:v);if(performance.now()-t0>' + Math.min(left, 20000) + ')return ok(null);setTimeout(go,30)};go()})'); if (v) break; } catch (e) { if (!/navigated or closed|context/.test(e.message)) throw e; await wait(60); }
+    for (let left = ms; left > 0; left = ms - (Date.now() - t)) try { v = await this.run('new Promise(function(ok){var t0=performance.now(),go=async function(){var v;try{v=await(' + src + ')}catch(e){v=null}if(v)return ok(typeof v==="object"?1:v);if(performance.now()-t0>' + Math.min(left, 20000) + ')return ok(null);setTimeout(go,30)};go()})'); if (v) break; } catch (e) { if (!/navigated or closed|context/.test(e.message)) throw e; await wait(60); }
     if (!v) throw new Fail(what + ' (' + ms / 1000 + '초 기다림)'); return v;
   }
   async go(search = '', o = {}) { const t = Date.now(); try { return await this.go0(search, o); } finally { this.tm.go += Date.now() - t; } }

@@ -5,9 +5,14 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join, dirname, basename } from 'node:path';
 const lines = (s) => new Set(String(s).split('\n').map((x) => x.trim()).filter((x) => x.length > 11));
+// B1367 점검에서 index.html은 늘 손으로 고치는 원본(src/index.html)을 말한다. 나누기 전의 커밋이면 index.html이 곧 원본이다
+export const srcOf = (git, ref) => git('cat-file', '-e', ref + ':src/index.html').status ? 'index.html' : 'src/index.html';
+// 만들어진 index.html(이용자가 받는 것)을 고친 것이면 알려 줄 글
+export const notSrc = (b) => b.length < 15e5 && b.includes('window.CAFE_PARTS') ? '이 index.html은 이용자가 받으려고 만들어진 파일입니다. 여기를 고치면 지워집니다. 원본 src/index.html을 받아 고쳐 주십시오(git show origin/main:src/index.html)' : '';
 export function undone(git, ref, file, text, n = 30) {
-  const now = lines(git('show', ref + ':' + file).stdout), mine = lines(text), out = { back: [], gone: [] }; if (!now.size) return out;
-  const log = git('log', '-n', String(n), '--first-parent', '--format=%x01%H%x02%s', '-p', '-U0', '--no-color', '--no-ext-diff', ref, '--', file).stdout || '';
+  const src = file === 'index.html' ? srcOf(git, ref) : file, moved = src !== file; if (moved) n *= 2;   // 원본을 옮기기 전의 기록도 같이 본다
+  const now = lines(git('show', ref + ':' + src).stdout), mine = lines(text), out = { back: [], gone: [] }; if (!now.size) return out;
+  const log = git('log', '-n', String(n), '--first-parent', '--format=%x01%H%x02%s', '-p', '-U0', '--no-color', '--no-ext-diff', ref, '--', src, ...(moved ? [file] : [])).stdout || '';
   for (const c of log.split('\x01').slice(1)) {
     const at = c.indexOf('\n'), [h, say] = c.slice(0, at).split('\x02'), R = new Set(), A = new Set();
     for (const l of c.slice(at + 1).split('\n')) { const t = l.slice(1).trim(); if (t.length < 12 || /^(\+\+\+|---) /.test(l)) continue; if (l[0] === '-') R.add(t); else if (l[0] === '+') A.add(t); }

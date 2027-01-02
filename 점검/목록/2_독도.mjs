@@ -12,7 +12,7 @@ export default function (add) {
       if (z > 6) ok(!r.out, z + '단계에서 독도가 화면 밖'); if (r.out) continue; ok(z > 11 ? r.e : r.d && r.dd, z + '단계에 독도가 없음 ' + JSON.stringify(r)); same(r.nm, 0, z + '단계에 벌써 이름 "독도"가 나옴(이스터 에그가 열리는 13단계부터여야 함)'); same(!!r.gl, z < 9.8, z + '단계 독도 둘레의 빛(다른 섬처럼 9.8단계에서 꺼져야 함)'); same(r.sea, 0, z + '단계 바탕 지도에서 독도 자리가 바다');
     }
     await p.run((c) => cafeMap.jumpTo({ center: c, zoom: 13.1 }), 동도); await p.until(() => cafeMap.queryRenderedFeatures({ layers: ['lm-dokdo'] }).length, 9000, '13단계에 이름 "독도"가 없음');
-    ok(await p.run(() => /regions\.js\?v=/.test([...document.scripts].map((x) => x.src).join())), '폰에 넣어 둔 옛 경계 자료를 한 번 더 씀');
+    await p.until(() => !!window.REGION_SHAPES, 12000, '지역 경계를 받지 않음'); ok(await p.run(() => /regions\.js\?v=/.test([...document.scripts].map((x) => x.src).join())), '폰에 넣어 둔 옛 경계 자료를 한 번 더 씀');
     ok(await p.run(() => cafeMap.hasImage('ic-taegeukgi')), '이름 옆 태극기를 못 그림'); same(await p.run(() => cafeMap.getPaintProperty('lm-dokdo', 'text-color')), t === 'dark' ? '#b9d8b0' : '#3f6b46', '이름 색');
     await p.look();
     const s = await p.run(() => ['경북', '경북 울릉군', '경남', '경남 하동군'].map((n) => REGION_SHAPES[n].r.map((r) => { let x = 0, y = 0, X = 0, Y = 0; for (let k = 0; k < r.length; k += 2) { x += r[k]; y += r[k + 1]; X += x; Y += y; } return [X / r.length * 2 / 1e5, Y / r.length * 2 / 1e5]; })));

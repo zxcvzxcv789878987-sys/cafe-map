@@ -10,6 +10,8 @@ import { makeCert } from './인증서.mjs';
 import { Store } from './자료실.mjs';
 import { RELAY } from '../예시/답.mjs';
 import { KAKAO_MAP, KAKAO_SHARE, GOOGLE, LOTTIE } from '../예시/바깥도구.mjs';
+import { build } from './나누기.mjs';
+import { createHash } from 'node:crypto';
 const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'), OUT = join(HERE, '밖');
 export const APP = 'https://cafemap.kr/', OLD = 'https://zxcvzxcv789878987-sys.github.io/cafe-map/';   // B892 지금 주소와 2026-12-24까지 쓰던 옛 주소. 둘 다 같은 앱 파일을 주고, world.moved가 1이면 옛 주소는 깃허브처럼 301로 넘긴다
 const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', svg: 'image/svg+xml', webp: 'image/webp', woff2: 'font/woff2', pbf: 'application/x-protobuf', txt: 'text/plain; charset=utf-8', mp4: 'video/mp4' };
@@ -50,7 +52,7 @@ const NOISE = /(^|\.)(gvt1|gvt2|gstatic|google|googlezip|googleusercontent)\.com
 
 export class Net {
   constructor({ dir, ref, over = {}, clock }) {
-    this.repo = new Repo(dir, ref); this.over = over; this.clock = clock; this.worlds = new Map(); this.ports = new Map(); this.doors = []; this.odd = [];
+    this.repo = new Repo(dir, ref); this.over = over; this.clock = clock; this.worlds = new Map(); this.ports = new Map(); this.doors = []; this.odd = []; this.pages = new Map(); this.parts = new Map();
   }
   async start() {
     this.rules = JSON.parse((await this.file('firebase-rules.json')).toString('utf8')).rules;
@@ -58,7 +60,9 @@ export class Net {
     this.sv.on('tlsClientError', () => {}); this.sv.on('clientError', (e, s) => s.destroy());
     await new Promise((r) => this.sv.listen(0, '127.0.0.1', r)); this.port = this.sv.address().port;
   }
-  file(f) { const o = this.over[f]; return o !== undefined ? Promise.resolve(o) : this.repo.get(f); }
+  // B1367 점검에서 'index.html'은 늘 원본(src/index.html)이다. 크롬에는 원본에서 만든 것을 준다. 나누기 전의 커밋이면 index.html이 곧 원본이다
+  file(f) { const o = this.over[f]; return o !== undefined ? Promise.resolve(o) : f === 'index.html' ? this.repo.get('src/index.html').then((b) => b || this.repo.get(f)) : this.repo.get(f); }
+  made(b) { const k = createHash('sha1').update(b).digest('hex'); if (!this.pages.has(k)) { let r = null; try { r = build(b); } catch { /* 일부러 망가뜨리거나 자른 화면 파일은 그대로 준다 */ } if (r) for (const f in r.files) this.parts.set(f, Buffer.from(r.files[f])); this.pages.set(k, r ? Buffer.from(r.html) : b); } return this.pages.get(k); }
   // 세상마다 문(프록시)을 따로 연다. 그 문으로 들어온 것은 모두 그 세상 것이다
   async door(world) {
     const d = tcp.createServer((s) => {
@@ -85,7 +89,7 @@ export class Net {
       if (w.moved && host !== 'cafemap.kr' && p.startsWith('/cafe-map/')) return send(301, MIME.html, '', { location: APP + q.url.slice(10) });
       const f = p.replace(/^\/(cafe-map\/)?/, '') || 'index.html';
       if (f === '빈 화면') return send(200, MIME.html, '<!doctype html><meta charset=utf-8><title>점검</title>');
-      const o = w.files.get(f) || w.files.get(f.replace(/[^/]*$/, '*')), b = o ? await o(await this.file(f), f) : w.over && w.over[f] || await this.file(f); if (b && b.__code) return send(b.__code, 'text/plain', ''); if (!b) { w.asked.push({ host, p, miss: 1 }); return send(404, MIME.html, '<!doctype html>404'); }
+      const o = w.files.get(f) || w.files.get(f.replace(/[^/]*$/, '*')), b0 = this.parts.get(f) || await this.file(f); let b = o ? await o(b0, f) : w.over && w.over[f] || b0; if (b && !b.__code && /^(index|next)\.html$/.test(f) && b.length > 1e6) b = this.made(b); if (b && b.__code) return send(b.__code, 'text/plain', ''); if (!b) { w.asked.push({ host, p, miss: 1 }); return send(404, MIME.html, '<!doctype html>404'); }
       return send(200, mime(f), b, { 'cache-control': 'max-age=600' });
     }
     if (NOISE.test(host) && !/^accounts\.google\.com$/.test(host)) return send(204, 'text/plain', '');

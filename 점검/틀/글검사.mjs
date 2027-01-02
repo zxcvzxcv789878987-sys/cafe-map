@@ -19,8 +19,8 @@ const twins = (h) => scripts(h).flatMap((s) => { const at = new Map(); s.js.spli
 // html: 볼 글, before: 앞 판(주면 새로 생긴 것만 말한다), made: 이름과 그것을 만드는 파일
 export function textCheck(html, before, made) {
   const was = new Set(before ? buried(before).map((x) => x.text) : []), bad = buried(html).filter((x) => !was.has(x.text)).map((x) => `주석에 묻힌 코드 ${x.line}줄: ${x.text.slice(0, 140)}`);
-  const all = scripts(html).map((s) => s.js).join('\n'), loads = [...html.matchAll(/src="([\w.-]+\.js)(?:\?[\w.=-]+)?"/g), ...all.matchAll(/\.src = '([\w.-]+\.js)'/g)].map((m) => m[1]);
-  for (const m of new Set([...all.matchAll(/window\.([A-Z][A-Z_0-9]{2,})\b/g)].map((m) => m[1]))) { const f = made.get(m); if (f && !loads.includes(f) && !new RegExp('window\\.' + m + '\\s*=(?!=)').test(all)) bad.push(`부르지 않는 자료: window.${m}를 읽는데 그것을 만드는 ${f}를 부르지 않음`); }
+  const all = scripts(html).map((s) => s.js).join('\n'), loads = [...html.matchAll(/src="([\w./-]+\.js)(?:\?[\w.=-]+)?"/g), ...all.matchAll(/\.src = '([\w./-]+\.js)'/g), ...((/window\.CAFE_LATE = \[([^\]]*)\]/.exec(all) || [])[1] || '').matchAll(/'([\w./-]+\.js)/g)].map((m) => m[1]);   // CAFE_LATE는 지도가 뜬 뒤에 받는 자료(B1368)
+  for (const m of new Set([...all.matchAll(/window\.([A-Z][A-Z_0-9]{2,})\b/g)].map((m) => m[1]))) { const f = made.get(m); if (f && !f.some((x) => loads.includes(x)) && !new RegExp('window\\.' + m + '\\s*=(?!=)').test(all)) bad.push(`부르지 않는 자료: window.${m}를 읽는데 그것을 만드는 ${f.join(', ')}를 부르지 않음`); }
   for (const [n, a] of twins(html)) bad.push(`이름이 겹친 함수: ${n}이(가) ${a.join('줄, ')}줄에 있어 뒤엣것이 앞엣것을 덮음. 하나의 이름을 바꿔 주십시오`);
   return bad;
 }

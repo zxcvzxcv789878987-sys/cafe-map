@@ -13,7 +13,7 @@ import vm from 'node:vm';
 import { Net } from './틀/서버.mjs';
 import { openChrome, sweep, TMP } from './틀/크롬.mjs';
 import { Phone, Fail, wait } from './틀/화면.mjs';
-import { undone, catchUp } from './틀/옛사본.mjs';
+import { undone, catchUp, srcOf, notSrc } from './틀/옛사본.mjs';
 import { textCheck } from './틀/글검사.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url)), REPO = join(HERE, '..'), T0 = Date.now(), sec = (t) => ((Date.now() - t) / 1000).toFixed(1);
 const args = process.argv.slice(2), room = args.find((a) => /^\d번$/.test(a)) || '', full = args.includes('전체'), rev = args.includes('되살리기'), drafts = args.includes('초안'), opt = Object.fromEntries(args.filter((a) => /^(고르기|몇|시각|그대로|되돌림)=/.test(a)).map((a) => [a.split('=')[0], a.slice(a.indexOf('=') + 1)]));
@@ -25,13 +25,16 @@ const over = {}, given = [];
 for (const a of args) {
   if (a === room || a === '전체' || a === '되살리기' || a === '초안' || /^(고르기|몇|시각|그대로|되돌림)=/.test(a)) continue;
   const m = /^([\w./-]+\.\w+)=(.+)$/.exec(a), f = resolve(m ? m[2] : a); if (!existsSync(f)) die('파일이 없습니다 ' + f);
-  const as = m ? m[1] : /\.html?$/i.test(f) ? 'index.html' : basename(f); over[as] = readFileSync(f); given.push(as);
+  const as = m ? m[1].replace(/^src\/index\.html$/, 'index.html') : /\.html?$/i.test(f) ? 'index.html' : basename(f); over[as] = readFileSync(f); given.push(as); if (as === 'index.html' && notSrc(over[as])) die(notSrc(over[as]));
 }
 if (!existsSync(join(HERE, '밖', 'maplibre-gl.js'))) die('점검/밖 폴더에 지도 라이브러리 사본이 없습니다. 읽어 보기.md의 "밖 폴더"를 보십시오');
 const git = (...a) => spawnSync('git', ['-C', REPO, ...a], { encoding: 'utf8', windowsHide: true, maxBuffer: 5e8 });
 if (!opt.그대로) git('fetch', '-q', 'origin', 'main');
 const ref = git('rev-parse', opt.그대로 || 'origin/main').stdout.trim(); if (!ref) die('origin/main을 읽지 못했습니다');
 if (!opt.그대로) catchUp(git, ref, HERE);
+
+// B1367 원본은 올라갔는데 이용자가 받는 파일을 아직 만들지 않았으면 알린다(검증판.mjs 맞추기가 만든다)
+{ const r = git('show', ref + ':app/list.json'); if (!r.status) { const f = JSON.parse(r.stdout).from || {}; for (const [k, p] of [['index', 'src/index.html'], ['next', 'src/next.html']]) if (f[k] !== git('rev-parse', ref + ':' + p).stdout.trim()) say('알림 ' + p + '이(가) 바뀌었는데 이용자가 받는 파일은 아직 옛것입니다. node 작업/상위/검증판.mjs 맞추기를 돌려야 나갑니다'); } }
 
 // 글자가 틀려 스크립트가 아예 안 도는 것은 크롬 없이 바로 안다
 if (over['index.html']) { let n = 0; for (const m of over['index.html'].toString('utf8').matchAll(/<script(?![^>]*\bsrc=)(?![^>]*json)[^>]*>([\s\S]*?)<\/script>/g)) { n++; try { new vm.Script(m[1]); } catch (e) { say('실패 문법: ' + n + '째 스크립트에 틀린 글자. ' + e.message + ' ' + String(e.stack).split('\n')[0]); process.exit(1); } } }
@@ -43,7 +46,8 @@ if (!opt.그대로) { let no = 0; for (const f of given) { const u = undone(git,
   if (no) { say('실패. 최신 파일에 고친 것만 다시 넣어 주십시오. 일부러 되돌린 것이면 되돌림=<커밋 앞 8자>를 붙여 다시 돌려 주십시오'); process.exit(1); } }
 
 // 주석에 묻혀 돌지 않는 코드와 부르지 않는 자료 파일. 고친 파일이면 새로 생긴 것만 본다
-{ const show = () => git('show', ref + ':index.html').stdout, made = new Map(); for (const l of git('grep', '-o', '-E', 'window\\.[A-Z][A-Z_0-9]{2,} *=[^=]', ref, '--', '*.js', ':!cafes*.js').stdout.split('\n')) { const m = /^\w+:([\w.-]+):window\.(\w+)/.exec(l); if (m) made.set(m[2], m[1]); }
+{ const show = () => git('show', ref + ':' + srcOf(git, ref)).stdout, made = new Map(); for (const l of git('grep', '-o', '-E', 'window\\.[A-Z][A-Z_0-9]{2,} *=[^=]', ref, '--', '*.js', ':!cafes*.js').stdout.split('\n')) { const m = /^\w+:((?:data\/)?[\w.-]+):window\.(\w+)/.exec(l); if (m) made.set(m[2], [...(made.get(m[2]) || []), m[1]]); }
+  for (const f in over) if (/^data\/[\w.-]+\.js$/.test(f)) for (const m of over[f].toString('utf8', 0, 300).matchAll(/window\.([A-Z][A-Z_0-9]{2,}) *=[^=]/g)) made.set(m[1], [...(made.get(m[1]) || []), f]);
   const now = over['index.html'], bad = textCheck(now ? now.toString('utf8') : show(), now ? show() : '', made); for (const b of bad) say((now ? '실패 ' : '알림 ') + b);
   if (now && bad.length) { say('실패. ' + (bad.some((b) => /^주석에 묻힌/.test(b)) ? '묻힌 코드는 주석 밖으로 꺼내고, 일부러 적은 설명이면 끝의 세미콜론(;)을 빼 주십시오' : '위에 적힌 것을 고친 뒤 다시 돌려 주십시오')); process.exit(1); } }
 
