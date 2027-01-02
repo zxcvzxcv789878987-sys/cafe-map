@@ -49,7 +49,7 @@ export default function (add) {
       same(await p.run('[].map.call(document.querySelectorAll("#xinfo .pslog .xli"),function(r){return r.innerText.replace(/\\s+/g," ").trim()}).join("/")'), '콘센트 인증 +1,000 12월 20일/새 동네 서울특별시 강남구 역삼동 +500/새 동네 서울특별시 마포구 망원동 +500', '원두 기록의 줄'); await p.home();
     }],
     ['B299', '원두 모으는 법과 브랜드 도감의 안쪽 화면은 뒤로 한 번에 앞 화면', async (p) => {
-      await p.tap('[data-tab=me]'); await p.tap('원두 모으는 법', { in: '#panel' }); await p.look(); await p.tap(/^콘센트 인증/, { in: '#xinfo' }); await p.tap(/^인증한 카페/, { in: '#xinfo' }); await p.look(); await p.back1('제보와 문의'); await p.back1('원두 기록');
+      await p.tap('[data-tab=me]'); await p.tap('원두 모으는 법', { in: '#panel' }); await p.look(); await p.tap(/^콘센트 인증/, { in: '#xinfo' }); await p.tap(/^인증한 카페/, { in: '#xinfo' }); await p.look(); await p.back1("원두 모으는 법"); await p.sees('인증한 카페', { in: '#xinfo' }); await p.back1('원두 기록');
       await p.tap(/^브랜드 도감/, { in: '#panel' }); await p.sees({ css: '#xinfo .dxc' }); await p.look(); await p.tap({ css: '#xinfo .dxc' }, { nth: 4 }); await p.gone({ css: '#xinfo .dxc' }); await p.look(); await p.back1({ css: '#xinfo .dxc' }); await p.back1('원두 기록');
     }],
     ['B754', '설정 안 화면에서 바꾸고 나오면 설정의 보던 자리 그대로', async (p) => {
