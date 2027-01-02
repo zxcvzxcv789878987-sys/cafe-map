@@ -176,10 +176,10 @@ export default function (add) {
     }, { 길이: 40000 }],
     ['B1277', 기기 + '에서 가까워서 대중교통 길이 없으면 도보 길 보기를 눌러 도보 길을 봄', async (p) => {
       p.answer('/transit', () => ({ r: [] })); await p.go(''); await route(p, '예시빌딩'); await p.sees('가까워서 대중교통 길이 없어요', { in: '#panel', ms: 8000 }); await p.calm(1500); same(await p.run(() => getComputedStyle(document.querySelector('#panel .trmsg')).backgroundColor), 'rgba(0, 0, 0, 0)', '안내 글의 바탕'); await p.look();
-      await p.tap('도보 길 보기', { in: '#panel' }); await p.calm(2500); same(await p.run(() => document.querySelector('.rtseg [role=tab][aria-selected=true]').textContent.trim()), '도보', '고른 탭'); await p.sees(/\d+분/, { in: '#panel', ms: 6000 }); ok(!await p.has('도보 길 보기', '#panel'), '도보 길을 보는데 안내가 남음'); p.world.answers.delete('/transit'); await p.home();
+      await p.tap('걷는 길 보기', { in: '#panel' }); await p.calm(2500); same(await p.run(() => document.querySelector('.rtseg [role=tab][aria-selected=true]').textContent.trim()), '도보', '고른 탭'); await p.sees(/\d+분/, { in: '#panel', ms: 6000 }); ok(!await p.has('걷는 길 보기', '#panel'), '도보 길을 보는데 안내가 남음'); p.world.answers.delete('/transit'); await p.home();
     }, { 길이: 40000 }],
     ['B1296', 기기 + '의 설정에 다른 앱으로 길찾기가 없고 내비 앱과 열차 예매는 그대로 있음', async (p) => {
-      await settings(p); await p.sees('내비 앱', { in: '#panel' }); await p.sees('열차 예매', { in: '#panel' }); ok(!await p.has('다른 앱으로 길찾기', '#panel'), '뺀 설정이 남음'); await p.look(); await p.home();
+      await settings(p); await p.sees('내비 앱', { in: '#panel' }); await p.sees('열차 예매 앱', { in: '#panel' }); ok(!await p.has('다른 앱으로 길찾기', '#panel'), '뺀 설정이 남음'); await p.look(); await p.home();
     }],
   ]);
 }

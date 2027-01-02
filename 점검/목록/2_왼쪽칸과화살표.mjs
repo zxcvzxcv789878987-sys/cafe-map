@@ -27,7 +27,7 @@ const 빈곳 = (p) => p.run(() => {
 });
 const 고른줄 = (p) => p.run('(function(){var l=[].filter.call(document.querySelectorAll("#panel .scroll .row"),function(r){return r.offsetHeight}),e=document.querySelector("#panel .row.ksel");if(!e)return{n:-1,l:l.length};var b=e.getBoundingClientRect(),s=e.closest(".scroll").getBoundingClientRect();return{n:l.indexOf(e),l:l.length,t:(e.querySelector(".name")||e).textContent,see:b.top>=s.top-1&&b.bottom<=s.bottom+1,all:document.querySelectorAll(".row.ksel").length}})()');
 // 위치 공유 중에 약속 장소를 바꾸려고 검색하는 화면까지
-const 고르기 = async (p) => { await 열기(p); await p.tap(/약속 장소/, { in: '#xinfo' }); await p.tap('약속 장소 바꾸기', { in: '#xinfo' }); await wait(700); same(await p.run('document.getElementById("q").placeholder'), '약속 장소 검색', '고르는 동안 검색창 안내 글'); };
+const 고르기 = async (p) => { await 열기(p); await p.tap(/약속 장소/, { in: '#xinfo' }); await p.tap('약속 장소 변경', { in: '#xinfo' }); await wait(700); same(await p.run('document.getElementById("q").placeholder'), '약속 장소 검색', '고르는 동안 검색창 안내 글'); };
 const 안내글 = (p) => p.run('document.getElementById("q").placeholder'), 왼쪽 = (p) => p.run(() => { const e = document.getElementById('panel').querySelector('.ph h2'), r = e && e.getBoundingClientRect(); return !!r && r.width > 0 && document.getElementById('panel').contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2)) && e.textContent.trim(); });
 export default function (add) {
   add('컴퓨터에서 약속 장소를 고르다 다른 것 누르기', { phone: 기기('컴퓨터'), seed: 공유 }, [

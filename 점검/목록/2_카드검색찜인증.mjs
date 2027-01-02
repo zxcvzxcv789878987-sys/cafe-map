@@ -99,7 +99,7 @@ export default function (add) {
     ['B917', '다른 기기가 기록을 올린 뒤에 고치고 지운 메모, 푼 고정이 되돌아가지 않음', async (p) => {
       const id = await withMemo(p);
       await p.until('localStorage["cafemap.xpDirty"]==="null"||!localStorage["cafemap.xpDirty"]', 8000, '앞서 바뀐 기록이 서버에 올라가지 않음'); await p.tap({ css: '#panel .omemol' }); await p.type('콘센트가 많음', { css: '#xinfo .memota' }); other(p, {}); await p.tap('저장', { in: '#xinfo' }); await wait(2600); same(memoOf(p, id), '콘센트가 많음', '서버에 남은 메모'); await p.sees('콘센트가 많음', { in: '#panel .omemol' });
-      await p.tap({ css: '#panel .omemol' }); await p.sees('지우기', { in: '#xinfo' }); other(p, {}); await p.tap('지우기', { in: '#xinfo' }); await wait(2600); same(memoOf(p, id), undefined, '지운 메모가 서버에'); ok(!await p.has({ css: '#panel .omemol' }), '지운 메모가 카드에 남음');
+      await p.tap({ css: '#panel .omemol' }); await p.sees('삭제', { in: '#xinfo' }); other(p, {}); await p.tap('삭제', { in: '#xinfo' }); await wait(2600); same(memoOf(p, id), undefined, '지운 메모가 서버에'); ok(!await p.has({ css: '#panel .omemol' }), '지운 메모가 카드에 남음');
       await unpin(p); other(p, { ['pin/c' + id]: ago(p, 3) }); await p.leave(); await wait(400); await p.enter(); await wait(2600); ok(!await p.has('고정 1', '#panel'), '푼 고정이 다른 기기의 옛것 때문에 되살아남');
     }],
     ['B917', '다른 기기에서 지운 메모와 푼 고정이 이 폰의 옛것 때문에 되살아나지 않음', async (p) => {
@@ -130,7 +130,7 @@ export default function (add) {
     ['B900', '30일이 지난 부탁에서 취소하기를 두 번 눌러도 원두가 한 번만 돌아옴', async (p) => {
       await p.home(); const db = p.world.db; db.set('v2/asks', null); await p.go(''); const nm = await openCafe(p), id = await cid(p), t = ago(p, 31); await p.home();
       db.set('v2/asks', { [id]: { [own(db, ME, id)]: { a: 2000, t } } }); db.set('v2/xp/' + ME.u, { ...db.get('v2/xp/' + ME.u), sp: 2000, spl: [{ t, a: 2000, r: '인증 부탁', c: nm, k: id }] }); await p.go(''); await p.sees(/30일 동안 아무도/, { in: '#xinfo', ms: 15000 }); await wait(500); const give = held(p, ['/v2/asks']);
-      try { const q = await p.aim('취소하기', { in: '#xinfo' }); await p.tapAt(q.x, q.y); await wait(150); await p.tapAt(q.x, q.y); await wait(300); give(); await wait(2500); same(Object.values(db.get('v2/xp/' + ME.u).spl).filter((x) => x.r === '부탁 취소' && x.k === id).length, 1, '원두를 돌려받은 수'); } finally { give(); db.set('v2/asks', null); }
+      try { const q = await p.aim('부탁 취소', { in: '#xinfo' }); await p.tapAt(q.x, q.y); await wait(150); await p.tapAt(q.x, q.y); await wait(300); give(); await wait(2500); same(Object.values(db.get('v2/xp/' + ME.u).spl).filter((x) => x.r === '부탁 취소' && x.k === id).length, 1, '원두를 돌려받은 수'); } finally { give(); db.set('v2/asks', null); }
     }],
   ]);
   add('카드의 탭', { phone: phone(ME), seed, 전체: true }, [
@@ -352,7 +352,7 @@ export default function (add) {
       const 닫 = async () => { for (let k = 0; k < 45; k++) { if (await p.has('확인')) { k = 0; await p.tap('확인', { calm: 0 }).catch(() => {}); } await wait(100); } };   // 축하와 레벨 업 창
       await 인증(); 끊(p); let t0 = Date.now(); try { await p.tap('인증하기', { in: '#osheet .oshgo, #osheet', calm: 0 }); await wait(1500); ok(!db.get('v2/seats/' + id), '끊기지 않아 볼 수 없음'); } finally { await 잇(p); }
       await 까지(() => db.get('v2/seats/' + id), 6000, '이어진 뒤에도 인증이 안 올라감'); await 닫(); await wait(Math.max(0, 13000 - (Date.now() - t0))); same((await p.run('window.__t')).length, 0, '이미 올라갔는데 다음에 올린다고 알린 수');
-      await 닫(); await p.tap('인증 수정하기', { in: '#panel' }); await p.tap('내 인증 지우기', { in: '#osheet' }); await p.calm(); if (await p.has('지우기', '#xinfo')) await p.tap('지우기', { in: '#xinfo' }); await 까지(() => !db.get('v2/seats/' + id), 6000, '지운 인증이 서버에 남음'); await 인증();
+      await 닫(); await p.tap('인증 수정하기', { in: '#panel' }); await p.tap('내 인증 삭제', { in: '#osheet' }); await p.calm(); if (await p.has('삭제', '#xinfo')) await p.tap('삭제', { in: '#xinfo' }); await 까지(() => !db.get('v2/seats/' + id), 6000, '지운 인증이 서버에 남음'); await 인증();
       끊(p); t0 = await p.run('Date.now()'); try { await p.tap('인증하기', { in: '#osheet .oshgo, #osheet', calm: 0 }); await 닫(); await p.until('window.__t.length', 22000, '오래 못 올렸는데 알리지 않음'); const d = await p.run('window.__t[0]') - t0; ok(d > 9000, '10초를 기다리지 않고 ' + d + '밀리초 만에 알림'); } finally { await 잇(p); }
       await 까지(() => db.get('v2/seats/' + id), 6000, '알린 뒤 이어졌는데 인증이 안 올라감'); await p.look();
     }, { 길이: 120000 }],

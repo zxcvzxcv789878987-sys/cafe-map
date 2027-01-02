@@ -22,7 +22,7 @@ export default function (add) {
       const nm = await openCafe(p), mine = () => { const s = p.world.db.get('v2/seats') || {}; for (const c in s) if (s[c][keyOf(ME, c)]) return s[c][keyOf(ME, c)]; return null; }, up = () => p.drag(188, 440, 188, 60, 160); await p.move(await spotOf(p, nm), { speed: null }); await up(); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.sees('어느 자리에 콘센트가 있나요?', { in: '#osheet' }); await p.look();
       await p.tap({ css: '#osheet .oshop' }, { nth: 0 }); await p.tap('인증하기', { in: '#osheet .oshgo, #osheet' }); await p.sees({ css: '#panel .ommine' }, { ms: 6000, what: '인증한 뒤 카드에 내 인증이 없음' }); await cheer(p); same((mine() || {}).o, 1, '서버에 간 인증'); await p.home();
       await openCafe(p, nm); await up(); await p.tap('인증 수정하기', { in: '#panel' }); await p.tap({ css: '#osheet .oshop' }, { nth: 1 }); await p.tap('수정하기', { in: '#osheet' }); await p.calm(); ok(mine() && mine().c.length === 2, '고친 자리가 서버에 없음 ' + JSON.stringify(mine())); await p.look();
-      await p.tap('인증 수정하기', { in: '#panel' }); await p.tap('내 인증 지우기', { in: '#osheet' }); await p.calm(); if (await p.has('지우기', '#xinfo')) await p.tap('지우기', { in: '#xinfo' }); await p.sees('콘센트 인증하기', { in: '#panel', ms: 5000, what: '지운 뒤에도 인증하기 버튼이 없음' }); ok(!mine(), '지웠는데 서버에 남음'); await p.look(); await p.move(SPOT.강남, { speed: null });
+      await p.tap('인증 수정하기', { in: '#panel' }); await p.tap('내 인증 삭제', { in: '#osheet' }); await p.calm(); if (await p.has('삭제', '#xinfo')) await p.tap('삭제', { in: '#xinfo' }); await p.sees('콘센트 인증하기', { in: '#panel', ms: 5000, what: '지운 뒤에도 인증하기 버튼이 없음' }); ok(!mine(), '지웠는데 서버에 남음'); await p.look(); await p.move(SPOT.강남, { speed: null });
     }],
     ['', '이 화면 목록에서 카페를 열고 한 칸씩 뒤로', async (p) => { await p.tap('#count'); await p.look(); await p.tap('#panel .hrow'); await p.sees({ css: '#panel h1.hcopy' }); await p.back1({ css: '#panel .hrow' }); await p.back1(); same(await p.top(), 'map', '목록에서 뒤로 가면'); }],
     ['', '필터를 걸고 풀기', async (p) => {
@@ -84,13 +84,13 @@ export default function (add) {
       await q.tap(/^댓글/, { in: '#fdview' }); await q.sees('콘센트도 많아요', { in: '.cmtlist' }); await q.type('다음에 같이 가요', '.cmtta'); await q.tap('올리기', { in: '.cmtsheet' }); await q.sees('다음에 같이 가요', { in: '.cmtlist' }); await q.back1({ css: '#fdview' }); await q.home();
     }],
     ['', '올린 피드를 지움', async (p, cast) => {
-      await openCafe(p, cast.nm); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); await p.tap(/창가 자리가 넓고/, { in: '#panel' }); await p.tap({ css: '#fdview .psmore, #fdview .fdp .cmpa button' }); await p.look(); await p.tap('지우기', { in: '#fdview' }); await p.tap('한 번 더 누르면 지워져요', { in: '#fdview' }); await p.gone({ css: '#fdview' }); await p.sees('아직 피드가 없어요', { in: '#panel' }); ok(!p.world.db.get('v2/comm'), '서버에 피드가 남음');
+      await openCafe(p, cast.nm); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); await p.tap(/창가 자리가 넓고/, { in: '#panel' }); await p.tap({ css: '#fdview .psmore, #fdview .fdp .cmpa button' }); await p.look(); await p.tap('삭제', { in: '#fdview' }); await p.tap('한 번 더 누르면 삭제돼요', { in: '#fdview' }); await p.gone({ css: '#fdview' }); await p.sees('아직 피드가 없어요', { in: '#panel' }); ok(!p.world.db.get('v2/comm'), '서버에 피드가 남음');
     }],
   ]);
   add('찜', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.rtLast': 'transit' } }), seed: (db, now) => people(db, now, ME) }, [
     ['', '카페, 정류장, 역을 찜하고 순서 바꾸기', async (p) => {
       await openCafe(p); await p.tap('#panel .oact.ohw'); await p.home(); await search(p, '강남역', /정류장 번호/); await p.tap('정류장 찜', { in: '#nsheet' }); await p.home(); await search(p, '강남역', /^강남역.*신분당/); await p.tap(/찜/, { in: '#nsheet' }); await p.home();
-      await p.tap('[data-tab=want]'); await p.sees('찜 3', { in: '#panel' }); await p.look(); await p.tap('순서 바꾸기', { in: '#panel' }); await p.look(); await wait(400); await p.tap('완료', { in: '#panel' }); await p.look(); await p.back1(); same(await p.top(), 'map', '찜에서 뒤로 가면');
+      await p.tap('[data-tab=want]'); await p.sees('찜 3', { in: '#panel' }); await p.look(); await p.tap('순서 변경', { in: '#panel' }); await p.look(); await wait(400); await p.tap('완료', { in: '#panel' }); await p.look(); await p.back1(); same(await p.top(), 'map', '찜에서 뒤로 가면');
     }],
     ['', '공유로 찜하기 안내', async (p) => { await p.tap('[data-tab=want]'); await p.tap('공유로 찜하기'); await p.look(); await p.back1({ css: '#panel' }); }],
   ]);

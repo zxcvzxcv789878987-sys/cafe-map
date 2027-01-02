@@ -94,7 +94,7 @@ export default function (add) {
     }, { 길이: 90000 }],
   ]);
   add('채팅', { phone: phone(ME), seed: (db, now) => { people(db, now, ME, PAL); sharing(db, now, ME, PAL, { at: [127.0290, 37.4990] }); for (let k = 0; k < 24; k++) chat(db, now - 4e5, k % 3 ? PAL : ME, '앞 이야기 ' + k, k * 1000); }, 전체: true }, [
-    ['B841', '채팅 알림으로 새로 들어오면 채팅방이 바로 열림', async (p) => { p.world.slow.set('/v2/lgt', 900); await p.go('?nt=chat&nid=' + G, { fly: false }); await p.sees({ css: '#xinfo .chpg' }, { ms: 9000, what: '채팅방이 열리지 않음' }); ok(!await p.has('아직 주고받은 메시지가 없어요'), '받는 동안 메시지가 없다고 나옴'); p.world.slow.delete('/v2/lgt'); await p.sees('앞 이야기 23', { in: '#xinfo .chls', ms: 6000 }); await p.look(); await p.home(); }],
+    ['B841', '채팅 알림으로 새로 들어오면 채팅방이 바로 열림', async (p) => { p.world.slow.set('/v2/lgt', 900); await p.go('?nt=chat&nid=' + G, { fly: false }); await p.sees({ css: '#xinfo .chpg' }, { ms: 9000, what: '채팅방이 열리지 않음' }); ok(!await p.has('첫 메시지를 보내보세요!'), '받는 동안 메시지가 없다고 나옴'); p.world.slow.delete('/v2/lgt'); await p.sees('앞 이야기 23', { in: '#xinfo .chls', ms: 6000 }); await p.look(); await p.home(); }],
     ['B753', '시계가 느린 친구의 말이 늦게 와도 보임', async (p) => { await open(p, 1); chat(p.world.db, now(p), PAL, '제때 온 말'); await p.sees('제때 온 말', { in: '#xinfo .chls', ms: 7000 }); chat(p.world.db, now(p) - 8000, PAL, '늦게 온 말'); p.world.db.set('v2/lgs/' + G + '/' + PAL.u, now(p).toString(36) + 'zzzzzz'); await p.sees('늦게 온 말', { in: '#xinfo .chls', ms: 7000 }); await p.look(); }],
     ['B813', '보낸 풍선이 제자리 위로 튀지 않고 앞 풍선을 덮지 않음', async (p) => {
       await open(p, 1); await p.type('여러 줄이 되도록 조금 길게 쓴 말입니다. 풍선이 입력창에서 올라와 제자리에 앉아야 합니다. 한 줄 더 적습니다.', '#xinfo .chin input');
