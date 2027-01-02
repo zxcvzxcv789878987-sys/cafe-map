@@ -32889,7 +32889,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     ride.id = rideId(); if (signedIn()) { ride.rk = rideKeyNew(); ride.u = who.u; }
     rideDraw(); rideMarks();
     rideGap(ride);   // B749
-    ride.t0 = Date.now(); ride.two = ride.m === 's21'; ride.on0 = true;
+    ride.t0 = Date.now(); ride.two = ride.m === 's21'; ride.on0 = true; ride.tap = ride.t0;   // tap: 단추를 누른 때(다시 걸거나 앱을 다시 열면 없다)
+   
     if (lastFix && Date.now() - lastFix.t < 60000) rideFix(lastFix.p);
     startWatch();
     if (!ride) { if (sv0) rideSvcOff(); return; }   // 이미 지난 자리라 바로 껐다(B769). B1337 앞 하차 알림의 잠금 화면 현황도 끈다
@@ -33001,7 +33002,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 하차 알림을 켠 채로 처음부터 다시 건다. 서버에는 새 번호로 걸어 앞에 따라간 차를 잊게 한다. re: 이때까지 온 알림은 앞의 것
   function rideAgain(r, since) {
     r.re = since + 1; r.id = rideId(); r.t0 = Date.now(); r.m = r.two ? 's21' : r.m; r.left = r.rem = r.co = r.nearM = r.at1 = r.ofs = r.sv = null; r.arr = 0;
-    r.fr = r.f1 = r.sentT = r.fixT = r.sentF = r.sentL = r.oldT = 0; r.hit = r.buzz = r.again = r.said = r.back = r.done = false;
+    r.fr = r.f1 = r.sentT = r.fixT = r.sentF = r.sentL = r.oldT = r.tap = 0; r.hit = r.buzz = r.again = r.said = r.back = r.done = false;
     rideSrv = 0; rideBad = 0; clearTimeout(rideRe); pnDone('ride');
     r.on0 = true; if (lastFix) rideFix(lastFix.p); if (ride !== r) return; r.on0 = false;
     rideSave(); rideDraw(); if (r.post) rideSend(r); else rideArmRe();
@@ -33138,7 +33139,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   function rideDraw() { rideMarks(); alDraw(); }   // B331 지도의 표시와 종 단추
   // 내릴 곳을 지났다. 내렸는지 묻지 않고 하차 알림만 끈다(B1160 사용자 2026-12-26 "아예 기능 없는것으로 이 건 빼자")
   //  B1167 떨림, 소리, 문구 없이 끈다
-  function ridePass() { var t = ride && ride.sentT; rideStop(); if (!(Date.now() - t < 60000)) pnDone('ride'); }   // 막 띄운 알림은 볼 수 있게 둔다
+  //  B1337(사용자 2027-01-02 "띄우기") 단추를 누른 자리가 이미 내리는 곳 근처면(near) 왜 안 켜졌는지 말한다. 첫 위치가 조금 늦게 와도 같다
+  function ridePass(near) { var t = ride && ride.sentT, n = near && Date.now() - ride.tap < 20000 && !document.hidden; rideStop(); if (!(Date.now() - t < 60000)) pnDone('ride'); if (n) toast('지금 내리는 곳 근처라 하차 알림을 켜지 않았어요'); }   // 막 띄운 알림은 볼 수 있게 둔다
   if (TEST) window.testRideStart = function (g, bd) { if (bd) { BD = bd; } rideStart(g, trSegColor(g), 's1'); };   // B768 시험
   if (TEST) window.testRideAt = function (lng, lat, sp, t) { if (ride) rideFix({ coords: { longitude: lng, latitude: lat, speed: sp }, timestamp: t }); return ride ? [ride.left, ride.hit, ride.g.p] : null; };   // B421 시험: 그 자리에 있는 것처럼 남은 정거장을 센다
   // 내릴 곳 바로 앞 정류장까지의 길이. 길 모양에는 정류장 자리가 없어, 우리 정류장 자료에서 길 옆 30m 안의 정류장을 찾는다. 건너편 정류장이 섞이면 더 짧게 잡혀 덜 일찍 울릴 뿐이다
@@ -33194,7 +33196,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // B769(사용자 2026-12-22 "내린 뒤 앱에 들어가면 지금 내리세요가 먼저 뜬다") 이미 내릴 곳을 지났거나 옆으로 100m 넘게 벗어났으면, 울리지 않고 끈다
     r.at1 = best <= 100 * 100 ? [Date.now(), tot - done, p.coords.speed] : null;   // B967 길 위에 있을 때 남은 길이와 빠르기
     var rest = tot - done, gone = r.nearM == null && away > Math.max(100, acc);
-    if (gone && (rest < 1 ? best <= 700 * 700 || (r.back && acc <= 200 && r.left != null && r.left < c) : rest <= 80 && best > 100 * 100 && best <= 700 * 700)) { ridePass(); return; }
+    if (gone && (rest < 1 ? best <= 700 * 700 || (r.back && acc <= 200 && r.left != null && r.left < c) : rest <= 80 && best > 100 * 100 && best <= 700 * 700)) { ridePass(r.left == null); return; }
     // B879 지하에서는 기지국 위치만 잡혀 수백 m에서 몇 km까지 튄다. 그런 것으로 남은 역을 세면 한 번에 줄어 돌아오지 않는다. 탄 것을 아는 데만 쓴다(타는 곳에서 오차보다 멀어짐)
     if (r.g.m === 'S' && acc > 300) {
       if (best <= Math.max(700, acc) * Math.max(700, acc) && acc <= 2000 && done > acc * 1.2 && tot - done > acc) r.co = [r.st ? rideFr(r.st.at, tot ? done / tot : 0) : c * done / tot, Date.now()];
@@ -33221,7 +33223,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     // B1167(사용자 2026-12-27 "지금 내리세요 알림은 삭제하려해", "1정거장 전에만 알림 오면되고") 내릴 곳에 닿으면 말없이 끈다. 한 번 튄 위치로 끄지 않게 5초 뒤에도 그 자리일 때.
     //  나갔다 들어온 첫 위치가 이미 내릴 곳이면 그사이 도착한 것이라 울리지 않고 바로 끈다(B769)
     var back = r.back; r.back = false;
-    if (rest <= 40 && best <= 100 * 100) { if (back || (r.arr && Date.now() - r.arr >= 5000)) { ridePass(); return; } r.arr = r.arr || Date.now(); } else r.arr = 0;
+    if (rest <= 40 && best <= 100 * 100) { var tap0 = r.on0 && r.tap; if (back || tap0 || (r.arr && Date.now() - r.arr >= 5000)) { ridePass(tap0); return; } r.arr = r.arr || Date.now(); } else r.arr = 0;
     if (r.hit && !r.buzz) { r.buzz = true; if (!r.again && !r.sentT) r.sentT = Date.now(); ridePush(r); if (navigator.vibrate) navigator.vibrate([300, 150, 300]); rideSave(); if (document.visibilityState === 'visible' && !r.again && !r.said) rideCut(); }   // B332 앱을 보고 있으면 서버 알림은 끈다(두 번 울리지 않게)
     if (r.buzz && rest <= 150 && best <= 100 * 100) { if (r.nearM == null) r.nearT = Date.now(); r.nearM = r.nearM == null ? away : Math.min(r.nearM, away); }
     rideDraw();
