@@ -21,6 +21,13 @@ const 나감 = async (p) => { await settings(p); await p.tap('로그아웃', { i
 const 들어옴 = async (p) => { await p.tap('[data-tab=me]'); await p.tap(/로그인/, { in: '#panel' }); await p.until('window.__gsi', 5000, '구글 로그인을 못 불러옴'); await p.run(() => { __gsi.callback({ credential: 'x' }); }); await p.until('JSON.parse(localStorage.getItem("cafemap.auth")||"{}").u==="u-new"', 6000, '로그인이 안 됨'); await wait(1500); };
 const 흔적 = (p) => p.run((l) => Object.keys(localStorage).filter((k) => l.some((v) => localStorage[k].includes(v))).join(','), Object.values(AT).map((a) => String(a[1])));
 export default function (add) {
+  add('내 장소 이름과 자판', { phone: phone(ME, SPOT.강남), seed }, [
+    ['B1387', '장소 이름의 마지막 글자가 끝나지 않은 채 자판의 완료를 눌러도 그 이름으로 저장됨', async (p) => {
+      await 켬(p); await 등록(p, '집', '가온빌라'); await 검색(p); await p.tap('내 장소 편집', { in: '#panel' }); await p.tap('직접 입력', { in: '#xinfo' }); await 고름(p, '나래빌딩'); await p.sees('이름을 붙여 주세요'); await p.tap('#xinfo input');
+      await p.cdp('Input.insertText', { text: '헬스' }); await p.cdp('Input.imeSetComposition', { text: '장', selectionStart: 1, selectionEnd: 1 }); await wait(300); for (const type of ['rawKeyDown', 'char', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'char' ? '\r' : undefined });
+      await p.gone('이름을 붙여 주세요'); await 되면(() => 기기(p), '집 가온빌라, 헬스장 나래빌딩', '저장된 내 장소');
+    }, { 길이: 40000 }],
+  ]);
   add('내 장소를 폰과 컴퓨터에서', { phone: phone(ME, SPOT.강남), seed }, [
     ['B1174', '폰에서 등록한 집이 컴퓨터에 나오고, 컴퓨터에서 바꾸고 폰에서 지운 것도 서로 옮겨짐', async (p, cast) => {
       await 켬(p); await 등록(p, '집', '가온빌라'); await 되면(() => 서버(p), '집 가온빌라', '서버의 내 장소');

@@ -66,6 +66,13 @@ export default function (add) {
       const post = Object.keys(p.world.db.get('v2/comm') || {})[0], s = ((p.world.db.get('v2/xp/' + ME.u) || {}).seen || {}).stk || {}; ok(post && s[post], '계정에 스티커가 없음 ' + JSON.stringify(s)); same(s[post].d, '2026-12-20', '마신 날'); ok(/^abcdef01/.test(s[post].i), '스티커 사진 번호'); ok(p.world.db.get('v2/comm/' + post + '/p/0') !== s[post].i, '피드 사진 자리에 스티커가 들어감');
     }, { 길이: 60000 }],
   ]);
+  add('스티커 글자와 자판', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME), 전체: true }, [
+    ['B1387', '스티커에 넣을 글자의 마지막 글자가 끝나지 않은 채 자판의 완료를 눌러도 자판이 내려가고 글자가 남음', async (p) => {
+      await 올리기창(p); await 붙이기(p, 사진()); await p.until('document.querySelector(".stkbig")', 30000, '스티커가 만들어지지 않음'); await p.calm(1500); await p.tap('꾸미기', { in: '.stkp' }); await p.calm(600); await p.tap('글자', { in: '.stkw' }); await p.tap('.stktr input');
+      await p.cdp('Input.insertText', { text: '창가자' }); await p.cdp('Input.imeSetComposition', { text: '리', selectionStart: 1, selectionEnd: 1 }); await wait(300); for (const type of ['rawKeyDown', 'char', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'char' ? '\r' : undefined });
+      await wait(500); same(await p.run('document.activeElement === document.querySelector(".stktr input")'), false, '완료를 누른 뒤에도 글 칸이 잡혀 있음'); same(await p.run('document.querySelector(".stktr input").value'), '창가자리', '남은 글자');
+    }, { 길이: 60000 }],
+  ]);
   add('스티커 모으기 안내', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
     ['B1261', '카드 피드 칸의 스티커 모으기 버튼이 안내 창을 열고, 뒤로 가면 카드에 남고, 피드 올리기를 누르면 올리기 창이 뜸', async (p) => {
       await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.tap('피드', { in: '.otseg' }); await p.sees('첫 피드 올리기', { in: '#panel' }); await p.tap({ css: '#panel .fdhow' }); await p.sees('스티커 모으기', { in: '#xinfo' });

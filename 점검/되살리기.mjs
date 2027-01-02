@@ -875,4 +875,6 @@ export default [
   ["B1379 카드 메뉴를 닫는 누름이 아래로 샘", "카페 카드의 메뉴를 바깥을 눌러 닫으면 그 아래 것은 눌리지 않고, 다시 누르면 눌림", "&& !from.contains(e.target)) { tapEat(e.target); m._close(); }", "&& !from.contains(e.target)) { m._close(); }"],
   ["B1379 찜 메뉴를 닫는 누름이 아래로 샘", "찜의 종류 메뉴를 바깥을 눌러 닫으면 그 아래 찜한 곳이 열리지 않음", "&& !b.contains(e.target)) { tapEat(e.target); close(); }", "&& !b.contains(e.target)) { close(); }"],
   ["B1379 프로필 메뉴를 닫는 누름이 아래로 샘", "프로필의 메뉴를 뒤로 버튼을 눌러 닫으면 메뉴만 닫히고 프로필은 그대로", "{ tapCutNow(e); pm.lastChild._shut(); }", "{ pm.lastChild._shut(); }"],
+  ["B1387 장소 이름에서 조합 중의 완료를 건너뜀", "장소 이름의 마지막 글자가 끝나지 않은 채 자판의 완료를 눌러도 그 이름으로 저장됨", "if (e.key === 'Enter') ok(); });   // B1387", "if (e.key === 'Enter' && !e.isComposing) ok(); });   // B1387"],
+  ["B1387 스티커 글자에서 조합 중의 완료를 건너뜀", "스티커에 넣을 글자의 마지막 글자가 끝나지 않은 채 자판의 완료를 눌러도 자판이 내려가고 글자가 남음", "if (e.key === 'Enter') inp.blur(); }); tray.appendChild(inp);", "if (e.key === 'Enter' && !e.isComposing) inp.blur(); }); tray.appendChild(inp);"],
 ];
