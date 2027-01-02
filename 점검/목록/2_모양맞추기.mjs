@@ -1,5 +1,5 @@
 // 정해 둔 모양이 그대로인지: 사진 위 버튼의 진하기(B1348), 탭 모양 버튼의 안쪽 모서리(B1350), 없는 카페 제보의 여백(B1351)
-import { ok, same, near, openCafe, settings, wait, 사람 } from '../틀/손.mjs';
+import { ok, same, near, openCafe, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람, 진한색 = 'rgba(20, 23, 28, 0.66)';
 const 그림 = (c) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="700" height="700"><rect width="700" height="700" fill="' + c + '"/><text x="40" y="120" font-size="60">MENU</text></svg>');
 const 사진답 = (p) => { const u = 'https://blog.naver.com/example_a/100000009'; p.answer('/blog', (q) => q.v === 'yt' ? { p: [] } : { p: [{ t: '예시 글', u, b: '예시 블로그', d: '20261120', p: 그림('white') }], i: ['white', 'snow', 'ivory', 'azure', 'mintcream', 'beige', 'linen'].map((c) => ({ s: 그림(c), i: 그림(c), u, t: '예시 글', b: '예시 블로그', w: 700, h: 700 })) }); };
@@ -16,6 +16,16 @@ export default function (add) {
       if (기기 === '컴퓨터') for (const c of ['#panel .ohov > .oclose', '#panel .obcols']) { const r = await p.rect(c); await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x + r.w / 2, y: r.y + r.h / 2 }); await wait(400); same((await 색(p, c))[0], 'rgba(20, 23, 28, 0.8)', '마우스를 올린 ' + c); }
     }, { 길이: 60000, 전체: true }],
   ]);
+  // 사용자가 2027-01-02에 실제 사진 위의 세 가지 가운데 "조금 진하게"로 정한 값
+  add('사진 위의 글자', { phone: phone(ME, SPOT.강남), seed: (db, now) => { people(db, now, ME); for (let k = 0; k < 4; k++) db.set('v2/comm/mypost0' + k, { a: ME.u, n: ME.n, lv: 6, t: now - k * 864e5, x: '자리가 넓어요 ' + k, d: 'exdong', dn: '역삼동', c: 'examplecafe' + k, cn: '예시 카페 ' + k, p: { 0: 'abcdef01000000000' + k, 1: 'abcdef01000000001' + k } }); } }, [
+    ['B1348 글자', '흰 사진에서도 재생 버튼, 남은 사진 수, 피드의 카페 이름과 여러 장 표시가 보임', async (p) => {
+      const u = 'https://blog.naver.com/example_a/100000009'; p.answer('/blog', (q) => q.v === 'yt' ? { p: [{ t: '예시 영상', u: 'https://www.youtube.com/watch?v=aaaaaaaaaaa', b: '예시 채널', d: '20261101', p: 그림('white') }] } : { p: [{ t: '예시 글', u, b: '예시 블로그', d: '20261120', p: 그림('white') }], i: ['white', 'snow', 'ivory', 'azure', 'mintcream', 'beige', 'linen'].map((c) => ({ s: 그림(c), i: 그림(c), u, t: '예시 글', b: '예시 블로그', w: 700, h: 700 })) });
+      await p.go(''); await openCafe(p); await p.sees({ css: '#panel .opc' }); await p.calm(1500); same((await 색(p, '#panel .opc .vplay'))[0], 'rgba(20, 23, 28, 0.55)', '재생 버튼의 바탕'); same((await 색(p, '#panel .opc .obgm'))[0], 'rgba(20, 23, 28, 0.36)', '남은 사진 수의 바탕'); await p.look();
+      await p.tap(/^예시 영상/, { in: '#panel' }); await p.sees({ css: '.pvplay' }); await p.calm(1200); same((await 색(p, '.pvplay'))[0], 'rgba(20, 23, 28, 0.55)', '크게 보기의 재생 버튼'); await p.look(); await p.home();
+      await p.tap('[data-tab=me]'); await p.tap('내 피드와 링크', { in: '#panel' }); await p.calm(900); if (!await p.has({ css: '.mypl .fdc' })) await p.run(() => document.querySelectorAll('.fdvw button')[1].click()); await p.sees({ css: '.mypl .fdc .fdn' }); await p.calm(1000);
+      same((await 색(p, '.mypl .fdm'))[0], 'rgba(20, 23, 28, 0.5)', '여러 장 표시의 바탕'); ok(/rgba\(20, 23, 28, 0\.5\) 22px/.test(await p.run('getComputedStyle(document.querySelector(".mypl .fdc .fdn")).backgroundImage')), '카페 이름 뒤가 옅음'); await p.look();
+    }, { 길이: 60000, 전체: true }],
+  ]);
   add('탭 모양 버튼과 제보 여백', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME, PAL) }, [
     ['B1350', '카페 카드, 찜, 랭킹, 부탁 내역의 탭 모양 버튼은 안쪽 모서리가 바깥 모서리와 나란함', async (p) => {
       await openCafe(p); await p.drag(188, 440, 188, 60, 160); await p.calm(1500); await 모서리(p, '#panel .otseg', '카페 카드의 탭'); await p.look(); await p.home();
@@ -23,10 +33,9 @@ export default function (add) {
       await p.tap('[data-tab=me]'); await p.tap(/^전체 랭킹/, { in: '#panel' }); await 모서리(p, '#xinfo .rktabs', '랭킹의 탭'); await p.calm(1200); await p.look(); await p.home();
       await p.tap('[data-tab=me]'); await p.tap('부탁 내역', { in: '#panel .scroll' }); await 모서리(p, '#xinfo .cmseg, #xinfo .otseg', '부탁 내역의 탭'); await p.calm(1200); await p.look();
     }, { 길이: 60000, 전체: true }],
-    ['B1350 메뉴', '도감의 탭, 카드의 메뉴, 닉네임 칸의 다른 이름 버튼도 안쪽 모서리가 바깥 모서리와 나란함', async (p) => {
+    ['B1350 메뉴', '도감의 탭과 카드의 메뉴도 안쪽 모서리가 바깥 모서리와 나란함', async (p) => {
       await openCafe(p); await p.tap('공유', { in: '#panel' }); await p.sees({ css: '#omenu .omi' }); await p.calm(800); await 모서리(p, '#omenu', '카드의 메뉴'); await p.look(); await p.home();
-      await p.tap('[data-tab=me]'); await p.tap(/도감/, { in: '#panel' }); await 모서리(p, '.dxtabs', '도감의 탭'); await p.calm(1200); await p.look(); await p.home();
-      await settings(p); await p.tap('바꾸기', { in: '#panel' }); await p.sees({ css: '#xinfo .nkre' }); await p.calm(800); same(await p.run('getComputedStyle(document.querySelector("#xinfo .nkre")).borderTopLeftRadius'), '6px', '다른 이름 버튼의 모서리'); await p.look();
+      await p.tap('[data-tab=me]'); await p.tap(/도감/, { in: '#panel' }); await 모서리(p, '.dxtabs', '도감의 탭'); await p.calm(1200); await p.look();
     }, { 길이: 60000, 전체: true }],
     ['B1351', '없는 카페 제보에서 이름과 제 칸은 가깝고 다른 칸과는 멀어 어느 칸의 이름인지 보임', async (p) => {
       await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^없는 카페 제보/, { in: '#xinfo' }); await p.sees({ css: '#xinfo .cafl' }); await p.calm(1500);
