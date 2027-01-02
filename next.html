@@ -13243,7 +13243,9 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     }, function () { sayIn($('lmsg'), '로그인하지 못했어요. 계속 안 되면 마이에서 문의해 주세요.'); });
   }
   function acctPull() { return Promise.all([pull(), pullGone(), pullWant().then(pullKeep).then(keepMerge), pullFavx(), pullXp(true)]); }
+  var acctT = 0;   // B1389 로그인한 뒤 계정 기록을 받는 동안(길어도 15초)은 저절로 뜨는 창이 기다린다. 기록이 늦게 오면 위치를 묻는 창이 먼저 떴다가 "다시 오셨네요"에 지워졌고, 물은 것으로 적혀 다시 묻지 않았다
   function signedAs(d, by) {
+      acctT = Date.now() + 15000;
       // e, n: 메뉴에 "누구로 로그인했는지" 보여 주려고 이 기기에만 적어 두는 메일과 이름.
       who = { u: d.localId, r: d.refreshToken, p: by, e: d.email || '', n: d.displayName || '' }; save('cafemap.auth', who);
       idToken = d.idToken; idUntil = Date.now() + (+d.expiresIn - 60) * 1000;
@@ -13251,6 +13253,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var then = loginThen; closeLogin(); seatBack(); mypSync();   // B1174
       // 서버에 있던 내 투표를 먼저 받아 온 다음, 누르려던 투표를 이어서 한다.
       acctPull().then(function () {
+        acctT = 0;
         if (P.kind === 'menu') renderLate();
         if (d.done) { xpFirst = false; fbCheck(); d.done(); return; }   // B1252 두 계정을 합친 뒤
         kkoOn = 0; fbCheck();   // B1003 이 계정으로 보낸 문의의 답변. 전에는 앱을 다시 켜야 빨간 점이 떴다
@@ -13771,7 +13774,8 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     else { map.removeImage(id); map.addImage(id, im, { pixelRatio: im.pr || 2 }); }
   }
   function stRedraw() { if (!map.getStyle()) { map.once('style.load', stRedraw); return; }   // B1304 지도 모양을 받는 중에는 listImages가 오류를 내 redo가 멈췄다
-    (map.listImages ? map.listImages() : []).forEach(function (id) { if (/^st:/.test(id)) icRedraw(id); }); }
+    var q = (map.listImages ? map.listImages() : []).filter(function (id) { return /^st:/.test(id); });
+    (function step() { for (var t = performance.now(); q.length && performance.now() - t < 6;) icRedraw(q.shift()); if (q.length) warmIdle(step); })(); }   // B1366 잘게 나눠
   map.on('styleimagemissing', function (e) {
     var im = map.hasImage(e.id) ? null : icImg(e.id);
     if (im) map.addImage(e.id, im, { pixelRatio: im.pr || 2 });
@@ -15017,15 +15021,35 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   (function () {
     if (!document.fonts || !document.fonts.load || (navigator.connection && navigator.connection.saveData)) return;
     var go = function () {
-      var src = document.documentElement.innerHTML, seen = {}, txt = '';
-      for (var k = 0; k < src.length; k++) { var c = src.charCodeAt(k); if (c >= 0xAC00 && c <= 0xD7A3 && !seen[c]) { seen[c] = 1; txt += src[k]; } }
+      var src = document.documentElement.innerHTML, seen = {}, txt = '', k = 0;
+      (function scan() {   // B1366 4백만 글자를 한꺼번에 훑으면 느린 폰에서 그동안 누른 것이 0.1초 넘게 늦는다
+        for (var t = performance.now(); k < src.length;) { var c = src.charCodeAt(k); if (c >= 0xAC00 && c <= 0xD7A3 && !seen[c]) { seen[c] = 1; txt += src[k]; } if (!(++k & 8191) && performance.now() - t > 6) { warmIdle(scan); return; } }
+        src = ''; got();
+      })();
+      function got() {
       //  다 받으면 다른 글꼴로 그려 둔 이름 조각을 버리고 다시 그린다. 지도가 움직이는 중이면 멈춘 뒤에(움직이는 도중에 조각을 한꺼번에 다시 그리면 끊긴다).
       var redo = function () { dropSprites(); thinCWFont = ''; stRedraw(); requestDraw(); };   // B1208
-      document.fonts.load('600 16px "Pretendard Variable"', txt).then(function () { if (map.isMoving()) map.once('moveend', redo); else redo(); }, function () { /* 못 받으면 쓸 때 받는다 */ });
+      document.fonts.load('600 16px "Pretendard Variable"', txt).then(function () { if (map.isMoving()) map.once('moveend', redo); else redo(); warmText(); }, function () { /* 못 받으면 쓸 때 받는다 */ });
+      }
     };
     var later = function () { setTimeout(function () { if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else go(); }, 2500); };
     if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
   })();
+  // B1366 글꼴을 다 받았어도 브라우저는 글자를 그 굵기와 크기로 처음 배치할 때 글자마다 모양을 새로 읽는다. 그래서 탭이나 창을 처음 열 때만 화면이 멈췄다(느린 폰 흉내에서 배치만 0.13초, 두 번째는 0.003초).
+  //  주요 화면이 쓰는 굵기, 크기, 글자를 쉬는 틈에 안 보이는 칸에서 조금씩 먼저 배치해 둔다. 여기 없는 글자는 전처럼 처음 쓸 때 읽는다
+  var WARM_TXT = '600 13:02367개게곳국기내너누늘동둡따때라를마막만밝보본삼서설스어역위이전정지초치카터페폰필|750 18:기길마이찜찾|700 13:+,012459간강건걸곳공기까남너네동드랜로린만보브상새스시위유일지찜치큼하|700 16:고기너눌대러로르를리보세스요용으이적찜초카콩톡트하해|400 15:!,가강검결과글기꺼나눌는다대더도두러력류를맞메면모못버보불상색세소스승시아어없에여역오요은이입있자장정져주지직찜차카택트페하한해했화확|600 11:기길도마이지찜찾|800 18:감공네는도동두드랜랭림모문법보브새설알와원위유으의이전정제지체치콩킹|800 16:.6Lv|800 14:,/1234679가강곳교남랜려보쉬씨아앗어역움이장저주즈지차촉카커통페프피한|650 12:/013가개건곳교동드랜브사센이인일저즈증집차카커콘트페프피학한회|650 13:+,0125가강개것게경계공광구기길남내낸대도동두렇말면모보부북산상서선세소수어에와요울움원위유을음이인있장전정제종주지집찾천추충치택편화활|400 14:,.0123456가간감건걸겼고곳관구그기까내낸너네누는다데도돌동되두둔드들등따때라랜랭럼로록루를리린림링마면모문반받번법별보부브사새생석센소속수스쌓쓰아안알애앱어없에역연영올와요용원으은을음의이인일적전접정제좌주증지직처첫체취치친칭카콘크킹탁터트페피하한호활후|650 16:1감개검경계공기내는도드랜로록롤름리림링매면모문보부브비새색소수스시아안알앱없역연열예위은의이인일작장저정제증지차첫치카콘크탁통페피하화확|500 16:검도색지착|600 14:,2348CGM가감거그기나너는다달더데독동드디랜러레렉롭롱루리마매머메바반방백벅벌베벤보봄블빈빽삼샥서성센셀셋소스썸앤야억에엔오요우울읍이인저전제중즈지집찌차천체카커컴쿠크타탐탑터텀텐토투트틀티파퍼페편포폴프플피하할|650 14:,01234679CGM가감강결계곳공관구군그기꾸남네논누는다당대도동두드랜랭로른리링메면문바반방벅번보부분브빽삭삼상새서선센셜소속솔수스신아안없역연영올울웃원유음의이인일입장적점접정제주증지짐차처청취친카커콘콩크킹타탁트티페푸피하한현호홍화|400 13:,.0123456789acelmopux간강개계과구기남네노닉다당동두때라레료류를마만모버벨보분삼서선수스시신에역오올요울원유은을이인임장정주지차카페호|750 16:검결고과기너리문보부상색스올와의인제증카탁터페필하|500 14:가개고기꺼대르매번센인저짐카커콘트페피형|600 13.3:157곳|800 9.5:?당라버분수신에인|800 20:그를스았어에요이찾터|700 14:+,01235난누번이적주지|700 12:/012368곳더런면이|800 13:/03개동드랜모브은전체|700 10:.0123456789No|700 11.5:012389가갓거게격고공과광국그글금기김까꿀끼나난날너넛네노뇽뉴는늘니닉닝다달담당대댕더덕던데덴도독동두드디딕따떼뚜뜨띠라랑래랙랜랩랭러럭런레렉렌로롤롭롱루룰류륜르리릭림립릿링마만망매머메멜명모몬미민바반발방백버벅베벰별보복본볼뷰브블비빈빙사샬샷선설성셀셋셔소수쉐쉬스슬시실쌘썸씨씽아앙앤야얌양업에엔엠영옐오올와요욕우운원월웨위윗유읍이인일임잇자잘잠장쟁저전정제졸주중쥬즈지집찌차참찻천츄츠치카칸캔커컵케코콜콤콩쿠퀸크클킨타탐탑택탠터텀테텍토투트틀티팀파팔팡퍼페폴푸품프플피픽핀하학할해핸호홀홍후히|750 14:01345';
+  function warmText() {
+    var q = [], box = el('div'); box.setAttribute('aria-hidden', 'true'); box.style.cssText = 'position:fixed;left:0;top:0;width:9px;height:9px;overflow:hidden;visibility:hidden;pointer-events:none;contain:strict;white-space:nowrap';
+    WARM_TXT.split('|').forEach(function (s) { var a = s.indexOf(' '), b = s.indexOf(':'); for (var k = b + 1; k < s.length; k += 16) q.push([s.slice(0, a), s.slice(a + 1, b), s.slice(k, k + 16)]); });
+    var step = function () {
+      if (pnBusy() || map.isMoving()) { setTimeout(function () { warmIdle(step); }, 300); return; }   // 누르거나 움직이는 동안은 쉰다
+      if (!box.isConnected) document.body.appendChild(box);
+      for (var t = performance.now(); q.length && performance.now() - t < 5;) { var x = q.shift(), e = el('div', null, x[2]); e.style.fontWeight = x[0]; e.style.fontSize = x[1] + 'px'; box.textContent = ''; box.appendChild(e); void e.offsetWidth; }
+      if (q.length) { warmIdle(step); return; }
+      box.remove(); warmIdle(tkrReady);
+    };
+    warmIdle(step);
+  }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { dropSprites(); thinCWFont = ''; requestDraw(); });   // 이름 너비도 새 글꼴로 다시 잰다
   // 한 번 그릴 때 새 그림 조각은 SPRITE_MS 안에서만 만든다(배율 17 첫 그리기가 폰에서 70ms 넘게 멈칫했다, 2026-12-03).
   //  점: 넘으면 조각 없이 바로 그린다. 이름: 넘으면 이번에는 쓰지 않고 다음 그리기에서 이어서 만든다(바로 쓰면 수백 개에 8ms가 든다).
@@ -16880,13 +16904,14 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // B1130(2026-12-24) 같은 정류장이 이웃 도시 자료에 또 들어 있다. 이웃 도시 자료에는 그 도시 버스만 있어, 지도가 그것을 고르면 노선이 빠졌다(남한산성입구역 12개 가운데 2개).
   //  자료를 만들 때 이웃 도시의 것은 줄 끝(o[6])에 1을 붙여 두고(데이터 만들기/bus_tiles.py) 그 자리 도시의 것을 먼저 쓴다. 나머지 자료에만 있는 버스는 busFetch가 더한다.
   function busFrom(o) { return o[4] === '11' ? '11' : String(o[3] || '').slice(0, 3); }   // 어느 도시 자료인지. 서울은 정류장 번호로 물어 두 자료의 답이 같다
-  function busTwin(a, b) {   // 자료는 다르고 이름이 같으며, 지도에서 한 점이거나 번호가 같고 300m 안
-    if (a[2] !== b[2] || busFrom(a) === busFrom(b)) return false;
-    var y = Math.abs(a[0] - b[0]), x = Math.abs(a[1] - b[1]), n = busArs(a[5]);
-    return y < 11 && x < 14 && !isleDiff(a, b) || !!n && n === busArs(b[5]) && y < 270 && x < 340;
+  //  B1380(2027-01-02) 번호가 같고 가까우면 이름이 달라도 같은 정류장이다. 이름이 바뀐 정류장(KT용산지사와 용산우체국)이 둘로 남아, 옛 이름을 누르면 버스가 없다고 나왔다
+  function busNoSame(a, b) { var n = busArs(a[5]); return !!n && n === busArs(b[5]) && String(a[3]).slice(0, 3) !== String(b[3]).slice(0, 3) && Math.abs(a[0] - b[0]) < 270 && Math.abs(a[1] - b[1]) < 340; }
+  function busTwin(a, b) {   // 자료는 다르고, 번호가 같고 300m 안이거나 이름이 같고 지도에서 한 점
+    if (busFrom(a) === busFrom(b)) return false;
+    return busNoSame(a, b) || a[2] === b[2] && Math.abs(a[0] - b[0]) < 11 && Math.abs(a[1] - b[1]) < 14 && !isleDiff(a, b);
   }
   function busOrd(o) { return (o[6] ? 4 : 0) + (o[4] === '11' ? 0 : 2) + (/^SEB/.test(o[3]) ? 0 : 1); }
-  function busOne(o, s) { return o[2] === s[2] && (Math.abs(o[0] - s[0]) < 11 && Math.abs(o[1] - s[1]) < 14 && !isleDiff(o, s) || busTwin(o, s)); }   // 지도에 하나만 찍을 둘
+  function busOne(o, s) { return busNoSame(o, s) || o[2] === s[2] && Math.abs(o[0] - s[0]) < 11 && Math.abs(o[1] - s[1]) < 14 && !isleDiff(o, s); }   // 지도에 하나만 찍을 둘
   function busKeep(L, fav) {   // 한 칸에서 지도에 찍을 정류장
     var keep = [];
     L.forEach(function (s, j) {
@@ -17345,7 +17370,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   map.on('mousedown', busPress); map.on('touchstart', busPress);
   // 정류장 찜: 이 기기에 저장한다(cafemap.busfav). 한 줄: [위도*1e5, 경도*1e5, 이름, 정류장 아이디, 도시 코드, 정류장 번호]
   var busFavs = load('cafemap.busfav') || [];
-  function busFavIs(f, y) { return f[3] === y[4] && f[4] === y[5] || busTwin(f, busLineOf(y).concat([y[6]])); }   // B1130 이웃 도시 자료로 찜해 둔 같은 정류장도
+  function busFavIs(f, y) { var o = busLineOf(y).concat([y[6]]); return f[3] === y[4] && f[4] === y[5] || busTwin(f, o) || busNoSame(f, o); }   // B1130 이웃 도시 자료로 찜해 둔 같은 정류장도
   function busFavHas(y) { return busFavs.some(function (f) { return busFavIs(f, y); }); }
   // B674(사용자 2026-12-18 "교통 찜할 때는 바로 하트가 아이콘에 안 생김, 카페 점과 똑같은 방식으로"): 카페 점은 그릴 때마다 찜(want)을 읽어 하트를 다는데
   //  교통 아이콘은 지도 자료의 찜 표시(f)로 그림을 고르고, 누른 아이콘은 그 위에 얹은 커진 그림(busPinMk)이 누를 때의 그림을 그대로 들고 있었다.
@@ -30465,16 +30490,23 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   // 안드로이드 앱 1.3.0부터는 앱이 시스템 소리로 낸다(음악 음량이 아니라 벨소리와 시스템 음량을 따르고, 무음과 진동에서는 안 난다). 앱이 소리를 받지 못하면 소리 없이 둔다
   var tkrApp = 0;
   function tkrNat() { return !!(window.CafeApp && typeof CafeApp.sndPlay === 'function'); }
+  // B1366 소리 장치를 만드는 동안(느린 폰 흉내에서 0.04~0.12초) 화면이 멈춰 처음 누른 탭이 늦게 열렸다. 쉬는 틈에 미리 만들어 두고, 그 전에 눌렀으면 누른 화면이 뜬 뒤에 만든다.
+  //  아이폰은 누른 그때 만든 장치라야 소리가 확실히 나므로 그대로 둔다
+  var tkrIos = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1, tkrLate = 0;
+  function tkrMake() {
+    var C = window.AudioContext || window.webkitAudioContext;
+    tkrAc = new C({ latencyHint: 'balanced' });
+    var r = atob(TKR), n = r.length / 2, x; tkrBuf = tkrAc.createBuffer(1, n, 48000); x = tkrBuf.getChannelData(0);
+    for (var i = 0; i < n; i++) { var v = r.charCodeAt(i * 2) | r.charCodeAt(i * 2 + 1) << 8; x[i] = (v > 32767 ? v - 65536 : v) / 32768 / 64; }
+  }
+  function tkrReady() { if (!S.tick || tkrAc || tkrIos || tkrNat() || document.hidden || !(window.AudioContext || window.webkitAudioContext)) return; try { tkrMake(); tkrRest(); } catch (e) { tkrEnd(); } }
   function tkrWake(made) {   // made: 눌렀다 뗀 때. 그때만 소리 장치를 새로 열 수 있다
     if (tkrNat()) { if (!tkrApp) { try { tkrApp = CafeApp.sndSet('tick', TKR) ? 1 : -1; } catch (e) { tkrApp = -1; } } tkrRan = true; return; }
     var C = window.AudioContext || window.webkitAudioContext; if (!C || !tkrAc && !made) return;
+    if (!tkrAc && !tkrIos) { if (!tkrLate) tkrLate = setTimeout(function () { warmIdle(function () { tkrLate = 0; tkrReady(); if (tkrAc) tkrWake(true); }); }, 350); return; }
     if (!tkrAc || tkrAc.state !== 'running') tkrSess('ambient');
     try {
-      if (!tkrAc) {
-        tkrAc = new C({ latencyHint: 'balanced' });
-        var r = atob(TKR), n = r.length / 2, x; tkrBuf = tkrAc.createBuffer(1, n, 48000); x = tkrBuf.getChannelData(0);
-        for (var i = 0; i < n; i++) { var v = r.charCodeAt(i * 2) | r.charCodeAt(i * 2 + 1) << 8; x[i] = (v > 32767 ? v - 65536 : v) / 32768 / 64; }
-      }
+      if (!tkrAc) tkrMake();
       if (tkrAc.state !== 'running') tkrAc.resume().then(function () { tkrRan = true; }, function () {}); else tkrRan = true;
     } catch (e) { tkrEnd(); return; }
     tkrRest();
@@ -33413,7 +33445,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
       var live = btn('trlive', null, function () {
         if (tt) { trTtSheet(g, col, dest); return; }
         var at = g.p && g.p[0]; if (!at) return;
-        if (g.m === 'S') { var sn = subNearest(at, 700); if (sn) { nshOwnRt = true; subSheet(sn[0]); nshOwnRt = false; } else toast('그 역을 찾지 못했어요'); return; }
+        if (g.m === 'S') { var sn = subNearest(at, 700); if (sn) { var li = sn[0][3].map(function (L) { return fastLine(L[0]); }).indexOf(fastLine((g.n || [])[0])); nshOwnRt = true; subSheet(sn[0], Math.max(0, li)); nshOwnRt = false; } else toast('그 역을 찾지 못했어요'); return; }
         if (live._w) return; var T0 = routeInfo, m0 = T0 && T0.transit && !!T0.transit.map; live._w = waitFor('정류장을 찾고 있어요', function () { return routeInfo !== T0 || P.kind !== 'route' || !!T0.transit && !!T0.transit.map !== m0; }, function () { live._w = null; }, '정류장 정보를 불러오지 못했어요');   // B815
         var w0 = live._w; trStop(g, function (s0) { if (!w0.on()) return; w0.end(); if (s0) { nshOwnRt = true; nearSheet(-1, 'b', busTuple(s0)); nshOwnRt = false; } else toast('그 정류장을 찾지 못했어요'); });   // B432 도착 시간과 같은 정류장
       });
@@ -34686,12 +34718,12 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   //  탈 노선이 모두 운행 종료나 첫차 전이면(그 정류장 버스가 다 그래도) 그 길을 맨 아래로 내리고 시간 옆에 운행 종료라고 적는다. 낮에는 묻지 않아 버스 한도를 아낀다.
   //  처음 그린 맨 위 길을 그대로 보고 있으면(펼치거나 고르지 않았으면) 새 맨 위 길을 지도에 그린다. 시험 모드는 버스 상황 "모든 버스 운행 종료"에서도 본다.
   //  B1067 지하철만 타는 길도 본다(전에는 버스만 봐서, 막차가 끝난 뒤에도 지하철 길이 1시간으로 나왔다). B1068 밤이 되기 전에 찾은 결과도 다시 그릴 때 보고, 20분마다 다시 본다
+  function busNight(n) { return /^N\d|심야/.test(String(n)); }
   function trEndCheck(T) {
-    var h = new Date().getHours();
-    if (!(h >= 21 || h < 7) && !(TEST && testSit.bus === 'end')) return;
-    if (T._ec && Date.now() - T._ec < 1200000) return; T._ec = Date.now();
+    var h = new Date().getHours(), all = h >= 21 || h < 7 || TEST && testSit.bus === 'end', ek = all ? '_ec' : '_en';
+    if (T[ek] && Date.now() - T[ek] < 1200000) return; T[ek] = Date.now();
     var top0 = trView(T)[0], pend = 0, changed = false;
-    var bad = function () { T._ec = 0; fin(); };   // 못 받았으면 다음에 다시 그릴 때 또 본다
+    var bad = function () { T[ek] = 0; fin(); };   // 못 받았으면 다음에 다시 그릴 때 또 본다
     var fin = function () {
       if (--pend || !changed || !routeInfo || routeInfo.transit !== T) return;
       var v = trView(T);
@@ -34701,6 +34733,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
     T.r.forEach(function (x) {
       (x.s || []).forEach(function (g) {
         if (g.via || g.m === 'W' || !g.p || !g.p[0] || trRail(g)) return;
+        if (!all && !(g.m === 'B' && g.n && g.n.length && g.n.every(busNight))) return;   // B1381 낮에는 심야버스만 탈 수 있는 구간만 묻는다. 전에는 저녁 8시에 첫차가 23:40인 N61이 둘째로 추천됐다
         if (g.m === 'S') {
           var sp = trSubPick(g); if (!sp) return;
           pend++;
@@ -34716,7 +34749,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
               var a = busMerge(y, d).a || [], want = (g.n || []).map(trNo), zs = a.filter(function (z) { return want.indexOf(trNo(z[0])) >= 0; });
               var off = busNoRun(a) || zs.length > 0 && zs.every(function (z) { return z[1] < 0 && /^운행 ?종료|^오늘 운행 없음|^첫차 \d{1,2}:\d\d$/.test(z[7] || ''); });
               if (off && !x._end) { x._end = 1; changed = true; }
-            } else T._ec = 0;
+            } else T[ek] = 0;
             fin();
           }, bad);
         });
@@ -40013,7 +40046,7 @@ window.addEventListener('error', function () { window.cafeBootFail('앱을 불�
   }
   // B1340 저절로 뜨는 창(사용법, 위치 묻기, 새 소식, 앱 받기)이 비켜야 하는 때. 창마다 따로 적어 두어 서로 빠진 것이 있었다(정류장 창 위에 새 소식, 공유 시트 위에 사용법)
   function popBusy() {
-    return pOpen() || $('nsheet') || $('ssheet') || $('xinfo') || $('coach') || dmOpen || popWin() || xpBusy || (loginEl && !loginEl.hidden) || !$('loading').hidden || $('splash') || document.body.classList.contains('osh-on');
+    return pOpen() || $('nsheet') || $('ssheet') || $('xinfo') || $('coach') || dmOpen || popWin() || xpBusy || (loginEl && !loginEl.hidden) || !$('loading').hidden || $('splash') || document.body.classList.contains('osh-on') || Date.now() < acctT;
   }
   function locAskMaybe(n) {
     if (n && load('cafemap.locAsk')) return;   // B1251 처음 차례에서 이미 물었다
