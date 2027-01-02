@@ -866,4 +866,13 @@ export default [
   ["B1365 누르는 동안 사진을 새로 그림", "사진을 누르고 있는 동안 유튜브 답이 와도 누른 사진이 열림", "if (cardHeld()) setTimeout(photoEnd, 200, d); else photoPut(d); };", "photoPut(d); };"],
   ["B1365 역이 정류장 자료를 기다림", "위젯의 정류장 찾기에서 역은 정류장 자료를 받는 동안에도 바로 보이고, 정류장은 그 아래에 이어서 나옴", "          if (subs.length) putSub(subs);\n          var sk =", "          var sk ="],
   ["B1365 문의의 답이 목록을 기다림", "문의의 답과 초대장은 앞의 답을 기다리지 않고 나란히 받음", "ids[x.id] = 1; ask(x); });", "ids[x.id] = 1; });"],
+  ["B1378 쓰던 글을 남기지 않음", "문의를 쓰다가 새로고침해도 글과 고른 종류와 사진이 남고, 나가기를 누르거나 보내면 지워짐", "function keepDraft(o, key, box, get, set, pic) {", "function keepDraft(o, key, box, get, set, pic) { return;"],
+  ["B1378 붙인 사진이 돌아오지 않음", "문의를 쓰다가 새로고침해도 글과 고른 종류와 사진이 남고, 나가기를 누르거나 보내면 지워짐", "if (l && l.length && o._drop && o.isConnected", "if (0 && l && l.length && o._drop && o.isConnected"],
+  ["B1378 나가기를 눌러도 쓰던 글이 남음", "없는 카페 제보, 메모, 정보 수정 제안, 신고도 쓰다가 새로고침하면 남고, 나가기를 누르면 지워짐", "a.remove(); o._dirty = null; if (o._drop) o._drop(); go();", "a.remove(); o._dirty = null; go();"],
+  ["B1378 보낸 글이 다시 나옴", "문의를 쓰다가 새로고침해도 글과 고른 종류와 사진이 남고, 나가기를 누르거나 보내면 지워짐", "st = 1; v = x; if (o._drop) o._drop();", "st = 1; v = x;"],
+  ["B1378 채팅에 쓰던 글이 사라짐", "채팅에 쓰던 글이 새로고침해도 남고, 보내면 지워지고, 로그아웃하면 이 기기에서 지워짐", "if (dr0) FRC.dr[drK] = dr0.v;", ""],
+  ["B1378 로그아웃해도 쓰던 글이 기기에 남음", "채팅에 쓰던 글이 새로고침해도 남고, 보내면 지워지고, 로그아웃하면 이 기기에서 지워짐", "if (!lost) { drfClear(); FRC.dr = {}; }", ""],
+  ["B1379 카드 메뉴를 닫는 누름이 아래로 샘", "카페 카드의 메뉴를 바깥을 눌러 닫으면 그 아래 것은 눌리지 않고, 다시 누르면 눌림", "&& !from.contains(e.target)) { tapEat(e.target); m._close(); }", "&& !from.contains(e.target)) { m._close(); }"],
+  ["B1379 찜 메뉴를 닫는 누름이 아래로 샘", "찜의 종류 메뉴를 바깥을 눌러 닫으면 그 아래 찜한 곳이 열리지 않음", "&& !b.contains(e.target)) { tapEat(e.target); close(); }", "&& !b.contains(e.target)) { close(); }"],
+  ["B1379 프로필 메뉴를 닫는 누름이 아래로 샘", "프로필의 메뉴를 뒤로 버튼을 눌러 닫으면 메뉴만 닫히고 프로필은 그대로", "{ tapCutNow(e); pm.lastChild._shut(); }", "{ pm.lastChild._shut(); }"],
 ];
