@@ -51,11 +51,11 @@ export default function (add) {
       await 열기('내비 앱'); const g = await 자리(p, 시트), 전 = await p.text('#vsheet .nvr[aria-checked=true]'); await p.drag(188, g.y + 12, 188, g.y + 52, 300, { stay: 120 }); near((await 자리(p, 시트)).y, g.y, 1, '조금 내렸다 놓은 시트의 위 끝'); await p.look();
       await 끌어닫기(p, '내비 앱 시트', '#vsheet .oshgrab'); await 열기('내비 앱'); await 끌어닫기(p, '내비 앱 시트의 앱 줄', '#vsheet .nvr:nth-of-type(2)');
       await 열기('내비 앱'); same(await p.text('#vsheet .nvr[aria-checked=true]'), 전, '끌기만 했는데 고른 앱'); await p.tapAt(188, 120); await p.gone({ css: '#vsheet' });
-      for (const n of ['열차 예매']) { await 열기(n); await 끌어닫기(p, n + ' 시트', '#vsheet .oshgrab'); }
+      for (const n of ['열차 예매 앱']) { await 열기(n); await 끌어닫기(p, n + ' 시트', '#vsheet .oshgrab'); }
     }, { 전체: true, 길이: 40000 }],
     ['B1198', '앱을 고른 뒤 화면을 다시 그리느라 늦어져도 시트가 화면 아래까지 다 내려간 뒤 사라짐', async (p) => {
       await settings(p);
-        await p.tap('열차 예매', { in: '#panel' }); await p.sees({ css: '#vsheet .nvr' }); await wait(900);
+        await p.tap('열차 예매 앱', { in: '#panel' }); await p.sees({ css: '#vsheet .nvr' }); await wait(900);
         await p.run(() => { addEventListener('click', () => { const t = performance.now(); while (performance.now() - t < 180); }, { once: true });   // 누른 뒤 0.18초 동안 화면이 멈춘 폰
           const o = document.querySelector('#vsheet'), s = o.querySelector('.oshbox'); window.__끝 = null; let y = 0; (function f() { if (!o.isConnected) { window.__끝 = y; return; } y = Math.round((s.getBoundingClientRect().top - (innerHeight - s.offsetHeight)) / s.offsetHeight * 100); requestAnimationFrame(f); })(); });
         await p.tap({ css: '#vsheet .nvr:nth-of-type(2)' }, { calm: 0 }); await p.until('window.__끝 !== null', 5000, '시트가 사라지지 않음'); const y = await p.run('window.__끝'); ok(y >= 97, '시트가 ' + y + '%만 내려가고 사라짐');

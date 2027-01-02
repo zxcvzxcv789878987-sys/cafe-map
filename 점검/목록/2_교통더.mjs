@@ -103,7 +103,7 @@ export default function (add) {
     ['B1064', '다른 기기가 먼저 저장했어도 방금 찾은 길이 남고, 지운 길은 되살아나지 않음', async (p) => {
       const names = () => p.run(() => (JSON.parse(localStorage.getItem('cafemap.recentRt') || '[]') || []).map((x) => x.t.name).join(',')), db = p.world.db, other = (n) => { const v = db.get(X) || {}; db.set(X, { ...v, xp: (v.xp || 0) + 10, rv: (v.rv || 0) + 5, rtr: [{ f: { me: true }, t: { name: '다른 기기에서 찾은 곳', lat: 37.55, lng: 126.97 }, at: p.net.clock.now() - 6e4 }, ...n] }); };
       await wait(1500); other([]); await route(p, '강남역', '도보'); await p.home(); for (let k = 0; k < 60 && !/다른 기기/.test(await names()); k++) await wait(150); const a = await names(); ok(/강남역/.test(a) && /다른 기기/.test(a), '두 기기의 길이 다 있지 않음: ' + a);
-      await p.tap('[data-tab=route]'); await p.sees('다른 기기에서 찾은 곳', { in: '#panel' }); await p.look(); const old = db.get(X + '/rtr'); await p.tap('모두 지우기', { in: '#panel' }); same(await names(), '', '모두 지운 뒤'); other(Array.isArray(old) ? old : Object.values(old || {})); await p.home(); await route(p, '양재역', '도보'); await p.home(); await wait(4000); const b = await names(); ok(/양재역/.test(b) && !/강남역|다른 기기/.test(b), '지운 길이 되살아남: ' + b);
+      await p.tap('[data-tab=route]'); await p.sees('다른 기기에서 찾은 곳', { in: '#panel' }); await p.look(); const old = db.get(X + '/rtr'); await p.tap('모두 삭제', { in: '#panel' }); same(await names(), '', '모두 지운 뒤'); other(Array.isArray(old) ? old : Object.values(old || {})); await p.home(); await route(p, '양재역', '도보'); await p.home(); await wait(4000); const b = await names(); ok(/양재역/.test(b) && !/강남역|다른 기기/.test(b), '지운 길이 되살아남: ' + b);
     }, { 길이: 60000 }],
   ]);
   add('길을 못 받았을 때의 핀', { phone: phone(ME, SPOT.판교), seed, 전체: true }, [
