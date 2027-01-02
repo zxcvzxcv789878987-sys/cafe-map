@@ -179,6 +179,12 @@ export default function (add) {
     await p.before(() => { Object.defineProperty(navigator, 'standalone', { get: () => true }); }); await p.go(''); await settings(p); await p.tap('알림', { in: '#panel' }); await p.sees('폰 알림이 꺼져 있어요', { in: '#panel' });
     await p.tap('폰 설정 열기', { in: '#panel', calm: 0 }); await p.sees('폰 설정 > 알림 > 카페지도에서 허용해 주세요', { in: '#toast', ms: 2000 }); await wait(400); await p.look();
   }, { phone: () => ({ ...phone(ME), phone: 'iphone', h: 844, w: 390, noti: 'denied' }) });
+  하나('B1337', '내리는 곳 근처에서 하차 알림을 누르면 켜지지 않는 이유를 말하고, 멀리서 누르면 전처럼 켜짐', async (p) => {
+    const 글 = '지금 내리는 곳 근처라 하차 알림을 켜지 않았어요', 켜짐 = () => p.run('!!JSON.parse(localStorage.getItem("cafemap.ride")||"null")'), B = [127.0269, 37.4972];
+    await route(p, '강남역'); await p.tap({ css: '.trrow' }, { nth: 1 });
+    for (const at of [[127.0252, 37.4982], B]) { await p.move(at, { speed: 0 }); await wait(500); await p.tap('하차 알림', { in: '#panel', calm: 0 }); await p.sees(글, { in: '#toast', ms: 3000 }); ok(!await 켜짐(), '안 켰다고 하고 켜져 있음'); await p.look(); await wait(3500); ok(!await 켜짐(), '조금 뒤에 켜짐'); }
+    same(await p.run('window.__did.buzz'), 0, '진동'); await p.move(SPOT.판교, { speed: 0 }); await wait(500); await p.tap('하차 알림', { in: '#panel' }); await p.sees('하차 알림 켜짐', { in: '#panel' }); ok(!await p.has(글), '멀리서 눌렀는데 근처라고 함'); ok(await 켜짐(), '멀리서 눌렀는데 안 켜짐');
+  }, { phone: () => phone(ME, SPOT.판교), 길이: 60000 });
   // ----- B1342 커뮤니티 -----
   const 커뮤 = async (p) => { const h = ((p.world.over && p.world.over['index.html']) || await p.net.file('index.html')).toString('utf8'), a = 'COMM_STAGE = (function () {'; same(h.split(a).length, 2, '커뮤니티를 여는 자리'); p.world.files.set('index.html', () => Buffer.from(h.replace(a, 'COMM_STAGE = 2 || (function () {')));
     const 동네 = () => p.asked('/v2/comm.json').map((x) => x.q).filter((q) => q.orderBy === '"d"').pop(); await p.go(''); await p.tap('[data-tab=comm]'); for (let k = 0; k < 60 && !동네(); k++) await wait(50); p.world.db.set('v2/comm/examplepost01', { a: ME.u, n: ME.n, lv: 3, t: p.net.clock.now() - 9e6, x: '창가 자리가 넓고 조용해요', d: JSON.parse(동네().equalTo), dn: '역삼동', c: 'excafe1', cn: '예시 카페' }); await p.go(''); await p.tap('[data-tab=comm]'); await p.sees('창가 자리가 넓고 조용해요', { in: '#panel', ms: 8000 }); };

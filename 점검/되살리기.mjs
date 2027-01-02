@@ -570,8 +570,8 @@ export default [
   ['B1218 다른 지역으로 가도 앞 지역의 불빛이 남음', '어두운 모드: 구에서 지역 경계를 켜면 동 이름과 그 구의 불빛만, 끄면 구 밖의 카페도 모두 점으로 나오고 배율은 그대로', "(!(fil || regCut) || gSt && gSt.fv === thinVer)", "(!fil || gSt && gSt.fv === thinVer)"],
   ['B1136 그래픽이 끊겼다 돌아오면 불빛이 없음', 'B1136', "map.on('webglcontextlost', function () { gSt = null; });", ""],
   ['하차 알림에 "내릴 곳"이 붙음(B1138)', 'B1138', `f + '까지 ' + (/^m/.test(r.m)`, `'내릴 곳 ' + f + '까지 ' + (/^m/.test(r.m)`],
-  ["B1167 내릴 곳에 닿아도 안 꺼짐", "앱을 보는 동안 하차 알림은 1정거장 전에 폰 알림으로 한 번만 뜨고, 내릴 곳에 닿으면 떨림이나 문구 없이 꺼짐", "if (back || (r.arr && Date.now() - r.arr >= 5000)) { ridePass(); return; }", ""],
-  ["B1167 끄면서 문구를 띄움", "한 정거장 전에 한 번 알리고, 내릴 곳 앞에서는 더 알리지 않고, 지나면 말없이 꺼짐", "function ridePass() { var t = ride && ride.sentT; rideStop();", "function ridePass() { var t = ride && ride.sentT; rideStop(); toast('하차 알림을 껐어요');"],
+  ["B1167 내릴 곳에 닿아도 안 꺼짐", "앱을 보는 동안 하차 알림은 1정거장 전에 폰 알림으로 한 번만 뜨고, 내릴 곳에 닿으면 떨림이나 문구 없이 꺼짐", "if (back || tap0 || (r.arr && Date.now() - r.arr >= 5000)) { ridePass(tap0); return; }", ""],
+  ["B1167 끄면서 문구를 띄움", "한 정거장 전에 한 번 알리고, 내릴 곳 앞에서는 더 알리지 않고, 지나면 말없이 꺼짐", "!document.hidden; rideStop(); if (!(Date.now() - t < 60000))", "!document.hidden; rideStop(); toast('하차 알림을 껐어요'); if (!(Date.now() - t < 60000))"],
   ["B1167 내릴 곳 앞에서 한 번 더 알림", "한 정거장 전에 한 번 알리고, 내릴 곳 앞에서는 더 알리지 않고, 지나면 말없이 꺼짐", "if (r.hit && !r.buzz) { r.buzz = true;", "if (r.hit && (!r.buzz || (rest <= 100 && !r.zz && (r.zz = 1)))) { r.buzz = true;"],
   ["B1167 내릴 때가 지나도 하차 알림이 오래 남음", "서버가 1정거장 전 알림을 보내고 내릴 때가 지나면, 폰 위치가 움직이지 않는 지하에서도 하차 알림이 말없이 꺼짐", "Date.now() < r.sentT + (lead", "Date.now() < Infinity + (lead"],
   ["B1167 내린 뒤에 들어왔는데 하차 알림이 남음", "나가 있는 동안 버스나 열차가 내릴 곳을 떠났으면 앱에 들어왔을 때 묻지 않고 꺼짐", " || Date.now() - r.nearT >= 60000) {", ") {"],
@@ -831,4 +831,6 @@ export default [
   ["B1341 알 열기 창을 밀면 도감이 움직임", "아이폰에서 알 열기 창을 밀어 닫을 때 도감 페이지는 움직이지 않음", "document.querySelector('.frmapsh, .egdim') || popOn()) return null;", "document.querySelector('.frmapsh') || popOn()) return null;"],
   ["B1342 지운 글의 원두가 남음", "커뮤니티에서 카페를 붙인 글을 지우면 그 글로 받은 원두가 빠짐", "if (p.c) rvGone(p);", ""],
   ["B1341 홈 화면 앱에 주소창을 안내", "아이폰 홈 화면에 추가한 앱에서 알림을 막아 두면 폰 설정에서 켜는 자리를 안내함", "navigator.standalone === true ? '폰 설정 > 알림 >", "0 ? '폰 설정 > 알림 >"],
+  ["B1337 근처라 안 켜지는데 아무 말이 없음", "내리는 곳 근처에서 하차 알림을 누르면 켜지지 않는 이유를 말하고, 멀리서 누르면 전처럼 켜짐", "if (n) toast('지금 내리는 곳 근처라", "if (0) toast('지금 내리는 곳 근처라"],
+  ["B1337 내리는 곳 바로 앞에서 누르면 켜졌다가 꺼짐", "내리는 곳 근처에서 하차 알림을 누르면 켜지지 않는 이유를 말하고, 멀리서 누르면 전처럼 켜짐", "var tap0 = r.on0 && r.tap;", "var tap0 = 0;"],
 ];
