@@ -94,7 +94,8 @@ def place():
     return every
 # 같은 정류장이 여러 도시 자료에 들어 있으면 그 자리 도시의 자료만 그대로 두고 나머지에 1을 붙인다. 이웃 도시 자료에는 그 도시 버스만 있어서
 #  지도에서 누르면 노선이 빠졌다(남한산성입구역 12개 가운데 2개). 앱은 1이 없는 것을 먼저 열고, 나머지 자료에만 있는 버스를 더한다.
-#  같은 정류장: 이름이 같고 다른 자료이며, 12m 안이거나(지도에서 한 점으로 그리는 거리) 번호가 같고 300m 안
+#  같은 정류장: 다른 자료이며, 이름이 같고 12m 안이거나(지도에서 한 점으로 그리는 거리) 번호가 같고 300m 안
+#  B1380(2027-01-02) 번호가 같으면 이름이 달라도 같은 정류장이다. 이름이 바뀐 정류장의 옛 이름(KT용산지사(중) 3005)이 새 이름(용산우체국(중) 03005) 옆에 따로 남아, 누르면 버스가 없다고 나왔다
 def twin(every):
     def rank(x):
         bis, nm, sido = x[8], x[9], x[10]
@@ -105,11 +106,12 @@ def twin(every):
     for x in sorted(every, key=lambda x: (rank(x), x[3], x[4])):
         gx, gy = x[0] // 400, x[1] // 400
         near = [o for a in (-1, 0, 1) for b in (-1, 0, 1) for o in grid.get((x[2], gx + a, gy + b), ())]
-        no = x[5].lstrip('0')
+        no = x[5].lstrip('0') if x[5].isdigit() else ''
+        near += [o for a in (-1, 0, 1) for b in (-1, 0, 1) for o in grid.get((0, no, gx + a, gy + b), ())] if no else []
         dup = 0
         for o in near:
             dy, dx = abs(o[0] - x[0]), abs(o[1] - x[1])
-            if o[8] != x[8] and (dy < 11 and dx < 14 or no and no == o[5].lstrip('0') and dy < 270 and dx < 340):
+            if o[8] != x[8] and (o[2] == x[2] and dy < 11 and dx < 14 or no and no == o[5].lstrip('0') and dy < 270 and dx < 340):
                 dup = 1
                 if no == o[5].lstrip('0'):
                     dup = 2
@@ -119,6 +121,8 @@ def twin(every):
             n += 1
         else:
             grid.setdefault((x[2], gx, gy), []).append(x)
+            if no:
+                grid.setdefault((0, no, gx, gy), []).append(x)
     print('이웃 도시 자료에 또 든 정류장', n)
 twin(place())
 

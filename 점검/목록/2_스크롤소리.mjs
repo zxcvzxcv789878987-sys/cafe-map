@@ -37,6 +37,9 @@ export default function (add) {
       await p.go(''); await p.tap('[data-tab=want]'); await p.sees({ css: '#panel .mcrow' }); await p.calm(1200); await p.run(() => { window.__쉼 = 0; const f = AudioContext.prototype.suspend; AudioContext.prototype.suspend = function () { window.__쉼++; return f.call(this); }; });
       await 넘김(p, '#panel .scroll', '.mcrow', 200, '찜 목록'); await p.until('window.__쉼 === 1', 11000, '8초 쉬어도 소리 장치를 놓지 않음'); await p.run('document.querySelector("#panel .scroll").scrollTop=0'); await wait(400); ok((await 넘김(p, '#panel .scroll', '.mcrow', 200, '쉰 뒤 찜 목록')).틱 >= 1, '쉰 뒤에 다시 밀어도 틱이 나지 않음');
     }, { 전체: true, 길이: 80000 }],
+  ]);
+  // B1366부터 아이폰이 아닌 폰은 소리 장치를 쉬는 틈에 만든다. 누른 때만 켜지는 장치를 흉내 내는 이 점검은 아이폰으로 연다
+  add('스크롤 소리: 아이폰', { phone: { ...phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'transit', 'cafemap.busfav': 찜 } }), phone: 'iphone' }, seed: (db, now) => people(db, now, ME) }, [
     ['B1302', '화면을 껐다 켜거나 다른 앱에 다녀온 뒤, 소리 장치가 끼어들기로 멈춘 뒤에도 열려 있던 목록을 밀면 바로 소리가 남', async (p) => {
       await settings(p); if (!await 켜짐(p)) await p.tap('스크롤 소리', { in: '#panel' }); await p.go('');
       // 아이폰처럼: 새로 연 소리 장치는 눌렀을 때(click)만 켜지고, 한 번 켜진 장치는 누르지 않아도 다시 켜진다
@@ -49,6 +52,8 @@ export default function (add) {
       await p.run(() => { window.__연[window.__연.length - 1].끼 = 'interrupted'; }); await 밀기('전화가 끼어든 뒤 목록');
       await p.run(() => { const a = window.__연[window.__연.length - 1]; a.멈 = a.currentTime; }); await 밀기('시계가 멈춘 뒤 목록'); same(await p.run('window.__연[window.__연.length - 1].멈'), null, '도는 척하며 멈춘 소리 장치를 껐다 켜지 않음'); same(await p.run('window.__연.length'), 1, '연 소리 장치 수');
     }, { 전체: true, 길이: 80000 }],
+  ]);
+  add('스크롤 소리: 앱', { phone: phone(ME, SPOT.판교, { store: { 'cafemap.rtLast': 'transit', 'cafemap.busfav': 찜 } }), seed: (db, now) => people(db, now, ME) }, [
     ['B1303', '소리를 직접 내는 안드로이드 앱에서는 앱에 소리를 맡기고 웹의 소리 장치를 열지 않으며, 앱이 소리를 받지 못하면 소리 없이 두고, 손을 대기 전에 소리를 미리 넘김', async (p) => {
       await settings(p); if (!await 켜짐(p)) await p.tap('스크롤 소리', { in: '#panel' }); await p.go('');
       const 앱 = (됨) => p.run((v) => { window.__앱 = { set: [], play: [], 연: 0 }; const A = window.AudioContext; window.AudioContext = class extends A { constructor(o) { super(o); window.__앱.연++; } }; window.CafeApp = Object.assign(window.CafeApp || {}, { sndSet(k, b) { window.__앱.set.push([k, atob(b).length]); return v; }, sndPlay(...a) { window.__앱.play.push(a); } }); }, 됨);
