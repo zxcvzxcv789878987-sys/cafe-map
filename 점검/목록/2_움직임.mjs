@@ -69,6 +69,10 @@ export default function (add) {
       await p.run(() => { [...document.querySelectorAll('#xinfo .frkb')].filter((b) => b.getClientRects().length).forEach((b) => b.setAttribute('data-k', 1)); });
       await 연다(p, '.frmenu', '친구 메뉴', () => p.tap('[data-k="1"]', { calm: 0 })); await 닫힘(p, '.frmenu', '친구 메뉴', () => p.tapAt(120, 700)); await p.tap('[data-k="1"]'); await p.sees({ css: '.frmenu' }); await 닫힘(p, '.frmenu', '친구 메뉴', () => p.back1('친구 관리'));
     }, { 길이: 30000 }],
+    ['B1347', '마이의 프로필 사진 메뉴와 도감의 고르기 메뉴도 열릴 때와 닫힐 때 움직임', async (p) => {
+      await p.home(); await p.tap('[data-tab=me]'); await p.calm(900); await 연다(p, '.psmenu', '프로필 사진 메뉴', () => p.run(() => { const e = document.querySelector('#panel .xtierw button, #panel .xtierw'); (e.matches('button') ? e : e.firstElementChild).click(); })); await 닫힘(p, '.psmenu', '프로필 사진 메뉴', () => p.tapAt(188, 620));
+      await p.home(); await p.tap('[data-tab=me]'); await p.tap('브랜드 도감', { in: '#panel' }); await p.sees({ css: '.dxpaper .dxc' }); await p.calm(1200); await 연다(p, '.dxmenu', '도감 메뉴', () => p.tap('.dxdd', { calm: 0 })); await 닫힘(p, '.dxmenu', '도감 메뉴', () => p.tap('모은 것', { in: '.dxmenu', calm: 0 }));
+    }, { 길이: 40000, 전체: true }],
   ]);
   add('이스터 에그 창의 움직임', { phone: phone(ME, SPOT.강남), seed: 알씨, 전체: true }, [
     ['B1347', '이스터 에그의 안내 창, 알을 여는 창, 카드가 닫힐 때도 움직이고 뒤로 한 번에 하나만 닫힘', async (p) => {

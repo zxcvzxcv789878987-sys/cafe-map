@@ -180,7 +180,7 @@ export default function (add) {
   ]);
   // 오늘 처음 들어오면 누적 접속 100일이 되어 보너스 달성, 레벨 업, 새 칭호가 이어지고, 받은 친구 신청도 하나 있다. 창이 뜨면 창마다(붙들[창] 또는 2.8초) 두었다가 닫는다
   const 창들 = ['celeb', 'lvup', 'nbpop', 'fral'], 하나씩 = async (p, 붙들 = {}, 뜰때 = {}) => {
-    await p.before('window.__겹침=[];new MutationObserver(function(){var l=["celeb","lvup","nbpop","fral"].filter(function(i){var e=document.getElementById(i);return e&&!e.classList.contains("out")});if(l.length>1)window.__겹침.push(l.join("+"))}).observe(document,{childList:true,subtree:true});'); await p.go(''); const 본 = []; let 지금 = '', 때 = 0;
+    await p.before('window.__겹침=[];new MutationObserver(function(){queueMicrotask(function(){var l=["celeb","lvup","nbpop","fral"].filter(function(i){var e=document.getElementById(i);return e&&!e.classList.contains("out")});if(l.length>1)window.__겹침.push(l.join("+"))})}).observe(document,{childList:true,subtree:true});'); await p.go(''); const 본 = []; let 지금 = '', 때 = 0;
     for (let k = 0; k < 200 && !창들.every((x) => 본.includes(x)); k++) { await wait(250);
       const id = await p.run((l) => l.find((i) => { const e = document.getElementById(i); return e && !e.classList.contains('out'); }) || '', 창들); if (id !== 지금) { 지금 = id; 때 = Date.now(); if (id && 뜰때[id]) 뜰때[id](); }
       if (id && Date.now() - 때 >= (붙들[id] || 2800)) { 본.push(id); await p.run((i) => { const e = document.getElementById(i), b = [...e.querySelectorAll('button')].find((x) => /^(확인|거절|닫기|나중에)$/.test(x.innerText.trim())); if (b) b.click(); else e.click(); }, id); } }
