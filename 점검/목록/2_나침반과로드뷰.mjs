@@ -39,7 +39,7 @@ export default function (add) {
     ['B1156', '사진 없는 카페의 카드를 닫았다가 다시 열면 로드뷰가 바로 보이고 새로 받지 않음', async (p) => {
       await 흉내(p); 사진없음(p); const n = await openCafe(p); const a = await 뜸(p, '처음 연 카드에', 5000); same(a.만든, 1, '만든 로드뷰 수'); await p.look(); await p.back(); await p.calm(2000, 1);
       await openCafe(p, n); const b = await 뜸(p, '다시 연 카드에', 900); same(b.만든, 1, '다시 열 때까지 만든 로드뷰 수');
-      await p.tap('로드뷰 크게 보기'); await p.sees({ css: '#rvbig .__pano' }); await p.look(); await p.back1({ css: '#panel h1.hcopy' }); ok(!await p.has({ css: '#rvbig' }), '크게 보기가 안 닫힘'); const c = await 뜸(p, '크게 보기를 닫은 카드에', 900); same(c.만든, 1, '크게 볼 때까지 만든 로드뷰 수');
+      same(await p.run('getComputedStyle(document.querySelector("#panel .orvbig")).backgroundColor'), 'rgba(20, 23, 28, 0.66)', '크게 보기 버튼의 바탕(B1348)'); await p.tap('로드뷰 크게 보기'); await p.sees({ css: '#rvbig .__pano' }); await p.look(); await p.back1({ css: '#panel h1.hcopy' }); ok(!await p.has({ css: '#rvbig' }), '크게 보기가 안 닫힘'); const c = await 뜸(p, '크게 보기를 닫은 카드에', 900); same(c.만든, 1, '크게 볼 때까지 만든 로드뷰 수');
     }, { 길이: 40000 }],
   ]);
   add('카페 카드를 잡고 있을 때의 로드뷰', { phone: { ...phone(ME, SPOT.강남), w: 375, h: 812 }, seed, 전체: true }, [

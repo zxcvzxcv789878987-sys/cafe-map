@@ -833,4 +833,8 @@ export default [
   ["B1341 홈 화면 앱에 주소창을 안내", "아이폰 홈 화면에 추가한 앱에서 알림을 막아 두면 폰 설정에서 켜는 자리를 안내함", "navigator.standalone === true ? '폰 설정 > 알림 >", "0 ? '폰 설정 > 알림 >"],
   ["B1337 근처라 안 켜지는데 아무 말이 없음", "내리는 곳 근처에서 하차 알림을 누르면 켜지지 않는 이유를 말하고, 멀리서 누르면 전처럼 켜짐", "if (n) toast('지금 내리는 곳 근처라", "if (0) toast('지금 내리는 곳 근처라"],
   ["B1337 내리는 곳 바로 앞에서 누르면 켜졌다가 꺼짐", "내리는 곳 근처에서 하차 알림을 누르면 켜지지 않는 이유를 말하고, 멀리서 누르면 전처럼 켜짐", "var tap0 = r.on0 && r.tap;", "var tap0 = 0;"],
+  ['B1348 흰 사진 위의 버튼이 흐림', '폰에서 흰 사진 위의 닫기, 뒤로, 3열 보기, 화살표 버튼이 진해서 잘 보임', ".oin > .ophbox .obcols { top: 14px; width: 28px; height: 28px; background: rgba(20, 23, 28, .66); }", ".oin > .ophbox .obcols { top: 14px; width: 28px; height: 28px; background: rgba(20, 23, 28, .4); }"],
+  ['B1348 사진 위의 닫기에 마우스를 올리면 X가 안 보임', '컴퓨터에서 흰 사진 위의 닫기, 뒤로, 3열 보기, 화살표 버튼이 진해서 잘 보임', ".oin:has(> .ophbox:not([hidden])) > .ohov > button:hover, .oin >", ".oin >"],
+  ['B1350 탭 모양 버튼의 안쪽 모서리가 어긋남', '카페 카드, 찜, 랭킹, 부탁 내역의 탭 모양 버튼은 안쪽 모서리가 바깥 모서리와 나란함', "height: 34px; padding: 0 4px; border: 0; border-radius: 8px;", "height: 34px; padding: 0 4px; border: 0; border-radius: 10px;"],
+  ['B1351 제보 칸이 다닥다닥 붙음', '없는 카페 제보에서 이름과 제 칸은 가깝고 다른 칸과는 멀어 어느 칸의 이름인지 보임', ".xbox.cafadd .cafl { margin-top: 14px; } ", ""],
 ];
