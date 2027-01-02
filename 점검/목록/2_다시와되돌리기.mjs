@@ -19,9 +19,9 @@ export default function (add) {
       await p.go(''); const 첫 = await openCafe(p); await 쓰기('창가 자리'); await p.home(); await p.run('cafeMap.panBy([170,260],{duration:0})'); await wait(600); ok(await openCafe(p) !== 첫, '다른 카페를 열지 못해 볼 수 없음'); await 쓰기('두 번째 메모'); await 되면(() => 서버메모(p), '두 번째 메모,창가 자리', '서버의 메모');
       const c = await cast.phone(PC); await c.go(''); await 되면(() => 기기메모(c), '두 번째 메모,창가 자리', '다른 기기의 메모');
       const 목록 = () => p.run(() => [...document.querySelectorAll('#panel .mcmemo .memol')].map((e) => e.textContent).join()); await p.home(); await p.tap('[data-tab=want]'); await p.tap(/^메모/, { in: '#panel' }); await p.sees('창가 자리', { in: '#panel' }); same(await 목록(), '두 번째 메모,창가 자리', '지우기 전 목록');
-      const 지움 = async () => { await p.tap('메모 고치기', { in: '#panel', nth: 1 }); await p.tap('지우기', { in: '#xinfo' }); }; await 지움(); await 되면(() => 서버메모(p), '두 번째 메모', '지운 뒤 서버의 메모', 4000); await 되돌림(p, '메모를 지웠어요');
+      const 지움 = async () => { await p.tap('메모 고치기', { in: '#panel', nth: 1 }); await p.tap('삭제', { in: '#xinfo' }); }; await 지움(); await 되면(() => 서버메모(p), '두 번째 메모', '지운 뒤 서버의 메모', 4000); await 되돌림(p, '메모를 삭제했어요');
       same(await 목록(), '두 번째 메모,창가 자리', '되돌린 뒤 목록'); await 되면(() => 서버메모(p), '두 번째 메모,창가 자리', '되돌린 뒤 서버의 메모'); await 다시봄(c); await wait(1500); same(await 기기메모(c), '두 번째 메모,창가 자리', '되돌린 뒤 다른 기기의 메모'); await p.go(''); await wait(2000); same(await 기기메모(p), '두 번째 메모,창가 자리', '다시 들어온 뒤의 메모');
-      await p.tap('[data-tab=want]'); await p.tap(/^메모/, { in: '#panel' }); await 지움(); await p.sees('메모를 지웠어요', { in: '#mcundo' }); await wait(5600); ok(!await p.has({ css: '#mcundo' }), '되돌리기 알림이 없어지지 않음'); await 되면(() => 서버메모(p), '두 번째 메모', '그대로 지운 뒤 서버의 메모'); await 다시봄(c); await 되면(() => 기기메모(c), '두 번째 메모', '그대로 지운 뒤 다른 기기의 메모');
+      await p.tap('[data-tab=want]'); await p.tap(/^메모/, { in: '#panel' }); await 지움(); await p.sees('메모를 삭제했어요', { in: '#mcundo' }); await wait(5600); ok(!await p.has({ css: '#mcundo' }), '되돌리기 알림이 없어지지 않음'); await 되면(() => 서버메모(p), '두 번째 메모', '그대로 지운 뒤 서버의 메모'); await 다시봄(c); await 되면(() => 기기메모(c), '두 번째 메모', '그대로 지운 뒤 다른 기기의 메모');
     }, { 길이: 120000 }],
   ]);
   const 집 = { n: '', lat: 37.5001, lng: 127.0301, t: 1.7e12, m: 1.7e12 }, 헬스 = { n: '헬스장', lat: 37.4951, lng: 127.0251, t: 1.71e12, m: 1.71e12 }, 헬칸 = 'e' + (1.71e12).toString(36), R = 'v2/myp/' + ME.u;
@@ -29,7 +29,7 @@ export default function (add) {
     ['B1354', '지운 내 장소를 창 위에서 되돌리면 다른 기기와 서버에도 돌아옴', async (p, cast) => {
       const 곳 = (v) => v.map((x) => (x.k === 'home' ? '집' : x.n) + x.lat).sort().join(), 기기 = async (q) => 곳(await q.run('JSON.parse(localStorage.getItem("cafemap.myPlaces")||"[]")||[]')), 서버 = () => { const v = p.world.db.get(R) || {}; return 곳(Object.keys(v).filter((k) => !v[k].d).map((k) => ({ k, ...v[k] }))); }, 다 = '집37.5001,헬스장37.4951';
       await p.go(''); await 되면(() => 기기(p), 다, '이 기기의 내 장소'); const c = await cast.phone(PC); await c.go(''); await 되면(() => 기기(c), 다, '다른 기기의 내 장소');
-      for (const [이름, 글, 남은] of [['집', '집을 지웠어요', '헬스장37.4951'], ['헬스장', '헬스장을 지웠어요', '집37.5001']]) {
+      for (const [이름, 글, 남은] of [['집', '집을 삭제했어요', '헬스장37.4951'], ['헬스장', '헬스장을 삭제했어요', '집37.5001']]) {
         if (!await p.has({ css: '#panel .myphd' })) await p.tap('#q'); await p.tap('내 장소 편집', { in: '#panel' }); await p.tap(이름, { in: '#xinfo' }); await p.tap(/^(삭제|지우기)$/, { in: '#xinfo' }); await 되면(서버, 남은, 이름 + ' 지운 뒤 서버', 4000);
         await 되돌림(p, 글); same(await 기기(p), 다, 이름 + ' 되돌린 뒤 이 기기'); ok(await p.run((n) => [...document.querySelectorAll('#xinfo .mypi:not(.empty)')].some((e) => e.textContent === n), 이름), '편집 창에 ' + 이름 + ' 버튼이 돌아오지 않음'); await 되면(서버, 다, 이름 + ' 되돌린 뒤 서버'); await p.home();
       }
@@ -40,9 +40,9 @@ export default function (add) {
   add('검색 기록을 모두 지운 뒤 되돌리기', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.recentQ': ['연남동', '홍대입구역', '공영주차장'] } }), 전체: true, seed: (db, now) => { people(db, now, ME); db.set(X, { ...db.get(X), rtr: 길셋 }); } }, [
     ['B1354', '모두 지운 검색 기록과 길찾기 기록이 같은 차례로 돌아오고 다른 기기에서도 남음', async (p, cast) => {
       const 말 = () => p.run('JSON.parse(localStorage.getItem("cafemap.recentQ")||"[]").join()'), 길들 = (q) => q.run('(JSON.parse(localStorage.getItem("cafemap.recentRt")||"[]")||[]).map(function(x){return x.t.name}).join()'), 서버길 = () => Object.values((p.world.db.get(X) || {}).rtr || {}).map((x) => x.t.name).join(), 세길 = '첫째 길,둘째 길,셋째 길';
-      await p.go(''); await p.tap('#q'); await p.tap('모두 지우기', { in: '#panel' }); same(await 말(), '', '모두 지운 뒤'); await 되돌림(p, '검색 기록을 지웠어요'); same(await 말(), '연남동,홍대입구역,공영주차장', '되돌린 뒤'); await p.sees('홍대입구역', { in: '#panel .recl' }); await p.home();
+      await p.go(''); await p.tap('#q'); await p.tap('모두 삭제', { in: '#panel' }); same(await 말(), '', '모두 지운 뒤'); await 되돌림(p, '검색 기록을 삭제했어요'); same(await 말(), '연남동,홍대입구역,공영주차장', '되돌린 뒤'); await p.sees('홍대입구역', { in: '#panel .recl' }); await p.home();
       await 되면(() => 길들(p), 세길, '길찾기 기록'); const c = await cast.phone(PC); await c.go(''); await 되면(() => 길들(c), 세길, '다른 기기의 길찾기 기록');
-      await p.tap('[data-tab=route]'); await p.tap('모두 지우기', { in: '#panel' }); same(await 길들(p), '', '모두 지운 뒤 길찾기 기록'); await 되면(서버길, '', '모두 지운 뒤 서버', 4000); await 되돌림(p, '검색 기록을 지웠어요');
+      await p.tap('[data-tab=route]'); await p.tap('모두 삭제', { in: '#panel' }); same(await 길들(p), '', '모두 지운 뒤 길찾기 기록'); await 되면(서버길, '', '모두 지운 뒤 서버', 4000); await 되돌림(p, '검색 기록을 삭제했어요');
       same(await 길들(p), 세길, '되돌린 뒤 길찾기 기록'); await p.sees(/둘째 길/, { in: '#panel .recl' }); await 되면(서버길, 세길, '되돌린 뒤 서버'); await 다시봄(c); await wait(1500); same(await 길들(c), 세길, '되돌린 뒤 다른 기기'); await p.go(''); await wait(2500); same(await 길들(p), 세길, '다시 들어온 뒤');
     }, { 길이: 90000 }],
   ]);
@@ -50,9 +50,9 @@ export default function (add) {
   add('받은 알림을 지운 뒤 되돌리기', { phone: phone(ME), seed: (db, now, w) => { people(db, now, ME); w.inbox = 알림.map((ti, k) => ({ t: now - 6e5 * (k + 1), k: 'news', ti, bo: '', id: 'n' + k })); } }, [
     ['B1354', '받은 알림 한 줄은 되돌리면 제자리로 오고, 두면 잠시 뒤나 앱에서 나갈 때 서버에서 지워짐', async (p) => {
       const 줄 = () => p.run(() => [...document.querySelectorAll('#panel .nbr .nbt b')].map((e) => e.textContent).join()), 서버 = () => p.world.inbox.map((x) => x.ti).join(), 다 = 알림.join();
-      const 지움 = async (t) => { const y = await p.run((t) => { const b = [...document.querySelectorAll('#panel .nbr')].find((e) => e.textContent.includes(t)).getBoundingClientRect(); return b.top + b.height / 2; }, t); await p.drag(300, y, 120, y, 140); await p.tap(/^(삭제|지우기)$/, { in: '#panel' }); await p.sees('알림을 지웠어요', { in: '#mcundo' }); };
+      const 지움 = async (t) => { const y = await p.run((t) => { const b = [...document.querySelectorAll('#panel .nbr')].find((e) => e.textContent.includes(t)).getBoundingClientRect(); return b.top + b.height / 2; }, t); await p.drag(300, y, 120, y, 140); await p.tap(/^(삭제|지우기)$/, { in: '#panel' }); await p.sees('알림을 삭제했어요', { in: '#mcundo' }); };
       await p.go(''); await p.tap('[data-tab=me]'); await p.tap('#nbBell'); await p.sees(알림[1], { in: '#panel' }); await p.calm(800);
-      await 지움(알림[1]); await wait(400); same(await 줄(), 알림[0] + ',' + 알림[2], '지운 뒤 목록'); await 되돌림(p, '알림을 지웠어요'); same(await 줄(), 다, '되돌린 뒤 목록'); await wait(5600); same(서버(), 다, '되돌렸는데 서버에서 지워짐');
+      await 지움(알림[1]); await wait(400); same(await 줄(), 알림[0] + ',' + 알림[2], '지운 뒤 목록'); await 되돌림(p, '알림을 삭제했어요'); same(await 줄(), 다, '되돌린 뒤 목록'); await wait(5600); same(서버(), 다, '되돌렸는데 서버에서 지워짐');
       await 지움(알림[0]); await wait(400); await 지움(알림[1]); await 되면(async () => 서버(), 알림[1] + ',' + 알림[2], '다른 줄을 지우면 앞의 줄은 서버에서', 2500); await p.leave(); await 되면(async () => 서버(), 알림[2], '앱에서 나갈 때 서버에서', 2500); await p.enter(); same(await 줄(), 알림[2], '돌아온 뒤 목록'); ok(!await p.has({ css: '#mcundo' }), '지운 뒤에도 되돌리기가 남음');
       await p.world.slow.set('/push/inbox', 'cut'); await 지움(알림[2]); await p.sees('지우지 못했어요. 인터넷을 확인해 주세요', { ms: 8000 }); same(await 줄(), 알림[2], '못 지운 줄'); p.world.slow.delete('/push/inbox'); p.errs.length = 0;
     }, { 길이: 50000 }],
@@ -107,22 +107,22 @@ export default function (add) {
   add('한 줄씩 지운 뒤 되돌리기', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.recentQ': ['연남동', '홍대입구역', '공영주차장'], 'cafemap.rtLast': 'walk' } }), 전체: true, seed: 모두 }, [
     ['B1354', '검색 기록 한 줄과 길찾기 기록 한 줄이 제자리로 돌아오고 다른 기기에서도 남음', async (p, cast) => {
       const 길들 = (q) => q.run('(JSON.parse(localStorage.getItem("cafemap.recentRt")||"[]")||[]).map(function(x){return x.t.name}).join()'), 세길 = '첫째 길,둘째 길,셋째 길', 서버길 = () => Object.values((p.world.db.get(X) || {}).rtr || {}).map((x) => x.t.name).join();
-      await p.go(''); await p.tap('#q'); await p.tap('홍대입구역 지우기', { in: '#panel' }); await p.gone('홍대입구역', { in: '#panel .recl' }); await 되돌림(p, '검색 기록을 지웠어요'); same(await p.run('JSON.parse(localStorage.getItem("cafemap.recentQ")).join()'), '연남동,홍대입구역,공영주차장', '되돌린 뒤'); await p.tap('연남동 지우기', { in: '#panel' }); await p.back(); await p.sees({ css: '#mcundo' }); await wait(300); ok(await p.run('(function(){var a=document.getElementById("mcundo").getBoundingClientRect(),b=document.getElementById("tabbar").getBoundingClientRect();return a.bottom<=b.top})()'), '지도로 나가면 되돌리기 알림이 탭 바를 가림'); await p.look(); await p.home();
+      await p.go(''); await p.tap('#q'); await p.tap('홍대입구역 지우기', { in: '#panel' }); await p.gone('홍대입구역', { in: '#panel .recl' }); await 되돌림(p, '검색 기록을 삭제했어요'); same(await p.run('JSON.parse(localStorage.getItem("cafemap.recentQ")).join()'), '연남동,홍대입구역,공영주차장', '되돌린 뒤'); await p.tap('연남동 지우기', { in: '#panel' }); await p.back(); await p.sees({ css: '#mcundo' }); await wait(300); ok(await p.run('(function(){var a=document.getElementById("mcundo").getBoundingClientRect(),b=document.getElementById("tabbar").getBoundingClientRect();return a.bottom<=b.top})()'), '지도로 나가면 되돌리기 알림이 탭 바를 가림'); await p.look(); await p.home();
       await 되면(() => 길들(p), 세길, '길찾기 기록'); const c = await cast.phone(PC); await c.go(''); await 되면(() => 길들(c), 세길, '다른 기기'); await p.tap('[data-tab=route]'); await p.tap(/둘째 길.* 지우기$/, { in: '#panel' }); await 되면(서버길, '첫째 길,셋째 길', '지운 뒤 서버', 4000);
-      await 되돌림(p, '검색 기록을 지웠어요'); same(await 길들(p), 세길, '되돌린 뒤'); await 되면(서버길, 세길, '되돌린 뒤 서버'); await 다시봄(c); await wait(1500); same(await 길들(c), 세길, '되돌린 뒤 다른 기기');
+      await 되돌림(p, '검색 기록을 삭제했어요'); same(await 길들(p), 세길, '되돌린 뒤'); await 되면(서버길, 세길, '되돌린 뒤 서버'); await 다시봄(c); await wait(1500); same(await 길들(c), 세길, '되돌린 뒤 다른 기기');
     }, { 길이: 70000 }],
     ['B1354', '프로필 사진은 되돌리면 그대로고, 두면 사진 파일까지 지워짐', async (p) => {
-      const 서버 = () => (p.world.db.get(X) || {}).pp || '', 지움 = async () => { await p.tap({ css: '#panel .xtier' }); await p.tap('사진 지우기', { in: '#panel' }); await p.sees('프로필 사진을 지웠어요', { in: '#mcundo' }); }, 파일 = () => p.asked('/pic/del').length;
-      await p.go(''); await p.tap('[data-tab=me]'); await wait(1500); await 지움(); await 되면(async () => 서버(), '', '지운 뒤 서버', 4000); await 되돌림(p, '프로필 사진을 지웠어요'); await 되면(async () => 서버(), 사진, '되돌린 뒤 서버'); await wait(5600); same(파일(), 0, '되돌렸는데 사진 파일을 지운 수');
+      const 서버 = () => (p.world.db.get(X) || {}).pp || '', 지움 = async () => { await p.tap({ css: '#panel .xtier' }); await p.tap('사진 지우기', { in: '#panel' }); await p.sees('프로필 사진을 삭제했어요', { in: '#mcundo' }); }, 파일 = () => p.asked('/pic/del').length;
+      await p.go(''); await p.tap('[data-tab=me]'); await wait(1500); await 지움(); await 되면(async () => 서버(), '', '지운 뒤 서버', 4000); await 되돌림(p, '프로필 사진을 삭제했어요'); await 되면(async () => 서버(), 사진, '되돌린 뒤 서버'); await wait(5600); same(파일(), 0, '되돌렸는데 사진 파일을 지운 수');
       await 지움(); await wait(5800); same(서버(), '', '그대로 둔 뒤 서버'); ok(파일() > 0, '그대로 두어도 사진 파일이 남음'); p.errs.length = 0;
     }, { 길이: 45000 }],
     ['B1354', '남긴 길을 지우고 바로 새 길을 찾아도 되돌리기 알림이 이 길로 가기를 가리지 않음', async (p) => {
       await route(p, '강남역', '도보'); await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.sees({ css: '.rtkc' }); await p.home(); await p.run(() => { const s = window.setTimeout; window.setTimeout = (f, t, ...a) => s(f, t === 5000 ? 20000 : t, ...a); });   // 느린 컴퓨터에서도 알림이 있는 동안 보도록
-      await p.tap({ css: '.rtkc .sub' }); await p.sees('남긴 길을 지웠어요', { in: '#mcundo' }); await route(p, '강남역', '도보'); await p.tapAt(188, 250); await p.sees('이 길로 가기'); await 안가림(p, '#rtgo'); await p.look(); await p.tap('이 길로 가기'); await p.sees({ css: '.rtkc' });
+      await p.tap({ css: '.rtkc .sub' }); await p.sees('남긴 길을 삭제했어요', { in: '#mcundo' }); await route(p, '강남역', '도보'); await p.tapAt(188, 250); await p.sees('이 길로 가기'); await 안가림(p, '#rtgo'); await p.look(); await p.tap('이 길로 가기'); await p.sees({ css: '.rtkc' });
     }, { 길이: 50000 }],
     ['B1354', '지도에 남긴 길을 되돌리면 같은 길이 다시 그려짐', async (p) => {
       const 선 = () => p.run('!!cafeMap.getSource("walk")'); await p.go(''); await route(p, '강남역', '도보'); await p.tapAt(188, 250); await p.tap('이 길로 가기'); await p.sees({ css: '.rtkc' }); const nm = await p.text('.rtkc'); await p.home(); const n = p.asked('/walk').length;
-      await p.tap({ css: '.rtkc .sub' }); await p.gone({ css: '.rtkc' }); ok(!await 선(), '지운 뒤에도 길이 남음'); await 되돌림(p, '남긴 길을 지웠어요'); await p.sees({ css: '.rtkc' }); same(await p.text('.rtkc'), nm, '되돌린 길'); await 되면(선, true, '지도에 그린 길'); same(p.asked('/walk').length, n, '되돌릴 때 길을 새로 찾은 수'); await p.go(''); await p.sees({ css: '.rtkc' }, { ms: 6000 });
+      await p.tap({ css: '.rtkc .sub' }); await p.gone({ css: '.rtkc' }); ok(!await 선(), '지운 뒤에도 길이 남음'); await 되돌림(p, '남긴 길을 삭제했어요'); await p.sees({ css: '.rtkc' }); same(await p.text('.rtkc'), nm, '되돌린 길'); await 되면(선, true, '지도에 그린 길'); same(p.asked('/walk').length, n, '되돌릴 때 길을 새로 찾은 수'); await p.go(''); await p.sees({ css: '.rtkc' }, { ms: 6000 });
     }, { 길이: 45000 }],
   ]);
   add('지우기 전에 묻는 창과 수정 제안', { phone: phone(ME, SPOT.강남), 전체: true, seed: (db, now) => { people(db, now, ME); people(db, now, PAL); db.set('v2/fol/' + ME.u + '/' + PAL.u, now - 1e6); db.set('v2/fan/' + PAL.u + '/' + ME.u, now - 1e6); } }, [
@@ -141,11 +141,11 @@ export default function (add) {
     ['B1354', '받은 초대와 첫 인증이 아닌 내 인증을 지울 때 묻고, 닫으면 그대로고, 지우기를 눌러야 지워짐', async (p) => {
       const db = p.world.db, 초대 = () => !!db.get('v2/lgi/' + ME.u + '/' + 모임); await p.sees('보리 님이 위치 공유에 초대했어요', { in: '#fral', ms: 12000 }); await p.tap('보리 님이 위치 공유에 초대했어요', { in: '#fral' }); await p.back(); await p.gone({ css: '#fral' });
       await p.tap('[data-tab=route]'); await p.tap('위치 공유', { in: '#panel' }); const 열기 = async () => { await p.tap({ css: '#xinfo .frtap .frtx' }); await p.tap('초대 지우기'); await p.sees('초대를 지울까요?', { in: '#fral' }); }; await 열기(); await p.look(); await p.back(); await p.gone({ css: '#fral' }); ok(초대(), '닫았는데 초대가 지워짐');
-      if (!await p.has('초대 지우기')) await p.tap({ css: '#xinfo .frtap .frtx' }); await p.tap('초대 지우기'); await p.tap('지우기', { in: '#fral' }); await 되면(async () => 초대(), false, '지운 뒤 서버의 초대', 5000); await p.home();
+      if (!await p.has('초대 지우기')) await p.tap({ css: '#xinfo .frtap .frtx' }); await p.tap('초대 지우기'); await p.tap('삭제하기', { in: '#fral' }); await 되면(async () => 초대(), false, '지운 뒤 서버의 초대', 5000); await p.home();
       const nm = await openCafe(p); await p.tap('공유', { in: '#panel' }); await p.tap('공유', { in: '#omenu' }); await p.tap('링크 복사', { in: '#vsheet' }); await p.until('window.__did.copy.length', 3000, '링크가 복사되지 않음'); const id = (await p.run('window.__did.copy[0]')).split('/c/')[1], 내인증 = () => !!(db.get('v2/seats/' + id) || {})[keyOf(ME, id)];
       db.set('v2/seats/' + id + '/astranger0001', { o: 1, c: 'n', t: p.net.clock.now() - 864e5 }); await p.go(''); await openCafe(p, nm); await p.move(await spotOf(p, nm), { speed: null }); await 올림(p); await p.sees('1명 인증', { in: '#panel' }); await p.tap('콘센트 인증하기', { in: '#panel' }); await p.tap({ css: '#osheet .oshop' }, { nth: 0 }); await p.tap('인증하기', { in: '#osheet .oshgo, #osheet' }); await p.sees({ css: '#panel .ommine' }, { ms: 6000 }); await cheer(p); ok(내인증(), '인증이 서버에 없음');
-      if (!await p.has('인증 수정하기', '#panel')) { await p.home(); await openCafe(p, nm); await 올림(p); } const 묻기 = async () => { await p.tap('인증 수정하기', { in: '#panel' }); await p.tap('내 인증 지우기', { in: '#osheet' }); await p.sees('인증을 지울까요?', { in: '#xinfo' }); }; await 묻기(); await p.look(); await p.tap('취소', { in: '#xinfo' }); await wait(500); ok(내인증(), '취소했는데 인증이 지워짐');
-      if (await p.has({ css: '#osheet.on' })) await p.back(); await 묻기(); await p.tap('지우기', { in: '#xinfo' }); await 되면(async () => 내인증(), false, '지운 뒤 서버의 인증', 5000);
+      if (!await p.has('인증 수정하기', '#panel')) { await p.home(); await openCafe(p, nm); await 올림(p); } const 묻기 = async () => { await p.tap('인증 수정하기', { in: '#panel' }); await p.tap('내 인증 삭제', { in: '#osheet' }); await p.sees('인증을 지울까요?', { in: '#xinfo' }); }; await 묻기(); await p.look(); await p.tap('취소', { in: '#xinfo' }); await wait(500); ok(내인증(), '취소했는데 인증이 지워짐');
+      if (await p.has({ css: '#osheet.on' })) await p.back(); await 묻기(); await p.tap('삭제', { in: '#xinfo' }); await 되면(async () => 내인증(), false, '지운 뒤 서버의 인증', 5000);
     }, { 길이: 90000 }],
   ]);
   const 들깨 = 'exampleuser0009', 막음 = 'v2/blk/' + ME.u + '/' + PAL.u;

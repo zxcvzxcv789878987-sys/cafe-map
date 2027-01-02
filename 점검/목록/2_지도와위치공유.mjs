@@ -193,7 +193,7 @@ export default function (add) {
   ]);
   add('버그 찾기: 채팅을 받다 오류', { phone: phone(ME), seed: 공유, 전체: true }, [
     ['B945', '채팅을 받다 서버가 오류로 답하면 메시지가 없다고 하지 않고 다시 받음', async (p) => {
-      await 답바꾸기(p, '/v2/lgt/'); await p.sees({ css: '#xinfo .chls' }, { ms: 9000 }); for (let k = 0; k < 10; k++) { ok(!await p.has('아직 주고받은 메시지가 없어요'), '못 받았는데 메시지가 없다고 나옴'); await wait(250); } ok(await p.has({ css: '#xinfo .chsk' }), '받는 동안 스켈레톤이 없음'); await p.run(() => { window.__bad = ''; }); await p.sees('앞 이야기 23', { in: '#xinfo .chls', ms: 9000 });
+      await 답바꾸기(p, '/v2/lgt/'); await p.sees({ css: '#xinfo .chls' }, { ms: 9000 }); for (let k = 0; k < 10; k++) { ok(!await p.has('첫 메시지를 보내보세요!'), '못 받았는데 메시지가 없다고 나옴'); await wait(250); } ok(await p.has({ css: '#xinfo .chsk' }), '받는 동안 스켈레톤이 없음'); await p.run(() => { window.__bad = ''; }); await p.sees('앞 이야기 23', { in: '#xinfo .chls', ms: 9000 });
     }, { 길이: 40000 }],
   ]);
   add('버그 찾기: 가로로 둔 폰의 창', { phone: 넓은({ w: 812, h: 375 }), seed: 가족, 전체: true }, [
@@ -268,7 +268,7 @@ export default function (add) {
       await 시작창(p); await 버튼크기(p, '#xinfo .frpg .btn', 1); await p.tap('약속 장소 정하기', { in: '#xinfo' }); await p.type('판교역'); await wait(170); await p.tap(/^판교역/, { in: '#panel' }); await p.sees('약속 장소로 정하기', { ms: 9000 }); await 버튼크기(p, '#frdbar .btn', 1); await p.tap('약속 장소로 정하기');
       await p.tap('1시간', { in: '#xinfo', ms: 6000 }); await p.tap('위치 공유 시작', { in: '#xinfo' }); await p.sees('위치 공유 중', { in: '#xinfo', ms: 8000 }); await p.tap('위치 공유 중', { in: '#xinfo' }); await p.sees('나가기', { in: '#xinfo' }); await 버튼크기(p, '#xinfo .frpg .btn', 2); await p.look();
       await p.tap('연장', { in: '#xinfo' }); await p.sees('연장하기', { in: '#xinfo' }); await 버튼크기(p, '#xinfo .frpg .btn', 1); await p.back(); await p.sees('나가기', { in: '#xinfo' });
-      await p.tap(/판교역/, { in: '#xinfo' }); await p.sees('약속 장소 바꾸기', { in: '#xinfo' }); await 버튼크기(p, '#xinfo .frpg .btn', 1); await p.back(); await p.tap('친구 초대', { in: '#xinfo' }); await p.sees('초대 보내기', { in: '#xinfo' }); await 버튼크기(p, '#xinfo .frpg .btn', 1);
+      await p.tap(/판교역/, { in: '#xinfo' }); await p.sees('약속 장소 변경', { in: '#xinfo' }); await 버튼크기(p, '#xinfo .frpg .btn', 1); await p.back(); await p.tap('친구 초대', { in: '#xinfo' }); await p.sees('초대 보내기', { in: '#xinfo' }); await 버튼크기(p, '#xinfo .frpg .btn', 1);
       const g = 'exampleshare0003', t = p.net.clock.now(); p.world.db.set('v2/lg/' + g, { o: PAL2.u, e: t + 18e6, t, k: KEY, m: { [PAL2.u]: KEY } }); await p.go('?lj=' + g + '.' + KEY); await p.sees('수락하기', { in: '.frmapsh', ms: 9000 }); await 버튼크기(p, '.frmapsh .btn', 2); await p.look();
     }, { 길이: 90000 }],
   ]);
@@ -334,7 +334,7 @@ export default function (add) {
     ['B964', '갤럭시 앱에서 채팅에 처음 들어가면 알림을 크게 받을지 한 번만 묻고, 뒤로 가면 그 창만 닫힘', async (p) => {
       await 채팅열기(p, 1); await p.sees(크게, { in: '#fral' }); await p.calm(); await p.look();
       const r = await p.run(() => { const b = document.querySelector('#fral .xbox').getBoundingClientRect(); return [b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth, [...document.querySelectorAll('#fral .bgnt, #fral .bgnt *, #fral h2, #fral .btn')].filter((e) => { const q = e.getBoundingClientRect(); return !q.width || q.left < b.left || q.right > b.right || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline'; }).map((e) => e.className || e.tagName).join()]; }); same(r.join('|'), 'true|', '묻는 창이 화면을 벗어나거나 글이 넘침');
-      await p.sees('답장', { in: '#fral .bgnt' }); await p.back(); await p.gone({ css: '#fral' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' });
+      await p.shot('점검/결과/그림1352/채팅알림.jpg'); same(await p.run(() => { const [a, b] = document.querySelectorAll('#fral .frbot .btn'), q = a.getBoundingClientRect(), r = b.getBoundingClientRect(); return [a.textContent, getComputedStyle(a).backgroundColor, b.textContent, r.width > q.width * 2, Math.abs(q.top + q.height / 2 - r.top - r.height / 2) < 1, a.scrollWidth <= a.clientWidth].join('|'); }), '괜찮아요|rgba(0, 0, 0, 0)|설정 열기|true|true|true', '괜찮아요는 글자만, 설정 열기는 넓게'); await p.sees('답장', { in: '#fral .bgnt' }); await p.back(); await p.gone({ css: '#fral' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' });
       await p.back(); await p.sees('나가기', { in: '#xinfo' }); await p.calm(); await p.run("localStorage.removeItem('cafemap.bigNt')"); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees(크게, { in: '#fral' }); await p.calm(); await p.tap('괜찮아요', { in: '#fral' }); await p.gone({ css: '#fral' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' });
       await p.back(); await p.sees('나가기', { in: '#xinfo' }); await p.calm(); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('앞 이야기 23', { in: '#xinfo .chls' }); await 안물음(p, '이미 답했는데 또');
     }, { 길이: 40000 }],
@@ -421,7 +421,7 @@ export default function (add) {
   ]);
   add('버그 찾기: 브랜드 전체 보기', { phone: phone(ME), seed: (db, t) => people(db, t, ME, PAL) }, [
     ['B1060', '필터의 브랜드 전체 보기에서 압정을 누르면 바로 표시되고, 초성, 영어 이름, 바뀐 이름으로도 찾음', async (p) => {
-      await p.tap('#chips [data-act=filter]'); await p.tap({ css: '#panel .fallrow' }); await p.sees({ css: '#panel .fallpg .brow' }); const 압정 = () => p.run(() => { const b = document.querySelector('.fallpg .pinbtn'); return b.getAttribute('aria-pressed') + (/고정 풀기$/.test(b.getAttribute('aria-label')) ? ' 풀기' : ' 고정'); });
+      await p.tap('#chips [data-act=filter]'); await p.tap({ css: '#panel .fallrow' }); await p.sees({ css: '#panel .fallpg .brow' }); const 압정 = () => p.run(() => { const b = document.querySelector('.fallpg .pinbtn'); return b.getAttribute('aria-pressed') + (/고정 해제$/.test(b.getAttribute('aria-label')) ? ' 풀기' : ' 고정'); });
       same(await 압정(), 'false 고정', '누르기 전 압정'); await p.tap({ css: '#panel .fallpg .pinbtn' }); same(await 압정(), 'true 풀기', '누른 뒤 압정'); await p.look(); await p.tap({ css: '#panel .fallpg .pinbtn' }); same(await 압정(), 'false 고정', '다시 누른 뒤 압정');
       for (const [q, n] of [['ㅅㅌㅂㅅ', '스타벅스'], ['starbucks', '스타벅스'], ['커피서울', '커피빈'], ['투썸', '투썸플레이스']]) { await p.type(q, '#panel .fallpg input'); await wait(150); const t = await p.text('#panel .fallbox'); ok(t.includes(n), '"' + q + '"로 ' + n + '이(가) 안 나옴: ' + t.slice(0, 60)); }
       await p.type('없는이름가나다', '#panel .fallpg input'); await p.sees('그런 이름의 브랜드가 없어요', { in: '#panel' }); await p.home();
@@ -522,7 +522,7 @@ export default function (add) {
       const 칸 = 'v2/lg/' + G + '/m/' + ME.u, 뒤창 = () => p.run('getComputedStyle(document.getElementById("xinfo")).visibility');
       await p.tap('.frmapbtn'); await p.tap('나가기', { in: '#xinfo' }); await p.sees('위치 공유에서 나갈까요?', { in: '#fral' }); same(await 뒤창(), 'hidden', '묻는 동안 뒤의 창'); await p.look(); ok(p.world.db.get(칸), '묻기도 전에 나감');
       await p.tap('취소', { in: '#fral' }); await p.gone({ css: '#fral' }); same(await 뒤창(), 'visible', '취소한 뒤의 창'); await wait(500); ok(p.world.db.get(칸), '취소했는데 나감');
-      await p.tap(/^약속 장소/, { in: '#xinfo' }); await p.tap('약속 장소 지우기', { in: '#xinfo' }); await p.sees('약속 장소를 지울까요?', { in: '#fral' }); ok(p.world.db.get('v2/lg/' + G + '/d'), '묻기도 전에 지움'); await p.tap('지우기', { in: '#fral' }); await p.gone({ css: '#fral' }, { ms: 8000 }); ok(!p.world.db.get('v2/lg/' + G + '/d'), '지운 약속 장소가 서버에 남음');
+      await p.tap(/^약속 장소/, { in: '#xinfo' }); await p.tap('약속 장소 삭제', { in: '#xinfo' }); await p.sees('약속 장소를 삭제할까요?', { in: '#fral' }); ok(p.world.db.get('v2/lg/' + G + '/d'), '묻기도 전에 지움'); await p.tap('삭제하기', { in: '#fral' }); await p.gone({ css: '#fral' }, { ms: 8000 }); ok(!p.world.db.get('v2/lg/' + G + '/d'), '지운 약속 장소가 서버에 남음');
       await p.tap('나가기', { in: '#xinfo' }); p.world.slow.set('firebase', 'cut'); await p.tap('나가기', { in: '#fral' }); await p.sees(/하지 못했어요/, { ms: 9000 }); await p.sees('위치 공유에서 나갈까요?', { in: '#fral' }); p.world.slow.delete('firebase');
       await p.tap('나가기', { in: '#fral' }); await p.gone({ css: '#fral' }, { ms: 9000 }); ok(!p.world.db.get(칸), '나갔는데 서버에 남음'); await p.gone({ css: '#fral' });
     }, { 길이: 60000, 전체: true }],

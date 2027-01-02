@@ -144,7 +144,7 @@ export default function (add) {
   add('내 피드의 달력에서 지우기', { phone: phone(ME, SPOT.강남), seed: 달 }, [
     ['B1250', '피드를 지우면 스티커 사진도 서버에서 지우고 계정에서 뺌', async (p) => {
       p.answer('/pic/del', () => ({ ok: 1 })); await p.tap('[data-tab=me]'); await p.tap('내 피드와 링크', { in: '#panel' }); await p.sees({ css: '.fdcg .d.on' }); await p.run(() => document.querySelectorAll('.fdcg .d.on')[2].click()); await p.sees({ css: '#fdview .fdp' }); await p.calm(500);
-      await p.run(() => { const b = [...document.querySelectorAll('#fdview .psmenu button')].find((b) => b.textContent === '지우기'); b.click(); b.click(); }); await wait(1500);
+      await p.run(() => { const b = [...document.querySelectorAll('#fdview .psmenu button')].find((b) => b.textContent === '삭제'); b.click(); b.click(); }); await wait(1500);
       const s = p.world.db.get(X + '/seen/stk') || {}; ok(!s.mypost00 && s.mypost01, '계정에 남은 스티커 ' + Object.keys(s)); same(p.world.asked.filter((x) => x.p === '/pic/del').length, 1, '지운 사진'); same(await p.run(() => document.querySelectorAll('.fdcg .d.on').length), 2, '달력에 남은 날');
     }],
   ]);

@@ -44,7 +44,7 @@ export default function (add) {
   add('승차 알림에서 고른 분을 두 기기에서', { phone: phone(ME, SPOT.강남), 전체: true, seed: (db, now) => people(db, now, ME) }, [
     ['B1176', '폰에서 1분 전으로 바꾼 승차 알림이 다른 기기에서도 1분 전으로 나옴', async (p, cast) => {
       const 종 = async (q) => { await search(q, '강남역', /정류장 번호/); await q.sees('146', { in: '#nsheet' }); await q.tap('승차 알림 받기', { in: '#nsheet', nth: 1 }); await q.sees(/도착 \d+분 전에 알려 드릴게요/, { in: '#nsheet' }); return q.run('/도착 (\\d+)분 전에/.exec(document.querySelector("#nsheet").textContent)[1]'); };
-      await p.go(''); same(await 종(p), '2', '처음 고른 분'); await p.tap('바꾸기', { in: '#nsheet' }); await p.tap('1분 줄이기', { in: '#nsheet' }); await p.tap('확인', { in: '#nsheet' }); await p.sees('도착 1분 전에 알려 드릴게요', { in: '#nsheet' }); await wait(1500);
+      await p.go(''); same(await 종(p), '2', '처음 고른 분'); await p.tap('변경', { in: '#nsheet' }); await p.tap('1분 줄이기', { in: '#nsheet' }); await p.tap('확인', { in: '#nsheet' }); await p.sees('도착 1분 전에 알려 드릴게요', { in: '#nsheet' }); await wait(1500);
       const c = await cast.phone(둘째); await c.go(''); await wait(1500); same(await 종(c), '1', '다른 기기에서 처음 고른 분'); await c.look();
     }, { 길이: 60000 }],
   ]);

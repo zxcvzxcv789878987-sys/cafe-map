@@ -9,7 +9,7 @@ const 끊 = (p, ...at) => { for (const k of at.length ? at : ['firebase', 'relay
 const 내것 = (p, u = ME.u) => p.world.db.get('v2/xp/' + u) || {}, 줄 = (p, r, u) => Object.values(내것(p, u).log || {}).filter((e) => e.r === r);
 const 가까이 = async (p, nm) => { nm = nm || await openCafe(p); await p.home(); await p.move(await spotOf(p, nm), { speed: null }); await openCafe(p, nm); await up(p); return nm; };
 const 고르기 = async (p) => { await p.tap('콘센트 인증하기', { in: '#panel' }); await p.tap({ css: '#osheet .oshop' }, { nth: 0 }); }, 누르기 = (p) => p.tap('인증하기', { in: '#osheet .oshgo, #osheet', calm: 0 });
-const 지우기 = async (p) => { await p.tap('인증 수정하기', { in: '#panel' }); await p.tap('내 인증 지우기', { in: '#osheet', calm: 0 }); await wait(400); if (await p.has('지우기', '#xinfo')) await p.tap('지우기', { in: '#xinfo', calm: 0 }); };
+const 지우기 = async (p) => { await p.tap('인증 수정하기', { in: '#panel' }); await p.tap('내 인증 삭제', { in: '#osheet', calm: 0 }); await wait(400); if (await p.has('삭제', '#xinfo')) await p.tap('삭제', { in: '#xinfo', calm: 0 }); };
 export default function (add) {
   const 하나 = (no, title, f, o = {}) => add(no + ' ' + title.slice(0, 24), { 전체: true, phone: o.phone || phone(ME), seed: o.seed || 가족 }, [[no, title, f, { 길이: o.길이 || 60000 }]]);
   // ----- 원두와 계정 -----
@@ -33,7 +33,7 @@ export default function (add) {
     const db = p.world.db, nm = await openCafe(p), id = await cid(p); db.set('v2/asks/' + id + '/' + own(db, ME, id), { a: 2000, t: p.net.clock.now() - 864e5 }); db.set('v2/asks/' + id + '/' + own(db, PAL, id), { a: 1000, t: p.net.clock.now() - 864e5 }); await p.go(''); await wait(1500);
     await 가까이(p, nm); p.world.slow.set('/v2/asks', 'deny'); await 고르기(p); await 누르기(p); await cheer(p); await 까지(() => 내것(p).sp === 3000, 8000, '건 원두가 안 돌아옴 ' + 내것(p).sp); same(Object.keys(db.get('v2/asks/' + id)).length, 2, '막힌 부탁');
     await p.go(''); await wait(2500); await openCafe(p, nm); await up(p); ok(!await p.has({ css: '#panel .omask' }), '돌려받은 부탁이 다시 보임'); p.world.slow.clear(); await p.go(''); await 까지(() => !db.get('v2/asks/' + id), 12000, '부탁이 서버에 남음'); await wait(1500); same(내것(p).sp, 3000, '쓴 원두'); same(줄(p, '인증 부탁').length, 1, '친구 부탁으로 받은 원두');
-  }, { 길이: 120000, seed: (db, now) => { 가족(db, now); db.set('v2/xp/' + ME.u + '/sp', 5000); db.set('v2/xp/' + ME.u + '/spl', [{ t: now - 1e6, a: 3000, r: '닉네임 바꾸기' }, { t: now - 864e5, a: 2000, r: '인증 부탁' }]); } });
+  }, { 길이: 120000, seed: (db, now) => { 가족(db, now); db.set('v2/xp/' + ME.u + '/sp', 5000); db.set('v2/xp/' + ME.u + '/spl', [{ t: now - 1e6, a: 3000, r: '닉네임 변경' }, { t: now - 864e5, a: 2000, r: '인증 부탁' }]); } });
   하나('B1330', '부탁이 올라가는 사이에 다른 카페에도 걸면 가진 원두보다 많이 걸리지 않음', async (p) => {
     const 걸기 = async () => { await up(p); await p.tap('원두 걸고 인증 부탁하기', { in: '#panel' }); await p.tap('원두 걸기', { in: '#xinfo', calm: 0 }); await wait(500); }, 보던 = await p.run('(function(){var c=cafeMap.getCenter();return JSON.stringify({center:[c.lng,c.lat],zoom:cafeMap.getZoom()})})()'), 첫 = await openCafe(p); let 놓기; p.world.slow.set('/v2/asks', new Promise((r) => { 놓기 = r; })); await 걸기(); ok(!await p.has('원두가 모자라요', '#xinfo'), '원두가 처음부터 모자라 볼 수 없음'); await p.tap('취소', { in: '#xinfo' }); await p.home();
     await p.run('cafeMap.jumpTo(' + 보던 + ')'); await wait(900); await p.calm(3000, 1); let 둘 = ''; for (const c of (await alone(p, 150, 540, 1)).filter((a) => a.name !== 첫).slice(0, 8)) { await p.tapAt(c.x, c.y); await p.calm(1200); 둘 = await p.has({ css: '#panel h1.hcopy' }) ? await p.text('#panel h1.hcopy') : ''; if (둘 && 둘 !== 첫) break; if (둘) { await p.back(); await wait(500); await p.run('cafeMap.jumpTo(' + 보던 + ')'); await p.calm(1500, 1); } } ok(둘 && 둘 !== 첫, '다른 카페를 못 열어 볼 수 없음'); await 걸기(); p.world.slow.clear(); 놓기(); await wait(2500);
@@ -68,7 +68,7 @@ export default function (add) {
   }, { phone: () => phone(ME, SPOT.강남, { store: 맡음 }), seed: 공유중() });
   하나('B1333', '약속 장소를 지워도 내가 올린 길은 친구에게 그대로 보임', async (p) => {
     await route(p, '강남역', '도보'); await p.tapAt(188, 250); await p.tap('이 길로 가기'); const 길 = 'v2/lgr/' + G + '/' + ME.u; await 까지(() => p.world.db.get(길), 9000, '남긴 길이 그룹에 없어 볼 수 없음'); await p.calm(1500);
-    await p.tap('.frmapbtn'); await p.tap(/강남역/, { in: '#xinfo' }); await p.tap('약속 장소 지우기', { in: '#xinfo' }); await p.tap('지우기', { in: '#fral', calm: 0 }); await 까지(() => !p.world.db.get('v2/lg/' + G + '/d'), 6000, '약속 장소가 안 지워져 볼 수 없음');
+    await p.tap('.frmapbtn'); await p.tap(/강남역/, { in: '#xinfo' }); await p.tap('약속 장소 삭제', { in: '#xinfo' }); await p.tap('삭제하기', { in: '#fral', calm: 0 }); await 까지(() => !p.world.db.get('v2/lg/' + G + '/d'), 6000, '약속 장소가 안 지워져 볼 수 없음');
     ok(p.world.db.get(길), '약속 장소를 지우니 올린 길까지 지워짐');
   }, { phone: () => phone(ME, SPOT.판교, { store: 맡음 }), seed: 공유중({ d: { a: 37.49794, o: 127.02762, n: '강남역' } }) });
   // ----- 내 위치 -----
@@ -138,7 +138,7 @@ export default function (add) {
   }, { 길이: 90000, seed: (db, now) => { 가족(db, now); db.set('v2/xp/' + ME.u + '/egs/qmark2', now - 9e6); } });
   하나('B1341', '계정을 지우는 중에 다시 계정 삭제를 눌러도 두 번 지우지 않음', async (p) => {
     const 눌러 = async () => { await p.run(() => document.querySelector('.mbox > .link').scrollIntoView({ block: 'center' })); await wait(300); await p.tap('계정 삭제', { in: '#panel', calm: 0 }); await wait(700); };
-    await settings(p); p.world.slow.set('/v2/lgm', 6000); await 눌러(); await p.tap(/삭제|지우기/, { in: '#xinfo', calm: 0 }); await p.sees('계정을 지우는 중이에요'); await wait(300); await 눌러(); ok(!await p.has({ css: '#xinfo' }), '지우는 중인데 또 지울지 물음'); p.world.slow.clear();
+    await settings(p); p.world.slow.set('/v2/lgm', 6000); await 눌러(); await p.tap(/삭제|지우기/, { in: '#xinfo', calm: 0 }); await p.sees('계정을 삭제하는 중이에요'); await wait(300); await 눌러(); ok(!await p.has({ css: '#xinfo' }), '지우는 중인데 또 지울지 물음'); p.world.slow.clear();
   });
   하나('B1341', '답하지 않고 닫은 참여 요청을 위치 공유를 다시 열면 또 물음', async (p) => {
     await p.go(''); await p.sees(/참여를 요청했어요/, { in: '#fral', ms: 12000 }); await p.calm(800); await p.run('document.getElementById("fral")._shut()'); await p.gone({ css: '#fral' }); await wait(600); await p.tap('.frmapbtn'); await p.sees(/참여를 요청했어요/, { in: '#fral', ms: 5000, what: '다시 열어도 요청을 묻지 않음' });
@@ -188,12 +188,12 @@ export default function (add) {
   하나('B1342', '커뮤니티에서 카페를 붙인 글을 지우면 그 글로 받은 원두가 빠짐', async (p) => {
     await 커뮤(p); await p.calm(1500);
     // 두 번 누르는 사이 목록이 새로 그려지면 첫 누름이 취소된다. 그때는 다시 누른다
-    for (let k = 0; k < 4 && p.world.db.get('v2/comm/examplepost01'); k++) { await p.tap('지우기', { in: '#panel', calm: 0 }); if (await p.has('한 번 더 누르면 지워져요', '#panel')) { try { await p.tap('한 번 더 누르면 지워져요', { in: '#panel', calm: 0 }); } catch (e) { if (k > 2) throw e; } } await wait(3200); }
-    ok(!p.world.db.get('v2/comm/examplepost01'), '글이 지워지지 않아 볼 수 없음'); await 까지(() => 줄(p, '지운 피드').length, 9000, '글을 지워도 받은 원두가 그대로 남음'); same(내것(p).xp, 7000, '남은 원두');
+    for (let k = 0; k < 4 && p.world.db.get('v2/comm/examplepost01'); k++) { await p.tap('삭제', { in: '#panel', calm: 0 }); if (await p.has('한 번 더 누르면 삭제돼요', '#panel')) { try { await p.tap('한 번 더 누르면 삭제돼요', { in: '#panel', calm: 0 }); } catch (e) { if (k > 2) throw e; } } await wait(3200); }
+    ok(!p.world.db.get('v2/comm/examplepost01'), '글이 지워지지 않아 볼 수 없음'); await 까지(() => 줄(p, '삭제한 피드').length, 9000, '글을 지워도 받은 원두가 그대로 남음'); same(내것(p).xp, 7000, '남은 원두');
   }, { seed: 받은피드 });
   하나('B1342', '커뮤니티 글 지우기가 늦게 실패하면 버튼이 지우기로 돌아옴', async (p) => {
     await 커뮤(p); await p.run(() => { const f = window.fetch; window.fetch = function (u, o) { return o && /DELETE|PATCH|PUT/.test(o.method || '') && /\/v2\/comm|\/v2\.json|\/\.json/.test(String(u)) ? (window.__막 = 1, new Promise((y, n) => setTimeout(() => n(new TypeError('점검')), 3600))) : f.apply(this, arguments); }; });
-    await p.calm(1500); await p.tap('지우기', { in: '#panel', calm: 0 }); await p.tap('한 번 더 누르면 지워져요', { in: '#panel', calm: 0 }); await 까지(() => p.run('window.__막'), 4000, '지우기를 보내지 않아 볼 수 없음'); await p.sees(/지우지 못했어요/, { ms: 20000 }); await wait(3300); ok(!await p.has('한 번 더 누르면 지워져요', '#panel'), '버튼 글자가 그대로'); ok(await p.has('지우기', '#panel'), '지우기 버튼이 없음'); p.errs.length = 0;
+    await p.calm(1500); await p.tap('삭제', { in: '#panel', calm: 0 }); await p.tap('한 번 더 누르면 삭제돼요', { in: '#panel', calm: 0 }); await 까지(() => p.run('window.__막'), 4000, '지우기를 보내지 않아 볼 수 없음'); await p.sees(/삭제하지 못했어요/, { ms: 20000 }); await wait(3300); ok(!await p.has('한 번 더 누르면 삭제돼요', '#panel'), '버튼 글자가 그대로'); ok(await p.has('삭제', '#panel'), '지우기 버튼이 없음'); p.errs.length = 0;
   });
   // ----- B1344 긴 목록에서 연 것을 보고 돌아오기, B1345 탭을 빠르게 이어 누르기 -----
   // 지금 보이는 첫 줄과 내린 만큼. 줄의 글자에서 남은 시간처럼 바뀌는 것은 빼려고 이름만 본다

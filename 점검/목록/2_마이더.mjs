@@ -171,7 +171,7 @@ export default function (add) {
     }, { 길이: 50000 }],
     ['B1105', '운영자가 닉네임을 바꿨다는 창은 쓰던 글을 지우지 않고, 다 쓴 뒤에 뜸', async (p) => {
       p.world.db.set('v2/nickreset/' + ME.u, { n: '부지런한 다람쥐' }); p.world.db.set('v2/rank/' + ME.u + '/n', '부지런한 다람쥐'); const 놓 = 쥠(p, '/v2/nickreset'); await p.go(''); await 문의쓰기(p); await wait(1500); 놓(); await wait(1500); same(await 글그대로(p), '글씨가 겹쳐 보여요', '쓰던 글');
-      await p.back(); await p.tap('나가기'); await p.home(); await p.sees('운영자가 닉네임을 바꿨어요', { in: '#xinfo', ms: 9000 }); await p.sees('부지런한 다람쥐', { in: '#xinfo' });
+      await p.back(); await p.tap('나가기'); await p.home(); await p.sees('운영자가 닉네임을 변경했어요', { in: '#xinfo', ms: 9000 }); await p.sees('부지런한 다람쥐', { in: '#xinfo' });
       const L = p.world.db.log; L.splice(0, L.length, ...L.filter((x) => !(x.bad && x.path.endsWith('/rank/' + ME.u) && x.val && x.val.n === ME.n)));   // 바뀐 것을 알기 전에 옛 닉네임으로 올린 순위를 규칙이 막은 것은 정해진 일
     }, { 길이: 60000 }],
   ]);
