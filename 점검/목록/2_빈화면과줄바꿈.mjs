@@ -42,11 +42,11 @@ export default function (add) {
       await p.home(); await p.tap('[data-tab=me]'); await p.tap('#nbBell'); await 적기('알림', '#panel .nbl > .xnone'); await p.home(); await p.tap('[data-tab=want]'); await 적기('찜', '#panel .mycafe > .empty b');
       await p.home(); await settings(p); await p.tap(/^홈 화면 위젯/, { in: '#panel' }); await p.tap('찜한 정류장과 역에서 고르기', { in: '#panel' }); await 적기('위젯', '#panel .scroll > .xnone');
       await p.home(); await p.tap('[data-tab=me]'); await p.tap({ css: '#panel .xlvbtn' }); await p.sees('콘센트 인증한 카페', { in: '#xinfo' }); await 적기('콘센트 인증한 카페', '#xinfo .xnone'); await p.home();
-      for (const n in 본) { near(본[n][0], 본['내 문의'][0], 1, n + '의 글 높이'); near(본[n][1], 187.5, 2, n + '의 글 가로 가운데'); same(본[n][2], '15px 400', n + '의 글자'); }
+      for (const n in 본) { near(본[n][0], 본['내 문의'][0], 1, n + '의 글 높이'); near(본[n][1], 187.5, 2, n + '의 글 가로 가운데'); same(본[n][2], '16px 400', n + '의 글자'); }
     }, { 길이: 90000 }],
     ['B1364', '이 화면에 주차장이 없을 때 글이 보이는 목록의 가운데쯤에 있음', async (p) => {
       await openCafe(p); await p.home(); await p.run(() => cafeMap.jumpTo({ zoom: 19.5 })); await p.calm(2000); await p.tap('#count'); await p.calm(1500); await p.tap({ css: '#panel .hkindb' }); await p.tap('주차장', { in: '#omenu' }); await p.sees({ css: '#panel .empty b' }); await p.calm(1200);
-      const a = await 자리(p, '#panel .empty b'), h = await p.rect('#panel .hkindb'), 비 = (a[0] - h.b) / (812 - h.b); ok(비 > .25 && 비 < .45, '보이는 빈 자리에서의 비율 ' + 비.toFixed(2)); near(a[1], 187.5, 2, '가로 가운데'); same(a[2], '15px 400', '글자'); await p.look();
+      const a = await 자리(p, '#panel .empty b'), h = await p.rect('#panel .hkindb'), 비 = (a[0] - h.b) / (812 - h.b); ok(비 > .25 && 비 < .45, '보이는 빈 자리에서의 비율 ' + 비.toFixed(2)); near(a[1], 187.5, 2, '가로 가운데'); same(a[2], '16px 400', '글자'); await p.look();
     }, { 길이: 60000 }],
   ]);
 }

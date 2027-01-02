@@ -844,6 +844,7 @@ export default [
   ['B1346 동작 줄이기를 켜도 창과 알림이 움직임', 'B1346', "  body *, body *::before, body *::after { animation-duration", "  .nomove { animation-duration"],
   ['B1346 동작 줄이기를 켜도 하트와 찜 취소 알림이 움직임', '동작 줄이기를 켜면 찜 하트, 찜 취소 알림, 작은 메뉴가 바로 제 모양으로 나오고 바로 사라짐', "  body *, body *::before, body *::after { animation-duration", "  .nomove { animation-duration"],
   ['B1347 더보기 메뉴가 툭 사라짐', 'B1347', "function popOff(m) { popBye(m); m.remove(); }", "function popOff(m) { m.remove(); }"],
+  ['B1359 채팅의 말풍선 글자가 기준에서 벗어남', 'B1359', ".chm time { ", ".chm .chx { font-size: 15.5px !important; } .chm time { "],
   ['B1347 친구 메뉴가 툭 나타남', '친구 메뉴가 열릴 때와 닫힐 때 움직임', ".omenu, .frmenu, .psmenu, .dxmenu { animation: omIn", ".omenu, .psmenu, .dxmenu { animation: omIn"],
   ['B1347 프로필과 도감의 작은 메뉴가 툭 나타남', '마이의 프로필 사진 메뉴와 도감의 고르기 메뉴도 열릴 때와 닫힐 때 움직임', ".omenu, .frmenu, .psmenu, .dxmenu { animation: omIn", ".omenu, .frmenu { animation: omIn"],
   ['B1347 가운데 창이 툭 나타남', '묻는 창이 줄며 나타나고 옅어지며 사라지고, 닫자마자 다시 열어도 하나만 뜸', "winIn(n, !del.length);", "winIn(n, false);"],

@@ -1,5 +1,5 @@
-// 정해 둔 모양이 그대로인지: 사진 위 버튼의 진하기(B1348), 탭 모양 버튼의 안쪽 모서리(B1350), 없는 카페 제보의 여백(B1351)
-import { ok, same, near, openCafe, wait, 사람 } from '../틀/손.mjs';
+// 정해 둔 모양이 그대로인지: 채팅과 시간표의 글자 크기와 모서리(B1359), 사진 위 버튼의 진하기(B1348), 탭 모양 버튼의 안쪽 모서리(B1350), 없는 카페 제보의 여백(B1351)
+import { ok, same, near, openCafe, sharing, chat, wait, 사람 } from '../틀/손.mjs';
 const { ME, PAL, SPOT, phone, people } = 사람, 진한색 = 'rgba(20, 23, 28, 0.66)';
 const 그림 = (c) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="700" height="700"><rect width="700" height="700" fill="' + c + '"/><text x="40" y="120" font-size="60">MENU</text></svg>');
 const 사진답 = (p) => { const u = 'https://blog.naver.com/example_a/100000009'; p.answer('/blog', (q) => q.v === 'yt' ? { p: [] } : { p: [{ t: '예시 글', u, b: '예시 블로그', d: '20261120', p: 그림('white') }], i: ['white', 'snow', 'ivory', 'azure', 'mintcream', 'beige', 'linen'].map((c) => ({ s: 그림(c), i: 그림(c), u, t: '예시 글', b: '예시 블로그', w: 700, h: 700 })) }); };
@@ -25,6 +25,13 @@ export default function (add) {
       await p.tap('[data-tab=me]'); await p.tap('내 피드와 링크', { in: '#panel' }); await p.calm(900); if (!await p.has({ css: '.mypl .fdc' })) await p.run(() => document.querySelectorAll('.fdvw button')[1].click()); await p.sees({ css: '.mypl .fdc .fdn' }); await p.calm(1000);
       same((await 색(p, '.mypl .fdm'))[0], 'rgba(20, 23, 28, 0.5)', '여러 장 표시의 바탕'); ok(/rgba\(20, 23, 28, 0\.5\) 22px/.test(await p.run('getComputedStyle(document.querySelector(".mypl .fdc .fdn")).backgroundImage')), '카페 이름 뒤가 옅음'); await p.look();
     }, { 길이: 60000, 전체: true }],
+  ]);
+  add('글자 크기와 모서리', { phone: phone(ME), seed: (db, now) => { people(db, now, ME, PAL); sharing(db, now, ME, PAL, { at: [127.0290, 37.4990] }); chat(db, now - 4e5, PAL, '앞 이야기'); } }, [
+    ['B1359', '채팅의 말풍선, 시각, 입력칸, 창이 정해 둔 글자 크기와 모서리임', async (p) => {
+      await p.tap('.frmapbtn'); await p.tap(/^채팅/, { in: '#xinfo' }); await p.sees('앞 이야기', { in: '#xinfo .chls' }); await p.calm(900);
+      const 본 = (c) => p.run((c) => { const s = getComputedStyle([...document.querySelectorAll(c)].find((e) => e.getClientRects().length)); return s.fontSize + ' ' + s.borderTopRightRadius; }, c);
+      same(await 본('#xinfo .chm .chx'), '16px 16px', '말풍선'); same((await 본('#xinfo .chm time')).split(' ')[0], '12px', '보낸 시각'); same((await 본('#xinfo .chin input')).split(' ')[1], '999px', '입력칸의 모서리'); same((await 본('#xinfo .xbox')).split(' ')[1], '24px', '채팅 창의 모서리'); await p.look();
+    }],
   ]);
   add('탭 모양 버튼과 제보 여백', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME, PAL) }, [
     ['B1350', '카페 카드, 찜, 랭킹, 부탁 내역의 탭 모양 버튼은 안쪽 모서리가 바깥 모서리와 나란함', async (p) => {
