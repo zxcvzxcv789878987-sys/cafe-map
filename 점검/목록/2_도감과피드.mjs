@@ -122,7 +122,7 @@ export default function (add) {
   add('부탁 내역의 빈 글', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
     ['B1267', '부탁이 없을 때의 첫 문장이 가운데에 한 줄로 나옴', async (p) => {
       await p.tap('[data-tab=me]'); await p.tap('부탁 내역', { in: '#panel' }); await p.sees(/아직 건 부탁이 없어요/, { in: '#xinfo' }); await p.calm(700);
-      same(await p.run(() => { const e = document.querySelector('#xinfo .askpe'), t = e.firstChild, r = document.createRange(), s = getComputedStyle(e), k = t.data.indexOf('.') + 1, top = (a, b) => { r.setStart(t, a); r.setEnd(t, b); return Math.round(r.getClientRects()[0].top); }; return (top(0, 1) === top(k - 1, k)) + ' ' + (top(k + 1, k + 2) > top(0, 1)) + ' ' + s.textAlign; }), 'true true center', '첫 문장과 다음 문장의 줄'); await p.look();
+      same(await p.run(() => { const e = document.querySelector('#xinfo .askpe'), k = [...e.querySelectorAll('.ks')], r = document.createRange(), L = (n) => { r.selectNodeContents(n); return new Set([...r.getClientRects()].map((q) => Math.round(q.top / 4))).size; }; return k.length + ' ' + (L(k[0]) === 1) + ' ' + (k[1].getBoundingClientRect().top >= k[0].getBoundingClientRect().bottom - 1) + ' ' + getComputedStyle(e).textAlign; }), '2 true true center', '첫 문장과 다음 문장의 줄'); await p.look();
     }],
   ]);
   add('카드의 인스타 링크', { phone: phone(ME, SPOT.강남), seed: (db, now) => people(db, now, ME) }, [
