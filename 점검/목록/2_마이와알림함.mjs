@@ -231,7 +231,7 @@ export default function (add) {
     ['B1003', '로그아웃하고 다른 계정으로 로그인하면 앞 계정의 정류장 찜, 최근 길찾기, 문의가 넘어가지 않음', async (p) => {
       const db = p.world.db, 점 = '#tabbar [data-tab=me].dot', 칸 = () => p.run(() => ['busfav', 'recentRt'].map((k) => (JSON.parse(localStorage.getItem('cafemap.' + k) || '[]') || []).length).join()), 들음 = async () => { await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^내 문의/, { in: '#xinfo' }); };
       await search(p, '강남역', /정류장 번호/); await p.tap('정류장 찜', { in: '#nsheet' }); await p.home(); ok(await 될때까지(() => db.get('v2/favx/' + ME.u) && db.get('v2/xp/' + ME.u + '/rtr')), '앞 계정의 찜과 길찾기가 서버에 없어 볼 수 없음'); same(await 칸(), '1,1', '로그아웃하기 전 이 기기의 찜과 길찾기'); ok(await p.run('JSON.parse(localStorage.getItem("cafemap.board")||"null")'), '승차 알림이 걸려 있지 않아 볼 수 없음'); ok(await p.has({ css: 점 }), '앞 계정에 답변의 빨간 점이 없어 볼 수 없음');
-      await settings(p); await p.tap('로그아웃', { in: '#panel' }); same(await 칸(), '0,0', '로그아웃한 뒤 이 기기에 남은 찜과 길찾기'); ok(!await p.run('JSON.parse(localStorage.getItem("cafemap.board")||"null")'), '로그아웃했는데 승차 알림이 켜진 채로 남음'); ok(p.asked('/push/board').some((x) => /"stop":1/.test(JSON.stringify(x.body).replace(/\\/g, ''))), '서버의 승차 알림을 끄지 않음'); ok(!await p.has({ css: 점 }), '로그아웃했는데 앞 계정의 빨간 점이 남음'); await 들음(); await p.sees('아직 보낸 문의가 없어요', { in: '#xinfo' }); await p.look();
+      await settings(p); await p.tap('로그아웃', { in: '#panel' }); same(await 칸(), '0,0', '로그아웃한 뒤 이 기기에 남은 찜과 길찾기'); ok(!await p.run('JSON.parse(localStorage.getItem("cafemap.board")||"null")'), '로그아웃했는데 승차 알림이 켜진 채로 남음'); ok(p.asked('/push/board').some((x) => /"stop":1/.test(JSON.stringify(x.body).replace(/\\/g, ''))), '서버의 승차 알림을 끄지 않음'); ok(!await p.has({ css: 점 }), '로그아웃했는데 앞 계정의 빨간 점이 남음'); await 들음(); await p.sees('궁금한 점을 문의해보세요!', { in: '#xinfo' }); await p.look();
       await p.home(); await p.tap('[data-tab=me]'); await p.tap(/로그인/, { in: '#panel' }); await p.until('window.__gsi', 5000, '구글 로그인을 못 불러옴'); await p.run(() => { __gsi.callback({ credential: 'x' }); }); await p.sees('다시 오셨네요', { in: '#xinfo', ms: 9000 }); await p.look(); await p.tap('확인', { in: '#xinfo' });
       await p.until('document.querySelector("' + 점 + '")', 5000, '로그인했는데 이 계정 문의의 답변에 빨간 점이 안 뜸'); await wait(1500); ok(!db.get('v2/favx/' + NEW.u), '앞 계정의 정류장 찜이 새 계정에 올라감'); ok(!db.get('v2/xp/' + NEW.u + '/rtr'), '앞 계정의 길찾기가 새 계정에 올라감'); same(await 칸(), '0,0', '로그인한 뒤 이 기기의 찜과 길찾기');
       await 들음(); await p.sees('새싹이 보낸 문의', { in: '#xinfo' }); ok(!await p.has('콩이가 보낸 문의', '#xinfo'), '앞 계정이 보낸 문의가 보임');
@@ -333,7 +333,7 @@ export default function (add) {
     ['B956', '프로필 사진이 늦게 올라가도 그사이 길찾기 칸에 치던 글자가 남음', async (p) => {
       await p.tap('[data-tab=me]'); p.world.slow.set('/pic', 4000); await wait(1500); await p.tap({ css: '#panel .xtier' }); await p.tap('사진 올리기', { in: '#panel' });
       await p.run(async () => { const c = document.createElement('canvas'); c.width = c.height = 400; const b = await new Promise((r) => c.toBlob(r, 'image/jpeg')), i = [...document.querySelectorAll('body > input[type=file]')].pop(), d = new DataTransfer(); d.items.add(new File([b], 'a.jpg', { type: 'image/jpeg' })); i.files = d.files; i.dispatchEvent(new Event('change')); });
-      await p.tap('[data-tab=route]'); await p.tap('도착지 검색'); await p.type('강남'); ok(!await p.has('프로필 사진을 바꿨어요'), '글자를 치기 전에 사진이 올라가서 볼 수 없음'); await p.run('document.getElementById("rtq").__was = 1'); await p.sees('프로필 사진을 바꿨어요', { ms: 9000 }); await wait(500);
+      await p.tap('[data-tab=route]'); await p.tap('도착지 검색'); await p.type('강남'); ok(!await p.has('프로필 사진을 변경했어요'), '글자를 치기 전에 사진이 올라가서 볼 수 없음'); await p.run('document.getElementById("rtq").__was = 1'); await p.sees('프로필 사진을 변경했어요', { ms: 9000 }); await wait(500);
       same(await p.run('(document.getElementById("rtq")||{}).value'), '강남', '사진이 올라간 뒤 길찾기 칸'); ok(await p.run('(function () { var q = document.getElementById("rtq"); return !!q && q.__was === 1 && document.activeElement === q; })()'), '사진이 올라가며 치던 칸이 새것으로 바뀌어 자판이 닫힘');
     }, { 길이: 40000 }],
   ]);
@@ -390,7 +390,7 @@ export default function (add) {
       same(await p.run('[].map.call(document.querySelectorAll("#xinfo .xexp"), function(e){return e.textContent.replace(/\u00a0/g," ")}).pop()'), '답변은 마이의 문의와 제보에서 볼 수 있어요.', '보낸 뒤 창의 글');
     }, { 길이: 40000 }],
     ['B1325', '닉네임을 바꾼 지 6개월이 안 됐으면 6개월마다 무료라는 것과 다시 무료인 날, 바꾸는 값을 보여 줌', async (p) => {
-      const k = 'v2/xp/' + ME.u, 전 = p.world.db.get(k); p.world.db.set(k, { ...전, nickT: Date.now(), nickOk: 1 }); await p.go(''); await settings(p); await p.tap('바꾸기', { in: '#panel' });
+      const k = 'v2/xp/' + ME.u, 전 = p.world.db.get(k); p.world.db.set(k, { ...전, nickT: Date.now(), nickOk: 1 }); await p.go(''); await settings(p); await p.tap('변경', { in: '#panel' });
       await p.sees(/6개월마다 무료로 바꿀 수 있어요\. \d+년 \d+월 \d+일부터 다시 무료예요\./, { in: '#xinfo' }); await p.sees(/지금 바꾸는 값\s*50,000/, { in: '#xinfo' }); await p.look(); p.world.db.set(k, 전);
     }, { 길이: 40000 }],
   ]);
@@ -420,8 +420,8 @@ export default function (add) {
   add('작은 버튼과 문구', { phone: phone(ME, SPOT.강남, { store: { 'cafemap.push': { newc: 1 }, 'cafemap.pushNd': ['서울특별시 강남구 역삼동', '서울특별시 서초구 서초동', '서울특별시 강남구 논현동'] } }), seed: (db, now) => people(db, now, ME, PAL, PAL2) }, [
     ['B1017', '설정, 닉네임, 받을 동네의 작은 버튼이 높이 36px, 글자 14px, 모서리 8px로 같고 3곳을 넘기면 해요체로 알림', async (p) => {
       const 잼 = (css) => p.run((css) => [...document.querySelectorAll(css)].filter((e) => e.getClientRects().length).map((e) => { const c = getComputedStyle(e); return [Math.round(e.getBoundingClientRect().height), c.fontSize, c.borderRadius].join(' '); }), css), 봄 = async (css, 말) => { const a = await 잼(css); ok(a.length && a.every((x) => x === '36 14px 8px'), 말 + '의 작은 버튼 크기가 다름 ' + JSON.stringify(a)); };
-      await settings(p); await p.calm(1200); await 봄('#panel .btn.sm', '설정'); await p.tap('바꾸기', { in: '#panel' }); await p.calm(1200); await 봄('.nkfield .nkre', '닉네임'); await p.home(); await settings(p); await p.tap(/^알림/, { in: '#panel' }); await p.tap(/^받을 동네/, { in: '#panel' }); await p.calm(1200); await 봄('#panel .btn.sm', '받을 동네');
-      await p.tap('더하기', { in: '#panel' }); await p.sees('3곳까지 고를 수 있어요');
+      await settings(p); await p.calm(1200); await 봄('#panel .btn.sm', '설정'); await p.tap('변경', { in: '#panel' }); await p.calm(1200); await 봄('.nkfield .nkre', '닉네임'); await p.home(); await settings(p); await p.tap(/^알림/, { in: '#panel' }); await p.tap(/^받을 동네/, { in: '#panel' }); await p.calm(1200); await 봄('#panel .btn.sm', '받을 동네');
+      await p.tap('추가', { in: '#panel' }); await p.sees('3곳까지 고를 수 있어요');
     }, { 길이: 50000 }],
   ]);
 }

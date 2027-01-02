@@ -12,7 +12,7 @@ export default function (add) {
     ['B1321', '문의, 없는 카페 제보, 닉네임, 신고를 비운 채 보내면 그 칸 아래에 무엇을 채울지 나오고 채우면 없어짐', async (p) => {
       await p.home(); await p.tap('[data-tab=me]'); await p.tap(/^문의와 제보/, { in: '#panel' }); await p.tap(/^문의하기/, { in: '#xinfo' }); await 빈칸(p, '보내기', '#xinfo', '내용을 적어 주세요', 1); await p.type('글씨', '#xinfo textarea'); await 없어짐(p, '문의를 적은'); await 지움(p, '#xinfo textarea'); await p.back();
       await p.tap(/^없는 카페 제보/, { in: '#xinfo' }); await 빈칸(p, '보내기', '#xinfo', '가게 이름을 적어 주세요 / 위치나 주소를 적어 주세요', 2); await p.type('예시 커피집', '#xinfo .cafin'); same((await 재기(p)).글, '위치나 주소를 적어 주세요', '이름만 적은 뒤 안내'); await 지움(p, '#xinfo .cafin');
-      await p.go(''); await settings(p); await p.tap('바꾸기', { in: '#panel' }); await 지움(p, '#xinfo .nkfield input'); await 빈칸(p, '저장', '#xinfo', '닉네임을 적어 주세요', 1); await p.tap({ css: '#xinfo .nkre' }); await 없어짐(p, '다른 이름을 뽑은'); await p.tap('취소', { in: '#xinfo' });
+      await p.go(''); await settings(p); await p.tap('변경', { in: '#panel' }); await 지움(p, '#xinfo .nkfield input'); await 빈칸(p, '저장', '#xinfo', '닉네임을 적어 주세요', 1); await p.tap({ css: '#xinfo .nkre' }); await 없어짐(p, '다른 이름을 뽑은'); await p.tap('취소', { in: '#xinfo' });
       await p.home(); await p.tap('[data-tab=me]'); await p.tap('전체 랭킹', { in: '#panel' }); await p.tap('누적', { in: '#xinfo' }); await p.tap('보리', { in: '#xinfo' }); await p.tap('더 보기', { in: '#xinfo' }); await p.tap('신고하기', { in: '#xinfo' }); await 빈칸(p, '신고 보내기', '#xinfo', '이유를 골라 주세요', 4); await p.tap('불쾌한 닉네임', { in: '#xinfo' }); await 없어짐(p, '이유를 고른');
     }, { 길이: 70000 }],
     ['B1321', '카드의 정보 수정 제안, 영업시간, 링크, 피드를 비우거나 잘못 적고 올리면 그 칸 아래에 이유가 나옴', async (p) => {
