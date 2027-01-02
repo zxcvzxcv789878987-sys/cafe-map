@@ -180,7 +180,10 @@ export default function (add) {
     const 동네 = () => p.asked('/v2/comm.json').map((x) => x.q).filter((q) => q.orderBy === '"d"').pop(); await p.go(''); await p.tap('[data-tab=comm]'); for (let k = 0; k < 60 && !동네(); k++) await wait(50); p.world.db.set('v2/comm/examplepost01', { a: ME.u, n: ME.n, lv: 3, t: p.net.clock.now() - 9e6, x: '창가 자리가 넓고 조용해요', d: JSON.parse(동네().equalTo), dn: '역삼동', c: 'excafe1', cn: '예시 카페' }); await p.go(''); await p.tap('[data-tab=comm]'); await p.sees('창가 자리가 넓고 조용해요', { in: '#panel', ms: 8000 }); };
   const 받은피드 = (db, now) => { 가족(db, now); db.set('v2/xp/' + ME.u, { xp: 12000, nick: ME.n, nickOk: 1, rv: 5, log: [{ t: now - 99e8, a: 1000, r: '로그인' }, { t: now - 9e6, a: 5000, r: '피드 올리기', c: '예시 카페', k: 'excafe1', u: 'comm/examplepost01' }] }); };
   하나('B1342', '커뮤니티에서 카페를 붙인 글을 지우면 그 글로 받은 원두가 빠짐', async (p) => {
-    await 커뮤(p); await p.calm(1500); await p.tap('지우기', { in: '#panel', calm: 0 }); await p.tap('한 번 더 누르면 지워져요', { in: '#panel', calm: 0 }); await 까지(() => 줄(p, '지운 피드').length, 9000, '글을 지워도 받은 원두가 그대로 남음'); same(내것(p).xp, 7000, '남은 원두');
+    await 커뮤(p); await p.calm(1500);
+    // 두 번 누르는 사이 목록이 새로 그려지면 첫 누름이 취소된다. 그때는 다시 누른다
+    for (let k = 0; k < 4 && p.world.db.get('v2/comm/examplepost01'); k++) { await p.tap('지우기', { in: '#panel', calm: 0 }); if (await p.has('한 번 더 누르면 지워져요', '#panel')) { try { await p.tap('한 번 더 누르면 지워져요', { in: '#panel', calm: 0 }); } catch (e) { if (k > 2) throw e; } } await wait(3200); }
+    ok(!p.world.db.get('v2/comm/examplepost01'), '글이 지워지지 않아 볼 수 없음'); await 까지(() => 줄(p, '지운 피드').length, 9000, '글을 지워도 받은 원두가 그대로 남음'); same(내것(p).xp, 7000, '남은 원두');
   }, { seed: 받은피드 });
   하나('B1342', '커뮤니티 글 지우기가 늦게 실패하면 버튼이 지우기로 돌아옴', async (p) => {
     await 커뮤(p); await p.run(() => { const f = window.fetch; window.fetch = function (u, o) { return o && /DELETE|PATCH|PUT/.test(o.method || '') && /\/v2\/comm|\/v2\.json|\/\.json/.test(String(u)) ? (window.__막 = 1, new Promise((y, n) => setTimeout(() => n(new TypeError('점검')), 3600))) : f.apply(this, arguments); }; });
